@@ -113,6 +113,9 @@ class BinaryPIIDataClassifier:
             self.model,
             self.tokenizer,
             self.max_tokens_per_chunk,
+            # Otherwise GLiNER's own 0.5 cut-off would drop entities a lower
+            # threshold should keep, before the confidence filter below runs.
+            threshold=confidence_threshold,
         )
 
         # Process with date_spacy for DATE_TIME entities

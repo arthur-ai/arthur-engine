@@ -40,6 +40,8 @@ ENTITY_VALIDATORS = {
     PIIEntityTypes.US_PASSPORT.value: is_us_passport,
 }
 MAX_TOKENS_PER_CHUNK = 384
+# GLiNER's own default for predict_entities: scores below it are dropped by GLiNER.
+GLINER_DEFAULT_THRESHOLD = 0.5
 
 #########################
 ### Helper Functions ####
@@ -143,8 +145,13 @@ def process_gliner(
     model: Optional[GLiNER],
     tokenizer: Optional[PreTrainedTokenizerBase],
     max_tokens_per_chunk: int = MAX_TOKENS_PER_CHUNK,
+    threshold: float = GLINER_DEFAULT_THRESHOLD,
 ) -> list[DateTimeSpan]:
-    """Process text using GLiNER model."""
+    """Process text using GLiNER model.
+
+    GLiNER drops predictions scored below ``threshold`` itself, so a caller that
+    filters on a lower confidence threshold must pass it here as well.
+    """
     if model is None or tokenizer is None:
         return []
 
@@ -163,7 +170,11 @@ def process_gliner(
 
     for chunk in ChunkIterator(text, tokenizer, max_tokens_per_chunk):
         with torch.no_grad():
-            preds = model.predict_entities(chunk, labels=gliner_entities)
+            preds = model.predict_entities(
+                chunk,
+                labels=gliner_entities,
+                threshold=threshold,
+            )
         for pred in preds:
             # Adjust offsets for chunk position
             pred["start"] += current_offset

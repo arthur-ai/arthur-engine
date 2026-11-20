@@ -8,6 +8,7 @@ from rules_engine import RuleEngine
 from schemas.scorer_schemas import RuleScore, ScoreRequest
 from scorer.checks.pii.classifier import BinaryPIIDataClassifier
 from scorer.checks.pii.classifier_v1 import BinaryPIIDataClassifierV1
+from scorer.checks.pii.pii_utils import process_gliner
 from utils import model_load
 
 TEXT = "Contact john@example.com today"
@@ -169,3 +170,106 @@ def test_pii_rule_without_threshold_keeps_each_classifiers_default(
 
     score_request = engine.scorer.score.call_args.args[0]
     assert score_request.pii_confidence_threshold == sent_threshold
+
+
+NAME_TEXT = "Please call Dana Reyes tomorrow"
+NAME_START = NAME_TEXT.index("Dana Reyes")
+NAME_END = NAME_START + len("Dana Reyes")
+
+
+class FakeGliner:
+    """Drops predictions below its threshold the way GLiNER.predict_entities does."""
+
+    def __init__(self, score: float) -> None:
+        self.score = score
+        self.thresholds: list[float] = []
+
+    def predict_entities(self, chunk, labels, threshold=0.5, **kwargs):
+        self.thresholds.append(threshold)
+        if self.score < threshold:
+            return []
+        return [
+            {
+                "label": "person",
+                "start": NAME_START,
+                "end": NAME_END,
+                "score": self.score,
+            },
+        ]
+
+
+class SingleChunk:
+    def __init__(self, text, tokenizer, max_tokens) -> None:
+        self._chunks = iter([text])
+
+    def __iter__(self):
+        return self._chunks
+
+
+@pytest.mark.unit_tests
+@pytest.mark.parametrize(
+    "threshold,found",
+    [(None, False), (0.0, True), (0.3, True), (0.5, False)],
+)
+def test_gliner_gets_the_threshold_so_low_scores_can_be_kept(threshold, found):
+    # GLiNER scores this name 0.4. Without the threshold it applies its own 0.5
+    # cut-off, so an explicit 0.0 or 0.3 had no effect on GLiNER entities.
+    model = FakeGliner(score=0.4)
+    kwargs = {} if threshold is None else {"threshold": threshold}
+    with patch("scorer.checks.pii.pii_utils.ChunkIterator", SingleChunk):
+        spans = process_gliner(NAME_TEXT, ["person"], set(), model, object(), **kwargs)
+
+    assert model.thresholds == [0.5 if threshold is None else threshold]
+    assert bool(spans) is found
+    if found:
+        assert spans[0]["entity"] == PIIEntityTypes.PERSON.value
+        assert spans[0]["confidence"] == 0.4
+
+
+@pytest.mark.unit_tests
+@pytest.mark.parametrize(
+    "request_threshold,gliner_threshold",
+    [(None, 0.5), (0.0, 0.0), (0.3, 0.3), (0.8, 0.8)],
+)
+def test_v2_passes_its_resolved_threshold_to_gliner(
+    models_enabled,
+    request_threshold,
+    gliner_threshold,
+):
+    classifier = BinaryPIIDataClassifier()
+    with (
+        patch("scorer.checks.pii.classifier.process_presidio", return_value=[]),
+        patch(
+            "scorer.checks.pii.classifier.process_gliner",
+            return_value=[],
+        ) as gliner,
+    ):
+        classifier.score(
+            ScoreRequest(
+                rule_type=RuleType.PII_DATA,
+                scoring_text=NAME_TEXT,
+                pii_confidence_threshold=request_threshold,
+            ),
+        )
+
+    assert gliner.call_args.kwargs["threshold"] == gliner_threshold
+
+
+@pytest.mark.unit_tests
+def test_v1_in_skip_mode_passes_because_no_pii_model_is_loaded(monkeypatch):
+    # GENAI_ENGINE_SKIP_MODEL_LOADING turns the guardrail models off: V1 now gets
+    # no Presidio analyzer (like V2), so it finds nothing and returns PASS.
+    monkeypatch.setattr(model_load, "skip_model_loading", lambda: True)
+    monkeypatch.setattr(model_load, "PII_PRESIDIO_ANALYZER", None)
+    with patch.object(model_load, "AnalyzerEngine") as analyzer_engine:
+        classifier = BinaryPIIDataClassifierV1()
+        result = classifier.score(
+            ScoreRequest(
+                rule_type=RuleType.PII_DATA,
+                scoring_text="My SSN is 536-22-8814, email john@example.com",
+            ),
+        )
+
+    analyzer_engine.assert_not_called()
+    assert classifier.analyzer is None
+    assert result.result == RuleResultEnum.PASS
