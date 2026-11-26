@@ -1,7 +1,7 @@
 """add daily_cost_cap_usd to continuous_evals
 
 Revision ID: 5b8e2d1f7c90
-Revises: b1194cd9c938
+Revises: c3e8a1f5d7b2
 Create Date: 2026-11-03 18:00:00.000000
 
 continuous_evals.daily_cost_cap_usd is the most a continuous eval may spend on
@@ -15,7 +15,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision = "5b8e2d1f7c90"
-down_revision = "b1194cd9c938"
+down_revision = "c3e8a1f5d7b2"
 branch_labels = None
 depends_on = None
 
