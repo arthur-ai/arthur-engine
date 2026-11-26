@@ -1,3 +1,4 @@
+import { type DisplayCurrency, formatCost } from "@arthur/shared-components";
 import PaidOutlinedIcon from "@mui/icons-material/PaidOutlined";
 import TrendingUpIcon from "@mui/icons-material/TrendingUp";
 import { Skeleton, Stack, Typography } from "@mui/material";
@@ -7,15 +8,15 @@ import { useContinuousEvalSpend, useContinuousEvalSpendEstimate } from "../../ho
 import { percentToSampleRate, samplePercentSchema } from "../sample-rate";
 import { completeTraceFilterRows, rowsToTraceFilter, type TraceFilterRow } from "../trace-filter";
 
-import { describeEstimateFormula, describeUnavailableEstimate, formatSpend, isSpendEstimate, isSpendResponse } from "./spend";
+import { describeEstimateFormula, describeUnavailableEstimate, isSpendEstimate, isSpendResponse } from "./spend";
 
 import { useDisplaySettings } from "@/contexts/DisplaySettingsContext";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import type { ContinuousEvalDailySpendEstimate, ContinuousEvalSpendResponse } from "@/lib/api-client/api-client";
 
-export { describeEstimateFormula, describeUnavailableEstimate, formatSpend } from "./spend";
+export { describeEstimateFormula, describeUnavailableEstimate } from "./spend";
 
-export const SpendCards = ({ spend, currency }: { spend: ContinuousEvalSpendResponse; currency: string }) => {
+export const SpendCards = ({ spend, currency }: { spend: ContinuousEvalSpendResponse; currency: DisplayCurrency }) => {
   const { estimate } = spend;
   const runs = spend.last_24h_run_count;
   return (
@@ -23,13 +24,13 @@ export const SpendCards = ({ spend, currency }: { spend: ContinuousEvalSpendResp
       <StatCard
         icon={<PaidOutlinedIcon />}
         label="Last 24 hours"
-        value={formatSpend(spend.last_24h_cost, currency)}
+        value={formatCost(spend.last_24h_cost, currency)}
         subValue={`${runs.toLocaleString()} ${runs === 1 ? "run" : "runs"}`}
       />
       <StatCard
         icon={<TrendingUpIcon />}
         label="Estimated per day"
-        value={estimate.estimated_daily_cost != null ? formatSpend(estimate.estimated_daily_cost, currency) : "—"}
+        value={estimate.estimated_daily_cost != null ? formatCost(estimate.estimated_daily_cost, currency) : "—"}
         subValue={
           estimate.estimated_daily_cost != null
             ? describeEstimateFormula(estimate, currency)
@@ -41,7 +42,7 @@ export const SpendCards = ({ spend, currency }: { spend: ContinuousEvalSpendResp
 };
 
 export const ContinuousEvalSpendCards = ({ evalId }: { evalId: string }) => {
-  const { defaultCurrency } = useDisplaySettings();
+  const { currency } = useDisplaySettings();
   const { data: spend, isLoading } = useContinuousEvalSpend(evalId);
 
   if (isLoading) {
@@ -55,10 +56,10 @@ export const ContinuousEvalSpendCards = ({ evalId }: { evalId: string }) => {
   // Spend is supplementary: if it fails to load or comes back malformed, the rest of the page still works.
   if (!isSpendResponse(spend)) return null;
 
-  return <SpendCards spend={spend} currency={defaultCurrency} />;
+  return <SpendCards spend={spend} currency={currency} />;
 };
 
-export const SpendEstimateText = ({ estimate, currency }: { estimate: ContinuousEvalDailySpendEstimate; currency: string }) => (
+export const SpendEstimateText = ({ estimate, currency }: { estimate: ContinuousEvalDailySpendEstimate; currency: DisplayCurrency }) => (
   <Stack direction="row" sx={{ alignItems: "center", gap: 1, color: "text.secondary" }}>
     <PaidOutlinedIcon fontSize="small" />
     <Typography variant="body2" sx={{ color: "text.secondary" }}>
@@ -66,7 +67,7 @@ export const SpendEstimateText = ({ estimate, currency }: { estimate: Continuous
         <>
           Estimated{" "}
           <Typography component="span" variant="body2" sx={{ color: "text.primary", fontWeight: 600 }}>
-            {formatSpend(estimate.estimated_daily_cost, currency)} per day
+            {formatCost(estimate.estimated_daily_cost, currency)} per day
           </Typography>
           : {describeEstimateFormula(estimate, currency)}
         </>
@@ -88,7 +89,7 @@ type SpendEstimateLineProps = {
 
 // Estimate shown under the evaluator on the create forms; follows the evaluator and sample rate fields.
 export const SpendEstimateLine = ({ taskId, llmEvalName, samplePercent, traceFilter = [] }: SpendEstimateLineProps) => {
-  const { defaultCurrency } = useDisplaySettings();
+  const { currency } = useDisplaySettings();
   const debouncedPercent = useDebouncedValue(samplePercent);
   const debouncedFilter = useDebouncedValue(traceFilter);
   const sampleRate = samplePercentSchema.safeParse(debouncedPercent).success ? percentToSampleRate(debouncedPercent) : undefined;
@@ -110,7 +111,7 @@ export const SpendEstimateLine = ({ taskId, llmEvalName, samplePercent, traceFil
   if (!isSpendEstimate(estimate)) return null;
   return (
     <Stack sx={{ gap: 0.5 }}>
-      <SpendEstimateText estimate={estimate} currency={defaultCurrency} />
+      <SpendEstimateText estimate={estimate} currency={currency} />
       {incompleteCount > 0 && (
         <Typography variant="caption" sx={{ color: "text.secondary" }}>
           {incompleteCount === 1 ? "1 trace filter condition isn't" : `${incompleteCount} trace filter conditions aren't`} filled in yet, so the

@@ -1,7 +1,7 @@
 """add trace_filter to continuous_evals
 
 Revision ID: c4f8a2d6e913
-Revises: b1194cd9c938
+Revises: c3e8a1f5d7b2
 Create Date: 2026-11-06 18:00:00.000000
 
 continuous_evals.trace_filter holds the conditions a trace must meet for the eval
@@ -15,7 +15,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision = "c4f8a2d6e913"
-down_revision = "b1194cd9c938"
+down_revision = "c3e8a1f5d7b2"
 branch_labels = None
 depends_on = None
 

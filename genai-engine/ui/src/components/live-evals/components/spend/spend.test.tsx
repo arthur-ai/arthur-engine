@@ -1,3 +1,4 @@
+import { USD } from "@arthur/shared-components";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -33,19 +34,19 @@ vi.mock("../../hooks/useContinuousEvalSpend", () => ({
 }));
 
 vi.mock("@/contexts/DisplaySettingsContext", () => ({
-  useDisplaySettings: () => ({ defaultCurrency: "USD" }),
+  useDisplaySettings: () => ({ currency: { code: "USD", usdRate: 1, rateDate: null } }),
 }));
 
 describe("SpendCards", () => {
   it("shows the last 24 hours and the daily estimate with its formula", () => {
-    render(<SpendCards spend={spend} currency="USD" />);
+    render(<SpendCards spend={spend} currency={USD} />);
 
     expect(screen.getByText("Last 24 hours")).toBeTruthy();
-    expect(screen.getByText("$0.060000")).toBeTruthy();
+    expect(screen.getByText("$0.06")).toBeTruthy();
     expect(screen.getByText("5 runs")).toBeTruthy();
     expect(screen.getByText("Estimated per day")).toBeTruthy();
-    expect(screen.getByText("$0.040000")).toBeTruthy();
-    expect(screen.getByText("2 traces/day × 50% sampled × $0.040000 per run (last 7 days)")).toBeTruthy();
+    expect(screen.getByText("$0.04")).toBeTruthy();
+    expect(screen.getByText("2 traces/day × 50% sampled × $0.04 per run (last 7 days)")).toBeTruthy();
   });
 
   it("shows zero spend and why there is no estimate", () => {
@@ -57,7 +58,7 @@ describe("SpendCards", () => {
           last_24h_cost: 0,
           estimate: { ...estimate, run_count: 0, average_run_cost: null, estimated_daily_cost: null, unavailable_reason: "no_runs" },
         }}
-        currency="USD"
+        currency={USD}
       />
     );
 
@@ -70,17 +71,17 @@ describe("SpendCards", () => {
 
 describe("SpendEstimateText", () => {
   it("states the estimate and how it was computed", () => {
-    render(<SpendEstimateText estimate={{ ...estimate, sample_rate: 0.25, estimated_daily_cost: 0.02 }} currency="USD" />);
+    render(<SpendEstimateText estimate={{ ...estimate, sample_rate: 0.25, estimated_daily_cost: 0.02 }} currency={USD} />);
 
-    expect(screen.getByText("$0.020000 per day")).toBeTruthy();
-    expect(screen.getByText(/2 traces\/day × 25% sampled × \$0\.040000 per run \(last 7 days\)/)).toBeTruthy();
+    expect(screen.getByText("$0.02 per day")).toBeTruthy();
+    expect(screen.getByText(/2 traces\/day × 25% sampled × \$0\.04 per run \(last 7 days\)/)).toBeTruthy();
   });
 
   it("explains a task without traffic", () => {
     render(
       <SpendEstimateText
         estimate={{ ...estimate, trace_count: 0, traces_per_day: 0, estimated_daily_cost: null, unavailable_reason: "no_traces" }}
-        currency="USD"
+        currency={USD}
       />
     );
 
@@ -104,11 +105,11 @@ describe("malformed spend responses", () => {
 
 describe("trace filter share in the estimate", () => {
   it("states the share of recent traces that match the filter", () => {
-    const text = describeEstimateFormula({ ...estimate, filter_match_share: 0.25, filter_traces_checked: 200 }, "USD");
-    expect(text).toBe("2 traces/day × 50% sampled × 25% match the filter (of 200 recent traces) × $0.040000 per run (last 7 days)");
+    const text = describeEstimateFormula({ ...estimate, filter_match_share: 0.25, filter_traces_checked: 200 }, USD);
+    expect(text).toBe("2 traces/day × 50% sampled × 25% match the filter (of 200 recent traces) × $0.04 per run (last 7 days)");
   });
 
   it("leaves it out without a filter", () => {
-    expect(describeEstimateFormula(estimate, "USD")).not.toContain("match the filter");
+    expect(describeEstimateFormula(estimate, USD)).not.toContain("match the filter");
   });
 });
