@@ -64,6 +64,8 @@ from discovery.network.cloudwatch_logs.connector import VENDOR as CLOUDWATCH_LOG
 from discovery.network.cloudwatch_logs.connector import CloudWatchLogsConnector
 from discovery.network.gcp_logging.connector import VENDOR as GCP_NETWORK_VENDOR
 from discovery.network.gcp_logging.connector import GcpNetworkConnector
+from discovery.network.kong.connector import VENDOR as KONG_VENDOR
+from discovery.network.kong.connector import KongConnector
 from discovery.network.litellm.connector import VENDOR as LITELLM_VENDOR
 from discovery.network.litellm.connector import LiteLLMConnector
 from discovery.siem.elastic_security.connector import VENDOR as ELASTIC_SECURITY_VENDOR
@@ -103,15 +105,16 @@ def standalone_connectors() -> dict[str, DiscoveryConnectorFactory]:
     sources that only make sense without one.
 
     `local` reads one machine's endpoint collector output from a folder someone mounted
-    into the engine, which a data-plane engine never has. `azure_api_management` and
-    `gcp_agent_registry` report MCP servers and no agents, which the Platform has
-    nowhere to put. A new dict on every call, as `source_connectors()` is.
+    into the engine, which a data-plane engine never has. `azure_api_management`,
+    `gcp_agent_registry` and `kong` report MCP servers and no agents, which the
+    Platform has nowhere to put. A new dict on every call, as `source_connectors()` is.
     """
     return {
         **source_connectors(),
         LOCAL_VENDOR: LocalConnector,
         AZURE_API_MANAGEMENT_VENDOR: AzureApiManagementConnector,
         GCP_AGENT_REGISTRY_VENDOR: GcpAgentRegistryConnector,
+        KONG_VENDOR: KongConnector,
     }
 
 
@@ -139,6 +142,8 @@ __all__ = [
     "AZURE_API_MANAGEMENT_VENDOR",
     "GcpAgentRegistryConnector",
     "GCP_AGENT_REGISTRY_VENDOR",
+    "KongConnector",
+    "KONG_VENDOR",
     "JamfConnector",
     "JAMF_VENDOR",
     "ComputeEngineConnector",
