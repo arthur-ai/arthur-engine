@@ -1,3 +1,4 @@
+import { formatCost, type DisplayCurrency } from "@arthur/shared-components";
 import CloseIcon from "@mui/icons-material/Close";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import HistoryIcon from "@mui/icons-material/History";
@@ -24,7 +25,6 @@ import { useNavigate, useParams } from "react-router";
 import { useDisplaySettings } from "@/contexts/DisplaySettingsContext";
 import { useRagNotebookHistoryWithPolling } from "@/hooks/useRagNotebooks";
 import type { RagExperimentSummary } from "@/lib/api-client/api-client";
-import { formatCurrency } from "@/utils/formatters";
 import { getStatusChipSx } from "@/utils/statusChipStyles";
 
 interface RagExperimentHistorySidebarProps {
@@ -56,11 +56,11 @@ interface ExperimentItemProps {
   isExpanded: boolean;
   onToggle: () => void;
   onNavigate: () => void;
-  defaultCurrency: string;
+  currency: DisplayCurrency;
   timezone: string;
 }
 
-const ExperimentItem: React.FC<ExperimentItemProps> = ({ experiment, isExpanded, onToggle, onNavigate, defaultCurrency, timezone }) => {
+const ExperimentItem: React.FC<ExperimentItemProps> = ({ experiment, isExpanded, onToggle, onNavigate, currency, timezone }) => {
   const isRunning = experiment.status === "running" || experiment.status === "queued";
   const progress = experiment.total_rows > 0 ? Math.round((experiment.completed_rows / experiment.total_rows) * 100) : 0;
 
@@ -91,13 +91,28 @@ const ExperimentItem: React.FC<ExperimentItemProps> = ({ experiment, isExpanded,
             }
             secondary={
               <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: 0.5 }}>
-                <Typography variant="caption" color="text.secondary">
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: "text.secondary",
+                  }}
+                >
                   {formatRelativeTime(experiment.created_at, timezone)}
                 </Typography>
-                <Typography variant="caption" color="text.secondary">
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: "text.secondary",
+                  }}
+                >
                   •
                 </Typography>
-                <Typography variant="caption" color="text.secondary">
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: "text.secondary",
+                  }}
+                >
                   {experiment.rag_configs?.length || 0} configs
                 </Typography>
               </Box>
@@ -112,10 +127,20 @@ const ExperimentItem: React.FC<ExperimentItemProps> = ({ experiment, isExpanded,
           {isRunning && (
             <Box sx={{ mb: 2 }}>
               <Box sx={{ display: "flex", justifyContent: "space-between", mb: 0.5 }}>
-                <Typography variant="caption" color="text.secondary">
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: "text.secondary",
+                  }}
+                >
                   Progress
                 </Typography>
-                <Typography variant="caption" color="text.secondary">
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: "text.secondary",
+                  }}
+                >
                   {experiment.completed_rows} / {experiment.total_rows} rows
                 </Typography>
               </Box>
@@ -126,7 +151,12 @@ const ExperimentItem: React.FC<ExperimentItemProps> = ({ experiment, isExpanded,
           {/* Experiment details */}
           <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 1, mb: 2 }}>
             <Box>
-              <Typography variant="caption" color="text.secondary">
+              <Typography
+                variant="caption"
+                sx={{
+                  color: "text.secondary",
+                }}
+              >
                 Dataset
               </Typography>
               <Typography variant="body2" sx={{ fontWeight: 500 }}>
@@ -134,7 +164,12 @@ const ExperimentItem: React.FC<ExperimentItemProps> = ({ experiment, isExpanded,
               </Typography>
             </Box>
             <Box>
-              <Typography variant="caption" color="text.secondary">
+              <Typography
+                variant="caption"
+                sx={{
+                  color: "text.secondary",
+                }}
+              >
                 Total Rows
               </Typography>
               <Typography variant="body2" sx={{ fontWeight: 500 }}>
@@ -143,11 +178,16 @@ const ExperimentItem: React.FC<ExperimentItemProps> = ({ experiment, isExpanded,
             </Box>
             {experiment.total_cost && (
               <Box>
-                <Typography variant="caption" color="text.secondary">
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: "text.secondary",
+                  }}
+                >
                   Total Cost
                 </Typography>
                 <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                  {formatCurrency(parseFloat(experiment.total_cost), defaultCurrency)}
+                  {formatCost(parseFloat(experiment.total_cost), currency)}
                 </Typography>
               </Box>
             )}
@@ -156,7 +196,14 @@ const ExperimentItem: React.FC<ExperimentItemProps> = ({ experiment, isExpanded,
           {/* RAG Configs */}
           {experiment.rag_configs && experiment.rag_configs.length > 0 && (
             <Box sx={{ mb: 2 }}>
-              <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 0.5 }}>
+              <Typography
+                variant="caption"
+                sx={{
+                  color: "text.secondary",
+                  display: "block",
+                  mb: 0.5,
+                }}
+              >
                 RAG Configurations
               </Typography>
               <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
@@ -187,7 +234,7 @@ const ExperimentItem: React.FC<ExperimentItemProps> = ({ experiment, isExpanded,
 export const RagExperimentHistorySidebar: React.FC<RagExperimentHistorySidebarProps> = ({ open, onClose, notebookId, onExperimentSelect }) => {
   const navigate = useNavigate();
   const { id: taskId } = useParams<{ id: string }>();
-  const { defaultCurrency, timezone } = useDisplaySettings();
+  const { currency, timezone } = useDisplaySettings();
   const { experiments, hasRunningExperiments, isLoading, refetch } = useRagNotebookHistoryWithPolling(notebookId ?? undefined);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
@@ -248,7 +295,12 @@ export const RagExperimentHistorySidebar: React.FC<RagExperimentHistorySidebarPr
       {/* Content */}
       {!notebookId ? (
         <Box sx={{ p: 3, textAlign: "center" }}>
-          <Typography variant="body2" color="text.secondary">
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+            }}
+          >
             Save your notebook to track experiment history.
           </Typography>
         </Box>
@@ -261,7 +313,12 @@ export const RagExperimentHistorySidebar: React.FC<RagExperimentHistorySidebarPr
           <Typography variant="body1" sx={{ mb: 1 }}>
             No experiments yet
           </Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+            }}
+          >
             Click "Run Experiment" to create your first experiment from this notebook.
           </Typography>
         </Box>
@@ -274,7 +331,7 @@ export const RagExperimentHistorySidebar: React.FC<RagExperimentHistorySidebarPr
               isExpanded={expandedId === experiment.id}
               onToggle={() => handleToggleExpand(experiment.id)}
               onNavigate={() => handleNavigateToExperiment(experiment.id)}
-              defaultCurrency={defaultCurrency}
+              currency={currency}
               timezone={timezone}
             />
           ))}
@@ -295,7 +352,12 @@ export const RagExperimentHistorySidebar: React.FC<RagExperimentHistorySidebarPr
           }}
         >
           <CircularProgress size={16} />
-          <Typography variant="caption" color="primary.main">
+          <Typography
+            variant="caption"
+            sx={{
+              color: "primary.main",
+            }}
+          >
             Experiment in progress...
           </Typography>
         </Box>

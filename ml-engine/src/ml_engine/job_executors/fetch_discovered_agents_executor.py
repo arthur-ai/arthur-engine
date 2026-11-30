@@ -10,6 +10,10 @@ Each fetch then also uploads every task on the engine that no discovery source h
 reported, such as an agent GenAI Engine only knows from its traces or one created by
 hand: no source's own walk will ever carry those, so they ride along with every scan.
 
+A fetch with no source is a task sync, asked for from the Platform: it uploads only
+those unreported tasks, as a light listing that reads no spans, so an engine no source
+is configured on still lists every task it holds, with each one's activity.
+
 Tasks are the seam between the two jobs, so everything this uploads carries a
 `task_id` by construction. Running it twice over the same window uploads the same
 agents twice: task identity is stable across scans (D-08) and the Platform upserts on
@@ -32,7 +36,11 @@ from arthur_client.api_bindings import (
     RejectedAgent,
     ToxicityConfig,
 )
-from arthur_common.models.agent_governance_schemas import CREATION_SOURCE_TYPE_BY_CLASS
+from arthur_common.models.agent_governance_schemas import (
+    CREATION_SOURCE_TYPE_BY_CLASS,
+    IdentityBasis,
+    NetworkCallerKind,
+)
 from genai_client import (
     ApiClient,
     Configuration,
@@ -40,6 +48,8 @@ from genai_client import (
     TasksApi,
 )
 
+from discovery import corroborating_vendors
+from job_executors.discovery_scan import corroborated_candidates
 from job_log_exporter import REPORT_AS_JOB_ERROR
 
 # Tasks per GET, and so agents per PUT. Well under GenAI Engine's own cap of 1,000:
@@ -112,6 +122,9 @@ class FetchDiscoveredAgentsExecutor:
         """
         workspace_id = str(job_spec.workspace_id)
         data_plane_id = str(job_spec.data_plane_id)
+        if job_spec.discovery_source_id is None:
+            self._sync_tasks(workspace_id, data_plane_id)
+            return
         source_id = str(job_spec.discovery_source_id)
         window = (
             f"reported since {job_spec.reported_since.isoformat()}"
@@ -127,12 +140,7 @@ class FetchDiscoveredAgentsExecutor:
             },
         )
 
-        with ApiClient(
-            Configuration(
-                host=self.genai_engine_url,
-                access_token=self.genai_engine_api_key,
-            ),
-        ) as api_client:
+        with self._genai_engine_client() as api_client:
             tasks_api = TasksApi(api_client)
             uploaded = self._upload_walk(
                 tasks_api,
@@ -167,6 +175,43 @@ class FetchDiscoveredAgentsExecutor:
             },
         )
 
+    def _sync_tasks(self, workspace_id: str, data_plane_id: str) -> None:
+        """Upload every task no source has reported, reading no spans.
+
+        Spans are what make a walk of thousands of busy tasks slow, and the Platform
+        keeps the tools, sub-agents and models an earlier fetch found when an upload
+        leaves them out.
+        """
+        self.logger.info(
+            "Syncing the tasks no discovery source reported",
+            extra={"workspace_id": workspace_id, "data_plane_id": data_plane_id},
+        )
+        with self._genai_engine_client() as api_client:
+            uploaded = self._upload_walk(
+                TasksApi(api_client),
+                workspace_id,
+                data_plane_id,
+                source_id=None,
+                reported_since=None,
+                unreported=True,
+                include_span_details=False,
+            )
+        self.logger.info(
+            f"Uploaded {uploaded} agent(s) no discovery source reported",
+            extra={
+                "workspace_id": workspace_id,
+                "num_unreported_upserted": uploaded,
+            },
+        )
+
+    def _genai_engine_client(self) -> ApiClient:
+        return ApiClient(
+            Configuration(
+                host=self.genai_engine_url,
+                access_token=self.genai_engine_api_key,
+            ),
+        )
+
     def _upload_walk(
         self,
         tasks_api: TasksApi,
@@ -175,6 +220,7 @@ class FetchDiscoveredAgentsExecutor:
         source_id: Optional[str],
         reported_since: Any,
         unreported: Optional[bool],
+        include_span_details: bool = True,
     ) -> int:
         """Walk one agent-tasks query by cursor, uploading each page as it arrives.
 
@@ -191,6 +237,7 @@ class FetchDiscoveredAgentsExecutor:
                     unreported=unreported,
                     after_task_id=after_task_id,
                     page_size=self.page_size,
+                    include_span_details=include_span_details,
                     _request_timeout=AGENT_TASKS_TIMEOUT_SECONDS,
                 )
             )
@@ -350,10 +397,15 @@ def enriched_task_to_agent(
         "is_autocreated": task_dict.get("is_autocreated", True),
         "rules": task_dict.get("rules") or [],
         "last_fetched": task_dict.get("last_fetched"),
-        "tools": task_dict.get("tools") or [],
-        "sub_agents": task_dict.get("sub_agents") or [],
-        "llm_models": task_dict.get("models") or [],
-        "data_sources": task_dict.get("data_sources") or [],
+        # Null from a listing that read no spans. The Platform keeps the ones it has for
+        # a null rather than clearing them.
+        "tools": task_dict.get("tools"),
+        "sub_agents": task_dict.get("sub_agents"),
+        "llm_models": task_dict.get("models"),
+        "data_sources": task_dict.get("data_sources"),
+        "trace_count": task_dict.get("trace_count"),
+        "inference_count": task_dict.get("inference_count"),
+        "last_activity_at": task_dict.get("last_activity_at"),
     }
     if discovery_source_id is not None:
         evidence = source_evidence(task_dict, discovery_source_id)
@@ -391,8 +443,11 @@ def source_evidence(
     the Platform derives it from the sightings it receives, and `visibility` is graded
     there too, so the value sent only satisfies the schema.
 
-    The task's observations belong to the record it was created from, which may be
-    another source's: that record is picked among every source's records, and the
+    Each record carries what its latest report saw -- its version, and the version
+    before that one changed -- as its entry serves them. An entry stored before GenAI
+    Engine kept them serves none, and then the task's creation source is the only place
+    they can be read: what the record the task was created from saw when it was. That
+    record may be another source's: it is picked among every source's records, and the
     observations go on it only if it is one of this source's.
     """
     task_creation_source = task_dict.get("creation_source") or {}
@@ -412,13 +467,16 @@ def source_evidence(
             or last_seen is None
         ):
             continue
+        creation_source = {
+            "type": creation_type,
+            "vendor": entry.get("vendor"),
+            "address": entry.get("address"),
+        }
+        if entry.get("observations"):
+            creation_source["observations"] = entry["observations"]
         records.append(
             {
-                "creation_source": {
-                    "type": creation_type,
-                    "vendor": entry.get("vendor"),
-                    "address": entry.get("address"),
-                },
+                "creation_source": creation_source,
                 "external_id": external_id,
                 "visibility": "limited",
                 "last_seen": last_seen,
@@ -429,14 +487,20 @@ def source_evidence(
     evidence = [
         record for record in records if str(record["source_id"]) == discovery_source_id
     ]
+    for record in evidence:
+        basis = _identity_basis(record["creation_source"], task_creation_source)
+        if basis is not None:
+            record["creation_source"]["identity_basis"] = basis
 
-    # What the source observed is carried by the record the task was created from, so
-    # only that record's evidence can say it.
+    # The creation source's observations stand in only where the entry served none: they
+    # are what the first report saw, and the record the task was created from is the
+    # only one they speak for.
     observations = task_creation_source.get("observations")
     origin = _creation_record(records, task_creation_source)
     if (
         observations is not None
         and origin is not None
+        and "observations" not in origin["creation_source"]
         and any(record is origin for record in evidence)
     ):
         origin["creation_source"]["observations"] = observations
@@ -450,6 +514,41 @@ _CREATION_SOURCE_TYPES: dict[str, str] = {
     source_class.value: type_tag
     for source_class, type_tag in CREATION_SOURCE_TYPE_BY_CLASS.items()
 }
+
+# What a gateway caller record of each kind rests on when the kind alone says. An agent
+# id may be registered or only claimed, which only the record itself said.
+_BASIS_OF_CALLER_KIND = {
+    NetworkCallerKind.VIRTUAL_KEY.value: IdentityBasis.CREDENTIAL.value,
+    NetworkCallerKind.CONSUMER.value: IdentityBasis.CREDENTIAL.value,
+    NetworkCallerKind.CLIENT_ADDRESS.value: IdentityBasis.CLIENT_ADDRESS.value,
+}
+_CALLER_KINDS = frozenset(_BASIS_OF_CALLER_KIND) | {NetworkCallerKind.AGENT_ID.value}
+
+
+def _identity_basis(
+    creation_source: dict[str, Any],
+    task_creation_source: dict[str, Any],
+) -> Optional[str]:
+    """A gateway caller record's identity basis, which provenance does not carry and
+    the Platform requires on one.
+
+    The task's own creation source says it when it is this record. Otherwise the kind
+    does, and an agent id falls back to `claimed_agent`, which never claims more than
+    the record could.
+    """
+    kind = (creation_source.get("address") or {}).get("resource_kind")
+    if kind not in _CALLER_KINDS:
+        return None
+    task_basis = task_creation_source.get("identity_basis")
+    if task_basis and _same_place(
+        creation_source,
+        task_creation_source,
+        _IDENTITY_FIELDS,
+    ):
+        # The generated client's enum member: str() of one is its qualified name.
+        return str(getattr(task_basis, "value", task_basis))
+    return _BASIS_OF_CALLER_KIND.get(kind, IdentityBasis.CLAIMED_AGENT.value)
+
 
 # Address fields that say which record an entry is, most specific last. Never the
 # query, which a source config can have edited since the task was created.
@@ -469,16 +568,38 @@ def _creation_record(
     which changes when that route is uninstalled though the record does not. An
     ambiguous match names no record, since observations on the wrong one are worse than
     none.
+
+    Corroborations are never candidates. One never creates a task, yet it shares its
+    agent record's instance, and once that record's address has moved off the route the
+    task was created from, the corroboration of that route still holds the task's
+    address.
     """
+    candidates = _agent_records(evidence)
     for fields in (_IDENTITY_FIELDS, _IDENTITY_FIELDS[:1]):
         matches = [
             record
-            for record in evidence
+            for record in candidates
             if _same_place(record["creation_source"], task_creation_source, fields)
         ]
         if matches:
             return matches[0] if len(matches) == 1 else None
     return None
+
+
+def _agent_records(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """`records` less the corroborations: a record of a vendor that corroborates whose
+    `external_id` extends another of the same source's."""
+    named = {(record["source_id"], record["external_id"]) for record in records}
+    vendors = corroborating_vendors()
+    return [
+        record
+        for record in records
+        if record["creation_source"]["vendor"] not in vendors
+        or not any(
+            (record["source_id"], candidate) in named
+            for candidate in corroborated_candidates(record["external_id"])
+        )
+    ]
 
 
 def _same_place(

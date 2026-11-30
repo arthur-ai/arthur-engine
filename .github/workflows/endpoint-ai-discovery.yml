@@ -1,8 +1,8 @@
 name: Endpoint AI Discovery CI
 
-# lint.sh READS both collectors; the macOS and Linux jobs RUN them. Both are needed: a static
-# check cannot catch a shell bug that only fires on a real machine, and the deployable is bash
-# against a stock system.
+# lint.sh READS every collector; the macOS, Linux and Windows jobs RUN them. Both are needed: a
+# static check cannot catch a shell bug that only fires on a real machine, and the deployable
+# is bash, or on Windows PowerShell, against a stock system.
 #
 # The queries, the runner and the Docker guard are vendored at a pinned ref and tested by
 # upstream. Do not re-create that suite here.
@@ -12,15 +12,19 @@ on:
     paths:
       - 'integrations/endpoint-ai-discovery/**'
       - '.github/workflows/endpoint-ai-discovery.yml'
-      # lint.sh holds the EC2 reporter's wire format to the reader's.
+      # lint.sh holds the EC2 reporter's wire format to the reader's, and the template's member
+      # role to the calls the reader makes and the role name the connector defaults to.
       - 'ml-engine/src/ml_engine/discovery/cloud/ec2/client.py'
+      - 'ml-engine/src/ml_engine/discovery/cloud/ec2/connector.py'
   push:
     branches: [dev, main]
     paths:
       - 'integrations/endpoint-ai-discovery/**'
       - '.github/workflows/endpoint-ai-discovery.yml'
-      # lint.sh holds the EC2 reporter's wire format to the reader's.
+      # lint.sh holds the EC2 reporter's wire format to the reader's, and the template's member
+      # role to the calls the reader makes and the role name the connector defaults to.
       - 'ml-engine/src/ml_engine/discovery/cloud/ec2/client.py'
+      - 'ml-engine/src/ml_engine/discovery/cloud/ec2/connector.py'
   workflow_dispatch:
 
 # Read-only, and not left in the checkout. The macOS job runs the checked-out
@@ -49,6 +53,11 @@ jobs:
       - name: test/lint.sh
         run: test/lint.sh
 
+      # CloudFormation's own schema on the template as committed: resource types, properties,
+      # intrinsic functions, conditions and rules. A placeholder is a plain string to it.
+      - name: cfn-lint
+        run: pipx run --spec cfn-lint==1.58.0 cfn-lint deploy/arthur-ai-discovery.cfn.yaml
+
       # The Compute Engine reporter against a fake metadata server built from measured
       # answers. No osquery: the collector is a stub, and the question is what is published.
       - name: test/run-guest-attributes.sh
@@ -71,6 +80,20 @@ jobs:
           [ "$status" -eq 1 ] || { echo "::error::expected exit 1 on Linux, got $status"; exit 1; }
           case "$out" in
             *discovery-darwin.sql*) echo "ok: refused, naming the artifact it carries" ;;
+            *) echo "::error::the refusal does not name the cause"; exit 1 ;;
+          esac
+
+      # The Windows build is PowerShell, which runs here as PowerShell 7. It must refuse by
+      # name too, where every branch of the pack it carries would otherwise fail.
+      - name: The Windows collector refuses to run off Windows, and says why
+        run: |
+          set +e
+          out="$(pwsh -NoProfile -NonInteractive -File dist/collect-windows.ps1 2>&1)"; status=$?
+          set -e
+          echo "$out"
+          [ "$status" -eq 1 ] || { echo "::error::expected exit 1 on Linux, got $status"; exit 1; }
+          case "$out" in
+            *discover.ps1*) echo "ok: refused, naming the runner it carries" ;;
             *) echo "::error::the refusal does not name the cause"; exit 1 ;;
           esac
 
@@ -204,7 +227,7 @@ jobs:
 
       # A hosted runner has no Docker, so the container branch reports `absent` and the
       # 15s cold-ping bound is never reached. Daemon states are upstream's
-      # test/docker_states.sh.
+      # osquery/test/docker_states.sh.
       - name: What this job did not prove
         run: |
           echo "no Docker on a hosted runner, so the container branch reported absent"
@@ -236,3 +259,67 @@ jobs:
       # under systemd against the fake metadata server, and removes them again.
       - name: test/run-systemd.sh
         run: sudo -n env ARTHUR_TEST_INSTALLS_UNITS=1 test/run-systemd.sh
+
+      # The EC2 install script as a stack ships it, run twice as root under sh -- dash here, as
+      # on every Ubuntu instance -- against this checkout over file://. Rendered first, as the
+      # runner: git refuses root a checkout it does not own.
+      - name: test/run-ec2-install.sh
+        run: |
+          tools/render-cfn-template.sh HEAD > "$RUNNER_TEMP/arthur-ai-discovery.cfn.yaml"
+          sudo -n env ARTHUR_TEST_INSTALLS_UNITS=1 test/run-ec2-install.sh "$RUNNER_TEMP/arthur-ai-discovery.cfn.yaml"
+
+  collector-windows:
+    name: The Windows deployable, run on Windows
+    # Windows Server 2025, which is what GitHub hosts. A Windows 11 laptop is not covered here.
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Install osquery
+        shell: powershell
+        run: |
+          $msi = "$env:RUNNER_TEMP\osquery.msi"
+          curl.exe --retry 3 --retry-all-errors --retry-delay 5 -fsSL -o $msi "https://pkg.osquery.io/windows/osquery-$env:OSQUERY_VERSION.msi"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $p = Start-Process msiexec.exe -Wait -PassThru -ArgumentList "/i `"$msi`" /qn /norestart /l*v `"$env:RUNNER_TEMP\msi.log`""
+          if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\msi.log" -Tail 40; exit 1 }
+          & "$env:ProgramFiles\osquery\osqueryi.exe" --version
+        env:
+          OSQUERY_VERSION: 5.23.1
+
+      # `shell: powershell` is Windows PowerShell 5.1, the one every supported Windows ships,
+      # and the test starts each collector under the PowerShell running it. As an
+      # administrator, which a hosted runner is. ~30s.
+      - name: test/run-collector.ps1
+        shell: powershell
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File test\run-collector.ps1
+          exit $LASTEXITCODE
+
+      # AGAIN IN CONSTRAINEDLANGUAGE MODE, which is what an unsigned script gets where AppLocker
+      # or WDAC is enforced. __PSLockdownPolicy is the test switch PowerShell reads from the
+      # machine's environment when it starts, so the test and every collector it starts run
+      # in that mode. Asserted first: a step that stayed in FullLanguage would prove nothing.
+      - name: test/run-collector.ps1, in ConstrainedLanguage mode
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $code = 1
+          # Set inside the try, so nothing can leave the machine in this mode.
+          try {
+            [Environment]::SetEnvironmentVariable('__PSLockdownPolicy', '4', 'Machine')
+            $env:__PSLockdownPolicy = '4'
+            $mode = powershell.exe -NoProfile -Command '$ExecutionContext.SessionState.LanguageMode'
+            if ($mode -ne 'ConstrainedLanguage') {
+              Write-Host "::error::PowerShell started in $mode mode, so this step would prove nothing"
+            } else {
+              powershell.exe -NoProfile -ExecutionPolicy Bypass -File test\run-collector.ps1
+              $code = $LASTEXITCODE
+            }
+          } finally {
+            [Environment]::SetEnvironmentVariable('__PSLockdownPolicy', $null, 'Machine')
+            Remove-Item Env:\__PSLockdownPolicy -ErrorAction SilentlyContinue
+          }
+          exit $code

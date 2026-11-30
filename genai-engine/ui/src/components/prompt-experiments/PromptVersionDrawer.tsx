@@ -1,4 +1,4 @@
-import { MustacheHighlightedTextField } from "@arthur/shared-components";
+import { MustacheHighlightedTextField, formatCost } from "@arthur/shared-components";
 import CloseIcon from "@mui/icons-material/Close";
 import OpenInFullIcon from "@mui/icons-material/OpenInFull";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
@@ -34,7 +34,7 @@ import { usePrompt } from "@/components/prompts-management/hooks/usePrompt";
 import { useDisplaySettings } from "@/contexts/DisplaySettingsContext";
 import { usePromptVersionResults } from "@/hooks/usePromptExperiments";
 import { EvalExecution, OpenAIMessageInput, LLMToolInput } from "@/lib/api-client/api-client";
-import { formatCurrency, formatDateInTimezone } from "@/utils/formatters";
+import { formatDateInTimezone } from "@/utils/formatters";
 
 interface EvalResult {
   eval_name: string;
@@ -84,7 +84,7 @@ export const PromptVersionDrawer: React.FC<PromptVersionDrawerProps> = ({
   datasetId,
   datasetVersion,
 }) => {
-  const { defaultCurrency, timezone, use24Hour } = useDisplaySettings();
+  const { currency, timezone, use24Hour } = useDisplaySettings();
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
@@ -230,9 +230,11 @@ export const PromptVersionDrawer: React.FC<PromptVersionDrawerProps> = ({
       anchor="right"
       open={open}
       onClose={onClose}
-      PaperProps={{
-        sx: {
-          width: "95%",
+      slotProps={{
+        paper: {
+          sx: {
+            width: "95%",
+          },
         },
       }}
     >
@@ -297,7 +299,13 @@ export const PromptVersionDrawer: React.FC<PromptVersionDrawerProps> = ({
                   </Button>
                 </Box>
                 <Box>
-                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      color: "text.secondary",
+                      fontWeight: 500,
+                    }}
+                  >
                     Created At
                   </Typography>
                   <Typography variant="body2" className="text-gray-900 dark:text-gray-100">
@@ -305,7 +313,13 @@ export const PromptVersionDrawer: React.FC<PromptVersionDrawerProps> = ({
                   </Typography>
                 </Box>
                 <Box>
-                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      color: "text.secondary",
+                      fontWeight: 500,
+                    }}
+                  >
                     Model
                   </Typography>
                   <Typography variant="body2" className="text-gray-900 dark:text-gray-100 font-mono">
@@ -313,7 +327,13 @@ export const PromptVersionDrawer: React.FC<PromptVersionDrawerProps> = ({
                   </Typography>
                 </Box>
                 <Box>
-                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      color: "text.secondary",
+                      fontWeight: 500,
+                    }}
+                  >
                     Provider
                   </Typography>
                   <Typography variant="body2" className="text-gray-900 dark:text-gray-100">
@@ -321,7 +341,13 @@ export const PromptVersionDrawer: React.FC<PromptVersionDrawerProps> = ({
                   </Typography>
                 </Box>
                 <Box>
-                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      color: "text.secondary",
+                      fontWeight: 500,
+                    }}
+                  >
                     Messages
                   </Typography>
                   <Typography variant="body2" className="text-gray-900 dark:text-gray-100">
@@ -516,7 +542,7 @@ export const PromptVersionDrawer: React.FC<PromptVersionDrawerProps> = ({
                             </TableCell>
                             <TableCell align="right">
                               <Typography variant="body2" className="font-mono text-xs">
-                                {formatCurrency(parseFloat(result.total_cost || "0"), defaultCurrency)}
+                                {formatCost(parseFloat(result.total_cost || "0"), currency)}
                               </Typography>
                             </TableCell>
                           </TableRow>
@@ -570,7 +596,13 @@ export const PromptVersionDrawer: React.FC<PromptVersionDrawerProps> = ({
                 </Typography>
                 <Box className="grid grid-cols-2 md:grid-cols-3 gap-4 p-4 bg-gray-50 dark:bg-gray-800 rounded">
                   <Box>
-                    <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        color: "text.secondary",
+                        fontWeight: 500,
+                      }}
+                    >
                       Model
                     </Typography>
                     <Typography variant="body2" className="text-gray-900 dark:text-gray-100 font-mono">
@@ -578,7 +610,13 @@ export const PromptVersionDrawer: React.FC<PromptVersionDrawerProps> = ({
                     </Typography>
                   </Box>
                   <Box>
-                    <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        color: "text.secondary",
+                        fontWeight: 500,
+                      }}
+                    >
                       Provider
                     </Typography>
                     <Typography variant="body2" className="text-gray-900 dark:text-gray-100 font-mono">
@@ -587,7 +625,13 @@ export const PromptVersionDrawer: React.FC<PromptVersionDrawerProps> = ({
                   </Box>
                   {prompt.config?.temperature !== undefined && (
                     <Box>
-                      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                      <Typography
+                        variant="caption"
+                        sx={{
+                          color: "text.secondary",
+                          fontWeight: 500,
+                        }}
+                      >
                         Temperature
                       </Typography>
                       <Typography variant="body2" className="text-gray-900 dark:text-gray-100 font-mono">
@@ -597,7 +641,13 @@ export const PromptVersionDrawer: React.FC<PromptVersionDrawerProps> = ({
                   )}
                   {prompt.config?.max_tokens !== undefined && (
                     <Box>
-                      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                      <Typography
+                        variant="caption"
+                        sx={{
+                          color: "text.secondary",
+                          fontWeight: 500,
+                        }}
+                      >
                         Max Tokens
                       </Typography>
                       <Typography variant="body2" className="text-gray-900 dark:text-gray-100 font-mono">

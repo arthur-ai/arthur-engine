@@ -47,6 +47,7 @@ from utils.constants import (
     SPAN_KIND_LLM,
     UNMAPPED_TASK_ID,
 )
+from utils.token_count import TOKEN_COST_FIELDS
 from utils.trace import validate_span_version
 
 logger = logging.getLogger(__name__)
@@ -198,7 +199,7 @@ class SpanQueryService:
         filters: TraceQuerySchema,
     ) -> Select[Tuple[DatabaseTraceMetadata]]:
         """
-        Build a single query that combines all filtering logic using JOINs.
+        Build a single query that combines all trace-level and span-level filtering logic.
         This implements the trace-based filtering pattern from the TDD.
         """
         # Validate filter compatibility first
@@ -218,11 +219,10 @@ class SpanQueryService:
         # Apply trace-level filters (fast indexed operations)
         query = self._apply_trace_level_filters(query, filters)
 
-        # Apply span-level filters using optimized JOINs and EXISTS
         if self.filter_service.has_span_level_filters(filters):
-            query = self._apply_span_level_filters_with_joins(query, filters)
+            query = self._apply_span_level_filters_with_exists(query, filters)
 
-        # Prevent duplicate rows from JOINs
+        # Prevent duplicate rows from the annotation JOIN
         query = query.distinct()
 
         return query
@@ -368,24 +368,40 @@ class SpanQueryService:
 
         return query
 
-    def _apply_span_level_filters_with_joins(
+    def _trace_has_span(
+        self,
+        filters: TraceQuerySchema,
+        *conditions: ColumnElement[bool],
+    ) -> ColumnElement[bool]:
+        """EXISTS clause matching traces that contain a span satisfying all conditions."""
+        return exists(
+            select(1)
+            .select_from(DatabaseSpan)
+            .where(
+                DatabaseSpan.trace_id == DatabaseTraceMetadata.trace_id,
+                DatabaseSpan.task_id.in_(filters.task_ids),
+                *conditions,
+            )
+            # Explicit so spans is never auto-correlated away when the outer
+            # query also selects from it
+            .correlate(DatabaseTraceMetadata),
+        )
+
+    def _apply_span_level_filters_with_exists(
         self,
         query: Select[Tuple[DatabaseTraceMetadata]],
         filters: TraceQuerySchema,
     ) -> Select[Tuple[DatabaseTraceMetadata]]:
         """
-        Apply span-level filters using optimized JOINs for simple filters and EXISTS for metrics.
+        Apply span-level filters as EXISTS clauses so each trace appears at most once.
 
-        Strategy:
-        - Simple span filters (tool_name, span_types): Use JOINs
-        - Metric filters: Use EXISTS clauses
-        - Multiple span types: Use OR logic with proper grouping
-        - Span name filters: Applied via EXISTS clause to work with trace-based queries
+        Each filter matches traces containing at least one span that satisfies it:
+        - Span name, span ID and status filters: one EXISTS each
+        - Span types: one EXISTS with OR logic across types, each grouped with its type-specific filters
+        - Metric filters: EXISTS clauses joining spans with metric results
         """
         span_types = self.filter_service.auto_detect_span_types(filters)
 
-        # Apply span name filters even when no span_types are detected
-        # Use EXISTS clause to filter traces that contain matching spans
         span_name_conditions = []
         if filters.span_name:
             # EQUALS operator does exact match
@@ -397,63 +413,36 @@ class SpanQueryService:
             )
 
         if span_name_conditions:
-            # Use EXISTS to find traces containing spans with matching names
-            # Combine multiple span_name conditions with AND (both must match)
-            span_name_exists = exists(
-                select(1)
-                .select_from(DatabaseSpan)
-                .where(
-                    and_(
-                        DatabaseSpan.trace_id == DatabaseTraceMetadata.trace_id,
-                        DatabaseSpan.task_id.in_(filters.task_ids),
-                        *span_name_conditions,  # AND all conditions together
-                    ),
-                ),
-            )
-            query = query.where(span_name_exists)
+            # Both span name conditions must match the same span
+            query = query.where(self._trace_has_span(filters, *span_name_conditions))
 
-        # Apply span_ids filter even when no span_types are detected
-        # Use EXISTS clause to filter traces that contain spans with matching IDs
         if filters.span_ids:
-            span_ids_exists = exists(
-                select(1)
-                .select_from(DatabaseSpan)
-                .where(
-                    and_(
-                        DatabaseSpan.trace_id == DatabaseTraceMetadata.trace_id,
-                        DatabaseSpan.task_id.in_(filters.task_ids),
-                        DatabaseSpan.span_id.in_(filters.span_ids),
-                    ),
+            query = query.where(
+                self._trace_has_span(
+                    filters,
+                    DatabaseSpan.span_id.in_(filters.span_ids),
                 ),
             )
-            query = query.where(span_ids_exists)
 
-        # Apply status_code filter even when no span_types are detected
-        # Use EXISTS clause to filter traces that contain spans with matching status codes
         if filters.status_code:
-            status_code_exists = exists(
-                select(1)
-                .select_from(DatabaseSpan)
-                .where(
-                    and_(
-                        DatabaseSpan.trace_id == DatabaseTraceMetadata.trace_id,
-                        DatabaseSpan.task_id.in_(filters.task_ids),
-                        DatabaseSpan.status_code.in_(filters.status_code),
-                    ),
+            query = query.where(
+                self._trace_has_span(
+                    filters,
+                    DatabaseSpan.status_code.in_(filters.status_code),
                 ),
             )
-            query = query.where(status_code_exists)
 
         if not span_types:
             return query
 
-        # Handle single vs multiple span types differently for optimization
-        if len(span_types) == 1:
-            query = self._apply_single_span_type_filters(query, filters, span_types[0])
-        else:
-            query = self._apply_multiple_span_types_filters(query, filters, span_types)
+        span_type_conditions = (
+            self.filter_service.build_multiple_span_types_or_conditions(
+                span_types,
+                filters,
+            )
+        )
+        query = query.where(self._trace_has_span(filters, or_(*span_type_conditions)))
 
-        # Apply metric filters using EXISTS (works for both single and multiple span types)
         if self.filter_service.has_llm_metric_filters(filters):
             metric_exists_conditions = (
                 self.filter_service.build_all_metric_exists_conditions(
@@ -463,63 +452,6 @@ class SpanQueryService:
             )
             if metric_exists_conditions:
                 query = query.where(and_(*metric_exists_conditions))
-
-        return query
-
-    def _apply_single_span_type_filters(
-        self,
-        query: Select[Tuple[Any]],
-        filters: TraceQuerySchema,
-        span_type: str,
-    ) -> Select[Tuple[Any]]:
-        """Apply filters for a single span type using JOINs for better performance."""
-        # Join with spans for direct filtering
-        query = query.join(
-            DatabaseSpan,
-            and_(
-                DatabaseTraceMetadata.trace_id == DatabaseSpan.trace_id,
-                DatabaseSpan.task_id.in_(filters.task_ids),
-            ),
-        )
-
-        # Build span conditions using filter service
-        span_conditions = self.filter_service.build_single_span_type_conditions(
-            span_type,
-            filters,
-        )
-
-        if span_conditions:
-            query = query.where(and_(*span_conditions))
-
-        return query
-
-    def _apply_multiple_span_types_filters(
-        self,
-        query: Select[Tuple[Any]],
-        filters: TraceQuerySchema,
-        span_types: List[str],
-    ) -> Select[Tuple[Any]]:
-        """Apply filters for multiple span types using EXISTS clauses."""
-        # For multiple span types, use EXISTS with OR logic
-        or_conditions = self.filter_service.build_multiple_span_types_or_conditions(
-            span_types,
-            filters,
-        )
-
-        if or_conditions:
-            # Create EXISTS clause with OR conditions
-            exists_condition = exists(
-                select(1)
-                .select_from(DatabaseSpan)
-                .where(
-                    and_(
-                        DatabaseSpan.trace_id == DatabaseTraceMetadata.trace_id,
-                        DatabaseSpan.task_id.in_(filters.task_ids),
-                        or_(*or_conditions),  # OR across span types
-                    ),
-                ),
-            )
-            query = query.where(exists_condition)
 
         return query
 
@@ -1055,44 +987,46 @@ class SpanQueryService:
         user_id: str,
         task_ids: list[str],
     ) -> Optional[TraceUserMetadata]:
-        """Get user metadata for a specific user."""
+        """Get user metadata for a specific user, aggregated over their traces like the user list."""
         if not task_ids:
             return None
 
         # Use database-appropriate aggregation functions
         if self.db_session.bind and self.db_session.bind.dialect.name == "postgresql":
             session_ids_agg = (
-                func.array_agg(func.distinct(DatabaseSpan.session_id))
-                .filter(DatabaseSpan.session_id.is_not(None))
+                func.array_agg(func.distinct(DatabaseTraceMetadata.session_id))
+                .filter(DatabaseTraceMetadata.session_id.is_not(None))
                 .label("session_ids")
             )
-            trace_ids_agg = func.array_agg(DatabaseSpan.trace_id).label("trace_ids")
+            trace_ids_agg = func.array_agg(DatabaseTraceMetadata.trace_id).label(
+                "trace_ids",
+            )
         else:  # SQLite and others
             session_ids_agg = func.group_concat(
-                func.distinct(DatabaseSpan.session_id),
+                func.distinct(DatabaseTraceMetadata.session_id),
             ).label("session_ids")
-            trace_ids_agg = func.group_concat(DatabaseSpan.trace_id).label("trace_ids")
+            trace_ids_agg = func.group_concat(DatabaseTraceMetadata.trace_id).label(
+                "trace_ids",
+            )
 
-        # Build query to get user metadata
         query = (
             select(
-                DatabaseSpan.user_id,
-                DatabaseSpan.task_id,
+                DatabaseTraceMetadata.user_id,
+                DatabaseTraceMetadata.task_id,
                 session_ids_agg,
                 trace_ids_agg,
-                func.count(DatabaseSpan.id).label("span_count"),
-                func.min(DatabaseSpan.start_time).label("earliest_start_time"),
-                func.max(DatabaseSpan.end_time).label("latest_end_time"),
+                *self._build_trace_metadata_aggregations(),
+                *self._build_token_cost_aggregations(),
             )
             .where(
                 and_(
-                    DatabaseSpan.user_id == user_id,
-                    DatabaseSpan.task_id.in_(task_ids),
+                    DatabaseTraceMetadata.user_id == user_id,
+                    DatabaseTraceMetadata.task_id.in_(task_ids),
                 ),
             )
             .group_by(
-                DatabaseSpan.user_id,
-                DatabaseSpan.task_id,
+                DatabaseTraceMetadata.user_id,
+                DatabaseTraceMetadata.task_id,
             )
         )
 
@@ -1103,21 +1037,30 @@ class SpanQueryService:
         # Handle session_ids and trace_ids based on database type
         if self.db_session.bind and self.db_session.bind.dialect.name == "postgresql":
             session_ids = [sid for sid in result.session_ids if sid is not None]
-            trace_ids = list(set(result.trace_ids))  # Remove duplicates
+            trace_ids = list(set(result.trace_ids))
         else:  # SQLite and others
             session_ids = [
-                sid for sid in result.session_ids.split(",") if sid and sid != "None"
+                sid
+                for sid in (result.session_ids or "").split(",")
+                if sid and sid != "None"
             ]
-            trace_ids = list(set(result.trace_ids.split(",")))  # Remove duplicates
+            trace_ids = list(set((result.trace_ids or "").split(",")))
 
         return TraceUserMetadata(
             user_id=result.user_id,
             task_id=result.task_id,
             session_ids=session_ids,
             trace_ids=trace_ids,
-            span_count=result.span_count,
+            span_count=result.span_count or 0,
             earliest_start_time=result.earliest_start_time,
             latest_end_time=result.latest_end_time,
+            prompt_token_count=result.prompt_token_count,
+            completion_token_count=result.completion_token_count,
+            total_token_count=result.total_token_count,
+            prompt_token_cost=result.prompt_token_cost,
+            completion_token_cost=result.completion_token_cost,
+            total_token_cost=result.total_token_cost,
+            unpriced_span_count=result.unpriced_span_count,
         )
 
     def get_sessions_aggregated(
@@ -1255,6 +1198,7 @@ class SpanQueryService:
                     prompt_token_cost=row.prompt_token_cost,
                     completion_token_cost=row.completion_token_cost,
                     total_token_cost=row.total_token_cost,
+                    unpriced_span_count=row.unpriced_span_count,
                 ),
             )
 
@@ -1387,6 +1331,7 @@ class SpanQueryService:
                     prompt_token_cost=row.prompt_token_cost,
                     completion_token_cost=row.completion_token_cost,
                     total_token_cost=row.total_token_cost,
+                    unpriced_span_count=row.unpriced_span_count,
                 ),
             )
 
@@ -1415,24 +1360,8 @@ class SpanQueryService:
         SUM returns NULL if all values are NULL, preserving the semantic meaning.
         """
         return [
-            func.sum(DatabaseTraceMetadata.prompt_token_count).label(
-                "prompt_token_count",
-            ),
-            func.sum(DatabaseTraceMetadata.completion_token_count).label(
-                "completion_token_count",
-            ),
-            func.sum(DatabaseTraceMetadata.total_token_count).label(
-                "total_token_count",
-            ),
-            func.sum(DatabaseTraceMetadata.prompt_token_cost).label(
-                "prompt_token_cost",
-            ),
-            func.sum(DatabaseTraceMetadata.completion_token_cost).label(
-                "completion_token_cost",
-            ),
-            func.sum(DatabaseTraceMetadata.total_token_cost).label(
-                "total_token_cost",
-            ),
+            func.sum(getattr(DatabaseTraceMetadata, field)).label(field)
+            for field in TOKEN_COST_FIELDS
         ]
 
     def get_unregistered_root_spans_grouped(

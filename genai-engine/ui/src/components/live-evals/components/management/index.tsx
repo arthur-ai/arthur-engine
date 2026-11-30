@@ -1,4 +1,4 @@
-import { TextOperators } from "@arthur/shared-components";
+import { TextOperators } from "@arthur/shared-components/traces";
 import { Search } from "@mui/icons-material";
 import AddIcon from "@mui/icons-material/Add";
 import LiveTvOutlinedIcon from "@mui/icons-material/LiveTvOutlined";
@@ -18,11 +18,11 @@ import {
   Typography,
 } from "@mui/material";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { flexRender, getCoreRowModel, getSortedRowModel, SortingState, useReactTable } from "@tanstack/react-table";
+import { flexRender, type SortingState, useTable } from "@tanstack/react-table";
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
 
-import { createColumns } from "../../data/columns";
+import { createColumns, liveEvalFeatures } from "../../data/columns";
 import { continuousEvalsQueryOptions } from "../../hooks/useContinuousEvals";
 import { EditFormDialog } from "../edit-form";
 
@@ -74,7 +74,8 @@ export const Management = () => {
     })
   );
 
-  const table = useReactTable({
+  const table = useTable({
+    features: liveEvalFeatures,
     data: data.evals,
     columns: useMemo(
       () =>
@@ -85,12 +86,10 @@ export const Management = () => {
         }),
       [setContinuousEvalId, timezone, use24Hour]
     ),
-    getCoreRowModel: getCoreRowModel(),
     state: {
       sorting,
     },
     onSortingChange: setSorting,
-    getSortedRowModel: getSortedRowModel(),
   });
 
   return (
@@ -98,8 +97,13 @@ export const Management = () => {
       <Stack
         direction="row"
         spacing={2}
-        alignItems="center"
-        sx={{ p: 2, borderBottom: "1px solid", borderColor: "divider", backgroundColor: "background.paper" }}
+        sx={{
+          alignItems: "center",
+          p: 2,
+          borderBottom: "1px solid",
+          borderColor: "divider",
+          backgroundColor: "background.paper",
+        }}
       >
         <TextField
           size="small"
@@ -134,7 +138,13 @@ export const Management = () => {
           <Typography variant="h5" gutterBottom sx={{ fontWeight: 500, color: "text.primary" }}>
             No continuous evals yet
           </Typography>
-          <Typography variant="body1" color="text.secondary" sx={{ mb: 3 }}>
+          <Typography
+            variant="body1"
+            sx={{
+              color: "text.secondary",
+              mb: 3,
+            }}
+          >
             Get started by creating your first continuous eval
           </Typography>
           <Button
@@ -171,7 +181,7 @@ export const Management = () => {
               <TableBody>
                 {table.getRowModel().rows.map((row) => (
                   <TableRow key={row.id} hover>
-                    {row.getVisibleCells().map((cell) => (
+                    {row.getAllCells().map((cell) => (
                       <TableCell key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</TableCell>
                     ))}
                   </TableRow>

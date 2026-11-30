@@ -56,12 +56,26 @@ destination:
   # ca_certificate: {file: splunk-ca.pem}
   # batch_size: 100
 
+# Or Elasticsearch / Elastic Security, through its _bulk API:
+# destination:
+#   type: elasticsearch
+#   url: https://my-deployment.es.us-central1.gcp.cloud.es.io:9243   # the cluster
+#   api_key: ${ELASTIC_API_KEY}    # or username + password
+#   # index: logs-arthur.discovery-default   # the default: a data stream, no setup
+#   # pipeline: arthur-to-ecs                # an ingest pipeline to run documents through
+
 # Or any HTTPS endpoint that takes a JSON array of events:
 # destination:
 #   type: webhook
 #   url: https://hooks.example.com/arthur
 #   headers:
 #     Authorization: "Bearer ${WEBHOOK_TOKEN}"
+
+# Or a CSV file, one row per agent per scan, appended. /var/lib/arthur/discovery is
+# ./output on the host (see docker-compose.yaml); scan outcomes are logged, not written.
+# destination:
+#   type: csv
+#   path: /var/lib/arthur/discovery/agents.csv
 
 # Also send each scan's outcome, so a broken source shows up at the destination.
 emit_scan_outcomes: true

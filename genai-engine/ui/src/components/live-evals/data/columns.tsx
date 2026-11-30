@@ -1,17 +1,23 @@
+import { CopyableChip } from "@arthur/shared-components";
 import { Chip, Link as MuiLink, Tooltip, Typography } from "@mui/material";
-import { createColumnHelper } from "@tanstack/react-table";
+import { createColumnHelper, createSortedRowModel, rowSortingFeature, sortFn_datetime, tableFeatures } from "@tanstack/react-table";
 import { Link } from "react-router";
 
 import { LiveEvalActions } from "../components/actions";
 
-import { CopyableChip } from "@/components/common";
 import type { ContinuousEvalResponse } from "@/lib/api-client/api-client";
 import { formatDateInTimezone } from "@/utils/formatters";
 
-const columnHelper = createColumnHelper<ContinuousEvalResponse>();
+export const liveEvalFeatures = tableFeatures({
+  rowSortingFeature,
+  sortedRowModel: createSortedRowModel(),
+  sortFns: { datetime: sortFn_datetime },
+});
+
+const columnHelper = createColumnHelper<typeof liveEvalFeatures, ContinuousEvalResponse>();
 
 export const createColumns = ({ onEdit, timezone, use24Hour }: { onEdit: (id: string) => void; timezone: string; use24Hour: boolean }) => {
-  const columns = [
+  return columnHelper.columns([
     columnHelper.accessor("name", {
       header: "Name",
       cell: ({ getValue, row }) => {
@@ -38,8 +44,13 @@ export const createColumns = ({ onEdit, timezone, use24Hour }: { onEdit: (id: st
           <Tooltip title={description} className="w-min">
             <Typography
               variant="body2"
-              color="text.secondary"
-              sx={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 200 }}
+              sx={{
+                color: "text.secondary",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+                maxWidth: 200,
+              }}
             >
               {description}
             </Typography>
@@ -57,7 +68,12 @@ export const createColumns = ({ onEdit, timezone, use24Hour }: { onEdit: (id: st
         header: "Evaluator",
         cell: ({ getValue }) => {
           return (
-            <Typography variant="body2" color="text.secondary">
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+              }}
+            >
               {getValue()}
             </Typography>
           );
@@ -66,12 +82,12 @@ export const createColumns = ({ onEdit, timezone, use24Hour }: { onEdit: (id: st
     ),
     columnHelper.accessor("created_at", {
       header: "Created At",
-      sortingFn: "datetime",
+      sortFn: "datetime",
       cell: ({ getValue }) => formatDateInTimezone(getValue(), timezone, { hour12: !use24Hour }),
     }),
     columnHelper.accessor("updated_at", {
       header: "Updated At",
-      sortingFn: "datetime",
+      sortFn: "datetime",
       cell: ({ getValue }) => formatDateInTimezone(getValue(), timezone, { hour12: !use24Hour }),
     }),
     columnHelper.accessor("id", {
@@ -87,7 +103,5 @@ export const createColumns = ({ onEdit, timezone, use24Hour }: { onEdit: (id: st
         return <LiveEvalActions config={row.original} onEdit={onEdit} />;
       },
     }),
-  ];
-
-  return columns;
+  ]);
 };

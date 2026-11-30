@@ -1,3 +1,4 @@
+import { CopyableChip, Highlight, tryFormatJson, formatCost, type DisplayCurrency } from "@arthur/shared-components";
 import { Collapsible } from "@base-ui/react/collapsible";
 import KeyboardArrowRightIcon from "@mui/icons-material/KeyboardArrowRight";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
@@ -5,29 +6,25 @@ import { Box, Chip, DialogContent, Link as MuiLink, Paper, Stack, Typography } f
 import { Link as RouterLink } from "react-router";
 
 import { StatusBadge } from "@/components/agent-experiments/components/status-badge";
-import { CopyableChip } from "@/components/common";
-import { Highlight } from "@/components/common/Highlight";
 import { serializeDrawerTarget } from "@/components/traces/hooks/useDrawerTarget";
 import { useDisplaySettings } from "@/contexts/DisplaySettingsContext";
 import { useTask } from "@/hooks/useTask";
 import type { AgenticTestCase, EvalExecution, InputVariable } from "@/lib/api-client/api-client";
 import { isEvalPass } from "@/utils/evals";
-import { formatCurrency } from "@/utils/formatters";
-import { tryFormatJson } from "@/utils/llm";
 
 type Props = {
   testCase: AgenticTestCase;
 };
 
 export const TestCaseDetails = ({ testCase }: Props) => {
-  const { defaultCurrency } = useDisplaySettings();
+  const { currency } = useDisplaySettings();
   const { task } = useTask();
   const { status, dataset_row_id, total_cost, template_input_variables, agentic_result } = testCase;
   const { request_url, request_headers, request_body, output, evals } = agentic_result;
 
   return (
     <DialogContent dividers className="space-y-6">
-      <HeaderSection status={status} totalCost={total_cost} datasetRowId={dataset_row_id} defaultCurrency={defaultCurrency} />
+      <HeaderSection status={status} totalCost={total_cost} datasetRowId={dataset_row_id} currency={currency} />
 
       {template_input_variables.length > 0 && <InputVariablesSection variables={template_input_variables} />}
 
@@ -44,34 +41,84 @@ const HeaderSection = ({
   status,
   totalCost,
   datasetRowId,
-  defaultCurrency,
+  currency,
 }: {
   status: AgenticTestCase["status"];
   totalCost: string | null | undefined;
   datasetRowId: string;
-  defaultCurrency: string;
+  currency: DisplayCurrency;
 }) => (
-  <Stack direction="column" gap={2}>
-    <Stack direction="row" gap={3} alignItems="center" flexWrap="wrap">
-      <Stack direction="row" gap={1} alignItems="center">
-        <Typography variant="body2" color="text.secondary">
+  <Stack
+    direction="column"
+    sx={{
+      gap: 2,
+    }}
+  >
+    <Stack
+      direction="row"
+      sx={{
+        gap: 3,
+        alignItems: "center",
+        flexWrap: "wrap",
+      }}
+    >
+      <Stack
+        direction="row"
+        sx={{
+          gap: 1,
+          alignItems: "center",
+        }}
+      >
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+          }}
+        >
           Status:
         </Typography>
         <StatusBadge status={status} />
       </Stack>
 
-      <Stack direction="row" gap={1} alignItems="center">
-        <Typography variant="body2" color="text.secondary">
+      <Stack
+        direction="row"
+        sx={{
+          gap: 1,
+          alignItems: "center",
+        }}
+      >
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+          }}
+        >
           Total Cost:
         </Typography>
-        <Typography variant="body2" fontWeight={600}>
-          {totalCost ? formatCurrency(parseFloat(totalCost), defaultCurrency) : "N/A"}
+        <Typography
+          variant="body2"
+          sx={{
+            fontWeight: 600,
+          }}
+        >
+          {totalCost ? formatCost(parseFloat(totalCost), currency) : "N/A"}
         </Typography>
       </Stack>
     </Stack>
 
-    <Stack direction="row" gap={1} alignItems="center">
-      <Typography variant="body2" color="text.secondary">
+    <Stack
+      direction="row"
+      sx={{
+        gap: 1,
+        alignItems: "center",
+      }}
+    >
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+        }}
+      >
         Dataset Row ID:
       </Typography>
       <CopyableChip label={datasetRowId} />
@@ -80,7 +127,12 @@ const HeaderSection = ({
 );
 
 const InputVariablesSection = ({ variables }: { variables: InputVariable[] }) => (
-  <Stack direction="column" gap={2}>
+  <Stack
+    direction="column"
+    sx={{
+      gap: 2,
+    }}
+  >
     <SectionTitle>Input Variables</SectionTitle>
     <Box className="grid grid-cols-1 md:grid-cols-2 gap-3">
       {variables.map((variable) => (
@@ -91,8 +143,15 @@ const InputVariablesSection = ({ variables }: { variables: InputVariable[] }) =>
 );
 
 const VariableTile = ({ name, value }: { name: string; value: string }) => (
-  <Paper component={Stack} variant="outlined" p={1} className="max-h-[200px] overflow-hidden">
-    <Typography variant="caption" color="text.secondary" fontWeight={600} className="uppercase">
+  <Paper variant="outlined" sx={{ p: 1, display: "flex", flexDirection: "column" }} className="max-h-[200px] overflow-hidden">
+    <Typography
+      variant="caption"
+      className="uppercase"
+      sx={{
+        color: "text.secondary",
+        fontWeight: 600,
+      }}
+    >
       {name}
     </Typography>
     <Box className="overflow-y-auto h-full">
@@ -104,11 +163,28 @@ const VariableTile = ({ name, value }: { name: string; value: string }) => (
 );
 
 const RequestSection = ({ url, headers, body }: { url: string; headers: Record<string, string>; body: string }) => (
-  <Stack direction="column" gap={2}>
+  <Stack
+    direction="column"
+    sx={{
+      gap: 2,
+    }}
+  >
     <SectionTitle>Request</SectionTitle>
 
-    <Stack direction="row" gap={1} alignItems="center">
-      <Typography variant="body2" color="text.secondary" fontWeight={500}>
+    <Stack
+      direction="row"
+      sx={{
+        gap: 1,
+        alignItems: "center",
+      }}
+    >
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          fontWeight: 500,
+        }}
+      >
         URL:
       </Typography>
       <CopyableChip label={url} />
@@ -117,10 +193,27 @@ const RequestSection = ({ url, headers, body }: { url: string; headers: Record<s
     <CollapsibleSection label="Headers" defaultOpen={false}>
       <Paper variant="outlined" className="p-3">
         {Object.entries(headers).length > 0 ? (
-          <Stack direction="column" gap={1}>
+          <Stack
+            direction="column"
+            sx={{
+              gap: 1,
+            }}
+          >
             {Object.entries(headers).map(([key, value]) => (
-              <Stack key={key} direction="row" gap={1}>
-                <Typography variant="body2" fontWeight={600} color="text.secondary">
+              <Stack
+                key={key}
+                direction="row"
+                sx={{
+                  gap: 1,
+                }}
+              >
+                <Typography
+                  variant="body2"
+                  sx={{
+                    fontWeight: 600,
+                    color: "text.secondary",
+                  }}
+                >
                   {key}:
                 </Typography>
                 <Typography variant="body2" className="break-all">
@@ -130,7 +223,13 @@ const RequestSection = ({ url, headers, body }: { url: string; headers: Record<s
             ))}
           </Stack>
         ) : (
-          <Typography variant="body2" color="text.secondary" fontStyle="italic">
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              fontStyle: "italic",
+            }}
+          >
             No headers
           </Typography>
         )}
@@ -148,22 +247,58 @@ const ResponseSection = ({ output, taskId }: { output: AgenticTestCase["agentic_
   const isSuccess = statusCode && statusCode >= 200 && statusCode < 300;
 
   return (
-    <Stack direction="column" gap={2}>
+    <Stack
+      direction="column"
+      sx={{
+        gap: 2,
+      }}
+    >
       <SectionTitle>Response</SectionTitle>
 
       {output ? (
         <>
-          <Stack direction="row" gap={3} alignItems="center" flexWrap="wrap">
-            <Stack direction="row" gap={1} alignItems="center">
-              <Typography variant="body2" color="text.secondary" fontWeight={500}>
+          <Stack
+            direction="row"
+            sx={{
+              gap: 3,
+              alignItems: "center",
+              flexWrap: "wrap",
+            }}
+          >
+            <Stack
+              direction="row"
+              sx={{
+                gap: 1,
+                alignItems: "center",
+              }}
+            >
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                  fontWeight: 500,
+                }}
+              >
                 Status Code:
               </Typography>
               <Chip label={statusCode ?? "N/A"} size="small" color={isSuccess ? "success" : statusCode ? "error" : "default"} variant="outlined" />
             </Stack>
 
             {output.trace_id && (
-              <Stack direction="row" gap={1} alignItems="center">
-                <Typography variant="body2" color="text.secondary" fontWeight={500}>
+              <Stack
+                direction="row"
+                sx={{
+                  gap: 1,
+                  alignItems: "center",
+                }}
+              >
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: "text.secondary",
+                    fontWeight: 500,
+                  }}
+                >
                   Trace ID:
                 </Typography>
                 {taskId ? (
@@ -192,7 +327,13 @@ const ResponseSection = ({ output, taskId }: { output: AgenticTestCase["agentic_
         </>
       ) : (
         <Paper variant="outlined" className="p-4">
-          <Typography variant="body2" color="text.secondary" fontStyle="italic">
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              fontStyle: "italic",
+            }}
+          >
             No response available yet
           </Typography>
         </Paper>
@@ -202,9 +343,19 @@ const ResponseSection = ({ output, taskId }: { output: AgenticTestCase["agentic_
 };
 
 const EvaluationsSection = ({ evals }: { evals: EvalExecution[] }) => (
-  <Stack direction="column" gap={2}>
+  <Stack
+    direction="column"
+    sx={{
+      gap: 2,
+    }}
+  >
     <SectionTitle>Evaluations</SectionTitle>
-    <Stack direction="column" gap={2}>
+    <Stack
+      direction="column"
+      sx={{
+        gap: 2,
+      }}
+    >
       {evals.map((evalItem, index) => (
         <EvalCard key={`${evalItem.eval_name}-${evalItem.eval_version}-${index}`} evalItem={evalItem} />
       ))}
@@ -213,23 +364,40 @@ const EvaluationsSection = ({ evals }: { evals: EvalExecution[] }) => (
 );
 
 const EvalCard = ({ evalItem }: { evalItem: EvalExecution }) => {
-  const { defaultCurrency } = useDisplaySettings();
+  const { currency } = useDisplaySettings();
   const { eval_name, eval_version, eval_results, eval_input_variables } = evalItem;
   const hasResults = !!eval_results;
   const isPass = hasResults && isEvalPass(eval_results.score);
 
   return (
     <Paper variant="outlined" className="p-4">
-      <Stack direction="column" gap={2}>
-        <Stack direction="row" gap={2} alignItems="center" flexWrap="wrap">
-          <Typography variant="body1" fontWeight={600}>
+      <Stack
+        direction="column"
+        sx={{
+          gap: 2,
+        }}
+      >
+        <Stack
+          direction="row"
+          sx={{
+            gap: 2,
+            alignItems: "center",
+            flexWrap: "wrap",
+          }}
+        >
+          <Typography
+            variant="body1"
+            sx={{
+              fontWeight: 600,
+            }}
+          >
             {eval_name}
           </Typography>
           <Chip label={`v${eval_version}`} size="small" variant="outlined" />
 
           {hasResults ? (
             <>
-              <Chip label={`Cost: ${formatCurrency(parseFloat(eval_results.cost), defaultCurrency)}`} size="small" variant="outlined" />
+              <Chip label={`Cost: ${formatCost(parseFloat(eval_results.cost), currency)}`} size="small" variant="outlined" />
               <StatusBadge status={isPass ? "completed" : "failed"} />
             </>
           ) : (
@@ -239,7 +407,12 @@ const EvalCard = ({ evalItem }: { evalItem: EvalExecution }) => {
 
         {hasResults && eval_results.explanation && (
           <Paper variant="outlined" className="p-3 bg-gray-50 dark:bg-gray-800">
-            <Typography variant="body2" color="text.secondary">
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+              }}
+            >
               <strong>Explanation:</strong> {eval_results.explanation}
             </Typography>
           </Paper>
@@ -260,17 +433,46 @@ const EvalCard = ({ evalItem }: { evalItem: EvalExecution }) => {
 };
 
 const SectionTitle = ({ children }: { children: React.ReactNode }) => (
-  <Typography variant="subtitle1" fontWeight={700} color="text.primary">
+  <Typography
+    variant="subtitle1"
+    sx={{
+      fontWeight: 700,
+      color: "text.primary",
+    }}
+  >
     {children}
   </Typography>
 );
 
 const CollapsibleSection = ({ label, defaultOpen, children }: { label: string; defaultOpen: boolean; children: React.ReactNode }) => (
-  <Collapsible.Root render={<Stack direction="column" gap={1} />} defaultOpen={defaultOpen}>
+  <Collapsible.Root
+    render={
+      <Stack
+        direction="column"
+        sx={{
+          gap: 1,
+        }}
+      />
+    }
+    defaultOpen={defaultOpen}
+  >
     <Collapsible.Trigger className="group cursor-pointer">
-      <Stack direction="row" gap={1} alignItems="center" sx={{ color: "text.primary" }}>
+      <Stack
+        direction="row"
+        sx={{
+          gap: 1,
+          alignItems: "center",
+          color: "text.primary",
+        }}
+      >
         <KeyboardArrowRightIcon fontSize="small" className="group-data-panel-open:rotate-90 transition-transform duration-75" />
-        <Typography variant="body2" color="text.primary" fontWeight={600}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.primary",
+            fontWeight: 600,
+          }}
+        >
           {label}
         </Typography>
       </Stack>

@@ -1,3 +1,4 @@
+import { formatCost } from "@arthur/shared-components";
 import { TrendingUpOutlined, OpenInNewOutlined, BalanceOutlined, CloseOutlined, InfoOutlined } from "@mui/icons-material";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import GeneratingTokensOutlinedIcon from "@mui/icons-material/GeneratingTokensOutlined";
@@ -20,7 +21,7 @@ import {
   Typography,
 } from "@mui/material";
 import { BarChart } from "@mui/x-charts/BarChart";
-import { LineChart } from "@mui/x-charts/LineChart";
+import { LineChart, lineClasses } from "@mui/x-charts/LineChart";
 import React, { useState } from "react";
 
 import { ChartCard } from "./task-overview/ChartCard";
@@ -30,7 +31,7 @@ import { MetricCard } from "./task-overview/MetricCard";
 import { useDisplaySettings } from "@/contexts/DisplaySettingsContext";
 import { useTask } from "@/hooks/useTask";
 import { useTaskOverviewMetrics } from "@/hooks/useTaskOverviewMetrics";
-import { formatCurrency, formatDateInTimezone } from "@/utils/formatters";
+import { formatDateInTimezone } from "@/utils/formatters";
 import { TimeInterval } from "@/utils/timeWindows";
 
 type TimeRangeButton = "Day" | "Last 7 Days" | "MTD" | "YTD";
@@ -56,7 +57,7 @@ const getTimeRangeLabel = (button: TimeRangeButton): string => {
 
 export const TaskOverview: React.FC = () => {
   const { task } = useTask();
-  const { defaultCurrency, timezone, use24Hour, scopeUrl } = useDisplaySettings();
+  const { currency, timezone, use24Hour, scopeUrl } = useDisplaySettings();
   const [selectedTimeRangeButton, setSelectedTimeRangeButton] = useState<TimeRangeButton>("Last 7 Days");
   const [taskDetailsOpen, setTaskDetailsOpen] = useState(false);
 
@@ -103,16 +104,45 @@ export const TaskOverview: React.FC = () => {
     <Box sx={{ py: 3, px: 3, bgcolor: "background.default" }}>
       <Stack spacing={3} sx={{ maxWidth: 1400, mx: "auto" }}>
         {/* Header */}
-        <Stack direction="row" justifyContent="space-between" alignItems="center">
+        <Stack
+          direction="row"
+          sx={{
+            justifyContent: "space-between",
+            alignItems: "center",
+          }}
+        >
           <Box>
-            <Typography variant="h5" fontWeight={600} color="text.primary">
+            <Typography
+              variant="h5"
+              sx={{
+                fontWeight: 600,
+                color: "text.primary",
+              }}
+            >
               {task.name || "Task Overview"}
             </Typography>
-            <Stack direction="row" alignItems="center" gap={0.5} sx={{ mt: 0.5 }}>
-              <Typography variant="body2" color="text.secondary">
+            <Stack
+              direction="row"
+              sx={{
+                alignItems: "center",
+                gap: 0.5,
+                mt: 0.5,
+              }}
+            >
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                }}
+              >
                 Analyze key performance metrics at a glance
               </Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                }}
+              >
                 ·
               </Typography>
               <Button
@@ -153,8 +183,19 @@ export const TaskOverview: React.FC = () => {
         {/* Task Details Modal */}
         <Dialog open={taskDetailsOpen} onClose={() => setTaskDetailsOpen(false)} maxWidth="sm" fullWidth>
           <DialogTitle sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", pb: 1 }}>
-            <Stack direction="row" alignItems="center" gap={1}>
-              <Typography variant="subtitle1" fontWeight={600}>
+            <Stack
+              direction="row"
+              sx={{
+                alignItems: "center",
+                gap: 1,
+              }}
+            >
+              <Typography
+                variant="subtitle1"
+                sx={{
+                  fontWeight: 600,
+                }}
+              >
                 {task?.name || "Untitled Task"}
               </Typography>
               {task?.is_agentic && <Chip label="Agentic" size="small" color="primary" variant="outlined" />}
@@ -167,39 +208,89 @@ export const TaskOverview: React.FC = () => {
           <DialogContent>
             <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 3, pt: 1 }}>
               <Box>
-                <Typography variant="body2" color="text.secondary" fontWeight={500}>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: "text.secondary",
+                    fontWeight: 500,
+                  }}
+                >
                   Task ID
                 </Typography>
-                <Typography variant="body2" color="text.primary" sx={{ mt: 0.5, fontFamily: "monospace", wordBreak: "break-all" }}>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: "text.primary",
+                    mt: 0.5,
+                    fontFamily: "monospace",
+                    wordBreak: "break-all",
+                  }}
+                >
                   {task?.id}
                 </Typography>
               </Box>
 
               {task?.is_agentic !== undefined && (
                 <Box>
-                  <Typography variant="body2" color="text.secondary" fontWeight={500}>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      color: "text.secondary",
+                      fontWeight: 500,
+                    }}
+                  >
                     Type
                   </Typography>
-                  <Typography variant="body2" color="text.primary" sx={{ mt: 0.5 }}>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      color: "text.primary",
+                      mt: 0.5,
+                    }}
+                  >
                     {task.is_agentic ? "Agentic Task" : "Standard Task"}
                   </Typography>
                 </Box>
               )}
 
               <Box>
-                <Typography variant="body2" color="text.secondary" fontWeight={500}>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: "text.secondary",
+                    fontWeight: 500,
+                  }}
+                >
                   Created At
                 </Typography>
-                <Typography variant="body2" color="text.primary" sx={{ mt: 0.5 }}>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: "text.primary",
+                    mt: 0.5,
+                  }}
+                >
                   {task?.created_at ? formatDateInTimezone(task.created_at, timezone, { hour12: !use24Hour }) : "Not available"}
                 </Typography>
               </Box>
 
               <Box>
-                <Typography variant="body2" color="text.secondary" fontWeight={500}>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: "text.secondary",
+                    fontWeight: 500,
+                  }}
+                >
                   Updated At
                 </Typography>
-                <Typography variant="body2" color="text.primary" sx={{ mt: 0.5 }}>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: "text.primary",
+                    mt: 0.5,
+                  }}
+                >
                   {task?.updated_at ? formatDateInTimezone(task.updated_at, timezone, { hour12: !use24Hour }) : "Not available"}
                 </Typography>
               </Box>
@@ -239,7 +330,7 @@ export const TaskOverview: React.FC = () => {
           <MetricCard
             icon={<TollOutlinedIcon fontSize="inherit" />}
             label="Cost"
-            value={formatCurrency(metrics?.totalCost ?? 0, defaultCurrency)}
+            value={formatCost(metrics?.totalCost ?? 0, currency)}
             subLabel="est. spend"
             color={METRIC_COLORS.cost.main}
             bgColor={METRIC_COLORS.cost.light}
@@ -295,11 +386,16 @@ export const TaskOverview: React.FC = () => {
                 grid={{ horizontal: true }}
                 margin={{ left: 50, right: 20, top: 20, bottom: 30 }}
                 hideLegend
-                sx={{ "& .MuiAreaElement-root": { fillOpacity: 0.1 } }}
+                sx={{ [`& .${lineClasses.area}`]: { fillOpacity: 0.1 } }}
               />
             ) : (
               <Box sx={{ display: "flex", justifyContent: "center", alignItems: "center", height: 256 }}>
-                <Typography variant="body2" color="text.secondary">
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: "text.secondary",
+                  }}
+                >
                   No data available
                 </Typography>
               </Box>
@@ -332,7 +428,12 @@ export const TaskOverview: React.FC = () => {
               />
             ) : (
               <Box sx={{ display: "flex", justifyContent: "center", alignItems: "center", height: 256 }}>
-                <Typography variant="body2" color="text.secondary">
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: "text.secondary",
+                  }}
+                >
                   No data available
                 </Typography>
               </Box>
@@ -344,7 +445,7 @@ export const TaskOverview: React.FC = () => {
               <LineChart
                 height={256}
                 xAxis={sharedXAxis}
-                yAxis={[{ valueFormatter: (v: number) => formatCostAxisValue(v, defaultCurrency) }]}
+                yAxis={[{ valueFormatter: (v: number) => formatCostAxisValue(v, currency) }]}
                 series={[
                   {
                     data: costValues,
@@ -352,17 +453,22 @@ export const TaskOverview: React.FC = () => {
                     area: true,
                     showMark: true,
                     label: "Cost",
-                    valueFormatter: (v: number | null) => (v != null ? formatCostAxisValue(v, defaultCurrency) : ""),
+                    valueFormatter: (v: number | null) => (v != null ? formatCost(v, currency) : ""),
                   },
                 ]}
                 grid={{ horizontal: true }}
                 margin={{ left: 60, right: 20, top: 20, bottom: 30 }}
                 hideLegend
-                sx={{ "& .MuiAreaElement-root": { fillOpacity: 0.1 } }}
+                sx={{ [`& .${lineClasses.area}`]: { fillOpacity: 0.1 } }}
               />
             ) : (
               <Box sx={{ display: "flex", justifyContent: "center", alignItems: "center", height: 256 }}>
-                <Typography variant="body2" color="text.secondary">
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: "text.secondary",
+                  }}
+                >
                   No data available
                 </Typography>
               </Box>
@@ -393,11 +499,16 @@ export const TaskOverview: React.FC = () => {
                 grid={{ horizontal: true }}
                 margin={{ left: 50, right: 20, top: 20, bottom: 30 }}
                 hideLegend
-                sx={{ "& .MuiAreaElement-root": { fillOpacity: 0.1 } }}
+                sx={{ [`& .${lineClasses.area}`]: { fillOpacity: 0.1 } }}
               />
             ) : (
               <Box sx={{ display: "flex", justifyContent: "center", alignItems: "center", height: 256 }}>
-                <Typography variant="body2" color="text.secondary">
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: "text.secondary",
+                  }}
+                >
                   No data available
                 </Typography>
               </Box>
@@ -408,12 +519,30 @@ export const TaskOverview: React.FC = () => {
         {/* Bottom CTA Banner */}
         {scopeUrl && (
           <Paper variant="outlined" sx={{ p: 3, borderStyle: "dashed", borderWidth: 2, borderColor: "divider" }}>
-            <Stack direction="row" justifyContent="space-between" alignItems="center">
+            <Stack
+              direction="row"
+              sx={{
+                justifyContent: "space-between",
+                alignItems: "center",
+              }}
+            >
               <Box>
-                <Typography variant="subtitle1" fontWeight={500} color="text.secondary">
+                <Typography
+                  variant="subtitle1"
+                  sx={{
+                    fontWeight: 500,
+                    color: "text.secondary",
+                  }}
+                >
                   Need deeper analysis?
                 </Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: "text.secondary",
+                    mt: 0.5,
+                  }}
+                >
                   Create custom dashboards with advanced filters, breakdowns, and export options in the Arthur platform.
                 </Typography>
               </Box>
