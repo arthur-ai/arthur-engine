@@ -40,8 +40,12 @@ ENTITY_VALIDATORS = {
     PIIEntityTypes.US_PASSPORT.value: is_us_passport,
 }
 MAX_TOKENS_PER_CHUNK = 384
-# GLiNER's own default for predict_entities: scores below it are dropped by GLiNER.
+# GLiNER's own default for predict_entities: it keeps only scores above it.
 GLINER_DEFAULT_THRESHOLD = 0.5
+# GLiNER keeps scores strictly above its threshold, and process_gliner rounds them
+# to 4 decimals, while callers keep confidence >= their threshold. Asking GLiNER
+# for scores just below the caller's threshold keeps every span that rounds up to it.
+GLINER_CUTOFF_MARGIN = 0.0001
 
 #########################
 ### Helper Functions ####
@@ -145,12 +149,14 @@ def process_gliner(
     model: Optional[GLiNER],
     tokenizer: Optional[PreTrainedTokenizerBase],
     max_tokens_per_chunk: int = MAX_TOKENS_PER_CHUNK,
-    threshold: float = GLINER_DEFAULT_THRESHOLD,
+    threshold: Optional[float] = None,
 ) -> list[DateTimeSpan]:
     """Process text using GLiNER model.
 
-    GLiNER drops predictions scored below ``threshold`` itself, so a caller that
-    filters on a lower confidence threshold must pass it here as well.
+    GLiNER drops low-scored predictions itself, so a caller that filters on its own
+    confidence threshold passes it as ``threshold``: GLiNER then returns every
+    prediction that can reach it, and the caller applies the threshold. Without
+    one, GLiNER's default cut-off applies.
     """
     if model is None or tokenizer is None:
         return []
@@ -165,6 +171,11 @@ def process_gliner(
     if not gliner_entities:
         return []
 
+    gliner_threshold = (
+        GLINER_DEFAULT_THRESHOLD
+        if threshold is None
+        else max(threshold - GLINER_CUTOFF_MARGIN, 0.0)
+    )
     gliner_preds: list[dict[str, Any]] = []
     current_offset: int = 0
 
@@ -173,7 +184,7 @@ def process_gliner(
             preds = model.predict_entities(
                 chunk,
                 labels=gliner_entities,
-                threshold=threshold,
+                threshold=gliner_threshold,
             )
         for pred in preds:
             # Adjust offsets for chunk position

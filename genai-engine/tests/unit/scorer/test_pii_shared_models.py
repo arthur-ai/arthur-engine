@@ -8,7 +8,7 @@ from rules_engine import RuleEngine
 from schemas.scorer_schemas import RuleScore, ScoreRequest
 from scorer.checks.pii.classifier import BinaryPIIDataClassifier
 from scorer.checks.pii.classifier_v1 import BinaryPIIDataClassifierV1
-from scorer.checks.pii.pii_utils import process_gliner
+from scorer.checks.pii.pii_utils import GLINER_CUTOFF_MARGIN, process_gliner
 from utils import model_load
 
 TEXT = "Contact john@example.com today"
@@ -178,7 +178,7 @@ NAME_END = NAME_START + len("Dana Reyes")
 
 
 class FakeGliner:
-    """Drops predictions below its threshold the way GLiNER.predict_entities does."""
+    """Keeps only scores above its threshold, as GLiNER.predict_entities does."""
 
     def __init__(self, score: float) -> None:
         self.score = score
@@ -186,7 +186,7 @@ class FakeGliner:
 
     def predict_entities(self, chunk, labels, threshold=0.5, **kwargs):
         self.thresholds.append(threshold)
-        if self.score < threshold:
+        if self.score <= threshold:
             return []
         return [
             {
@@ -219,11 +219,49 @@ def test_gliner_gets_the_threshold_so_low_scores_can_be_kept(threshold, found):
     with patch("scorer.checks.pii.pii_utils.ChunkIterator", SingleChunk):
         spans = process_gliner(NAME_TEXT, ["person"], set(), model, object(), **kwargs)
 
-    assert model.thresholds == [0.5 if threshold is None else threshold]
+    assert model.thresholds == [
+        0.5 if threshold is None else max(threshold - GLINER_CUTOFF_MARGIN, 0.0),
+    ]
     assert bool(spans) is found
     if found:
         assert spans[0]["entity"] == PIIEntityTypes.PERSON.value
         assert spans[0]["confidence"] == 0.4
+
+
+@pytest.mark.unit_tests
+@pytest.mark.parametrize(
+    "gliner_score,expected",
+    [
+        (0.75, RuleResultEnum.FAIL),  # exactly the threshold
+        (0.74996, RuleResultEnum.FAIL),  # rounds to the threshold
+        (0.7499, RuleResultEnum.PASS),
+    ],
+)
+def test_v2_keeps_gliner_entities_scored_at_the_threshold(
+    models_enabled,
+    gliner_score,
+    expected,
+):
+    # GLiNER keeps only scores above its cut-off and process_gliner rounds them to
+    # 4 decimals, while the classifier keeps confidence >= its threshold; a name
+    # scored at the threshold must still be flagged.
+    classifier = BinaryPIIDataClassifier()
+    classifier.model = FakeGliner(score=gliner_score)
+    classifier.tokenizer = object()
+    with (
+        patch("scorer.checks.pii.classifier.process_presidio", return_value=[]),
+        patch("scorer.checks.pii.pii_utils.ChunkIterator", SingleChunk),
+        patch.object(classifier, "_process_date_spacy", return_value=[]),
+    ):
+        result = classifier.score(
+            ScoreRequest(
+                rule_type=RuleType.PII_DATA,
+                scoring_text=NAME_TEXT,
+                pii_confidence_threshold=0.75,
+            ),
+        )
+
+    assert result.result == expected
 
 
 @pytest.mark.unit_tests
