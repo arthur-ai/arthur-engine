@@ -4,6 +4,8 @@ from urllib.parse import urlencode
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import StaticPool
+from sqlalchemy.engine import URL, make_url
+from sqlalchemy.exc import ArgumentError
 
 POSTGRES_SSL_ROOT_CERT = "postgres-cert.pem"
 
@@ -13,8 +15,7 @@ class DatabaseConfig(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
-        # A validation error would otherwise print the values it was given,
-        # POSTGRES_PASSWORD among them
+        # A validation error prints the values it was given, POSTGRES_PASSWORD included
         hide_input_in_errors=True,
     )
 
@@ -31,9 +32,9 @@ class DatabaseConfig(BaseSettings):
     TEST_DATABASE: bool = False
 
     @property
-    def url(self) -> str:
+    def url(self) -> URL:
         if self.TEST_DATABASE:
-            return "sqlite+pysqlite:///:memory:"
+            return make_url("sqlite+pysqlite:///:memory:")
 
         params = {}
         if self.POSTGRES_USE_SSL:
@@ -46,10 +47,22 @@ class DatabaseConfig(BaseSettings):
             if self.POSTGRES_IAM_AUTH_ENABLED
             else f"{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}"
         )
-        return (
+        connection_string = (
             f"postgresql+psycopg2://{credentials}@{self.POSTGRES_URL}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}?"
             + urlencode(params)
         )
+
+        # Parsed here the way create_engine parses a string, so every setting still means what
+        # it always has (the user and password are percent-decoded). What callers get is the
+        # URL object, whose str() and repr() mask the password.
+        try:
+            return make_url(connection_string)
+        except (ArgumentError, ValueError):
+            # The parser's own message can quote part of the string, password included
+            raise ValueError(
+                "Could not parse the database URL built from the POSTGRES_* settings. "
+                "Special characters in POSTGRES_USER and POSTGRES_PASSWORD must be percent-encoded.",
+            ) from None
 
     def get_connection_params(self) -> dict[str, Any]:
         params = {

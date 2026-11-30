@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 import pytest
 from pydantic import ValidationError
-from sqlalchemy.engine import make_url
+from sqlalchemy import create_engine
 
 from config.database_config import DatabaseConfig
 
@@ -26,7 +26,7 @@ def test_url():
     config = DatabaseConfig(_env_file=None)
 
     assert (
-        config.url
+        config.url.render_as_string(hide_password=False)
         == "postgresql+psycopg2://dummy_user:dummy_password@dummy_url:123456/dummy_db?sslmode=verify-full&sslrootcert=postgres-cert.pem"
     )
 
@@ -37,46 +37,102 @@ def test_url_without_ssl():
     config = DatabaseConfig(_env_file=None)
 
     assert (
-        config.url
-        == "postgresql+psycopg2://dummy_user:dummy_password@dummy_url:123456/dummy_db?"
+        config.url.render_as_string(hide_password=False)
+        == "postgresql+psycopg2://dummy_user:dummy_password@dummy_url:123456/dummy_db"
     )
 
 
-# The user and password go into the URL exactly as they are set, as they always have.
-# Deployments depend on how the engine then reads them (it percent-decodes both).
+@patch.dict(os.environ, POSTGRES_ENV, clear=True)
+@pytest.mark.unit_tests
+def test_url_masks_password():
+    config = DatabaseConfig(_env_file=None)
+
+    for rendered in (str(config.url), repr(config.url), f"{config.url}"):
+        assert "dummy_password" not in rendered
+        assert "dummy_user:***@dummy_url" in rendered
+    assert "dummy_password" not in str(config.get_connection_params())
+
+
+# The settings used to be formatted into a string that create_engine parsed. Deployments
+# depend on what that parse does to them, percent-decoding included, so it must not change.
 @pytest.mark.parametrize(
-    ("user", "password"),
+    ("user", "password", "user_sent", "password_sent"),
     [
-        ("dummy_user", "p%40ss%3Aw%2Frd"),
-        ("user%40server", "dummy_password"),
-        ("dummy_user", "pa/ss:w?rd#&=+ '\""),
-        ("dummy_user", "100%"),
-        ("user@server", "dummy_password"),
+        ("dummy_user", "dummy_password", "dummy_user", "dummy_password"),
+        # percent-encoded to get a special character through
+        ("dummy_user", "p%40ss%3Aw%2Frd", "dummy_user", "p@ss:w/rd"),
+        ("user%40server", "dummy_password", "user@server", "dummy_password"),
+        # characters the parser has always passed through as they are
+        ("dummy_user", "pa/ss:w?rd#&=+ '\"", "dummy_user", "pa/ss:w?rd#&=+ '\""),
+        ("dummy_user", "100%", "dummy_user", "100%"),
+        ("user@server", "dummy_password", "user@server", "dummy_password"),
     ],
 )
+@pytest.mark.parametrize("use_ssl", [True, False])
 @pytest.mark.unit_tests
-def test_url_takes_user_and_password_as_set(user: str, password: str):
-    env = {**POSTGRES_ENV, "POSTGRES_USER": user, "POSTGRES_PASSWORD": password}
+def test_url_reads_settings_as_before(
+    user: str,
+    password: str,
+    user_sent: str,
+    password_sent: str,
+    use_ssl: bool,
+):
+    env = {
+        **POSTGRES_ENV,
+        "POSTGRES_USER": user,
+        "POSTGRES_PASSWORD": password,
+        "POSTGRES_USE_SSL": str(use_ssl),
+    }
     with patch.dict(os.environ, env, clear=True):
-        config = DatabaseConfig(_env_file=None)
+        url = DatabaseConfig(_env_file=None).url
 
-    assert (
-        config.url
-        == f"postgresql+psycopg2://{user}:{password}@dummy_url:123456/dummy_db?"
+    # the string the engine was created from before the URL was built here
+    query = "sslmode=verify-full&sslrootcert=postgres-cert.pem" if use_ssl else ""
+    previous = create_engine(
+        f"postgresql+psycopg2://{user}:{password}@dummy_url:123456/dummy_db?{query}",
     )
+    assert url == previous.url
+
+    _, connect_kwargs = previous.dialect.create_connect_args(url)
+    assert connect_kwargs["user"] == user_sent
+    assert connect_kwargs["password"] == password_sent
+    assert connect_kwargs["host"] == "dummy_url"
+    assert connect_kwargs["port"] == 123456
+    assert connect_kwargs["dbname"] == "dummy_db"
+
+
+# An unencoded @ in the password moves where the parser thinks the host starts
+@patch.dict(
+    os.environ,
+    {**POSTGRES_ENV, "POSTGRES_PASSWORD": "dummy@pass:word"},
+    clear=True,
+)
+@pytest.mark.unit_tests
+def test_url_parse_error_hides_settings():
+    config = DatabaseConfig(_env_file=None)
+
+    with pytest.raises(ValueError) as exc_info:
+        config.url
+
+    assert "must be percent-encoded" in str(exc_info.value)
+    assert "word" not in str(exc_info.value)
+    # the parser's error, which quotes the string, is not chained either
+    assert exc_info.value.__cause__ is None
+    assert exc_info.value.__suppress_context__
 
 
 @pytest.mark.unit_tests
 def test_url_test_database():
     config = DatabaseConfig(_env_file=None, TEST_DATABASE=True)
 
-    assert config.url == "sqlite+pysqlite:///:memory:"
+    assert config.url.render_as_string() == "sqlite+pysqlite:///:memory:"
 
 
-# Few enough settings that pydantic would print them all, where it shortens a long list
+# Only the password is set: pydantic shortens long inputs in its error text, and a short
+# one like this is printed whole.
 @patch.dict(os.environ, {"POSTGRES_PASSWORD": "dummy_password"}, clear=True)
 @pytest.mark.unit_tests
-def test_validation_error_does_not_print_the_settings():
+def test_validation_error_hides_password():
     with pytest.raises(ValidationError) as exc_info:
         DatabaseConfig(_env_file=None)
 
@@ -108,13 +164,9 @@ def test_iam_auth_needs_no_password():
     config = DatabaseConfig(_env_file=None)
 
     assert config.POSTGRES_IAM_AUTH_ENABLED is True
-    assert (
-        config.url
-        == "postgresql+psycopg2://dummy_user@dummy_url:123456/dummy_db?sslmode=verify-full&sslrootcert=postgres-cert.pem"
-    )
-    url = make_url(config.url)
-    assert url.username == "dummy_user"
-    assert url.password is None
+    assert config.url.password is None
+    assert config.url.username == "dummy_user"
+    assert config.url.query["sslmode"] == "verify-full"
 
 
 # A password left in the environment must not reach the driver alongside the token
@@ -123,8 +175,8 @@ def test_iam_auth_needs_no_password():
 def test_iam_auth_ignores_a_configured_password():
     config = DatabaseConfig(_env_file=None)
 
-    assert "dummy_password" not in config.url
-    assert make_url(config.url).password is None
+    assert config.url.password is None
+    assert "dummy_password" not in config.url.render_as_string(hide_password=False)
 
 
 @pytest.mark.parametrize("use_ssl", [None, "false"])
@@ -164,4 +216,4 @@ def test_iam_auth_setting_is_ignored_for_the_test_database():
         POSTGRES_IAM_AUTH_ENABLED=True,
     )
 
-    assert config.url == "sqlite+pysqlite:///:memory:"
+    assert config.url.render_as_string() == "sqlite+pysqlite:///:memory:"
