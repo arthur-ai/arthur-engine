@@ -80,7 +80,28 @@ def supported_models(model_cost_map: dict[str, Any]) -> dict[str, list[str]]:
 
 
 # LiteLLM loads its price map on import; the model list comes from that same map.
-SUPPORTED_TEXT_MODELS = supported_models(litellm.model_cost)
+_supported_models_source: dict[str, Any] = litellm.model_cost
+SUPPORTED_TEXT_MODELS = supported_models(_supported_models_source)
+
+
+def get_supported_text_models() -> dict[str, list[str]]:
+    """SUPPORTED_TEXT_MODELS, rebuilt first if LiteLLM has swapped its price map since the
+    list was built. LiteLLM swaps it on its own when the download fails during engine
+    start-up and its background retry then succeeds.
+    """
+    global SUPPORTED_TEXT_MODELS, _supported_models_source
+    model_cost = litellm.model_cost
+    if model_cost is not _supported_models_source:
+        # recorded first, so a map the list can't be built from is not retried on every call
+        _supported_models_source = model_cost
+        try:
+            SUPPORTED_TEXT_MODELS = supported_models(model_cost)
+        except Exception as e:
+            logger.warning(
+                "Failed to rebuild the model list from LiteLLM's price map, keeping the "
+                f"current one: {str(e)}",
+            )
+    return SUPPORTED_TEXT_MODELS
 
 
 async def _refetch_model_cost_map() -> ModelCostMapReloadResult:
@@ -95,7 +116,7 @@ def refresh_models_and_prices() -> None:
     invalid download leaves both as they were. With LITELLM_LOCAL_MODEL_COST_MAP or
     LITELLM_OFFLINE_MODE set, LiteLLM returns its bundled map without a network call.
     """
-    global SUPPORTED_TEXT_MODELS
+    global SUPPORTED_TEXT_MODELS, _supported_models_source
     result = asyncio.run(_refetch_model_cost_map())
     if isinstance(result, ModelCostMapReloadUnavailable):
         logger.warning(
@@ -108,6 +129,7 @@ def refresh_models_and_prices() -> None:
     # Swaps litellm.model_cost in one assignment and re-applies register_model overrides.
     adopt_model_cost_map(result.model_cost_map)
     SUPPORTED_TEXT_MODELS = models
+    _supported_models_source = result.model_cost_map
     source = get_model_cost_map_source_info()["url"] or "the list bundled with LiteLLM"
     logger.info(f"Refreshed LLM prices and model list from {source}")
 
@@ -130,7 +152,7 @@ def get_static_catalog(provider: ModelProvider) -> List[str] | None:
     """The models LiteLLM knows for a provider, needing no credentials. None when the
     provider has no static catalog and must be queried (e.g. vLLM).
     """
-    return SUPPORTED_TEXT_MODELS.get(provider)
+    return get_supported_text_models().get(provider)
 
 
 class LLMClient:
@@ -464,8 +486,9 @@ class LLMClient:
             )
 
     def get_available_models(self) -> List[str]:
-        if self.provider in SUPPORTED_TEXT_MODELS:
-            return SUPPORTED_TEXT_MODELS[self.provider]
+        supported_text_models = get_supported_text_models()
+        if self.provider in supported_text_models:
+            return supported_text_models[self.provider]
 
         # Special handling for vLLM - LiteLLM has a bug where get_models always fails
         # because it checks if api_key is None, but get_api_key() always returns None for vLLM

@@ -5,7 +5,7 @@ import pytest
 from arthur_common.models.llm_model_providers import ModelProvider
 from litellm.types.utils import ModelResponse
 
-from clients.llm.llm_client import SUPPORTED_TEXT_MODELS
+from clients.llm.llm_client import get_supported_text_models
 from db_models.secret_storage_models import DatabaseSecretStorage
 from tests.clients.base_test_client import (
     GenaiEngineTestClientBase,
@@ -65,7 +65,7 @@ def test_model_provider_lifecycle(
 
     # validate we can list models for the provider
     # mock returned list
-    SUPPORTED_TEXT_MODELS[ModelProvider.OPENAI] = ["gpt-5", "gpt-4.1"]
+    get_supported_text_models()[ModelProvider.OPENAI] = ["gpt-5", "gpt-4.1"]
     response = client.base_client.get(
         f"/api/v1/model_providers/openai/available_models",
         headers=client.authorized_user_api_key_headers,
@@ -573,7 +573,7 @@ def stub_catalog(monkeypatch):
     """Stub a provider's litellm-derived catalog. setitem restores it afterwards."""
 
     def _set(provider: ModelProvider, models: list[str]) -> None:
-        monkeypatch.setitem(SUPPORTED_TEXT_MODELS, provider, models)
+        monkeypatch.setitem(get_supported_text_models(), provider, models)
 
     return _set
 

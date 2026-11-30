@@ -1,6 +1,7 @@
 import functools
 import json
 import logging
+import threading
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -15,6 +16,7 @@ from litellm.litellm_core_utils.get_model_cost_map import (
     GetModelCostMap,
     _cost_map_source_info,
     adopt_model_cost_map,
+    get_model_cost_map,
 )
 from litellm.types.utils import ModelResponse, TokenCountResponse, Usage
 from pydantic import BaseModel, Field
@@ -373,6 +375,7 @@ def restore_price_map():
     source_info = dict(vars(_cost_map_source_info))
     generalization_rules = get_fallback_generalization_rules()
     supported_text_models = llm_client_module.SUPPORTED_TEXT_MODELS
+    supported_models_source = llm_client_module._supported_models_source
     yield
     set_fallback_generalizations(generalization_rules)
     GetModelCostMap._loaded_catalog = loaded_catalog
@@ -381,6 +384,7 @@ def restore_price_map():
     vars(_cost_map_source_info).update(source_info)
     adopt_model_cost_map(model_cost)
     llm_client_module.SUPPORTED_TEXT_MODELS = supported_text_models
+    llm_client_module._supported_models_source = supported_models_source
 
 
 def _serve_price_map(monkeypatch, status_code: int, body: bytes = b"") -> list:
@@ -519,3 +523,55 @@ def test_refresh_uses_bundled_price_map_without_a_download_when_offline(
     )
     assert _cost_of_1000_in_100_out()[0] == pytest.approx(expected)
     assert DROPPED_MODEL in llm_client_module.get_static_catalog(ModelProvider.OPENAI)
+
+
+@pytest.mark.unit_tests
+def test_model_list_follows_the_price_map_litellm_swaps_in_after_a_failed_startup_download(
+    monkeypatch,
+    restore_price_map,
+):
+    # LiteLLM's own start-up load, run for real: the first download fails, so it falls back
+    # to its bundled map, then its background retry downloads the map and swaps it in.
+    responses = iter(
+        [httpx.Response(503), httpx.Response(200, content=_changed_price_map())],
+    )
+    transport = httpx.MockTransport(lambda request: next(responses))
+    monkeypatch.delenv("LITELLM_LOCAL_MODEL_COST_MAP", raising=False)
+    monkeypatch.delenv("LITELLM_OFFLINE_MODE", raising=False)
+    threads_before = set(threading.enumerate())
+
+    with httpx.Client(transport=transport) as client:
+        get_model_cost_map(
+            url=litellm.model_cost_map_url,
+            sleep=lambda seconds: None,
+            client=client,
+        )
+        for retry_thread in set(threading.enumerate()) - threads_before:
+            retry_thread.join()
+
+    assert litellm.model_cost[REPRICED_MODEL]["input_cost_per_token"] == (
+        NEW_INPUT_COST_PER_TOKEN
+    )
+    openai_models = llm_client_module.get_static_catalog(ModelProvider.OPENAI)
+    assert REPRICED_MODEL in openai_models
+    assert DROPPED_MODEL not in openai_models
+
+
+@pytest.mark.unit_tests
+def test_model_list_is_kept_when_it_cannot_be_built_from_a_swapped_price_map(
+    monkeypatch,
+    caplog,
+    restore_price_map,
+):
+    supported_text_models = llm_client_module.get_supported_text_models()
+    supported_models = MagicMock(side_effect=ValueError("malformed entry"))
+    monkeypatch.setattr(llm_client_module, "supported_models", supported_models)
+    adopt_model_cost_map(dict(litellm.model_cost))
+
+    with caplog.at_level(logging.WARNING, logger="clients.llm.llm_client"):
+        assert llm_client_module.get_supported_text_models() is supported_text_models
+        assert llm_client_module.get_supported_text_models() is supported_text_models
+
+    # The failed build is reported once, not retried on every read.
+    supported_models.assert_called_once()
+    assert any("malformed entry" in record.message for record in caplog.records)
