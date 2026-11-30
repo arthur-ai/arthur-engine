@@ -402,7 +402,7 @@ Parameters:
       - 'true'
       - 'false'
     Default: 'false'
-    Description: 'Enable internal model repository. When enabled, models are uploaded to an S3 bucket during deployment instead of being downloaded from the internet at runtime. Required for airgapped deployments.'
+    Description: 'Enable internal model repository. When enabled, models are uploaded to an S3 bucket during deployment instead of being downloaded from the internet at runtime, and GenAI Engine runs LiteLLM in offline mode: it uses the LLM price list bundled in its image and does not download prices or tokenizers from the internet. Required for airgapped deployments.'
   GenaiEngineModelUploadImageLocation:
     Description: 'The container image location for Arthur GenAI Engine Model Upload task'
     Type: String

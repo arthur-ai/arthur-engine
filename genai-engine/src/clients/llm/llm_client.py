@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import threading
 import time
@@ -8,7 +9,14 @@ import httpx
 import litellm
 from arthur_common.models.llm_model_providers import ModelProvider
 from fastapi import HTTPException
-from litellm import completion_cost, get_model_cost_map, model_cost_map_url
+from litellm import completion_cost, model_cost_map_url
+from litellm.litellm_core_utils.get_model_cost_map import (
+    ModelCostMapReloadResult,
+    ModelCostMapReloadUnavailable,
+    adopt_model_cost_map,
+    get_model_cost_map_source_info,
+    refetch_model_cost_map,
+)
 from litellm.litellm_core_utils.streaming_handler import CustomStreamWrapper
 from litellm.types.utils import (
     ModelResponse,
@@ -40,15 +48,19 @@ class LLMModelResponse(BaseModel):
     cost: Optional[str] = Field(None, description="The cost of the model response")
 
 
-def supported_models() -> dict[str, list[str]]:
+def supported_models(model_cost_map: dict[str, Any]) -> dict[str, list[str]]:
     models: dict[str, list[str]] = {}
-    for model_name, cost_config in get_model_cost_map(url=model_cost_map_url).items():
+    for model_name, cost_config in model_cost_map.items():
         # only support chat based models for now
         if cost_config.get("mode") != "chat":
             continue
 
+        # an entry without a provider can't be listed, and must not fail the refresh
+        provider = cost_config.get("litellm_provider")
+        if not provider:
+            continue
+
         # filter out ft models for openai, they aren't usable
-        provider = cost_config["litellm_provider"]
         if provider == ModelProvider.OPENAI and litellm.is_openai_finetune_model(
             model_name,
         ):
@@ -67,21 +79,49 @@ def supported_models() -> dict[str, list[str]]:
     return models
 
 
-SUPPORTED_TEXT_MODELS = supported_models()
+# LiteLLM loads its price map on import; the model list comes from that same map.
+SUPPORTED_TEXT_MODELS = supported_models(litellm.model_cost)
+
+
+async def _refetch_model_cost_map() -> ModelCostMapReloadResult:
+    # A client per refresh: each refresh runs in its own event loop.
+    async with httpx.AsyncClient() as client:
+        return await refetch_model_cost_map(url=model_cost_map_url, client=client)
+
+
+def refresh_models_and_prices() -> None:
+    """Reload LiteLLM's price map, and from that one download replace both the prices
+    cost calculation reads (litellm.model_cost) and SUPPORTED_TEXT_MODELS. A failed or
+    invalid download leaves both as they were. With LITELLM_LOCAL_MODEL_COST_MAP or
+    LITELLM_OFFLINE_MODE set, LiteLLM returns its bundled map without a network call.
+    """
+    global SUPPORTED_TEXT_MODELS
+    result = asyncio.run(_refetch_model_cost_map())
+    if isinstance(result, ModelCostMapReloadUnavailable):
+        logger.warning(
+            "Failed to refresh LLM prices and model list, keeping the current ones: "
+            f"{result.reason}",
+        )
+        return
+
+    models = supported_models(result.model_cost_map)
+    # Swaps litellm.model_cost in one assignment and re-applies register_model overrides.
+    adopt_model_cost_map(result.model_cost_map)
+    SUPPORTED_TEXT_MODELS = models
+    source = get_model_cost_map_source_info()["url"] or "the list bundled with LiteLLM"
+    logger.info(f"Refreshed LLM prices and model list from {source}")
 
 
 def refresh_models_periodically() -> None:
-    global SUPPORTED_TEXT_MODELS
     while True:
         try:
             time.sleep(8 * 60 * 60)  # 8 hours in seconds
-            SUPPORTED_TEXT_MODELS = supported_models()
-            logger.info("Refreshed model list")
+            refresh_models_and_prices()
         except Exception as e:
-            logger.warning(f"Failed to refresh model list {str(e)}")
+            logger.warning(f"Failed to refresh LLM prices and model list {str(e)}")
 
 
-# Start background thread to refresh models
+# Start background thread to refresh models and prices
 refresh_thread = threading.Thread(target=refresh_models_periodically, daemon=True)
 refresh_thread.start()
 
