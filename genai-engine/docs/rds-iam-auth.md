@@ -65,7 +65,55 @@ GRANT rds_iam TO <user>;
 
 From the moment of the grant the user can no longer sign in with its password. An engine still running in password mode keeps the connections it has open, and every new one fails, so do the grant and the restart together. `REVOKE rds_iam FROM <user>;` brings password sign-in back.
 
-**The engine signs in as the cluster's master user.** Never grant `rds_iam` to the master user. Create a user as in [Database Setup](#database-setup), and make it the owner of the engine's database and of everything in it before switching: tables created under the master user stay owned by the master user.
+**The engine signs in as the cluster's master user.** Arthur's CloudFormation templates set it up this way. Never grant `rds_iam` to the master user. Create a user and hand the engine's database over to it. Run this as the master user, connected to the engine's database; the names are examples:
+
+```sql
+CREATE ROLE genai_engine_iam LOGIN;
+
+BEGIN;
+GRANT genai_engine_iam TO CURRENT_USER;
+CREATE TEMP TABLE other_databases AS
+    SELECT datname FROM pg_database
+    WHERE datdba = current_user::regrole AND datname <> current_database();
+ALTER DATABASE arthur_genai_engine OWNER TO genai_engine_iam;
+REASSIGN OWNED BY CURRENT_USER TO genai_engine_iam;
+DO $$
+DECLARE d text;
+BEGIN
+    FOR d IN SELECT datname FROM other_databases LOOP
+        EXECUTE format('ALTER DATABASE %I OWNER TO %I', d, current_user);
+    END LOOP;
+END $$;
+REVOKE genai_engine_iam FROM CURRENT_USER;
+COMMIT;
+
+GRANT rds_iam TO genai_engine_iam;
+```
+
+`REASSIGN OWNED` moves everything the master user owns in this database, and also every other database it owns, so the block gives those back. The master user is a member of the new user only inside the transaction, so it never inherits `rds_iam`.
+
+From the `COMMIT` on, the master user can no longer read the engine's tables. An engine still signing in as the master user fails every request until it is restarted with `POSTGRES_IAM_AUTH_ENABLED=true` and `POSTGRES_USER=genai_engine_iam`, so do the handover and the restart together.
+
+## CloudFormation
+
+Arthur's CloudFormation templates take these parameters, under *Advanced - Database*:
+
+| Parameter | Default | Description |
+|---|---|---|
+| `PostgresIAMAuthEnabled` | `false` | `true` turns on IAM database authentication on the Aurora cluster the stack provisions, allows the task role the stack provisions `rds-db:connect` for the user below, and starts the engine with `POSTGRES_IAM_AUTH_ENABLED=true`, that user, and no password. |
+| `PostgresIAMAuthUsername` | `genai_engine_iam` | The database user the engine signs in as. The stack does not create it. |
+| `PostgresBYOResourceID` | *(empty)* | Only with a bring-your-own Postgres: its resource ID (`cluster-XXXX` or `db-XXXX`). Required there, because the stack cannot look it up. |
+
+**The stack provisions the Aurora cluster.** The engine starts out signing in as the master user, and the database user cannot exist before the cluster does, so this takes two steps:
+
+1. Create the stack, or leave the existing one, with `PostgresIAMAuthEnabled=false`.
+2. Run the SQL under [The engine signs in as the cluster's master user](#switching-an-existing-install), then update the stack with `PostgresIAMAuthEnabled=true`. The engine is unavailable from the SQL until the new tasks are running.
+
+**Bring-your-own Postgres.** Create the user as in [Database Setup](#database-setup), turn on IAM database authentication on the cluster or instance, and set `PostgresIAMAuthEnabled=true` and `PostgresBYOResourceID`. This can be done when the stack is created.
+
+**Bring-your-own task role** (`GenaiEngineBYOTaskRoleIAMArn`). The stack does not change it. Add the statement under [IAM policy](#database-setup) to it yourself.
+
+The master user's secret stays in Secrets Manager. The engine no longer reads it.
 
 ## Troubleshooting
 
