@@ -3,6 +3,7 @@ import threading
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
+from arthur_common.models.enums import RateStatus, SupportedCurrency
 from pydantic import BaseModel
 
 from clients.currency.abc_currency_rate_provider import ABCCurrencyRateProvider
@@ -14,6 +15,8 @@ from services.base_queue_service import BaseQueueJob, BaseQueueService
 logger = logging.getLogger(__name__)
 
 SIX_HOURS_SECONDS = 6 * 3600
+# Rates this old are stale even without a failed fetch, e.g. if the refresher stopped.
+STALE_AFTER = timedelta(hours=24)
 
 CURRENCY_REFRESH_JOB_KEY = "currency_refresh"
 
@@ -33,10 +36,23 @@ def _next_six_hour_boundary_utc() -> float:
 
 
 class UsdRate(BaseModel):
-    """Exchange rate from USD to another currency."""
+    """Exchange rate from USD to another currency, and where it came from."""
 
-    rate: float
-    updated_at: Optional[datetime]
+    rate: Optional[float] = None
+    updated_at: Optional[datetime] = None
+    status: RateStatus
+
+
+def resolve_rate_without_fetching(currency: str) -> Optional[UsdRate]:
+    """The rate for USD or for a currency the deployment sets one for, which win over
+    fetched rates; None when the rate has to be fetched."""
+    code = currency.strip().upper()
+    if code == SupportedCurrency.USD.value:
+        return UsdRate(rate=1.0, status=RateStatus.NOT_NEEDED)
+    configured = currency_config.configured_usd_rates().get(code)
+    if configured is not None:
+        return UsdRate(rate=configured, status=RateStatus.CONFIGURED)
+    return None
 
 
 class CurrencyRefreshJob(BaseQueueJob):
@@ -69,6 +85,7 @@ class CurrencyConversionService(BaseQueueService[CurrencyRefreshJob]):
         self._rates: dict[str, float] = {}
         self._lock = threading.RLock()
         self._last_updated: Optional[datetime] = None
+        self._last_failure_at: Optional[datetime] = None
         self._provider: Optional[ABCCurrencyRateProvider] = None
 
     def _get_job_key(self, job: CurrencyRefreshJob) -> str:
@@ -93,17 +110,28 @@ class CurrencyConversionService(BaseQueueService[CurrencyRefreshJob]):
             self.enqueue(CurrencyRefreshJob(delay_seconds=0))
         logger.info(f"Background thread stopped for {self.service_name}")
 
-    def get_usd_rate(self, currency: str) -> Optional[UsdRate]:
+    def get_usd_rate(self, currency: str) -> UsdRate:
         """
-        Return how many units of the currency one USD buys, and when the cached
-        rates were fetched. None when the currency has no cached rate.
+        Return how many units of the currency one USD buys and where the rate came
+        from: set by the deployment, or fetched and stale while fetches fail or once
+        it is older than STALE_AFTER. Unavailable when there is no rate.
         """
+        resolved = resolve_rate_without_fetching(currency)
+        if resolved is not None:
+            return resolved
         code = currency.strip().upper()
         with self._lock:
             rate = self._rates.get(code)
-            if rate is None:
-                return None
-            return UsdRate(rate=rate, updated_at=self._last_updated)
+            last_updated, last_failure_at = self._last_updated, self._last_failure_at
+        if rate is None or last_updated is None:
+            return UsdRate(status=RateStatus.UNAVAILABLE)
+        failed_since = last_failure_at is not None and last_failure_at > last_updated
+        too_old = datetime.now(timezone.utc) - last_updated > STALE_AFTER
+        return UsdRate(
+            rate=rate,
+            updated_at=last_updated,
+            status=RateStatus.STALE if failed_since or too_old else RateStatus.CURRENT,
+        )
 
     def has_rates(self) -> bool:
         """Return True if the cache has at least one rate (e.g. after first successful refresh)."""
@@ -127,6 +155,8 @@ class CurrencyConversionService(BaseQueueService[CurrencyRefreshJob]):
                 self._last_updated.isoformat(),
             )
         except Exception as e:
+            with self._lock:
+                self._last_failure_at = datetime.now(timezone.utc)
             logger.warning(
                 "Failed to refresh currency rates, keeping previous cache: %s", e
             )

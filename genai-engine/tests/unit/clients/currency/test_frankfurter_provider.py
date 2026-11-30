@@ -4,6 +4,7 @@ import httpx
 import pytest
 
 from clients.currency.frankfurter_provider import FrankfurterCurrencyRateProvider
+from config.currency_config import CurrencyConfig
 
 
 @pytest.mark.unit_tests
@@ -36,14 +37,11 @@ def test_fetch_rates_with_symbols_filter():
         }
         mock_get.return_value.raise_for_status = lambda: None
 
-        config = type(
-            "Config",
-            (),
-            {
-                "CURRENCY_PROVIDER_BASE_URL": "https://api.example.com",
-                "SUPPORTED_CURRENCIES": ["EUR", "GBP", "JPY"],
-            },
-        )()
+        config = CurrencyConfig(  # type: ignore[call-arg]
+            _env_file=None,
+            CURRENCY_PROVIDER_BASE_URL="https://api.example.com",
+            SUPPORTED_CURRENCIES=["EUR", "GBP", "JPY"],
+        )
         provider = FrankfurterCurrencyRateProvider(config=config)
         rates = provider.fetch_rates("USD")
 

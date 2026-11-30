@@ -22,7 +22,10 @@ import Typography from "@mui/material/Typography";
 import React, { useEffect, useState } from "react";
 
 import { DEFAULT_TIMEZONE_OPTIONS } from "./constants";
+import { CostCurrencyField } from "./CostCurrencyField";
 import type { UserSettingsModalProps } from "./types";
+
+import type { SupportedCurrency } from "@/lib/api-client/api-client";
 
 const METHOD_COLORS: Record<string, string> = {
   GET: "info.main",
@@ -73,6 +76,7 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
   initialTraceRetentionDays,
   allowedTraceRetentionDays = NO_RETENTION_DAYS,
   isLoadingTraceRetention = false,
+  costCurrency,
   isTenant = false,
   title = "Settings",
   saveLabel = "Save",
@@ -91,6 +95,8 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
   const [blacklistSearch, setBlacklistSearch] = useState("");
   const retentionDefault = initialTraceRetentionDays ?? allowedTraceRetentionDays[0];
   const [traceRetentionDays, setTraceRetentionDays] = useState<number | undefined>(retentionDefault);
+  const savedCurrency = costCurrency?.savedCurrency;
+  const [defaultCurrency, setDefaultCurrency] = useState(savedCurrency);
 
   useEffect(() => {
     if (open) {
@@ -100,8 +106,10 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
       setBlacklistEndpoints(initialSettings?.blacklistEndpoints ?? []);
       setBlacklistSearch("");
       setTraceRetentionDays(initialTraceRetentionDays ?? allowedTraceRetentionDays[0]);
+      setDefaultCurrency(savedCurrency);
     }
   }, [
+    savedCurrency,
     open,
     initialSettings?.timezone,
     initialSettings?.use24Hour,
@@ -127,6 +135,7 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
       timezone: value,
       use24Hour,
       traceRetentionDays: traceRetentionDays !== initialTraceRetentionDays ? traceRetentionDays : undefined,
+      defaultCurrency: defaultCurrency !== savedCurrency ? (defaultCurrency as SupportedCurrency) : undefined,
       enableChatbot,
       blacklistEndpoints,
     });
@@ -196,6 +205,14 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
                 Traces older than this many days are automatically deleted.
               </Typography>
             </FormControl>
+            {costCurrency && (
+              <CostCurrencyField
+                {...costCurrency}
+                value={defaultCurrency ?? costCurrency.savedCurrency}
+                onChange={setDefaultCurrency}
+                disabled={isLoading || isLoadingTraceRetention || isSaving}
+              />
+            )}
           </>
         )}
 

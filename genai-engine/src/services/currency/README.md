@@ -12,13 +12,17 @@ This package keeps an in-memory cache of USD exchange rates and refreshes it on 
 ### Refresh schedule
 
 - **Frankfurter** – A background thread runs: one fetch immediately, then refreshes at **00:00, 06:00, 12:00, 18:00 UTC** every 6 hours.
-- **Static** – When `CURRENCY_PROVIDER=static`, rates are loaded once via `load_rates_from_provider()` and **no thread is started**. For air-gapped environments; redeploy to update the rate.
+- **Static** – When `CURRENCY_PROVIDER=static`, rates are loaded once via `load_rates_from_provider()` and **no thread is started**. For air-gapped environments; redeploy to update the rates.
 - **Provider** – Chosen by `currency_config.CURRENCY_PROVIDER` (`frankfurter` or `static`). See `src/clients/currency/README.md` for the provider contract.
 
 ### Rates
 
-- **`get_usd_rate(currency: str) -> Optional[UsdRate]`**
-  Returns the units of `currency` one USD buys and when the cache was refreshed, or `None` when the currency has no cached rate. Clients then show costs in USD.
+- **`get_usd_rate(currency: str) -> UsdRate`**
+  Returns the units of `currency` one USD buys, when it was fetched, and its `RateStatus`:
+  - `not_needed` for USD;
+  - `configured` for a rate the deployment sets (`CURRENCY_USD_RATES`, `CURRENCY_EXCHANGE_RATE`), which wins over a fetched one;
+  - `current` for a fetched rate, or `stale` once a later fetch failed or it is over a day old;
+  - `unavailable` when there is no rate. Clients then show costs in USD.
 
 ### Readiness
 
@@ -35,10 +39,14 @@ This package keeps an in-memory cache of USD exchange rates and refreshes it on 
 
 ## Configuration
 
-See `config.currency_config`. Env prefix: `CURRENCY_`. Environment variable `CURRENCY_DEFAULT_CURRENCY` (e.g. in `.env` or `docker-compose.yml`) populates `DEFAULT_CURRENCY`; both default to `USD`.
+See `config.currency_config`. Invalid values fail startup instead of silently falling back to USD.
 
-- **`DEFAULT_CURRENCY`** – App-wide display currency (e.g. `EUR`). Used by API/display layer when no per-application override is set. The service does not read it; display settings look up its rate with `get_usd_rate`.
+- **`CURRENCY_DEFAULT_CURRENCY`** – Display currency (e.g. `EUR`) until an admin picks one in the UI or through `POST /api/v2/configuration`, which wins. Must be a `SupportedCurrency` code; unset means `USD`. An empty value fails startup (it used to fall back to `USD`).
 - **`CURRENCY_PROVIDER`** – `frankfurter` (default) or `static`. When `static`, no external calls and no background thread.
-- **`CURRENCY_EXCHANGE_RATE`** – Required when provider is `static`: rate from USD to `DEFAULT_CURRENCY` (e.g. `0.92` for EUR).
+- **`CURRENCY_USD_RATES`** – Rates from USD as a JSON object, e.g. `{"EUR": 0.92, "GBP": 0.79}`. A currency listed here uses that rate and is never fetched. Engines without internet access list every currency an admin may pick.
+- **`CURRENCY_EXCHANGE_RATE`** – Rate from USD to `CURRENCY_DEFAULT_CURRENCY` alone (e.g. `0.92` for EUR); `CURRENCY_USD_RATES` wins for the same currency.
 - **`CURRENCY_PROVIDER_API_KEY`** – Optional; Frankfurter does not use it; other providers can.
-- **`CURRENCY_PROVIDER_BASE_URL`**, **`SUPPORTED_CURRENCIES`** – For Frankfurter (see clients/currency README).
+- **`CURRENCY_SUPPORTED_CURRENCIES`** – Optional JSON list of `SupportedCurrency` codes, e.g. `["EUR", "GBP"]`. Limits both the rates fetched and the currencies admins can pick (`supported_currencies` in `GET /api/v2/configuration`); USD is always offered. Unset offers every supported currency.
+- **`CURRENCY_PROVIDER_BASE_URL`** – For Frankfurter (see clients/currency README).
+
+`CURRENCY_PROVIDER`, `CURRENCY_EXCHANGE_RATE`, `CURRENCY_PROVIDER_API_KEY` and `CURRENCY_PROVIDER_BASE_URL` were read from `CURRENCY_CURRENCY_…` names before; those still work.
