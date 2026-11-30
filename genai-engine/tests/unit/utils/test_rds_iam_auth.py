@@ -62,6 +62,46 @@ def test_rds_iam_auth_mints_a_token_for_each_connection(fake_aws_credentials: No
 
 
 @pytest.mark.parametrize(
+    ("region_env", "signed_for"),
+    [
+        # boto3 on its own reads only AWS_DEFAULT_REGION
+        ({"AWS_REGION": "eu-west-1"}, "eu-west-1"),
+        ({"AWS_REGION": "eu-west-1", "AWS_DEFAULT_REGION": "us-east-1"}, "eu-west-1"),
+        ({"AWS_DEFAULT_REGION": "us-east-1"}, "us-east-1"),
+    ],
+)
+@pytest.mark.unit_tests
+def test_rds_iam_auth_signs_for_the_configured_region(
+    fake_aws_credentials: None,
+    region_env: dict[str, str],
+    signed_for: str,
+):
+    env = {
+        name: value
+        for name, value in os.environ.items()
+        if name not in ("AWS_REGION", "AWS_DEFAULT_REGION")
+    } | region_env
+    with patch.dict(os.environ, env, clear=True):
+        engine = create_engine(
+            "postgresql+psycopg2://genai_engine_iam@db.example.com:5432/genai?sslmode=verify-full",
+        )
+        use_rds_iam_auth(engine)
+        with patch.object(
+            engine.dialect.loaded_dbapi,
+            "connect",
+            side_effect=RuntimeError("no db"),
+        ) as connect:
+            with pytest.raises(RuntimeError):
+                engine.connect()
+
+    # the region is part of the credential scope the token is signed with
+    assert (
+        f"%2F{signed_for}%2Frds-db%2Faws4_request"
+        in connect.call_args.kwargs["password"]
+    )
+
+
+@pytest.mark.parametrize(
     "ssl_query",
     ["", "?sslmode=disable", "?sslmode=prefer", "?sslmode=require"],
 )

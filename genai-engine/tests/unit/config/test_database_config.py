@@ -73,6 +73,17 @@ def test_url_test_database():
     assert config.url == "sqlite+pysqlite:///:memory:"
 
 
+# Few enough settings that pydantic would print them all, where it shortens a long list
+@patch.dict(os.environ, {"POSTGRES_PASSWORD": "dummy_password"}, clear=True)
+@pytest.mark.unit_tests
+def test_validation_error_does_not_print_the_settings():
+    with pytest.raises(ValidationError) as exc_info:
+        DatabaseConfig(_env_file=None)
+
+    assert "must be provided when TEST_DATABASE is False" in str(exc_info.value)
+    assert "dummy_password" not in str(exc_info.value)
+
+
 @pytest.mark.parametrize(
     "missing",
     [

@@ -13,6 +13,9 @@ class DatabaseConfig(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
+        # A validation error would otherwise print the values it was given,
+        # POSTGRES_PASSWORD among them
+        hide_input_in_errors=True,
     )
 
     POSTGRES_DB: str | None = None

@@ -20,7 +20,8 @@ It is off by default. Password authentication is unchanged.
 
 ## How It Works
 
-- Each new database connection signs in with a fresh token, signed locally with credentials from the default AWS chain. No AWS API call is made.
+- Each new database connection signs in with a fresh token, signed locally with credentials from the default AWS chain. Signing makes no AWS API call.
+- Getting those credentials is separate, and depends on where the engine runs. An ECS task role is served from inside the task. A web identity role, such as IAM roles for service accounts on EKS, is fetched from AWS STS, so the engine must be able to reach STS.
 - A token is valid for 15 minutes, but the database only checks it when a connection is opened. Pooled connections stay usable after that, and are replaced after an hour with a connection that uses a new token.
 - TLS is always `verify-full`: the token is a bearer credential, so it is only ever sent to a server whose certificate and host name were verified.
 
@@ -45,13 +46,18 @@ Grant `rds_iam` last. Membership is inherited, and a user that signs in with a p
 
 ```json
 {
-  "Effect": "Allow",
-  "Action": "rds-db:connect",
-  "Resource": "arn:aws:rds-db:<region>:<account-id>:dbuser:<resource-id>/genai_engine_iam"
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "rds-db:connect",
+      "Resource": "arn:aws:rds-db:<region>:<account-id>:dbuser:<resource-id>/genai_engine_iam"
+    }
+  ]
 }
 ```
 
-`<resource-id>` is the cluster's resource ID (`cluster-XXXX`) or the instance's (`db-XXXX`), not its name.
+`<resource-id>` is a resource ID, not a name. For Aurora it is the cluster's (`cluster-XXXX`). For an RDS for PostgreSQL instance it is the instance's (`db-XXXX`).
 
 **Chat feature.** On a new database, leave `CHAT_ENABLED` unset, which is the default. With `CHAT_ENABLED=enabled` the first migrations run `CREATE EXTENSION IF NOT EXISTS vector`, and on RDS and Aurora only a member of `rds_superuser` may create that extension. The database user above is not one, so the migration fails and the container exits.
 
