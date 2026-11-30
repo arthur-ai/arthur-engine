@@ -72,6 +72,7 @@ from utils.model_load import (
     TOXICITY_TOKENIZER,
     USE_PII_MODEL_V2,
 )
+from utils.rds_iam_auth import use_rds_iam_auth
 from utils.utils import (
     get_auth_metadata_uri,
     get_env_var,
@@ -119,6 +120,9 @@ def get_db_engine(db_config: DatabaseConfig | None = None) -> Engine:
         engine = create_engine(
             **db_config.get_connection_params(),
         )
+        # under IAM auth the URL has no password; each connection signs in with a fresh token
+        if db_config.POSTGRES_IAM_AUTH_ENABLED and not db_config.TEST_DATABASE:
+            use_rds_iam_auth(engine)
         SINGLETON_DB_ENGINE = engine
         if db_config.TEST_DATABASE:
             logger.info("Using in memory DB..")

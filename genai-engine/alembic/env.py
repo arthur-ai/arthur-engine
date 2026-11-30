@@ -1,12 +1,13 @@
+import os
 from logging.config import fileConfig
 
 from dotenv import load_dotenv
 from sqlalchemy import engine_from_config, pool
 
 from alembic import context
+from config.database_config import DatabaseConfig
 from db_models import Base
-from utils import constants
-from utils.utils import get_env_var, get_postgres_connection_string
+from utils.rds_iam_auth import use_rds_iam_auth
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -14,16 +15,9 @@ config = context.config
 
 
 load_dotenv()
-use_ssl = (
-    get_env_var(constants.POSTGRES_USE_SSL_ENV_VAR, none_on_missing=True) == "true"
-)
-config.set_main_option(
-    "sqlalchemy.url",
-    get_postgres_connection_string(
-        use_ssl,
-        "postgres-cert.pem" if use_ssl else None,
-    ).replace("%", "%%"),
-)
+# The same settings, read the same way, as the server's own engine (dependencies.get_db_config)
+db_config = DatabaseConfig(_env_file=os.environ.get("DATABASE_CONFIG_PATH", ".env"))
+config.set_main_option("sqlalchemy.url", db_config.url.replace("%", "%%"))
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.
@@ -79,6 +73,9 @@ def run_migrations_online() -> None:
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
     )
+    # under IAM auth the URL has no password; each connection signs in with a fresh token
+    if db_config.POSTGRES_IAM_AUTH_ENABLED:
+        use_rds_iam_auth(connectable)
 
     with connectable.connect() as connection:
         context.configure(connection=connection, target_metadata=target_metadata)
