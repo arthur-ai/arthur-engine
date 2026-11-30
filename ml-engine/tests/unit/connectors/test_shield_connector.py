@@ -730,6 +730,19 @@ def test_agentic_dataset_validation_error_handling(urllib3_mock: Urllib3Mock):
                 "span_types": ["LLM", "CHAIN"],
             },
         ),
+        (
+            {
+                "continuous_eval_run_status": (
+                    DataResultFilterOp.IN,
+                    ["passed", "failed"],
+                ),
+            },
+            {"continuous_eval_run_status": ["passed", "failed"]},
+        ),
+        (
+            {"continuous_eval_run_status": (DataResultFilterOp.EQUALS, "passed")},
+            {"continuous_eval_run_status": ["passed"]},
+        ),
     ],
 )
 def test_agentic_dataset_filter_parameter_mapping(
