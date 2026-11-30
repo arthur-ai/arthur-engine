@@ -6,7 +6,7 @@ from sqlalchemy import engine_from_config, pool
 from alembic import context
 from db_models import Base
 from utils import constants
-from utils.utils import get_env_var, get_postgres_connection_string
+from utils.utils import get_env_var, get_postgres_connection_url
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -17,12 +17,11 @@ load_dotenv()
 use_ssl = (
     get_env_var(constants.POSTGRES_USE_SSL_ENV_VAR, none_on_missing=True) == "true"
 )
-config.set_main_option(
-    "sqlalchemy.url",
-    get_postgres_connection_string(
-        use_ssl,
-        "postgres-cert.pem" if use_ssl else None,
-    ).replace("%", "%%"),
+# Kept as a URL object and handed to the engine directly, instead of being written to the
+# "sqlalchemy.url" ini option, which would hold the password in plain text.
+db_url = get_postgres_connection_url(
+    use_ssl,
+    "postgres-cert.pem" if use_ssl else None,
 )
 
 # Interpret the config file for Python logging.
@@ -55,9 +54,8 @@ def run_migrations_offline() -> None:
     script output.
 
     """
-    url = config.get_main_option("sqlalchemy.url")
     context.configure(
-        url=url,
+        url=db_url,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
@@ -78,6 +76,7 @@ def run_migrations_online() -> None:
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        url=db_url,
     )
 
     with connectable.connect() as connection:
