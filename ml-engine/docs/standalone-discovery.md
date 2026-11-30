@@ -668,22 +668,25 @@ counted as `not-ssm-managed`, and a Windows instance as `unsupported-platform`.
 #### `aws_bedrock` — AWS Bedrock
 
 Lists the account's Bedrock agents and AgentCore agent runtimes, and reads CloudTrail
-for the IAM roles that call Bedrock's models.
+for the IAM roles that call Bedrock's models. Also lists AgentCore's gateways, as MCP
+servers.
 
 | Field | Secret | Required | Notes |
 |---|---|---|---|
 | `regions` | no | yes | Comma-separated regions, such as `us-east-1,us-west-2` |
-| `list_agents` | no | no | `true` (default) or `false`: list agents and agent runtimes |
+| `list_agents` | no | no | `true` (default) or `false`: list agents, agent runtimes and gateways |
 | `read_cloudtrail` | no | no | `true` (default) or `false`: read model callers from CloudTrail |
 | `access_key_id` | yes | no | As for `aws_ec2`; without one, the engine uses its own AWS credentials only if `ARTHUR_ENGINE_AWS_BEDROCK_ALLOW_DEFAULT_CREDENTIALS=true` is set |
 | `secret_access_key` | yes | no | Set with `access_key_id`, or neither |
 | `role_arn` | no | no | A role those credentials assume, as session `arthur-ai-discovery` |
 | `external_id` | no | no | The external ID the role's trust policy requires; only with `role_arn` |
 
-The credential needs `bedrock:ListAgents`, `bedrock-agentcore:ListAgentRuntimes` and
+The credential needs `bedrock:ListAgents`, `bedrock-agentcore:ListAgentRuntimes`,
+`bedrock-agentcore:ListGateways`, `bedrock-agentcore:ListGatewayTargets` and
 `cloudtrail:LookupEvents`. The connector never calls `GetAgentRuntime`, which returns a
-runtime's environment variables, or `GetAgent`, which returns its prompt. Use
-`query_language: none` and leave `query` empty.
+runtime's environment variables, `GetAgent`, which returns its prompt, or `GetGateway`
+and `GetGatewayTarget`, which return how each authorizes its callers and reaches what is
+behind it. Use `query_language: none` and leave `query` empty.
 
 Agents and runtimes are an inventory: the lookback is not applied to them. CloudTrail is
 read over the lookback, or the last seven days when it is `0`, for `Converse`,
@@ -697,6 +700,15 @@ call that was allowed and then failed in the model is still counted as that role
 part AWS refuses in a region, or a region AgentCore does not run in, is a
 warning and the rest of the scan goes on; a refused credential, or every part refused,
 fails the scan.
+
+Each AgentCore gateway is reported as an [MCP server](#what-the-destination-receives),
+not an agent, with `detection: registered` and its ARN as `external_id`. So is each of a
+gateway's targets whose type is `MCP_SERVER`, a server the gateway fronts, with
+`external_id` `{gateway ARN}/target/{target id}`. Targets of other types (a Lambda, an
+OpenAPI schema) are the gateway's own tools and are counted in the job log. The lists
+do not say who calls a gateway or which tools it serves, so these events carry no
+`used_by` and no `tools`. Like agents, gateways are an inventory: the lookback is not
+applied.
 
 #### `aws_containers` — ECS and EKS workloads
 
@@ -1005,11 +1017,19 @@ caller's record.
 
 Each MCP server a tool call names is reported as an
 [MCP server event](#what-the-destination-receives), with the tools called on it and the
-callers that called it. Only servers called in the window are seen: one registered on
-the proxy that nothing called is not reported. A server is reported even when its only
+callers that called it, as `detection: called`. A server is reported even when its only
 caller made no model request and so is no agent. The scan reads the server's name from
 the request log and never the call's arguments or result; a tool call that names no
 server is counted in a job-log warning.
+
+A server registered on the proxy that nothing called in the window is reported too, as
+`detection: registered`, from `GET /v1/mcp/server`. It has the `external_id` it would
+have if called, so a server keeps one identity either way, and its `last_seen` is when
+it was last changed on the proxy. The scan reads only each server's name and that time,
+never its address or command. The list holds the servers the proxy shows the scan's
+key, which may be fewer than it has. When the proxy refuses the list or does not serve
+it, only called servers are reported and the job log says so; a server the proxy gives
+no time for is counted there and not reported.
 
 The key needs `proxy_admin_viewer`: the scan first calls `GET /user/list`, which answers a
 key without the role 403, then `GET /key/list` for the keys' agent bindings. It calls no
@@ -1165,7 +1185,7 @@ A discovered agent, one per agent per scan:
 ```
 
 A discovered MCP server, one per server per scan, from a source that can see them
-(today `litellm` and `azure_api_management`). It is never sent as an agent, so a search or an alert on
+(today `litellm`, `aws_bedrock`, and `azure_api_management`). It is never sent as an agent, so a search or an alert on
 `arthur.discovery.agent` does not count servers:
 
 ```json
