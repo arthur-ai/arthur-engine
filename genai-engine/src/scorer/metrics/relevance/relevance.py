@@ -23,6 +23,7 @@ from scorer.metrics.relevance.prompt_templates import (
     USER_QUERY_RELEVANCE_STRUCTURED_PROMPT_TEMPLATE,
 )
 from scorer.scorer import MetricScorer
+from utils.model_concurrency import one_caller_at_a_time
 from utils.model_load import get_bert_scorer, get_relevance_reranker
 from utils.utils import relevance_models_enabled
 
@@ -96,6 +97,7 @@ class BaseRelevanceScorer(MetricScorer):
         """Check if we should return default values (no models, no LLM judge)"""
         return not use_llm_judge and not relevance_models_enabled()
 
+    @one_caller_at_a_time("relevance")
     def _get_model_scores(
         self,
         request: MetricRequest,

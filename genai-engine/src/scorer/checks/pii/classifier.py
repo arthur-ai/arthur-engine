@@ -30,6 +30,7 @@ from scorer.checks.pii.pii_utils import (
     sanitize,
 )
 from scorer.checks.pii.presidio_gliner_map import PresidioGlinerMapper
+from utils.model_concurrency import one_caller_at_a_time
 from utils.model_load import (
     get_gliner_model,
     get_gliner_tokenizer,
@@ -86,6 +87,7 @@ class BinaryPIIDataClassifier:
             for entity in self.gliner_entities
         ]
 
+    @one_caller_at_a_time("pii")
     @track_ml_model_invocation(
         model_name="presidio+urchade/gliner_multi_pii-v1",
         operation="pii",
