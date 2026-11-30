@@ -1,4 +1,5 @@
 import logging
+import threading
 
 from cachetools import TTLCache
 from sqlalchemy import select
@@ -11,6 +12,9 @@ CACHED_TASK_METRICS: TTLCache[str, list[str]] = TTLCache(
     maxsize=1000,
     ttl=cache_config.TASK_METRICS_CACHE_TTL,
 )
+# Handlers on different request threads share the cache, and cachetools caches are not
+# thread-safe
+_cache_lock = threading.Lock()
 logger = logging.getLogger(__name__)
 
 
@@ -23,9 +27,10 @@ class TasksMetricsRepository:
             raise ValueError("Task ID is required")
         if not cache_config.TASK_METRICS_CACHE_ENABLED:
             return self._get_task_metrics_ids(task_id)
-        CACHED_TASK_METRICS.expire()
         # Try to get from cache first
-        cached_metrics = CACHED_TASK_METRICS.get(task_id)
+        with _cache_lock:
+            CACHED_TASK_METRICS.expire()
+            cached_metrics = CACHED_TASK_METRICS.get(task_id)
         if cached_metrics is not None:
             logger.debug(f"Returning cached metrics for task {task_id}")
             return cached_metrics
@@ -34,7 +39,8 @@ class TasksMetricsRepository:
         logger.debug(f"Querying DB for metrics for task {task_id}")
         metrics = self._get_task_metrics_ids(task_id)
         # Store in cache for future use
-        CACHED_TASK_METRICS[task_id] = metrics
+        with _cache_lock:
+            CACHED_TASK_METRICS[task_id] = metrics
         return metrics
 
     def _get_task_metrics_ids(
@@ -52,4 +58,5 @@ class TasksMetricsRepository:
         return [metric.metric_id for metric in result]
 
     def clear_cache(self) -> None:
-        CACHED_TASK_METRICS.clear()
+        with _cache_lock:
+            CACHED_TASK_METRICS.clear()
