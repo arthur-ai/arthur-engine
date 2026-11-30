@@ -34,7 +34,7 @@ dependencies = [
   "regex==2026.11.25",
   "simple-settings==1.2.0",
   "httpx==0.28.1",
-  "duckdb==1.5.6",
+  "duckdb==2.0.1",
   "fsspec==2026.9.0",
   "datasketches==5.2.0",
   "numpy==2.3.2",
@@ -43,7 +43,7 @@ dependencies = [
   "types-requests==2.33.0.20261030",
   "psutil==7.2.2",
   "pyarrow==25.0.1",
-  "arthur-common==2.4.112",
+  "arthur-common==2.4.114",
   "gunicorn>=27,<28",
   # Held below 2.1: snowflake-sqlalchemy subclasses sqlalchemy.orm.context.ORMSelectCompileState,
   # which SQLAlchemy 2.1 made private, so it fails at import. See the sqlalchemy rule in /renovate.json.
