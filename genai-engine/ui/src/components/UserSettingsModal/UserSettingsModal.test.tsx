@@ -114,4 +114,31 @@ describe("UserSettingsModal", () => {
 
     expect(screen.queryByTestId("cost-currency")).toBeNull();
   });
+
+  it("keeps a picked cost currency when other settings reload while open", () => {
+    const onSave = vi.fn();
+    const props = { ...baseProps, onSave, traceRetentionEnabled: true, allowedTraceRetentionDays: RETENTION_DAYS, costCurrency: COST_CURRENCY };
+    const { rerender } = render(<UserSettingsModal {...props} />);
+
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Cost currency" }));
+    fireEvent.click(within(screen.getByRole("listbox")).getByText("EUR · Euro"));
+    rerender(<UserSettingsModal {...props} initialSettings={{ ...baseProps.initialSettings, blacklistEndpoints: [] }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ defaultCurrency: "EUR" }));
+  });
+
+  it("forgets an unsaved cost currency when reopened", () => {
+    const onSave = vi.fn();
+    const props = { ...baseProps, onSave, traceRetentionEnabled: true, allowedTraceRetentionDays: RETENTION_DAYS, costCurrency: COST_CURRENCY };
+    const { rerender } = render(<UserSettingsModal {...props} />);
+
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Cost currency" }));
+    fireEvent.click(within(screen.getByRole("listbox")).getByText("EUR · Euro"));
+    rerender(<UserSettingsModal {...props} open={false} />);
+    rerender(<UserSettingsModal {...props} open />);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ defaultCurrency: undefined }));
+  });
 });

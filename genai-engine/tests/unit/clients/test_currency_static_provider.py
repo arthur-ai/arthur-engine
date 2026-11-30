@@ -1,11 +1,11 @@
 import pytest
 
 from clients.currency.static_provider import StaticCurrencyRateProvider
-from config.currency_config import CurrencyConfig
+from tests.unit.currency_settings import make_currency_config
 
 
 def _provider(**settings: object) -> StaticCurrencyRateProvider:
-    return StaticCurrencyRateProvider(config=CurrencyConfig(_env_file=None, **settings))  # type: ignore[arg-type]
+    return StaticCurrencyRateProvider(config=make_currency_config(**settings))
 
 
 @pytest.mark.unit_tests

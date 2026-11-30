@@ -43,7 +43,7 @@ See `config.currency_config`. Invalid values fail startup instead of silently fa
 
 - **`CURRENCY_DEFAULT_CURRENCY`** – Display currency (e.g. `EUR`) until an admin picks one in the UI or through `POST /api/v2/configuration`, which wins. Must be a `SupportedCurrency` code; unset means `USD`. An empty value fails startup (it used to fall back to `USD`).
 - **`CURRENCY_PROVIDER`** – `frankfurter` (default) or `static`. When `static`, no external calls and no background thread.
-- **`CURRENCY_USD_RATES`** – Rates from USD as a JSON object, e.g. `{"EUR": 0.92, "GBP": 0.79}`. A currency listed here uses that rate and is never fetched. Engines without internet access list every currency an admin may pick.
+- **`CURRENCY_USD_RATES`** – Rates from USD as a JSON object, e.g. `{"EUR": 0.92, "GBP": 0.79}`. A rate listed here takes precedence over a fetched one (the provider may still fetch that currency). Engines without internet access list every currency an admin may pick.
 - **`CURRENCY_EXCHANGE_RATE`** – Rate from USD to `CURRENCY_DEFAULT_CURRENCY` alone (e.g. `0.92` for EUR); `CURRENCY_USD_RATES` wins for the same currency.
 - **`CURRENCY_PROVIDER_API_KEY`** – Optional; Frankfurter does not use it; other providers can.
 - **`CURRENCY_SUPPORTED_CURRENCIES`** – Optional JSON list of `SupportedCurrency` codes, e.g. `["EUR", "GBP"]`. Limits both the rates fetched and the currencies admins can pick (`supported_currencies` in `GET /api/v2/configuration`); USD is always offered. Unset offers every supported currency.

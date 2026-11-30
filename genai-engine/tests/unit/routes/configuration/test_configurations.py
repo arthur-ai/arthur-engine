@@ -4,7 +4,6 @@ from unittest.mock import patch
 
 import pytest
 
-from config.currency_config import CurrencyConfig
 from db_models.configuration_models import DatabaseApplicationConfiguration
 from schemas.enums import ApplicationConfigurations
 from tests.clients.base_test_client import (
@@ -12,6 +11,7 @@ from tests.clients.base_test_client import (
     GenaiEngineTestClientBase,
     override_get_db_session,
 )
+from tests.unit.currency_settings import make_currency_config
 from utils import utils
 
 
@@ -204,13 +204,20 @@ def test_default_currency_accepts_only_supported_currencies(
     client: GenaiEngineTestClientBase,
 ):
     headers = {"Authorization": "Bearer admin_0"}
+    unconfigured = make_currency_config()
     try:
-        rejected = client.update_configs({"default_currency": "XYZ"}, headers=headers)
-        saved = client.update_configs({"default_currency": "EUR"}, headers=headers)
+        with (
+            patch("routers.v2.system_management_routes.currency_config", unconfigured),
+            patch("schemas.internal_schemas.currency_config", unconfigured),
+        ):
+            rejected = client.update_configs(
+                {"default_currency": "XYZ"}, headers=headers
+            )
+            saved = client.update_configs({"default_currency": "EUR"}, headers=headers)
+            config = client.get_configs(headers=headers).json()
 
         assert rejected.status_code == 400
         assert saved.status_code == 200
-        config = client.get_configs(headers=headers).json()
         assert config["default_currency"] == "EUR"
         assert "EUR" in config["supported_currencies"]
     finally:
@@ -223,7 +230,7 @@ def test_default_currency_follows_the_currencies_the_engine_offers(
 ):
     """CURRENCY_SUPPORTED_CURRENCIES limits what admins can pick, not only what is fetched."""
     headers = {"Authorization": "Bearer admin_0"}
-    config = CurrencyConfig(_env_file=None, SUPPORTED_CURRENCIES=["EUR"])  # type: ignore[call-arg]
+    config = make_currency_config(SUPPORTED_CURRENCIES=["EUR"])
     try:
         with (
             patch("routers.v2.system_management_routes.currency_config", config),

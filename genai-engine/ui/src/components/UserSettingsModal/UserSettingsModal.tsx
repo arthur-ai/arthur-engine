@@ -95,8 +95,8 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
   const [blacklistSearch, setBlacklistSearch] = useState("");
   const retentionDefault = initialTraceRetentionDays ?? allowedTraceRetentionDays[0];
   const [traceRetentionDays, setTraceRetentionDays] = useState<number | undefined>(retentionDefault);
-  const savedCurrency = costCurrency?.savedCurrency;
-  const [defaultCurrency, setDefaultCurrency] = useState(savedCurrency);
+  // Only what the user picked in this session; the field shows the saved currency until then.
+  const [pickedCurrency, setPickedCurrency] = useState<SupportedCurrency>();
 
   useEffect(() => {
     if (open) {
@@ -106,10 +106,8 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
       setBlacklistEndpoints(initialSettings?.blacklistEndpoints ?? []);
       setBlacklistSearch("");
       setTraceRetentionDays(initialTraceRetentionDays ?? allowedTraceRetentionDays[0]);
-      setDefaultCurrency(savedCurrency);
     }
   }, [
-    savedCurrency,
     open,
     initialSettings?.timezone,
     initialSettings?.use24Hour,
@@ -135,7 +133,7 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
       timezone: value,
       use24Hour,
       traceRetentionDays: traceRetentionDays !== initialTraceRetentionDays ? traceRetentionDays : undefined,
-      defaultCurrency: defaultCurrency !== savedCurrency ? (defaultCurrency as SupportedCurrency) : undefined,
+      defaultCurrency: pickedCurrency !== costCurrency?.savedCurrency ? pickedCurrency : undefined,
       enableChatbot,
       blacklistEndpoints,
     });
@@ -149,7 +147,15 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
   const cancelDisabled = isSaving;
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth aria-labelledby={TITLE_ID} aria-describedby={DESCRIPTION_ID}>
+    <Dialog
+      open={open}
+      onClose={onClose}
+      maxWidth="sm"
+      fullWidth
+      aria-labelledby={TITLE_ID}
+      aria-describedby={DESCRIPTION_ID}
+      slotProps={{ transition: { onEnter: () => setPickedCurrency(undefined) } }}
+    >
       <DialogTitle id={TITLE_ID}>{title}</DialogTitle>
       <DialogContent id={DESCRIPTION_ID}>
         {isLoading && (
@@ -208,8 +214,8 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
             {costCurrency && (
               <CostCurrencyField
                 {...costCurrency}
-                value={defaultCurrency ?? costCurrency.savedCurrency}
-                onChange={setDefaultCurrency}
+                value={pickedCurrency ?? costCurrency.savedCurrency}
+                onChange={setPickedCurrency}
                 disabled={isLoading || isLoadingTraceRetention || isSaving}
               />
             )}

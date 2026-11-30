@@ -4,7 +4,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 from arthur_common.models.enums import RateStatus
 
-from config.currency_config import CurrencyConfig
 from services.currency.currency_conversion_service import (
     CurrencyConversionService,
     UsdRate,
@@ -12,6 +11,16 @@ from services.currency.currency_conversion_service import (
     initialize_currency_conversion_service,
     shutdown_currency_conversion_service,
 )
+from tests.unit.currency_settings import make_currency_config
+
+
+@pytest.fixture(autouse=True)
+def _unconfigured_currency_settings():
+    with patch(
+        "services.currency.currency_conversion_service.currency_config",
+        make_currency_config(),
+    ):
+        yield
 
 
 @pytest.mark.unit_tests
@@ -103,8 +112,7 @@ def test_load_rates_from_provider_populates_cache_without_thread() -> None:
 @pytest.mark.unit_tests
 def test_initialize_currency_conversion_service_static_uses_load_not_start() -> None:
     """Static provider loads rates once and does not start background thread or executor."""
-    config = CurrencyConfig(  # type: ignore[call-arg]
-        _env_file=None,
+    config = make_currency_config(
         CURRENCY_PROVIDER="static",
         CURRENCY_EXCHANGE_RATE=0.92,
         DEFAULT_CURRENCY="EUR",
@@ -158,7 +166,7 @@ def test_rate_is_stale_once_a_day_old() -> None:
 def test_rate_set_by_the_deployment_wins_over_the_fetched_one() -> None:
     service = CurrencyConversionService()
     _fetched(service, timedelta(hours=25))
-    config = CurrencyConfig(_env_file=None, USD_RATES={"EUR": 0.9})  # type: ignore[call-arg]
+    config = make_currency_config(USD_RATES={"EUR": 0.9})
 
     with patch("services.currency.currency_conversion_service.currency_config", config):
         assert service.get_usd_rate("EUR") == UsdRate(
@@ -169,18 +177,18 @@ def test_rate_set_by_the_deployment_wins_over_the_fetched_one() -> None:
 @pytest.mark.unit_tests
 def test_usd_takes_no_configured_rate() -> None:
     with pytest.raises(ValueError, match="USD takes no rate"):
-        CurrencyConfig(_env_file=None, USD_RATES={"usd": 2.0})  # type: ignore[call-arg]
+        make_currency_config(USD_RATES={"usd": 2.0})
 
 
 @pytest.mark.unit_tests
 def test_supported_currencies_limit_what_is_offered_and_always_include_usd() -> None:
-    config = CurrencyConfig(_env_file=None, SUPPORTED_CURRENCIES=["jpy", "EUR"])  # type: ignore[call-arg]
+    config = make_currency_config(SUPPORTED_CURRENCIES=["jpy", "EUR"])
 
     assert [code.value for code in config.offered_currencies()] == ["USD", "EUR", "JPY"]
-    assert len(CurrencyConfig(_env_file=None).offered_currencies()) == 30  # type: ignore[call-arg]
+    assert len(make_currency_config().offered_currencies()) == 30
 
 
 @pytest.mark.unit_tests
 def test_unsupported_codes_fail_the_settings() -> None:
     with pytest.raises(ValueError):
-        CurrencyConfig(_env_file=None, SUPPORTED_CURRENCIES=["EUR", "XYZ"])  # type: ignore[call-arg]
+        make_currency_config(SUPPORTED_CURRENCIES=["EUR", "XYZ"])

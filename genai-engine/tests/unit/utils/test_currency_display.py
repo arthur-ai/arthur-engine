@@ -4,9 +4,18 @@ from unittest.mock import patch
 import pytest
 from arthur_common.models.enums import RateStatus
 
-from config.currency_config import CurrencyConfig
 from services.currency import CurrencyConversionService, UsdRate
+from tests.unit.currency_settings import make_currency_config
 from utils.currency_display import get_display_rate
+
+
+@pytest.fixture(autouse=True)
+def _unconfigured_currency_settings():
+    with patch(
+        "services.currency.currency_conversion_service.currency_config",
+        make_currency_config(),
+    ):
+        yield
 
 
 @pytest.mark.unit_tests
@@ -51,7 +60,7 @@ def test_unavailable_when_there_is_no_rate() -> None:
 
 @pytest.mark.unit_tests
 def test_rate_set_by_the_deployment_is_used_before_the_service_starts() -> None:
-    config = CurrencyConfig(_env_file=None, USD_RATES={"EUR": 0.9})  # type: ignore[call-arg]
+    config = make_currency_config(USD_RATES={"EUR": 0.9})
     with (
         patch(
             "utils.currency_display.get_currency_conversion_service",
