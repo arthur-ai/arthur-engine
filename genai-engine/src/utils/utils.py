@@ -22,6 +22,8 @@ from opentelemetry import context as otel_context
 from opentelemetry import trace
 from opentelemetry.trace import Tracer
 from sqlalchemy import text
+from sqlalchemy.engine import URL, make_url
+from sqlalchemy.exc import ArgumentError
 from sqlalchemy.orm import Session
 
 import utils.constants as constants
@@ -133,10 +135,10 @@ class TracedThreadPoolExecutor(ThreadPoolExecutor):
             return super().submit(lambda: cv_context.run(fn, *args, **kwargs))
 
 
-def get_postgres_connection_string(
+def get_postgres_connection_url(
     use_ssl: bool = False,
     ssl_key_path: str | None = None,
-) -> str:
+) -> URL:
     postgres_user = os.environ["POSTGRES_USER"]
     postgres_pass = os.environ["POSTGRES_PASSWORD"]
     postgres_url = os.environ["POSTGRES_URL"]
@@ -157,7 +159,17 @@ def get_postgres_connection_string(
         + query_params
     )
 
-    return connection_string
+    # Parsed here the way create_engine parses a string, so every setting still means what
+    # it always has (the user and password are percent-decoded). What callers get is the
+    # URL object, whose str() and repr() mask the password.
+    try:
+        return make_url(connection_string)
+    except (ArgumentError, ValueError):
+        # The parser's own message can quote part of the string, password included
+        raise ValueError(
+            "Could not parse the database URL built from the POSTGRES_* settings. "
+            "Special characters in POSTGRES_USER and POSTGRES_PASSWORD must be percent-encoded.",
+        ) from None
 
 
 def get_jwks_uri() -> str:
