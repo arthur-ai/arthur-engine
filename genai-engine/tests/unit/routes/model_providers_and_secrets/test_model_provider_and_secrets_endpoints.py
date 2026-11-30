@@ -18,6 +18,7 @@ from tests.clients.base_test_client import (
 def test_model_provider_lifecycle(
     mock_completion_cost,
     client: GenaiEngineTestClientBase,
+    monkeypatch,
 ):
     mock_completion_cost.return_value = 0.001234
 
@@ -65,7 +66,11 @@ def test_model_provider_lifecycle(
 
     # validate we can list models for the provider
     # mock returned list
-    get_supported_text_models()[ModelProvider.OPENAI] = ["gpt-5", "gpt-4.1"]
+    monkeypatch.setitem(
+        get_supported_text_models(),
+        ModelProvider.OPENAI,
+        ["gpt-5", "gpt-4.1"],
+    )
     response = client.base_client.get(
         f"/api/v1/model_providers/openai/available_models",
         headers=client.authorized_user_api_key_headers,

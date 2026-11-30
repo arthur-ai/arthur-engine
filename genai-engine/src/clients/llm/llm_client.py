@@ -23,7 +23,7 @@ from litellm.types.utils import (
     TextCompletionResponse,
     TokenCountResponse,
 )
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from repositories.organizations_repository import (
     enforce_token_quota,
@@ -48,15 +48,28 @@ class LLMModelResponse(BaseModel):
     cost: Optional[str] = Field(None, description="The cost of the model response")
 
 
+class ModelCostMapEntry(BaseModel):
+    """The fields of a LiteLLM price map entry that the model list is built from."""
+
+    mode: Optional[str] = None
+    litellm_provider: Optional[str] = None
+
+
 def supported_models(model_cost_map: dict[str, Any]) -> dict[str, list[str]]:
     models: dict[str, list[str]] = {}
     for model_name, cost_config in model_cost_map.items():
-        # only support chat based models for now
-        if cost_config.get("mode") != "chat":
+        # a malformed entry can't be listed, and must not fail the refresh
+        try:
+            entry = ModelCostMapEntry.model_validate(cost_config)
+        except ValidationError:
             continue
 
-        # an entry without a provider can't be listed, and must not fail the refresh
-        provider = cost_config.get("litellm_provider")
+        # only support chat based models for now
+        if entry.mode != "chat":
+            continue
+
+        # neither can an entry without a provider
+        provider = entry.litellm_provider
         if not provider:
             continue
 
@@ -92,8 +105,6 @@ def get_supported_text_models() -> dict[str, list[str]]:
     global SUPPORTED_TEXT_MODELS, _supported_models_source
     model_cost = litellm.model_cost
     if model_cost is not _supported_models_source:
-        # recorded first, so a map the list can't be built from is not retried on every call
-        _supported_models_source = model_cost
         try:
             SUPPORTED_TEXT_MODELS = supported_models(model_cost)
         except Exception as e:
@@ -101,6 +112,9 @@ def get_supported_text_models() -> dict[str, list[str]]:
                 "Failed to rebuild the model list from LiteLLM's price map, keeping the "
                 f"current one: {str(e)}",
             )
+        # recorded after the list is replaced, so a caller that sees the new source gets the
+        # new list; recorded after a failed build too, so it is not retried on every call
+        _supported_models_source = model_cost
     return SUPPORTED_TEXT_MODELS
 
 

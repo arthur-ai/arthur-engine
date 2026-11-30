@@ -450,11 +450,13 @@ def test_refresh_updates_prices_and_model_list_from_one_download(
 
 
 @pytest.mark.unit_tests
-def test_supported_models_skips_entries_without_a_provider():
+def test_supported_models_skips_malformed_entries():
     # One malformed upstream entry must not fail the refresh and leave prices stale.
     models = llm_client_module.supported_models(
         {
             "no-provider-model": {"mode": "chat"},
+            "mistyped-provider-model": {"mode": "chat", "litellm_provider": ["openai"]},
+            "not-an-entry": "chat",
             REPRICED_MODEL: {"mode": "chat", "litellm_provider": "openai"},
         },
     )
