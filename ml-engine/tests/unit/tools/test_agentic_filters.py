@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 import pytest
 from arthur_client.api_bindings import DataResultFilter, DataResultFilterOp
 from arthur_common.models.enums import ToolClassEnum
+from genai_client.models import ContinuousEvalRunStatus
 from pydantic import ValidationError
 from tools.agentic_filters import (
     _map_comparison_operator_to_suffix,
@@ -109,6 +110,42 @@ def test_comparison_operator_mapping(op, expected_suffix):
             ToolClassEnum(1),
         ),
         ("tool_usage", DataResultFilterOp.EQUALS, 2, "tool_usage", ToolClassEnum(2)),
+        # Eval run statuses - always sent as a list of enums
+        (
+            "continuous_eval_run_status",
+            DataResultFilterOp.EQUALS,
+            "passed",
+            "continuous_eval_run_status",
+            [ContinuousEvalRunStatus.PASSED],
+        ),
+        (
+            "continuous_eval_run_status",
+            DataResultFilterOp.EQUALS,
+            ContinuousEvalRunStatus.FAILED,
+            "continuous_eval_run_status",
+            [ContinuousEvalRunStatus.FAILED],
+        ),
+        (
+            "continuous_eval_run_status",
+            DataResultFilterOp.IN,
+            ["passed", "failed"],
+            "continuous_eval_run_status",
+            [ContinuousEvalRunStatus.PASSED, ContinuousEvalRunStatus.FAILED],
+        ),
+        (
+            "continuous_eval_run_status",
+            DataResultFilterOp.IN,
+            "error",
+            "continuous_eval_run_status",
+            [ContinuousEvalRunStatus.ERROR],
+        ),
+        (
+            "continuous_eval_run_status",
+            DataResultFilterOp.IN,
+            [],
+            "continuous_eval_run_status",
+            [],
+        ),
     ],
 )
 def test_filter_parameter_conversion(
@@ -140,6 +177,8 @@ def test_filter_parameter_conversion(
         ("tool_name", DataResultFilterOp.GREATER_THAN, "search"),
         ("span_types", DataResultFilterOp.GREATER_THAN, "LLM"),
         ("trace_ids", DataResultFilterOp.GREATER_THAN, "trace1"),
+        ("continuous_eval_run_status", DataResultFilterOp.GREATER_THAN, "passed"),
+        ("continuous_eval_run_status", DataResultFilterOp.NOT_IN, ["passed"]),
     ],
 )
 def test_unsupported_operators_ignored(field_name, op, value):
@@ -153,6 +192,22 @@ def test_unsupported_operators_ignored(field_name, op, value):
     # Should not contain any filters for fields with unsupported operators
     relevant_keys = [key for key in result.keys() if key.startswith(field_name)]
     assert len(relevant_keys) == 0
+
+
+@pytest.mark.parametrize(
+    "op,value",
+    [
+        (DataResultFilterOp.EQUALS, "PASSED"),
+        (DataResultFilterOp.IN, ["passed", "bogus"]),
+    ],
+)
+def test_unknown_eval_run_status_raises(op, value):
+    filters = [
+        DataResultFilter(field_name="continuous_eval_run_status", op=op, value=value),
+    ]
+
+    with pytest.raises(ValueError):
+        build_and_validate_agentic_filter_params(filters=filters)
 
 
 @pytest.mark.parametrize(
