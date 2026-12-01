@@ -355,7 +355,7 @@ def test_labels_then_profile_then_recommend() -> None:
     # The recommendation was told which spans a trace check can read.
     assert "Reference span names" in sent["facts"]
     assert "LLM span names a check on stored traces can read" in sent["facts"]
-    for key in set(CATALOG_KEYS) - unavailable - {"policy.system_health"}:
+    for key in set(CATALOG_KEYS) - unavailable:
         assert findings[key].values["strength"] == 2.0
         # The fact ids are for checking, not for the agent's owner.
         assert findings[key].detail == "The agent changes records for customers."
@@ -780,9 +780,17 @@ def test_an_alias_not_given_or_a_policy_without_a_strength_is_dropped() -> None:
 
 
 @pytest.mark.parametrize(
-    "also", ["policy.hardened_external", "policy.system_health", "guardrail.pii"]
+    "also, failure",
+    [
+        ("guardrail.pii", "could_also_cover_not_a_check"),
+        # The recommend prompt rates no policy templates: one is not a catalog key.
+        ("policy.hardened_external", "unknown_key"),
+        ("policy.system_health", "unknown_key"),
+    ],
 )
-def test_could_also_cover_a_template_or_a_covered_check_is_dropped(also: str) -> None:
+def test_could_also_cover_a_template_or_a_covered_check_is_dropped(
+    also: str, failure: str
+) -> None:
     policies = [
         {
             "alias": "P1",
@@ -795,7 +803,7 @@ def test_could_also_cover_a_template_or_a_covered_check_is_dropped(also: str) ->
 
     checked = _checked(_items(), policies)
 
-    assert ("P1", "could_also_cover_not_a_check") in checked.failures
+    assert ("P1", failure) in checked.failures
     assert checked.policies[0].could_also_cover is None
     assert checked.policies[0].strength == 2
 
@@ -1342,9 +1350,9 @@ def test_a_batch_that_fails_in_parallel_is_asked_again_alone(
     assert _report(result).findings
 
 
-def test_system_health_is_a_baseline_whatever_the_model_says() -> None:
-    items = _items(**{"policy.system_health": {"strength": "not_needed"}})
-    engine = FakeEngine(recommendation=_recommendation(items))
+def test_system_health_is_a_baseline_the_model_is_not_asked_about() -> None:
+    assert "policy.system_health" not in CATALOG_KEYS
+    engine = FakeEngine(recommendation=_recommendation(_items()))
 
     finding = _by_kind(_run(engine))["policy.system_health"]
 
@@ -1410,12 +1418,31 @@ def test_a_reason_arguing_against_its_strength_is_not_shown() -> None:
     assert not contradicts("Customers type to it (F2).", "recommended")
 
 
-def test_a_template_whose_checks_cannot_run_is_unavailable() -> None:
-    from job_executors.onboarding_analysis_executor import NO_CHECKS_CAN_RUN, template_gaps
+TEMPLATES = (
+    "policy.hardened_external",
+    "policy.sensitive_data",
+    "policy.performance_monitored",
+    "policy.system_health",
+)
 
-    evals = {k: "x" for k in ("eval.goal_accuracy", "eval.tool_selection", "eval.groundedness", "eval.response_relevance")}
-    assert template_gaps(evals)["policy.performance_monitored"] == NO_CHECKS_CAN_RUN
-    assert "policy.performance_monitored" not in template_gaps({"eval.groundedness": "x"})
+
+def test_the_model_is_not_asked_about_policy_templates() -> None:
+    assert not set(TEMPLATES) & set(CATALOG_KEYS)
+    # Nothing is missing when the reply rates no template, and a template it rates
+    # anyway is not a catalog key.
+    assert _checked(_items()).failures == []
+    template = {
+        "key": "policy.hardened_external",
+        "strength": "recommended",
+        "reason": "x (F7)",
+        "facts_used": ["F7"],
+    }
+    checked = _checked([*_items(), template])
+    assert checked.failures == [("policy.hardened_external", "unknown_key")]
+    assert "policy.hardened_external" not in checked.items
+
+    kinds = set(_by_kind(_run(FakeEngine(recommendation=_recommendation(_items())))))
+    assert kinds & set(TEMPLATES) == {"policy.system_health"}
 
 
 def test_progress_lines_are_impersonal() -> None:
