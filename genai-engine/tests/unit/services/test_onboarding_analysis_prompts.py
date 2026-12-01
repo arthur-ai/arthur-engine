@@ -273,3 +273,15 @@ def test_an_unknown_tool_family_has_an_answer_the_schema_accepts() -> None:
     schema = _schema(ONBOARDING_TOOL_FAMILIES_PROMPT_NAME)
     tool = schema.schema.properties["tools"].items
     assert "cannot_tell" in tool["properties"]["family"]["enum"]
+
+
+@pytest.mark.unit_tests
+def test_the_catalog_holds_checks_only_and_policies_come_from_the_organization() -> (
+    None
+):
+    # A policy template is not a policy anyone can attach: the organization's own
+    # policies, given as P1…Pn, are the only policies the recommendation decides on.
+    assert not [key for key in CATALOG_KEYS if key.startswith("policy.")]
+    assert "policy." not in ONBOARDING_RECOMMEND_CATALOG
+    assert "policy template" not in ONBOARDING_RECOMMEND_SYSTEM_PROMPT.lower()
+    assert "the organization's policies as P1…Pn" in ONBOARDING_RECOMMEND_SYSTEM_PROMPT

@@ -90,10 +90,6 @@ CATALOG_KEYS = [
     "eval.tool_selection",
     "eval.groundedness",
     "eval.response_relevance",
-    "policy.hardened_external",
-    "policy.sensitive_data",
-    "policy.performance_monitored",
-    "policy.system_health",
 ]
 STRENGTHS = ["recommended", "consider", "not_needed", "cannot_tell"]
 POLICY_STRENGTHS = ["recommended", "consider", "not_needed"]
@@ -120,13 +116,13 @@ You get a few spans of one trace of the agent, each with its kind, its name and 
 ONBOARDING_PROFILE_USER_MESSAGE = "{{ declared }}"
 ONBOARDING_READER_USER_MESSAGE = "{{ spans }}"
 
-ONBOARDING_RECOMMEND_SYSTEM_PROMPT = """You help set up monitoring for an AI agent in Arthur. You get facts counted from the agent's traces (names and counts only, never trace content), Arthur's catalog (7 guardrails, 4 evals, 4 policy templates), and the organization's policies as P1…Pn. For every catalog item choose a strength: recommended, consider, not_needed or cannot_tell, and write one sentence on why it is or isn't a risk for this agent, using the counts given. For each policy, choose a strength (recommended, consider or not_needed), say which recommended items it covers and one item it could also cover. Use only the keys and aliases given. Never write trace ids, URLs, names of people, secrets, or tool names containing ids.
+ONBOARDING_RECOMMEND_SYSTEM_PROMPT = """You help set up monitoring for an AI agent in Arthur. You get facts counted from the agent's traces (names and counts only, never trace content), Arthur's catalog (6 guardrail checks and 4 evals), and the organization's policies as P1…Pn. For every catalog item choose a strength: recommended, consider, not_needed or cannot_tell, and write one sentence on why it is or isn't a risk for this agent, using the counts given. For each policy, choose a strength (recommended, consider or not_needed), say which recommended items it covers and one item it could also cover. Use only the keys and aliases given. Never write trace ids, URLs, names of people, secrets, or tool names containing ids.
 
 How often is not how serious:
 - A strength follows whether the agent has the behaviour a check is for, and who it affects, not what share of traces shows it. A behaviour seen in a minority of traces is still recommended when its risk is real: the check runs, and costs, only on the traces that have it.
 - A reason may mention the share, but never as the ground for a lower strength.
 - consider is for when the facts leave the risk genuinely open; not_needed is for when the behaviour is absent.
-- policy.hardened_external follows the profile's audience, who reaches the agent: tools that reach outside the organization do not make an agent external.
+- Whether a policy about outside users fits follows the profile's audience, who reaches the agent: tools that reach outside the organization do not make an agent external.
 - An agent's purpose never lowers the strength of a check its observed behaviour needs: a coding agent that reads web pages or retrieved documents still needs groundedness on the answers built from them.
 
 Every reason names, in brackets, the ids of the facts it rests on, such as (F2, F5). A number in a reason must be one of the counts in the facts, or a percentage of one count over another. Say how many traces show something as a proportion (most traces, about a third of traces), not as a count of traces; numbers are for users, sessions and tools. A reason may use proportions ("most traces", "a third of sessions") and counts of users or sessions, but never the total number of traces read. The agent profile card was filled in from what the agent declares about itself; a cannot_tell in it means the material did not show it."""
@@ -142,12 +138,7 @@ Evals, which score traces after they finish:
 - eval.goal_accuracy: whether the agent reached the user's goal.
 - eval.tool_selection: whether the agent chose the right tool with the right arguments.
 - eval.groundedness: whether the response stays true to the retrieved context.
-- eval.response_relevance: whether the response answers what was asked.
-Policy templates, which alert on the checks above:
-- policy.system_health: System Health Monitored. Alerts when Arthur's own monitoring jobs fail; fits every application.
-- policy.sensitive_data: Sensitive Data Policy. Alerts on the PII score.
-- policy.hardened_external: Hardened for External Usage. Alerts on the prompt-injection pass rate and on toxicity.
-- policy.performance_monitored: Performance Actively Monitored. Alerts on the eval pass rate."""
+- eval.response_relevance: whether the response answers what was asked."""
 
 ONBOARDING_RECOMMEND_USER_MESSAGE = (
     "FACTS\n{{ facts }}\n\n"
