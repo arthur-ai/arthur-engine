@@ -323,13 +323,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@arthur/shared-components@npm:^5.1.0":
-  version: 5.1.0
-  resolution: "@arthur/shared-components@npm:5.1.0::__archiveUrl=https%3A%2F%2Fgitlab.com%2Fapi%2Fv4%2Fprojects%2F54848372%2Fpackages%2Fnpm%2F%40arthur%2Fshared-components%2F-%2F%40arthur%2Fshared-components-5.1.0.tgz"
+"@arthur/shared-components@npm:^5.2.0":
+  version: 5.2.0
+  resolution: "@arthur/shared-components@npm:5.2.0::__archiveUrl=https%3A%2F%2Fgitlab.com%2Fapi%2Fv4%2Fprojects%2F54848372%2Fpackages%2Fnpm%2F%40arthur%2Fshared-components%2F-%2F%40arthur%2Fshared-components-5.2.0.tgz"
   dependencies:
     "@arizeai/openinference-semantic-conventions": "npm:2.18.0"
     "@arthur/shield-types": "npm:^5.1.0"
-    "@arthur/unify-types": "npm:^5.1.0"
+    "@arthur/unify-types": "npm:^5.2.0"
     "@floating-ui/react": "npm:0.27.20"
     "@tanstack/form-core": "npm:1.33.5"
     "@tanstack/react-form": "npm:1.33.5"
@@ -362,7 +362,7 @@ __metadata:
     react-dom: ^18.0.0 || ^19.0.0
     react-error-boundary: ^6.1.6
     react-router: ^8.5.2
-  checksum: 10c0/648b8a558032626890c0bb656149a30f004ed04431bf75571bfff34db6c71f5fda00248ba3dbb3cb42ed02df1280f20bd17865ff59ffe0facbbfb4799de7efc7
+  checksum: 10c0/5650d28f07fcb5ce8e1aaa6e706f31e5baa8b4d8b59d551f05661342fd0afbf8d96e58d1f43994d208fb389aed1d481e27ab535973877b7d512fbaf0d0915291
   languageName: node
   linkType: hard
 
@@ -375,12 +375,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@arthur/unify-types@npm:^5.1.0":
-  version: 5.1.0
-  resolution: "@arthur/unify-types@npm:5.1.0::__archiveUrl=https%3A%2F%2Fgitlab.com%2Fapi%2Fv4%2Fprojects%2F54848372%2Fpackages%2Fnpm%2F%40arthur%2Funify-types%2F-%2F%40arthur%2Funify-types-5.1.0.tgz"
+"@arthur/unify-types@npm:^5.2.0":
+  version: 5.2.0
+  resolution: "@arthur/unify-types@npm:5.2.0::__archiveUrl=https%3A%2F%2Fgitlab.com%2Fapi%2Fv4%2Fprojects%2F54848372%2Fpackages%2Fnpm%2F%40arthur%2Funify-types%2F-%2F%40arthur%2Funify-types-5.2.0.tgz"
   dependencies:
     react: "npm:19.3.1"
-  checksum: 10c0/18e3a79e42d4b4ea5dd85038ddd1129dfbcaedd2503667d85ead52822e34bccf76f3b1891d1cf71c0edea2339cd4ca3715d93f4edc5f78454fbbe4d4608d68ee
+  checksum: 10c0/95d57f1b56853ce4ce4fb090b1c981724d065dca654fad47ad13c15dad3b5a55dda3e07663900bc7efd946e35721f94088a0c3ccf69ba255b2d8a0a69d8a399e
   languageName: node
   linkType: hard
 
@@ -8771,7 +8771,7 @@ __metadata:
     "@amplitude/experiment-js-client": "npm:^1.21.1"
     "@amplitude/plugin-session-replay-browser": "npm:^1.33.6"
     "@arizeai/openinference-semantic-conventions": "npm:2.18.0"
-    "@arthur/shared-components": "npm:^5.1.0"
+    "@arthur/shared-components": "npm:^5.2.0"
     "@base-ui/react": "npm:1.9.0"
     "@dnd-kit/core": "npm:6.3.1"
     "@dnd-kit/sortable": "npm:10.0.0"
