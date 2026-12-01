@@ -362,6 +362,7 @@ async def test_acount_tokens_forwards_provider_credentials():
 
 REPRICED_MODEL = "gpt-4o-mini"
 DROPPED_MODEL = "gpt-3.5-turbo-0125"
+REGISTERED_MODEL = "arthur-test-registered-model"
 NEW_INPUT_COST_PER_TOKEN = 0.001
 NEW_OUTPUT_COST_PER_TOKEN = 0.002
 
@@ -376,7 +377,11 @@ def restore_price_map():
     generalization_rules = get_fallback_generalization_rules()
     supported_text_models = llm_client_module.SUPPORTED_TEXT_MODELS
     supported_models_source = llm_client_module._supported_models_source
+    registered_model_cost = dict(litellm.utils._runtime_registered_model_cost)
     yield
+    # before the map is put back, which re-applies these registrations to it
+    litellm.utils._runtime_registered_model_cost.clear()
+    litellm.utils._runtime_registered_model_cost.update(registered_model_cost)
     set_fallback_generalizations(generalization_rules)
     GetModelCostMap._loaded_catalog = loaded_catalog
     GetModelCostMap._loaded_catalog_fields = loaded_catalog_fields
@@ -447,6 +452,36 @@ def test_refresh_updates_prices_and_model_list_from_one_download(
     assert REPRICED_MODEL in openai_models
     assert DROPPED_MODEL not in openai_models
     assert len(requests) == 1
+
+
+@pytest.mark.unit_tests
+def test_refresh_lists_chat_models_added_with_register_model(
+    monkeypatch,
+    restore_price_map,
+):
+    # A self-hosted model priced at runtime; LiteLLM keeps it across reloads of its map.
+    # Registered on a copy of the map, so the one restore_price_map puts back is untouched.
+    adopt_model_cost_map(dict(litellm.model_cost))
+    litellm.register_model(
+        {
+            f"{ModelProvider.VLLM.value}/{REGISTERED_MODEL}": {
+                "litellm_provider": ModelProvider.VLLM.value,
+                "mode": "chat",
+                "input_cost_per_token": NEW_INPUT_COST_PER_TOKEN,
+                "output_cost_per_token": NEW_OUTPUT_COST_PER_TOKEN,
+            },
+        },
+    )
+    _serve_price_map(monkeypatch, 200, _changed_price_map())
+
+    llm_client_module.refresh_models_and_prices()
+
+    assert llm_client_module.get_static_catalog(ModelProvider.VLLM) == [
+        REGISTERED_MODEL,
+    ]
+    assert DROPPED_MODEL not in llm_client_module.get_static_catalog(
+        ModelProvider.OPENAI,
+    )
 
 
 @pytest.mark.unit_tests

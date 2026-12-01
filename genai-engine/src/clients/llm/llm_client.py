@@ -95,6 +95,28 @@ def supported_models(model_cost_map: dict[str, Any]) -> dict[str, list[str]]:
 # LiteLLM loads its price map on import; the model list comes from that same map.
 _supported_models_source: dict[str, Any] = litellm.model_cost
 SUPPORTED_TEXT_MODELS = supported_models(_supported_models_source)
+# Held while the list and its source are replaced, so the two always name the same map.
+_supported_models_lock = threading.Lock()
+
+
+def _rebuild_supported_text_models() -> None:
+    """Rebuild SUPPORTED_TEXT_MODELS if litellm.model_cost is not the map it was built
+    from. The caller holds _supported_models_lock.
+    """
+    global SUPPORTED_TEXT_MODELS, _supported_models_source
+    model_cost = litellm.model_cost
+    if model_cost is _supported_models_source:
+        return
+    try:
+        SUPPORTED_TEXT_MODELS = supported_models(model_cost)
+    except Exception as e:
+        logger.warning(
+            "Failed to rebuild the model list from LiteLLM's price map, keeping the "
+            f"current one: {str(e)}",
+        )
+    # recorded after the list is replaced, so a caller that sees the new source gets the
+    # new list; recorded after a failed build too, so it is not retried on every call
+    _supported_models_source = model_cost
 
 
 def get_supported_text_models() -> dict[str, list[str]]:
@@ -102,19 +124,9 @@ def get_supported_text_models() -> dict[str, list[str]]:
     list was built. LiteLLM swaps it on its own when the download fails during engine
     start-up and its background retry then succeeds.
     """
-    global SUPPORTED_TEXT_MODELS, _supported_models_source
-    model_cost = litellm.model_cost
-    if model_cost is not _supported_models_source:
-        try:
-            SUPPORTED_TEXT_MODELS = supported_models(model_cost)
-        except Exception as e:
-            logger.warning(
-                "Failed to rebuild the model list from LiteLLM's price map, keeping the "
-                f"current one: {str(e)}",
-            )
-        # recorded after the list is replaced, so a caller that sees the new source gets the
-        # new list; recorded after a failed build too, so it is not retried on every call
-        _supported_models_source = model_cost
+    if litellm.model_cost is not _supported_models_source:
+        with _supported_models_lock:
+            _rebuild_supported_text_models()
     return SUPPORTED_TEXT_MODELS
 
 
@@ -130,7 +142,6 @@ def refresh_models_and_prices() -> None:
     invalid download leaves both as they were. With LITELLM_LOCAL_MODEL_COST_MAP or
     LITELLM_OFFLINE_MODE set, LiteLLM returns its bundled map without a network call.
     """
-    global SUPPORTED_TEXT_MODELS, _supported_models_source
     result = asyncio.run(_refetch_model_cost_map())
     if isinstance(result, ModelCostMapReloadUnavailable):
         logger.warning(
@@ -139,11 +150,11 @@ def refresh_models_and_prices() -> None:
         )
         return
 
-    models = supported_models(result.model_cost_map)
-    # Swaps litellm.model_cost in one assignment and re-applies register_model overrides.
-    adopt_model_cost_map(result.model_cost_map)
-    SUPPORTED_TEXT_MODELS = models
-    _supported_models_source = result.model_cost_map
+    with _supported_models_lock:
+        # Swaps litellm.model_cost in one assignment, then re-applies register_model
+        # overrides to the new map in place; the list is built after, so it has them too.
+        adopt_model_cost_map(result.model_cost_map)
+        _rebuild_supported_text_models()
     source = get_model_cost_map_source_info()["url"] or "the list bundled with LiteLLM"
     logger.info(f"Refreshed LLM prices and model list from {source}")
 
