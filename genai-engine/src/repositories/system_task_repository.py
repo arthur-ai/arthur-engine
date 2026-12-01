@@ -28,22 +28,18 @@ from services.chatbot.chatbot_prompts import (
     SYSTEM_PROMPT,
 )
 from services.onboarding.analysis_prompts import (
-    ONBOARDING_CARD_MAX_TOKENS,
     ONBOARDING_PROFILE_PROMPT_NAME,
     ONBOARDING_PROFILE_SYSTEM_PROMPT,
     ONBOARDING_PROFILE_USER_MESSAGE,
     ONBOARDING_READER_PROMPT_NAME,
     ONBOARDING_READER_SYSTEM_PROMPT,
     ONBOARDING_READER_USER_MESSAGE,
-    ONBOARDING_RECOMMEND_MAX_TOKENS,
     ONBOARDING_RECOMMEND_PROMPT_NAME,
     ONBOARDING_RECOMMEND_SYSTEM_PROMPT,
     ONBOARDING_RECOMMEND_USER_MESSAGE,
-    ONBOARDING_TOOL_FAMILIES_MAX_TOKENS,
     ONBOARDING_TOOL_FAMILIES_PROMPT_NAME,
     ONBOARDING_TOOL_FAMILIES_SYSTEM_PROMPT,
     ONBOARDING_TOOL_FAMILIES_USER_MESSAGE,
-    ONBOARDING_TOOL_READER_MAX_TOKENS,
     ONBOARDING_TOOL_READER_PROMPT_NAME,
     ONBOARDING_TOOL_READER_SYSTEM_PROMPT,
     ONBOARDING_TOOL_READER_USER_MESSAGE,
@@ -91,10 +87,13 @@ class SeededPromptRequest(CreateAgenticPromptRequest):
 def _default_model_prompt(
     system: str,
     user: str,
-    max_tokens: int,
     response_format: LLMResponseFormat,
 ) -> SeededPromptRequest:
-    """A prompt Arthur ships that runs on the default model and answers in JSON."""
+    """A prompt Arthur ships that runs on the default model and answers in JSON.
+
+    It sets no answer limit: the model that will run it is not known here, and a fixed
+    number is too low for a model that reasons before it answers and too high for a
+    small one. With none set, the model's own maximum applies, as for the chatbot."""
     return SeededPromptRequest(
         model_name=EMPTY_MODEL_NAME,
         model_provider=cast(Literal["empty"], EMPTY_MODEL_PROVIDER),
@@ -104,7 +103,7 @@ def _default_model_prompt(
         ],
         tools=[],
         config=LLMPromptRequestConfigSettings.model_validate(
-            {"max_tokens": max_tokens, "response_format": response_format},
+            {"response_format": response_format},
         ),
     )
 
@@ -115,31 +114,26 @@ def onboarding_analysis_prompts() -> dict[str, SeededPromptRequest]:
         ONBOARDING_TOOL_FAMILIES_PROMPT_NAME: _default_model_prompt(
             ONBOARDING_TOOL_FAMILIES_SYSTEM_PROMPT,
             ONBOARDING_TOOL_FAMILIES_USER_MESSAGE,
-            ONBOARDING_TOOL_FAMILIES_MAX_TOKENS,
             onboarding_tool_families_response_format(),
         ),
         ONBOARDING_PROFILE_PROMPT_NAME: _default_model_prompt(
             ONBOARDING_PROFILE_SYSTEM_PROMPT,
             ONBOARDING_PROFILE_USER_MESSAGE,
-            ONBOARDING_CARD_MAX_TOKENS,
             onboarding_card_response_format(),
         ),
         ONBOARDING_READER_PROMPT_NAME: _default_model_prompt(
             ONBOARDING_READER_SYSTEM_PROMPT,
             ONBOARDING_READER_USER_MESSAGE,
-            ONBOARDING_CARD_MAX_TOKENS,
             onboarding_card_response_format(),
         ),
         ONBOARDING_TOOL_READER_PROMPT_NAME: _default_model_prompt(
             ONBOARDING_TOOL_READER_SYSTEM_PROMPT,
             ONBOARDING_TOOL_READER_USER_MESSAGE,
-            ONBOARDING_TOOL_READER_MAX_TOKENS,
             onboarding_tool_reader_response_format(),
         ),
         ONBOARDING_RECOMMEND_PROMPT_NAME: _default_model_prompt(
             ONBOARDING_RECOMMEND_SYSTEM_PROMPT,
             ONBOARDING_RECOMMEND_USER_MESSAGE,
-            ONBOARDING_RECOMMEND_MAX_TOKENS,
             onboarding_recommend_response_format(),
         ),
     }
@@ -276,8 +270,11 @@ class SystemTaskRepository:
         - `production` is this content already: nothing to do;
         - `production` is an older seeded version: save this content as a new version;
         - `production` is a version someone else made (no seed tag): leave it.
-        The new version is tagged `production` and with its seed tag, so `production` only
+        The new version is tagged with its seed tag and `production`, so `production` only
         moves off a version the seeder wrote. Versions saved since then keep their content.
+        The seed tag is written first: a stop between the two writes then leaves
+        `production` where it was, and the next startup seeds again. Written second, it
+        would leave a `production` version with no seed tag, which is never updated again.
         """
         tag = seed_tag(prompt)
         try:
@@ -304,7 +301,7 @@ class SystemTaskRepository:
             item_name=name,
             item=prompt,
         )
-        for version_tag in (PRODUCTION_TAG, tag):
+        for version_tag in (tag, PRODUCTION_TAG):
             self.agentic_prompt_repo.add_tag_to_llm_item_version(
                 task_id=ARTHUR_SYSTEM_TASK_ID,
                 item_name=name,
