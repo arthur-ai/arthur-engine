@@ -4,6 +4,7 @@ from typing import Any, Dict, List, Literal, Optional, Union
 from uuid import UUID
 
 from arthur_common.models.common_schemas import VariableTemplateValue
+from arthur_common.models.enums import RateStatus, SupportedCurrency
 from arthur_common.models.llm_model_providers import (
     ModelProvider,
     OpenAIMessage,
@@ -78,6 +79,9 @@ class ApplicationConfigurationResponse(BaseModel):
     max_llm_rules_per_task_count: int
     trace_retention_days: int
     allowed_trace_retention_days: tuple[int, ...] = ()
+    supported_currencies: tuple[SupportedCurrency, ...] = Field(
+        description="The codes default_currency accepts on this engine.",
+    )
 
 
 class DisplaySettingsResponse(BaseModel):
@@ -92,7 +96,14 @@ class DisplaySettingsResponse(BaseModel):
     )
     exchange_rate_updated_at: Optional[datetime] = Field(
         default=None,
-        description="When usd_exchange_rate was fetched. None for USD, which needs no rate.",
+        description="When usd_exchange_rate was fetched. None for USD, which needs no "
+        "rate, and for a rate the deployment sets.",
+    )
+    rate_status: RateStatus = Field(
+        default=RateStatus.NOT_NEEDED,
+        description="Where usd_exchange_rate came from: not_needed for USD, configured "
+        "when the deployment sets it, current or stale when fetched (stale while "
+        "fetches fail or once it is a day old), unavailable when there is none.",
     )
     chatbot_enabled: bool = True
     scope_url: str | None = None
