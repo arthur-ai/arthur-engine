@@ -60,32 +60,12 @@ def session_trace_id(session_id: str) -> bytes:
     return uuid.uuid5(_SESSION_TRACE_NAMESPACE, session_id).bytes
 
 
-# A variable longer than this is recorded as a pointer, not copied: a feature passes the
-# traces it analyses, which are already stored in this engine.
-RECORDED_VARIABLE_MAX_CHARS = 2_000
-_TRACE_ID = re.compile(r"<trace id=([^>\s]+)>")
-
-
-def recorded_variable(value: str) -> str:
-    """What a span records for one variable: the value, or a pointer to the traces."""
-    if len(value) <= RECORDED_VARIABLE_MAX_CHARS:
-        return value
-    trace_ids = _TRACE_ID.findall(value)
-    if trace_ids:
-        return (
-            f"[{len(trace_ids)} traces stored in this engine, {len(value):,} characters: "
-            f"{', '.join(trace_ids)}]"
-        )
-    return f"[{len(value):,} characters, not recorded]"
-
-
 def recorded_input_messages(
     messages: List[OpenAIMessage],
     variables: Optional[List[VariableTemplateValue]],
 ) -> List[OpenAIMessage]:
-    """The prompt's messages as a span records them: each variable filled in, a long
-    one (the traces) as a pointer to what the engine already stores."""
-    values = {v.name: recorded_variable(v.value) for v in variables or []}
+    """The prompt's messages as a span records them: each variable filled in, in full."""
+    values = {v.name: v.value for v in variables or []}
 
     def fill(text: str) -> str:
         return re.sub(
@@ -267,8 +247,7 @@ class AgenticPromptRepository(
 
         The span holds the prompt's name and version, the model, the messages sent, the
         reply, the tokens, the cost, the latency (its start and end) and, for a failed
-        call, the error's type. A long variable is recorded as a pointer, not copied:
-        what a feature sends is traces this engine already stores
+        call, the error's type. Every variable is recorded in full
         (`recorded_input_messages`). Recording never fails the run.
         """
         tracer = InternalTraceService(

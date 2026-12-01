@@ -166,30 +166,28 @@ async def test_a_run_is_recorded_as_an_llm_span_with_its_messages_and_reply(
 
 @pytest.mark.unit_tests
 @pytest.mark.asyncio
-async def test_traces_passed_as_a_variable_are_recorded_as_a_pointer(
+async def test_a_long_variable_is_recorded_in_full(
     db_session: Session,
     prompt_name: str,
 ) -> None:
-    """The traces a feature sends are already stored in this engine: the span names
-    them instead of copying them."""
-    ids = [uuid4().hex, uuid4().hex]
-    traces = "".join(f"<trace id={i}>{'TRACE-TEXT-MARKER ' * 200}</trace>" for i in ids)
+    """A variable of any length is recorded whole, so a prompt's input can be read back
+    exactly as the model got it."""
+    value = "".join(f"LONG-VARIABLE-{i:05d} " for i in range(1_500))
+    assert len(value) == 30_000
 
     with patch(GET_CLIENT, return_value=_client()):
         await AgenticPromptRepository(db_session).run_saved_prompt(
             ARTHUR_SYSTEM_TASK_ID,
             prompt_name,
             "latest",
-            PromptCompletionRequest(variables=[{"name": "x", "value": traces}]),
+            PromptCompletionRequest(variables=[{"name": "x", "value": value}]),
             org_id=DEFAULT_ORG_ID,
         )
 
     [span] = _spans(db_session, prompt_name)
-    recorded = json.dumps(span.raw_data["attributes"]["input"]["value"])
-    assert "TRACE-TEXT-MARKER" not in recorded
-    assert f"2 traces stored in this engine, {len(traces):,} characters" in recorded
-    assert all(i in recorded for i in ids)
-    assert "PROMPT-TEXT-MARKER" in recorded
+    assert span.raw_data["attributes"]["input"]["value"] == {
+        "messages": [{"role": "user", "content": f"PROMPT-TEXT-MARKER {value}"}],
+    }
 
 
 @pytest.mark.unit_tests
