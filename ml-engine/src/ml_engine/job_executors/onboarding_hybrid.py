@@ -138,10 +138,6 @@ CATALOG_KEYS = (
     "eval.tool_selection",
     "eval.groundedness",
     "eval.response_relevance",
-    "policy.hardened_external",
-    "policy.sensitive_data",
-    "policy.performance_monitored",
-    "policy.system_health",
 )
 LABELS = {
     "guardrail.prompt_injection": "Prompt injection guardrail",
@@ -154,10 +150,6 @@ LABELS = {
     "eval.tool_selection": "Tool selection eval",
     "eval.groundedness": "Groundedness eval",
     "eval.response_relevance": "Response relevance eval",
-    "policy.hardened_external": "Policy template Hardened for External Usage",
-    "policy.sensitive_data": "Policy template Sensitive Data Policy",
-    "policy.performance_monitored": "Policy template Performance Actively Monitored",
-    "policy.system_health": "Policy template System Health Monitored",
 }
 # Catalog items that need the organization's own examples or lists before they can run:
 # a property of the check, not of the traces.
@@ -1177,9 +1169,9 @@ def check_recommendation(
         if also is not None and also not in CATALOG_KEYS:
             checked.failures.append((alias, "unknown_key"))
             also = None
-        if also is not None and (also.startswith("policy.") or also in covers):
-            # A policy alerts on checks: what it could also cover is a guardrail or an
-            # eval it does not cover yet, never a policy template (its own included).
+        if also is not None and also in covers:
+            # What a policy could also cover is a guardrail or an eval it does not
+            # cover yet.
             checked.failures.append((alias, "could_also_cover_not_a_check"))
             also = None
         reason = p.get("reason")

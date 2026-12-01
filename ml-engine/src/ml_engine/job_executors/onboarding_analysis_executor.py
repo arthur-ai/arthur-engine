@@ -1527,41 +1527,18 @@ class SpanTally:
 # Alerts when Arthur's own monitoring jobs fail: a baseline for every application, set
 # by product rule rather than decided from an agent's traces.
 BASELINE_POLICY = "policy.system_health"
+BASELINE_LABEL = "Policy template System Health Monitored"
 BASELINE_DETAIL = "A baseline for every application: it alerts when Arthur's own monitoring jobs fail."
 
 
 ALREADY_DETAIL = "Another check already screens this agent's traffic."
 ALREADY_IN_ARTHUR = "Already configured on this agent in Arthur."
-# The checks each policy template alerts on: with none of them able to run, the template
-# has nothing to alert on.
-TEMPLATE_CHECKS = {
-    "policy.hardened_external": ("guardrail.prompt_injection", "guardrail.toxicity"),
-    "policy.sensitive_data": ("guardrail.pii",),
-    "policy.performance_monitored": (
-        "eval.goal_accuracy",
-        "eval.tool_selection",
-        "eval.groundedness",
-        "eval.response_relevance",
-    ),
-}
-NO_CHECKS_CAN_RUN = "none of the checks it alerts on can run on this agent's traces"
-
-
-def template_gaps(gaps: dict[str, str]) -> dict[str, str]:
-    """The gaps with each policy template added whose checks are all unavailable."""
-    out = dict(gaps)
-    for template, checks in TEMPLATE_CHECKS.items():
-        if all(c in gaps for c in checks):
-            out[template] = NO_CHECKS_CAN_RUN
-    return out
 
 
 def _baseline_finding(traces: int) -> Finding:
     return Finding(
         kind=BASELINE_POLICY,
-        title=f"{LABELS[BASELINE_POLICY]}: recommended for every application"[
-            :MAX_TITLE_LENGTH
-        ],
+        title=f"{BASELINE_LABEL}: recommended for every application"[:MAX_TITLE_LENGTH],
         detail=BASELINE_DETAIL,
         basis="window",
         values={
@@ -1580,9 +1557,9 @@ def _hybrid_findings(
     read_traces: bool,
     gaps: dict[str, str] | None = None,
 ) -> list[Finding]:
-    """The profile, a finding per catalog item, the cost note, and each policy matched."""
+    """The profile, a finding per catalog item, the System Health Monitored baseline,
+    the cost note, and each policy matched."""
     n = ev.traces
-    gaps = template_gaps(gaps or {})
     findings = [
         Finding(
             kind="profile",
@@ -1592,9 +1569,6 @@ def _hybrid_findings(
         ),
     ]
     for key in CATALOG_KEYS:
-        if key == BASELINE_POLICY:
-            findings.append(_baseline_finding(n))
-            continue
         decision = checked.items.get(key)
         if decision is None:
             continue  # listed in skipped
@@ -1643,6 +1617,8 @@ def _hybrid_findings(
                 values=values,
             ),
         )
+    # Not one the model answers: the recommend prompt rates no policy templates.
+    findings.append(_baseline_finding(n))
     if ev.top_tier_share is not None:
         # Counts only: how much spend is on models the labeller called top tier. Whether
         # that needs a budget rule is for the policy match to say, not a threshold here.
