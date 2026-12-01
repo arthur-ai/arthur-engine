@@ -31,6 +31,7 @@ from services.onboarding.analysis_prompts import (
     ONBOARDING_RECOMMEND_PROMPT_NAME,
     ONBOARDING_RECOMMEND_SYSTEM_PROMPT,
     ONBOARDING_TOOL_FAMILIES_PROMPT_NAME,
+    ONBOARDING_TOOL_FAMILIES_SYSTEM_PROMPT,
     ONBOARDING_TOOL_READER_PROMPT_NAME,
     POLICY_STRENGTHS,
     STRENGTHS,
@@ -240,3 +241,35 @@ def test_the_tool_reader_answers_three_questions_with_enums_only() -> None:
     for question in questions:
         assert schema.schema.properties[question].enum == ["yes", "no", "cannot_tell"]
     assert schema.schema.additionalProperties is False
+
+
+@pytest.mark.unit_tests
+def test_no_analysis_prompt_sets_an_answer_limit(db_session: Session) -> None:
+    # The model that runs a prompt is the instance's default, unknown when the prompt is
+    # written: a fixed limit cut off a model that reasons before it answers.
+    for name, prompt in onboarding_analysis_prompts().items():
+        assert prompt.config is not None
+        assert prompt.config.max_tokens is None, name
+        saved = cast(
+            AgenticPrompt,
+            AgenticPromptRepository(db_session).get_llm_item(
+                ARTHUR_SYSTEM_TASK_ID,
+                name,
+                PRODUCTION_TAG,
+            ),
+        )
+        assert saved.config is not None
+        assert saved.config.max_tokens is None, name
+
+
+@pytest.mark.unit_tests
+def test_an_unknown_tool_family_has_an_answer_the_schema_accepts() -> None:
+    # The prompt tells the model to use cannot_tell when the name and description do not
+    # show something; a tool's family must then accept it, or strict output forces a guess.
+    assert "Use cannot_tell when the name and description do not show it." in (
+        ONBOARDING_TOOL_FAMILIES_SYSTEM_PROMPT
+    )
+    assert "cannot_tell" in TOOL_FAMILIES
+    schema = _schema(ONBOARDING_TOOL_FAMILIES_PROMPT_NAME)
+    tool = schema.schema.properties["tools"].items
+    assert "cannot_tell" in tool["properties"]["family"]["enum"]

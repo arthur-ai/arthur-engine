@@ -55,8 +55,12 @@ def _seeded() -> SeededPromptRequest:
 
 
 @pytest.fixture
-def repo() -> AgenticPromptRepository:
-    return AgenticPromptRepository(override_get_db_session())
+def repo() -> Generator[AgenticPromptRepository, None, None]:
+    session = override_get_db_session()
+    try:
+        yield AgenticPromptRepository(session)
+    finally:
+        session.close()
 
 
 @pytest.fixture
@@ -254,8 +258,9 @@ async def test_the_default_model_gets_its_providers_reasoning_default(
 
     kwargs = client.completion.call_args.kwargs
     assert kwargs.get("reasoning_effort") == sent_effort
-    # The prompt's own settings are kept alongside.
-    assert kwargs["max_tokens"] == 500
+    # The prompt's own settings are kept alongside, and no answer limit is sent: the
+    # model's own maximum applies.
+    assert "max_tokens" not in kwargs
     assert kwargs["response_format"]["type"] == "json_schema"
 
 

@@ -4,7 +4,7 @@ Arthur's text becomes the `production` version only while `production` is a vers
 seeder wrote; a version someone else made `production` is never replaced.
 """
 
-from typing import Generator, cast
+from typing import Any, Generator, cast
 from uuid import uuid4
 
 import pytest
@@ -166,3 +166,40 @@ def test_a_prompt_with_no_production_version_gets_one(
     assert production.version == 2
     assert production.messages[0].content == "arthur text"
     assert _version(db_session, prompt_name, "1").messages[0].content == "saved by hand"
+
+
+@pytest.mark.unit_tests
+def test_a_stop_between_the_two_tags_does_not_end_arthurs_updates(
+    db_session: Session,
+    prompt_name: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The engine stops after the first of the two tag writes of a seed.
+    add_tag = AgenticPromptRepository.add_tag_to_llm_item_version
+    calls = {"n": 0}
+
+    def stop_on_the_second(self: AgenticPromptRepository, **kwargs: Any) -> object:
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise RuntimeError("the engine stopped")
+        return add_tag(self, **kwargs)
+
+    monkeypatch.setattr(
+        AgenticPromptRepository,
+        "add_tag_to_llm_item_version",
+        stop_on_the_second,
+    )
+    with pytest.raises(RuntimeError):
+        SystemTaskRepository(db_session)._seed_prompt(
+            prompt_name, _prompt("arthur text")
+        )
+    monkeypatch.undo()
+
+    # The next startups seed again, then ship newer text.
+    repo = SystemTaskRepository(db_session)
+    repo._seed_prompt(prompt_name, _prompt("arthur text"))
+    repo._seed_prompt(prompt_name, _prompt("newer arthur text"))
+
+    production = _version(db_session, prompt_name, PRODUCTION_TAG)
+    assert production.messages[0].content == "newer arthur text"
+    assert seed_tag(_prompt("newer arthur text")) in production.tags

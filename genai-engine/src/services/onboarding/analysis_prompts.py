@@ -42,10 +42,6 @@ ONBOARDING_RECOMMEND_PROMPT_NAME = "onboarding_recommend"
 ONBOARDING_TOOL_FAMILIES_PROMPT_NAME = "onboarding_tool_families"
 ONBOARDING_TOOL_READER_PROMPT_NAME = "onboarding_tool_reader"
 
-# The card is a handful of enums; the recommendation is a sentence for each of 14 items.
-ONBOARDING_CARD_MAX_TOKENS = 1_000
-ONBOARDING_RECOMMEND_MAX_TOKENS = 8_000
-
 # The agent card: fixed choices only, so nothing the model writes can carry trace content.
 CARD_PURPOSES = [
     "customer_support",
@@ -290,6 +286,9 @@ TOOL_FAMILIES = [
     "files",
     "retrieval",
     "other",
+    # The name and description do not show the family: the prompt tells the model to
+    # say so, and the answer must be one the schema accepts.
+    "cannot_tell",
 ]
 YES_NO = ["yes", "no", "cannot_tell"]
 GUARDRAIL_CHECKS = [
@@ -308,7 +307,6 @@ GUARDRAIL_CHECKS = [
     "cannot_tell",
 ]
 MODEL_TIERS = ["top", "standard", "light", "cannot_tell"]
-ONBOARDING_TOOL_FAMILIES_MAX_TOKENS = 16_000
 
 ONBOARDING_TOOL_FAMILIES_SYSTEM_PROMPT = """You label what an AI agent's traces name, before the agent is set up for monitoring in Arthur. You get its tools (each with the kinds of spans that record it and its declared description, when there is one), the names of its guardrail and evaluator spans and of the validators, guards and evaluators those spans name, other span names that may be a check (an unmarked step, an HTTP call's method and host, a guard service's filters, a model call's content-filter categories), and the names of the models it calls. Label every one given, by its exact name, from the name and description only.
 
@@ -375,8 +373,6 @@ def onboarding_tool_families_response_format() -> LLMResponseFormat:
         ),
     )
 
-
-ONBOARDING_TOOL_READER_MAX_TOKENS = 500
 
 ONBOARDING_TOOL_READER_SYSTEM_PROMPT = """You label one tool of an AI agent, before the agent is set up for monitoring in Arthur. Its name and description did not settle what it does, so you get a few of its calls: the arguments it was given and the start of what it returned, cut short. Judge from what the calls show the tool doing, not from its name.
 
