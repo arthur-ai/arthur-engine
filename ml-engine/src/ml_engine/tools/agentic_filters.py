@@ -44,6 +44,7 @@ AGENTIC_SUPPORTED_FIELDS = {
     "continuous_eval_name",
     "tool_selection",
     "tool_usage",
+    "status_code",
 }
 
 
@@ -110,6 +111,7 @@ def build_and_validate_agentic_filter_params(
             "session_ids",
             "user_ids",
             "span_types",
+            "status_code",
         ]:
             if op == DataResultFilterOp.EQUALS:
                 filter_params[field_name] = [value] if isinstance(value, str) else value

@@ -704,6 +704,44 @@ def test_agentic_dataset_validation_error_handling(urllib3_mock: Urllib3Mock):
     )  # Validation constraint
 
 
+@pytest.mark.parametrize("status", ["ERROR", "ok", "Failed"])
+def test_agentic_dataset_invalid_status_code_raises(
+    urllib3_mock: Urllib3Mock,
+    status: str,
+):
+    """Test that a status code the engine doesn't accept is rejected before the request."""
+    end_timestamp = datetime.now(timezone.utc)
+    start_timestamp = end_timestamp - timedelta(days=1)
+
+    agentic_dataset = AvailableDataset.model_validate(
+        {
+            **MOCK_SHIELD_AVAILABLE_DATASET,
+            "model_problem_type": ModelProblemType.AGENTIC_TRACE.value,
+        },
+    )
+
+    spec = ConnectorSpec.model_validate(mock_shield_connector_spec(MOCK_SHIELD_HOST))
+    conn = ShieldConnector(spec, logger)
+
+    filters = [
+        DataResultFilter(
+            field_name="status_code",
+            op=DataResultFilterOp.IN,
+            value=[status],
+        ),
+    ]
+
+    with pytest.raises(ValidationError) as exc_info:
+        conn.read(
+            agentic_dataset,
+            start_time=start_timestamp,
+            end_time=end_timestamp,
+            filters=filters,
+        )
+
+    assert "status_code" in str(exc_info.value)
+
+
 @pytest.mark.parametrize(
     "connector_params,expected_params",
     [
@@ -728,6 +766,14 @@ def test_agentic_dataset_validation_error_handling(urllib3_mock: Urllib3Mock):
             {
                 "trace_duration_gte": "1500",
                 "span_types": ["LLM", "CHAIN"],
+            },
+        ),
+        (
+            {
+                "status_code": (DataResultFilterOp.IN, ["Error", "Unset"]),
+            },
+            {
+                "status_code": ["Error", "Unset"],
             },
         ),
     ],

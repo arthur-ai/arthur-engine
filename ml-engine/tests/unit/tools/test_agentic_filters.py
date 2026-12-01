@@ -91,6 +91,14 @@ def test_comparison_operator_mapping(op, expected_suffix):
             ["LLM", "CHAIN"],
         ),
         ("span_types", DataResultFilterOp.EQUALS, "LLM", "span_types", ["LLM"]),
+        (
+            "status_code",
+            DataResultFilterOp.IN,
+            ["Error", "Unset"],
+            "status_code",
+            ["Error", "Unset"],
+        ),
+        ("status_code", DataResultFilterOp.EQUALS, "Ok", "status_code", ["Ok"]),
         # Trace IDs - single string gets converted to list
         ("trace_ids", DataResultFilterOp.EQUALS, "trace123", "trace_ids", ["trace123"]),
         (
@@ -140,6 +148,7 @@ def test_filter_parameter_conversion(
         ("tool_name", DataResultFilterOp.GREATER_THAN, "search"),
         ("span_types", DataResultFilterOp.GREATER_THAN, "LLM"),
         ("trace_ids", DataResultFilterOp.GREATER_THAN, "trace1"),
+        ("status_code", DataResultFilterOp.GREATER_THAN, "Error"),
     ],
 )
 def test_unsupported_operators_ignored(field_name, op, value):
