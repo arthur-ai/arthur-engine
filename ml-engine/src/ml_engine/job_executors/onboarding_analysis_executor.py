@@ -130,7 +130,7 @@ from job_executors.onboarding_hybrid import (
     policies_text,
     profile_line,
     read_unsure_tools,
-    reader_tasks,
+    readers_on,
     run_readers,
     shown,
     tools_line,
@@ -142,6 +142,7 @@ from job_executors.onboarding_insights import (
     MergedVerdict,
     run_llm_insights,
 )
+from job_executors.onboarding_pii_guard import PiiGuard, guard_for
 from job_executors.onboarding_reader_selection import reader_budget, reader_strategy
 from job_executors.onboarding_tool_labels import LabelCache
 from tools.converters import client_to_common_dataset_schema
@@ -469,13 +470,11 @@ class PlatformOnboardingResultUploader:
         )
 
 
-# The Platform's onboarding screen shows the newest line the job logged, so the job
-# says something at least
-# this often while it works: a line per page read, before and after each step, and a
-# "still" line while one call or page runs long.
+# The Platform's onboarding screen shows the newest line the job logged, and the
+# Platform times out an analysis whose job goes quiet, so the job logs something at
+# least this often while it works: a line per page read, before and after each step,
+# and a heartbeat while one call or page runs long.
 HEARTBEAT_SECONDS = 8.0
-STILL_READING_LINE = "Still reading your traces."
-STILL_LABELLING_LINE = "Still working out what the tools do."
 # Where each page's traces are kept for the totals, without their spans.
 TRACE_SUMMARY_TABLE = "onboarding_trace_summaries"
 
@@ -496,6 +495,23 @@ def reading_line(fraction: float) -> str:
     return "Finished reading your traces."
 
 
+def _count(n: int, noun: str) -> str:
+    return f"{n:,} {noun}" if n == 1 else f"{n:,} {noun}s"
+
+
+def read_line(totals: Totals) -> str:
+    """What the read found, said once every trace in the window is counted. The lines
+    while reading carry no count, since the read could still stop at the ceiling; this
+    one states the window's totals, which are final."""
+    parts = [_count(totals.traces, "trace")]
+    parts += [
+        _count(n, noun)
+        for n, noun in ((totals.sessions, "session"), (totals.end_users, "user"))
+        if n
+    ]
+    return f"Read your traces: {', '.join(parts)}."
+
+
 def labelling_line(tools: int) -> str:
     if tools == 0:
         return "Working out what your agent does."
@@ -504,9 +520,18 @@ def labelling_line(tools: int) -> str:
     return f"Working out what your agent's {tools} tools do."
 
 
+def heartbeat_line(line: str, seconds: float) -> str:
+    """`line` again, marked as the job still on it after `seconds`: never the same text
+    twice, and the Platform strips the mark to keep showing the line it has."""
+    minutes, secs = divmod(int(seconds), 60)
+    return f"{line} (still working, {minutes}:{secs:02d})"
+
+
 class Progress:
-    """The job's progress lines, and the "still" line that keeps a long wait from going
-    silent. Lines from any thread go through the job's logger, at info."""
+    """The job's progress lines, and the heartbeat that keeps a long wait from going
+    silent. A line equal to the last one said is not said again, and a heartbeat repeats
+    the last line with how long the job has been on it, so no line logged is the same as
+    the one before it. Lines from any thread go through the job's logger, at info."""
 
     def __init__(
         self,
@@ -521,26 +546,44 @@ class Progress:
         # (seconds since the analysis started, line): kept for the job's step timings.
         self.lines: list[tuple[float, str]] = []
         self._started = self.last
+        # The last line said and when: what a heartbeat repeats.
+        self._said: str | None = None
+        self._said_at = self.last
+        self._beat_line: str | None = None
         self._lock = threading.Lock()
 
     def say(self, line: str) -> None:
         with self._lock:
-            self.last = self.clock()
+            # Each page read says how far the read is, and several pages can fall in
+            # the same words: the line is already showing.
+            if line == self._said:
+                return
+            self.last = self._said_at = self.clock()
+            self._said = line
             self.lines.append((round(self.last - self._started, 1), line))
         self.logger.info(line)
 
+    def _beat(self) -> None:
+        with self._lock:
+            if self._said is None or self.clock() - self.last < self.every:
+                return
+            line = heartbeat_line(self._said, self.clock() - self._said_at)
+            # Under a second after the last heartbeat it reads the same: nothing new.
+            if line == self._beat_line:
+                return
+            self.last = self.clock()
+            self._beat_line = line
+        self.logger.info(line)
+
     @contextmanager
-    def waiting(self, *lines: str) -> Iterator[None]:
-        """While the block runs, says the next of `lines` (the last one repeats) each
-        time `every` seconds pass without a line."""
+    def waiting(self) -> Iterator[None]:
+        """While the block runs, logs a heartbeat each time `every` seconds pass
+        without a line."""
         stop = threading.Event()
 
         def beat() -> None:
-            i = 0
             while not stop.wait(min(1.0, self.every)):
-                if self.clock() - self.last >= self.every:
-                    self.say(lines[min(i, len(lines) - 1)])
-                    i += 1
+                self._beat()
 
         thread = threading.Thread(target=beat, daemon=True)
         thread.start()
@@ -598,6 +641,7 @@ class OnboardingAnalysisExecutor:
         """
         started = self.now()
         self._steps: list[dict[str, Any]] = []
+        self._guard: PiiGuard | None = None
         self._last_run: InsightRun | None = None
         self._calls: Calls | None = None
         parsed: OnboardingAnalysisJobSpec | None = None
@@ -747,6 +791,8 @@ class OnboardingAnalysisExecutor:
 
         progress = self._progress = Progress(self.logger)
         progress.say(PLAN_LINE)
+        # Screens what the prompts are sent, from the first labels on.
+        self._guard = guard_for(self.insight_client)
         conn = duckdb.connect()
         # Labels the first page's tools while the rest is read.
         labeller = ThreadPoolExecutor(max_workers=1)
@@ -755,10 +801,11 @@ class OnboardingAnalysisExecutor:
         self._early_labels = early
         try:
             max_traces = int(os.environ.get(MAX_TRACES_ENV) or DEFAULT_MAX_TRACES)
-            # Readers read trace content, so only an allowlisted task keeps any.
+            # The readers' candidate text is kept as the pages are read: a few hundred
+            # kilobytes at most, and no second read of the traces they pick.
             collector = Collector(
                 _json_value,
-                keep_readers=spec.address.task_id in reader_tasks(),
+                keep_readers=readers_on(),
                 strategy=reader_strategy(),
                 budget=reader_budget(),
             )
@@ -773,7 +820,7 @@ class OnboardingAnalysisExecutor:
             with (
                 ThreadPoolExecutor(max_workers=1) as pool,
                 self._step("read_and_count") as step,
-                progress.waiting(STILL_READING_LINE),
+                progress.waiting(),
             ):
                 page, read, cut_short = 1, 0, False
                 pending = pool.submit(self._read_page, dataset, start, end, page)
@@ -812,6 +859,7 @@ class OnboardingAnalysisExecutor:
                     # it is, only names first seen in the last page are left to send.
                     new = LabelInput.of(collector).without(sent)
                     if new:
+                        self._guard.allow_names(new.names_sent())
                         sent.update(new.names())
                         early.append(labeller.submit(self._label_early, new))
                     progress.say(
@@ -847,6 +895,7 @@ class OnboardingAnalysisExecutor:
                 step["traces"] = totals.traces
                 step["counted_without_spans"] = cut_short
                 conn.execute(f"DROP TABLE IF EXISTS {TRACE_SUMMARY_TABLE}")
+            progress.say(read_line(totals))
             span_names = sorted(seen_names)[:MAX_SPAN_NAMES]
             spans = span_tally.profile()
             mark_model_calls(
@@ -938,19 +987,37 @@ class OnboardingAnalysisExecutor:
             self.logger.info(NEEDS_MODEL_REASON)
             return [], needs_model
 
-        calls = self._calls = Calls(client, self.logger)
+        guard = getattr(self, "_guard", None) or guard_for(client)
+        # The names the analysis reads from the traces and sends (tools, guardrail spans,
+        # models, span names) are not people's data.
+        guard.allow_names(LabelInput.of(collector).names_sent())
+        guard.allow_names(collector.declared.tool_names)
+        guard.allow_names(s.name for s in spans or [])
+        calls = self._calls = Calls(client, self.logger, guard=guard)
         declared = collector.declared
-        aliases = [p.alias for p in spec.policies]
         read_traces = False
         progress = getattr(self, "_progress", None) or Progress(self.logger)
+        # At most MAX_POLICIES_OFFERED policies are matched: it bounds the reasons the
+        # PII check reads at the end.
+        policies = list(spec.policies)[:MAX_POLICIES_OFFERED]
+        if len(spec.policies) > len(policies):
+            engine_logger.info(
+                f"Onboarding analysis: {len(spec.policies) - len(policies)} policies "
+                f"past the first {MAX_POLICIES_OFFERED} were not matched."
+            )
+        aliases = [p.alias for p in policies]
+
         try:
             # The labels and the profile need nothing from each other: they run at the
-            # same time, the tools in parallel batches.
+            # same time, the tools in parallel batches. The PII check's canary is asked
+            # meanwhile, so the one check on the reasons at the end does not wait on it.
             progress.say(labelling_line(len(collector.tool_kinds)))
             with (
-                ThreadPoolExecutor(max_workers=2) as pool,
-                progress.waiting(STILL_LABELLING_LINE),
+                ThreadPoolExecutor(max_workers=3) as pool,
+                progress.waiting(),
             ):
+                if guard.checks("reasons"):
+                    pool.submit(guard.available)
                 labelled = pool.submit(self._label, calls, collector)
                 profiled = (
                     pool.submit(self._profile, calls, declared)
@@ -964,9 +1031,7 @@ class OnboardingAnalysisExecutor:
             if collector.keep_readers:
                 with (
                     self._step("tool_readers") as step,
-                    progress.waiting(
-                        STILL_LABELLING_LINE,
-                    ),
+                    progress.waiting(),
                 ):
                     before = calls.counts()
                     step["tools"] = read_unsure_tools(calls, collector, labels)
@@ -1017,13 +1082,7 @@ class OnboardingAnalysisExecutor:
             )
             with (
                 self._step("recommend") as step,
-                progress.waiting(
-                    (
-                        "Still matching your policies."
-                        if aliases
-                        else "Still matching Arthur's checks."
-                    ),
-                ),
+                progress.waiting(),
             ):
                 before = calls.counts()
                 content = calls.run(
@@ -1044,16 +1103,20 @@ class OnboardingAnalysisExecutor:
                                         for r in p.rules
                                     ),
                                 )
-                                for p in spec.policies
+                                for p in policies
                             ],
                         ),
                     },
                 ).content
-                checked = check_recommendation(content, facts, aliases, ev.traces)
+                checked = check_recommendation(
+                    content, facts, aliases, ev.traces, guard
+                )
                 if checked is None:
                     raise CallFailed(
                         f"{RECOMMEND_PROMPT} reply was not a recommendation"
                     )
+                if guard.down:
+                    progress.say(PII_CHECK_UNAVAILABLE_LINE)
                 step["failed_checks"] = len(checked.failures)
                 # The fact ids behind each reason shown, for the grounding check: the
                 # shown text has them taken out.
@@ -1061,7 +1124,9 @@ class OnboardingAnalysisExecutor:
                 step.update(_spent(before, calls.counts()))
         except CallFailed as e:
             self.logger.warning(f"The analysis could not finish ({e}).")
-            return [], could_not_run
+            self._record_guard(guard)
+            return [], could_not_run + _guard_skipped(guard)
+        self._record_guard(guard)
         for key, problem in checked.failures:
             engine_logger.info(
                 f"Onboarding recommendation check failed: {key} {problem}"
@@ -1069,8 +1134,16 @@ class OnboardingAnalysisExecutor:
         skipped = [
             SkippedInsight(kind=key, reason="analysis_could_not_run")
             for key in checked.missing
-        ]
+        ] + _guard_skipped(guard)
         return _hybrid_findings(ev, card, checked, read_traces, gaps, notes), skipped
+
+    def _record_guard(self, guard: PiiGuard) -> None:
+        """What the PII guard did, as a step of the analysis's trace in the system task:
+        per point, the texts screened, the check's calls and seconds, what it masked by
+        entity type, the lines and reasons removed, and how often it could not answer.
+        Counts only."""
+        with self._step("pii_guard") as step:
+            step.update(guard.record())
 
     def _label_early(self, names: LabelInput) -> tuple[Labels, Calls] | None:
         """Labels for names a page brought, from a cached entry that labels
@@ -1079,7 +1152,7 @@ class OnboardingAnalysisExecutor:
         client = self.insight_client
         if client is None:
             return None
-        own = Calls(client, self.logger)
+        own = Calls(client, self.logger, guard=getattr(self, "_guard", None))
         try:
             with self._step("tool_labels_early") as step:
                 labels = LabelCache().covering(
@@ -1131,7 +1204,10 @@ class OnboardingAnalysisExecutor:
         with self._step("profile") as step:
             try:
                 parsed = parse_card(
-                    own.run(PROFILE_PROMPT, {"declared": declared.text()}).content,
+                    own.run(
+                        PROFILE_PROMPT,
+                        lambda leaks_first: {"declared": declared.text(leaks_first)},
+                    ).content,
                 )
             finally:
                 calls.absorb(own)
@@ -1244,6 +1320,31 @@ INSIGHT_TITLES = {
 }
 MAX_TITLE_LENGTH = 300
 MAX_DETAIL_LENGTH = 2000
+
+
+# Said in the progress, once, when the PII check is down and the reasons fall back to `leaks`.
+PII_CHECK_UNAVAILABLE_LINE = (
+    "Arthur's PII check wasn't available, so the reasons were checked only for "
+    "emails, links, ids and secrets."
+)
+PII_CHECK_UNAVAILABLE_REASON = (
+    "Arthur's PII check wasn't available, so the reasons for each suggestion were "
+    "checked only for emails, links, ids and secrets, not for names."
+)
+# The organization's policies the recommendation matches, at most.
+MAX_POLICIES_OFFERED = 20
+
+
+def _guard_skipped(guard: PiiGuard) -> list[SkippedInsight]:
+    """`pii_check_unavailable` when the PII check gave no verdict: the reasons were
+    checked by `leaks` alone."""
+    if guard.down:
+        return [
+            SkippedInsight(
+                kind="pii_check_unavailable", reason=PII_CHECK_UNAVAILABLE_REASON
+            )
+        ]
+    return []
 
 
 def _finding(verdict: MergedVerdict, sampled: int) -> Finding:

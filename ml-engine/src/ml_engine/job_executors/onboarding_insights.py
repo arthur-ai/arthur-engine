@@ -34,6 +34,7 @@ from typing import Any, Callable, Mapping, Optional, Protocol, Sequence
 import litellm
 import requests
 
+from job_executors.onboarding_pii_guard import CheckUnavailable, skipped_entities
 from tools.trace_serializer import MIN_MAX_CHARS, serialize_trace
 
 # The GenAI Engine's system task, present on every engine, where the prompts are saved.
@@ -46,6 +47,13 @@ SESSION_HEADER = "X-Arthur-Session-Id"
 # be tried on one engine without tagging it production. Empty by default.
 logger = logging.getLogger(__name__)
 PROMPT_VERSIONS_ENV = "ONBOARDING_PROMPT_VERSIONS"
+# The PII check the onboarding guard asks the engine for (`onboarding_pii_guard`).
+PII_CHECK_NAME = "onboarding_pii_guard"
+# How long one PII check may take: a base for the wait behind other checks (the engine
+# runs them one at a time), and a second per 1,000 characters, about twice what the
+# check takes on CPU.
+PII_CHECK_TIMEOUT_SECONDS = 30
+PII_CHECK_SECONDS_PER_1000_CHARS = 1.0
 
 INSIGHT_KINDS = (
     "internet_access",
@@ -254,6 +262,58 @@ class HttpInsightEngineClient:
         if not body.get("provider") or not body.get("model_name"):
             return None
         return DefaultModel(provider=body["provider"], model_name=body["model_name"])
+
+    def pii_entities(
+        self, text: str, timeout: Optional[float] = None
+    ) -> list[tuple[str, str]]:
+        """What the engine's own PII check finds in `text`: (entity type, text found)
+        for each finding. The stateless validate route runs the PII rule on the
+        engine's local models and stores nothing. Raises CheckUnavailable when there is
+        no verdict: the engine unreachable, slower than `timeout` (by default
+        PII_CHECK_TIMEOUT_SECONDS and a second per 1,000 characters), or its model not
+        loaded."""
+        if timeout is None:
+            timeout = (
+                PII_CHECK_TIMEOUT_SECONDS
+                + PII_CHECK_SECONDS_PER_1000_CHARS * len(text) / 1000
+            )
+        try:
+            resp = requests.post(
+                f"{self.host}/api/v2/validate",
+                headers={"Authorization": self.headers["Authorization"]},
+                json={
+                    "prompt": text,
+                    "checks": [
+                        {
+                            "name": PII_CHECK_NAME,
+                            "type": "PIIDataRule",
+                            "apply_to_prompt": True,
+                            "apply_to_response": False,
+                            **(
+                                {"config": {"disabled_pii_entities": skip}}
+                                if (skip := skipped_entities())
+                                else {}
+                            ),
+                        },
+                    ],
+                },
+                timeout=timeout,
+            )
+            resp.raise_for_status()
+            results = resp.json().get("results") or []
+        except Exception as e:  # noqa: BLE001  (no verdict, whatever went wrong)
+            raise CheckUnavailable(type(e).__name__) from None
+        verdict = results[0] if results and isinstance(results[0], dict) else {}
+        if verdict.get("result") == "Pass":
+            return []
+        if verdict.get("result") != "Fail":
+            raise CheckUnavailable(str(verdict.get("result") or "no result"))
+        details = verdict.get("details") or {}
+        return [
+            (str(e.get("entity")), str(e.get("span") or ""))
+            for e in details.get("pii_entities") or []
+            if isinstance(e, dict)
+        ]
 
     def run_prompt(self, prompt_name: str, traces_text: str) -> PromptCompletion:
         return self.run_prompt_variables(prompt_name, {"traces": traces_text})

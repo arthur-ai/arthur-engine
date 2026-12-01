@@ -43,6 +43,7 @@ from job_executors.onboarding_insights import (
     run_llm_insights,
     trace_facts,
 )
+from job_executors.onboarding_pii_guard import CANARY
 
 
 @pytest.fixture(autouse=True)
@@ -97,6 +98,12 @@ class FakeEngine:
         return (
             DefaultModel("anthropic", "claude-opus-5-5") if self.default_set else None
         )
+
+    def pii_entities(
+        self, text: str, timeout: float | None = None
+    ) -> list[tuple[str, str]]:
+        """A working PII check that finds only the person in its known sample."""
+        return [("PERSON", "Margaret Okafor")] if text == CANARY else []
 
     def run_prompt(self, prompt_name: str, traces_text: str) -> PromptCompletion:
         kind = prompt_name.removeprefix(PROMPT_PREFIX)

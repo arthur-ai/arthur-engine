@@ -1093,11 +1093,14 @@ def test_each_page_but_the_last_says_how_far_the_read_is_in_words(
         "About halfway through your traces.",
         "About three quarters of the way through your traces.",
     ]
+    # Only the line said once every trace is counted states the count.
+    assert "Read your traces: 12 traces, 1 session, 1 user." in lines
     for line in lines:
-        assert not re.search(r"\b12\b", line), line
+        if not line.startswith("Read your traces: "):
+            assert not re.search(r"\b12\b", line), line
 
 
-def test_a_long_wait_says_the_still_line_and_a_short_one_says_nothing() -> None:
+def test_a_long_wait_repeats_the_last_line_marked_a_short_one_says_nothing() -> None:
     said: list[str] = []
     job_logger = MagicMock()
     job_logger.info.side_effect = said.append
@@ -1107,20 +1110,141 @@ def test_a_long_wait_says_the_still_line_and_a_short_one_says_nothing() -> None:
         every=0.05,
         clock=lambda: now[0],
     )
+    progress.say("Matching Arthur's checks.")
 
-    with progress.waiting("Still reading your traces."):
+    with progress.waiting():
         pass
-    assert said == []
+    assert said == ["Matching Arthur's checks."]
 
-    with progress.waiting("Still reading.", "Still reading, nearly there."):
-        now[0] = 1.0
+    with progress.waiting():
+        now[0] = 8.0
         time.sleep(0.3)
-        now[0] = 2.0
+        now[0] = 16.0
         time.sleep(0.3)
-    assert said[:2] == ["Still reading.", "Still reading, nearly there."]
+    assert said == [
+        "Matching Arthur's checks.",
+        "Matching Arthur's checks. (still working, 0:08)",
+        "Matching Arthur's checks. (still working, 0:16)",
+    ]
+
+
+def test_a_line_equal_to_the_last_one_said_is_not_said_again() -> None:
+    said: list[str] = []
+    job_logger = MagicMock()
+    job_logger.info.side_effect = said.append
+    progress = onboarding_analysis_executor.Progress(job_logger)
+
+    for line in [
+        "About a third.",
+        "About a third.",
+        "About halfway.",
+        "About a third.",
+    ]:
+        progress.say(line)
+
+    assert said == ["About a third.", "About halfway.", "About a third."]
+
+
+def test_a_heartbeat_counts_from_when_its_line_was_said() -> None:
+    assert (
+        onboarding_analysis_executor.heartbeat_line("Matching your policies.", 75.9)
+        == "Matching your policies. (still working, 1:15)"
+    )
+
+
+def test_a_long_read_with_heartbeats_never_logs_the_same_line_twice_in_a_row(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # Ten pages of three, each slow enough for heartbeats between them. Two pairs of
+    # pages fall in the same words: about a third, and about two thirds.
+    rows = [_agent_trace(_days_ago(i / 4)) for i in range(30)]
+    run = _paged_run(rows, monkeypatch)
+    serve = run.connector.read_with_total_count.side_effect
+
+    def slow(*args: Any, **kwargs: Any) -> ConnectorReadResult:
+        time.sleep(0.06)
+        return serve(*args, **kwargs)
+
+    run.connector.read_with_total_count.side_effect = slow
+    real_progress = onboarding_analysis_executor.Progress
+    monkeypatch.setattr(
+        onboarding_analysis_executor,
+        "Progress",
+        lambda logger: real_progress(logger, every=0.02),
+    )
+    caplog.set_level(logging.INFO, logger=logger.name)
+
+    run(min_traces=1)
+
+    lines = [r.getMessage() for r in caplog.records if r.name == logger.name]
+    beats = [line for line in lines if "(still working, " in line]
+    assert beats, lines
+    for before, after in zip(lines, lines[1:]):
+        assert before != after, lines
+    reading = [
+        line
+        for line in lines
+        if "through your traces" in line and "(still working, " not in line
+    ]
+    assert reading == [
+        "About a quarter of the way through your traces.",
+        "About a third of the way through your traces.",
+        "About halfway through your traces.",
+        "About two thirds of the way through your traces.",
+        "About three quarters of the way through your traces.",
+        "Nearly through your traces.",
+    ]
+    # Each heartbeat repeats a line already said, marked.
+    plain = [line for line in lines if line not in beats]
+    for beat in beats:
+        assert beat.rsplit(" (still working, ", 1)[0] in plain, beat
 
 
 def test_reading_lines_never_state_a_count() -> None:
     for fraction in [i / 20 for i in range(21)]:
         line = onboarding_analysis_executor.reading_line(fraction)
         assert not any(ch.isdigit() for ch in line), line
+
+
+def _window_totals(traces: int, sessions: int, end_users: int) -> Any:
+    return onboarding_analysis_executor.Totals(
+        traces=traces,
+        sessions=sessions,
+        end_users=end_users,
+        error_rate=None,
+        p95_latency_ms=None,
+        token_cost=None,
+        traces_per_day=[],
+        traces_per_hour_avg=[],
+        quietest_hour_utc=None,
+    )
+
+
+def test_the_read_line_states_the_window_totals() -> None:
+    read_line = onboarding_analysis_executor.read_line
+
+    assert read_line(_window_totals(1100, 361, 284)) == (
+        "Read your traces: 1,100 traces, 361 sessions, 284 users."
+    )
+    assert read_line(_window_totals(1, 1, 1)) == (
+        "Read your traces: 1 trace, 1 session, 1 user."
+    )
+    # Traces with no session or user ids have none to count.
+    assert read_line(_window_totals(12, 0, 0)) == "Read your traces: 12 traces."
+
+
+def test_the_read_line_follows_the_reading_lines_once_every_trace_is_counted(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    rows = [_agent_trace(_days_ago(i / 4)) for i in range(7)]
+    run = _paged_run(rows, monkeypatch)
+    caplog.set_level(logging.INFO, logger=logger.name)
+
+    run(min_traces=1)
+
+    lines = [r.getMessage() for r in caplog.records if r.name == logger.name]
+    said = lines.index("Read your traces: 7 traces, 1 session, 1 user.")
+    assert all("through your traces" not in line for line in lines[said + 1 :]), lines
+    assert any("through your traces" in line for line in lines[:said]), lines

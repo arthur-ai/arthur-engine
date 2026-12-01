@@ -215,13 +215,16 @@ def labeller_input(
     descriptions: Mapping[str, str],
     guardrails: Iterable[str],
     models: Iterable[str],
+    leaks_first: bool = True,
 ) -> str:
-    """The `names` variable: one line per tool, guardrail span and model."""
+    """The `names` variable: one line per tool, guardrail span and model; with
+    `leaks_first`, a description `leaks` flags left out, as without the PII check
+    (`PiiGuard.leaks_where_built`)."""
     lines = ["TOOLS"]
     for name in sorted(tools):
         kinds = ", ".join(sorted(tools[name]))
         desc = descriptions.get(name, "")[:DESCRIPTION_CHARS]
-        if leaks(desc):
+        if leaks_first and leaks(desc):
             desc = ""
         lines.append(f"- {name} [{kinds}]" + (f": {desc}" if desc else ""))
     if len(lines) == 1:

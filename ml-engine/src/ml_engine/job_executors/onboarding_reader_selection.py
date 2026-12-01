@@ -1,7 +1,8 @@
 """Which traces the onboarding readers read: a fixed budget, never more as traces grow.
 
-Readers send trace content to the default model, so they run only for allowlisted tasks
-(ONBOARDING_READER_TASKS), and read at most ONBOARDING_READER_BUDGET traces (default 10)
+Readers send trace content to the default model (the customer's own provider), so they
+run only when the profile cannot tell, unless ONBOARDING_READERS is `off`, and read at
+most ONBOARDING_READER_BUDGET traces (default 10)
 however many traces the agent has. ONBOARDING_READER_STRATEGY chooses how:
 
 Tool families and write actions are the labeller's (`onboarding_tool_labels`), not

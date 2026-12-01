@@ -16,6 +16,7 @@ import pytest
 
 from job_executors import onboarding_tool_labels
 from job_executors.onboarding_analysis_executor import (
+    PII_CHECK_UNAVAILABLE_REASON,
     OnboardingAnalysisJobSpec,
     OnboardingAnalysisResult,
 )
@@ -24,7 +25,7 @@ from job_executors.onboarding_hybrid import (
     CATALOG_KEYS,
     COULD_NOT_RUN_REASON,
     PLAN_LINE,
-    READER_TASKS_ENV,
+    READERS_ENV,
     SYSTEM_PROMPTS_CHARS,
     VARIES,
     Card,
@@ -38,6 +39,7 @@ from job_executors.onboarding_hybrid import (
     stable_text,
 )
 from job_executors.onboarding_insights import DefaultModel, PromptCompletion
+from job_executors.onboarding_pii_guard import CANARY
 from tests.unit.job_executors.test_onboarding_analysis_executor import (
     TASK_ID,
     _days_ago,
@@ -224,6 +226,12 @@ class FakeEngine:
     def default_model(self) -> DefaultModel | None:
         return self.model
 
+    def pii_entities(
+        self, text: str, timeout: float | None = None
+    ) -> list[tuple[str, str]]:
+        """A working PII check that finds only the person in its known sample."""
+        return [("PERSON", "Margaret Okafor")] if text == CANARY else []
+
     def run_prompt(self, prompt_name: str, traces_text: str) -> PromptCompletion:
         raise AssertionError("the old insight path is off")
 
@@ -255,7 +263,7 @@ class FakeEngine:
 def _no_sleep(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("job_executors.onboarding_hybrid.time.sleep", lambda _: None)
     monkeypatch.delenv("ONBOARDING_LLM_INSIGHTS", raising=False)
-    monkeypatch.delenv(READER_TASKS_ENV, raising=False)
+    monkeypatch.delenv(READERS_ENV, raising=False)
 
 
 def _run(
@@ -485,14 +493,10 @@ def test_the_fact_ids_behind_each_reason_are_kept_for_the_grounding_check() -> N
 # --- readers -----------------------------------------------------------------------------
 
 
-def test_readers_run_only_for_an_allowlisted_task(
+def test_readers_run_by_default_when_the_profile_cannot_tell(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    unsure = FakeEngine(card=UNSURE_CARD)
-    _run(unsure)
-    assert "onboarding_reader" not in unsure.prompts()
-
-    monkeypatch.setenv(READER_TASKS_ENV, f"some-other-task,{TASK_ID}")
+    # No setting at all: the profile cannot tell, so the readers read a few traces.
     allowed = FakeEngine(card=UNSURE_CARD)
     result = _run(allowed)
 
@@ -520,10 +524,58 @@ def test_readers_run_only_for_an_allowlisted_task(
     }
 
 
+def test_an_operator_can_turn_the_readers_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(READERS_ENV, "off")
+    engine = FakeEngine(card=UNSURE_CARD)
+
+    _run(engine)
+
+    assert "onboarding_reader" not in engine.prompts()
+    assert "onboarding_tool_reader" not in engine.prompts()
+
+
+class CheckDownEngine(FakeEngine):
+    """An engine whose PII check gives no verdict."""
+
+    def pii_entities(
+        self, text: str, timeout: float | None = None
+    ) -> list[tuple[str, str]]:
+        from job_executors.onboarding_pii_guard import CheckUnavailable
+
+        raise CheckUnavailable("ConnectionError")
+
+
+def test_readers_do_not_wait_on_the_pii_check_and_reasons_fall_back_to_leaks() -> None:
+    engine = CheckDownEngine(card=UNSURE_CARD)
+
+    result = _run(engine, policies=POLICIES)
+
+    # The excerpts go to the agent's own model, screened by `leaks` only.
+    assert "onboarding_reader" in engine.prompts()
+    findings = _by_kind(result)
+    # Strengths stay; the reasons are checked by `leaks` alone and still shown.
+    assert findings["guardrail.pii"].values["strength"] == 2.0
+    assert "reason_withheld" not in findings["guardrail.pii"].values
+    assert ("pii_check_unavailable", PII_CHECK_UNAVAILABLE_REASON) in _skipped(result)
+
+
+def test_at_most_twenty_policies_are_offered() -> None:
+    many = [
+        {**POLICIES[0], "alias": f"P{i}", "name": f"Policy {i}"} for i in range(1, 26)
+    ]
+    engine = FakeEngine()
+
+    _run(engine, policies=many)
+
+    [sent] = [v for n, v in engine.calls if n == "onboarding_recommend"]
+    assert "P20 " in sent["policies"] and "P21 " not in sent["policies"]
+
+
 def test_readers_do_not_run_when_the_profile_can_tell(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv(READER_TASKS_ENV, TASK_ID)
     engine = FakeEngine()
 
     _run(engine)
@@ -534,7 +586,6 @@ def test_readers_do_not_run_when_the_profile_can_tell(
 def test_with_no_system_prompt_the_profile_reads_the_tool_names(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv(READER_TASKS_ENV, TASK_ID)
     engine = FakeEngine(card={**CARD, "purpose": "cannot_tell"})
 
     _run(engine, _rows(system=None))
@@ -549,7 +600,6 @@ def test_with_no_system_prompt_the_profile_reads_the_tool_names(
 def test_with_nothing_declared_at_all_the_profile_is_skipped_for_the_readers(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv(READER_TASKS_ENV, TASK_ID)
     engine = FakeEngine()
 
     _run(engine, _rows(system=None, tools=False))
@@ -824,7 +874,7 @@ def test_an_item_the_model_left_out_is_listed_as_skipped() -> None:
 # --- progress ----------------------------------------------------------------------------
 
 
-def test_progress_lines_are_plain_words_with_no_trace_counts(
+def test_progress_lines_are_plain_words_with_no_trace_counts_but_the_read_line(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     engine = FakeEngine()
@@ -842,8 +892,12 @@ def test_progress_lines_are_plain_words_with_no_trace_counts(
     assert "Looks like a customer support assistant." in lines
     assert "Matching your policies." in lines
     assert "Done." in lines
+    # Once every trace is counted, the read line states the totals.
+    read = [line for line in lines if line.startswith("Read your traces: ")]
+    assert len(read) == 1 and re.search(r"\b31 traces\b", read[0]), lines
     for line in lines:
-        assert not re.search(r"\b31\b", line), line
+        if line not in read:
+            assert not re.search(r"\b31\b", line), line
 
 
 def test_the_connectors_page_lines_stay_out_of_the_progress(

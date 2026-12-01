@@ -12,9 +12,9 @@ prompts in the GenAI Engine's system task, on its default model, make every deci
    (retrieved documents, a user's name or account) varies between requests and is left
    out; so is a prompt of a check (an evaluator or guardrail span) and anything `leaks`
    flags.
-3. `onboarding_reader`, only for tasks in ONBOARDING_READER_TASKS and only when the card
-   cannot tell the purpose or audience (or nothing is declared): the same card from a few
-   spans of one trace, merged by majority. Traces are picked by
+3. `onboarding_reader`, only when the card cannot tell the purpose or audience (or
+   nothing is declared), unless ONBOARDING_READERS is `off`: the same card from a few
+   spans of one trace, merged by majority. Each excerpt loses every line `leaks` flags. Traces are picked by
    `onboarding_reader_selection`, by the labelled tool families, within a fixed budget.
 4. `onboarding_recommend` gets the numbered facts, the card, the catalog and the
    organization's policies, and chooses a strength with one cited sentence for every
@@ -28,6 +28,11 @@ that fails is dropped (the item keeps its strength and shows no
 reason). An item the model left out is listed as skipped. A required call (labels,
 profile, recommend) is retried once; when it still fails, the analysis reports nothing
 but a skipped `analysis_could_not_run`: there is no rule fallback.
+
+What goes out and the reasons that come back are screened for personal data by
+`onboarding_pii_guard` (ONBOARDING_PII_GUARD): Arthur's own PII check then `leaks` by
+default, the PII check alone, or `leaks` alone. When the PII check cannot answer, the
+analysis goes on screened by `leaks` alone and no reader runs.
 """
 
 from __future__ import annotations
@@ -41,7 +46,7 @@ import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
-from typing import Any, Callable, Iterable, Mapping, Optional, Sequence
+from typing import Any, Callable, Iterable, Mapping, Optional, Sequence, Union
 
 from job_executors.onboarding_evidence import (
     CHECK_KINDS,
@@ -61,6 +66,10 @@ from job_executors.onboarding_insights import (
     InsightEngineClient,
     PromptCompletion,
     PromptRejected,
+)
+from job_executors.onboarding_pii_guard import (
+    CheckUnavailable,
+    PiiGuard,
 )
 from job_executors.onboarding_reader_selection import (
     DEFAULT_STRATEGY,
@@ -101,8 +110,11 @@ _ENGINE_CALLS = threading.BoundedSemaphore(
     int(os.environ.get(MAX_ENGINE_CALLS_ENV) or 3)
 )
 
-# Task ids, comma-separated, whose trace content the readers may read. Empty by default.
-READER_TASKS_ENV = "ONBOARDING_READER_TASKS"
+# `off` stops the readers (and the tool readers) reading any trace content; on by default.
+READERS_ENV = "ONBOARDING_READERS"
+# A reason longer than this is dropped (the item keeps its strength): one sentence is
+# well under it, and it bounds the one PII check on the reasons.
+MAX_REASON_CHARS = 300
 # Exact tool sets whose candidate traces keep their text for the readers; a set first
 # seen past this many keeps its counts only, and cannot be read if picked.
 MAX_TEXT_GROUPS = 500
@@ -266,11 +278,11 @@ def _common(a: list[str], b: list[str]) -> list[str]:
     return out
 
 
-def stable_text(samples: Sequence[str]) -> str:
+def stable_text(samples: Sequence[str], leaks_first: bool = True) -> str:
     """The units every sample shares, in order, with VARIES where any sample had more,
-    and nothing from a unit `leaks` flags. Empty for fewer than two samples: from one,
-    nothing tells the template from what was filled into it, and a retrieved document or
-    an account's history passes any scan for shapes."""
+    and, with `leaks_first`, nothing from a unit `leaks` flags. Empty for fewer than two
+    samples: from one, nothing tells the template from what was filled into it, and a
+    retrieved document or an account's history passes any scan for shapes."""
     if len(samples) < 2:
         return ""
     each = [_units(t) for t in samples]
@@ -291,7 +303,8 @@ def stable_text(samples: Sequence[str]) -> str:
         if gap[i] and out[-1:] != [VARIES]:
             out.append(VARIES)
         if i < len(common):
-            unit = common[i] if not leaks(common[i]) else VARIES
+            leaky = leaks_first and leaks(common[i])
+            unit = common[i] if not leaky else VARIES
             if unit != VARIES or out[-1:] != [VARIES]:
                 out.append(unit)
     if all(u == VARIES for u in out):
@@ -346,7 +359,14 @@ class Declared:
     def system_prompts(self) -> list[str]:
         """The stable part of each system prompt seen from at least two users (or
         sessions, or traces), capped; never a check's prompt."""
-        stable = [stable_text(list(s.values())) for s in self.prompt_samples.values()]
+        return self.stable_prompts(leaks_first=False)
+
+    def stable_prompts(self, leaks_first: bool) -> list[str]:
+        """`system_prompts`, with `leaks_first` as in `stable_text`."""
+        stable = [
+            stable_text(list(s.values()), leaks_first)
+            for s in self.prompt_samples.values()
+        ]
         return _capped(
             [t for t in stable if t][:MAX_SYSTEM_PROMPTS], SYSTEM_PROMPTS_CHARS
         )
@@ -358,18 +378,25 @@ class Declared:
         its traces (a coding agent's) are most of what it declares."""
         return bool(self.system_prompts or self.tool_descriptions or self.tool_names)
 
-    def text(self) -> str:
+    def text(self, leaks_first: bool = True) -> str:
+        """The `declared` variable; with `leaks_first`, nothing `leaks` flags, as
+        without the PII check (`PiiGuard.leaks_where_built`)."""
         parts = ["SYSTEM PROMPTS"]
-        parts += [f"---\n{p}" for p in self.system_prompts] or ["(none found)"]
+        parts += [f"---\n{p}" for p in self.stable_prompts(leaks_first)] or [
+            "(none found)"
+        ]
         parts.append("\nTOOL DESCRIPTIONS")
         parts += [
             f"- {name}: {desc}"
             for name, desc in sorted(self.tool_descriptions.items())
-            if not leaks(f"{name}: {desc}")
+            if not (leaks_first and leaks(f"{name}: {desc}"))
         ] or ["(none found)"]
         parts.append("\nTOOL NAMES")
         parts.append(
-            ", ".join(n for n in sorted(self.tool_names) if not leaks(n)) or "(none)"
+            ", ".join(
+                n for n in sorted(self.tool_names) if not (leaks_first and leaks(n))
+            )
+            or "(none)"
         )
         parts.append("\nSPAN KINDS")
         parts.append(", ".join(sorted(self.span_kinds)) or "(none)")
@@ -433,8 +460,8 @@ OUTPUT_VALUE_SHARE = 0.9
 
 class Collector:
     """What one pass over the pages keeps: a record of every trace (labels only), the
-    declared material, the span kinds of each tool and, for allowlisted tasks, the text
-    of each trace the reader strategy could pick."""
+    declared material, the span kinds of each tool and, unless the readers are off, the
+    text of each trace the reader strategy could pick."""
 
     def __init__(
         self,
@@ -709,10 +736,8 @@ class Collector:
         return "\n".join(lines)
 
 
-def reader_tasks() -> set[str]:
-    return {
-        t.strip() for t in os.environ.get(READER_TASKS_ENV, "").split(",") if t.strip()
-    }
+def readers_on() -> bool:
+    return (os.environ.get(READERS_ENV) or "on").strip().lower() != "off"
 
 
 # ---------------------------------------------------------------- facts
@@ -1113,12 +1138,23 @@ class Grounds:
         )
 
 
-def check_reason(reason: Any, grounds: Grounds) -> Optional[str]:
-    """What is wrong with a reason, or None."""
+def check_reason(
+    reason: Any,
+    grounds: Grounds,
+    screened: Optional[Mapping[str, str]] = None,
+    leaks_first: bool = True,
+) -> Optional[str]:
+    """What is wrong with a reason, or None. `screened` holds why the PII guard would
+    not keep a reason (`onboarding_pii_guard.PiiGuard.flag`); `leaks_first`, whether
+    `leaks` checks it here, as without the PII check."""
     if not isinstance(reason, str) or not reason.strip():
         return "empty_reason"
-    if leaks(reason):
+    if len(reason) > MAX_REASON_CHARS:
+        return "reason_too_long"
+    if leaks_first and leaks(reason):
         return "leak"
+    if screened and reason in screened:
+        return screened[reason]
     cited = set(_FACT_ID.findall(reason))
     if not cited:
         return "uncited_reason"
@@ -1165,13 +1201,32 @@ def check_recommendation(
     facts: Sequence[Fact],
     aliases: Sequence[str],
     traces_read: int,
+    guard: Optional[PiiGuard] = None,
 ) -> Optional[Checked]:
     """The model's recommendation checked against what it was given; None when it is
-    not one at all."""
+    not one at all. With a guard, every reason is screened for personal data in one
+    call first; without one, by `leaks`, as without the PII check. A reason past
+    MAX_REASON_CHARS is dropped, and not sent to the check."""
     body = _json(content)
     if not isinstance(body, dict) or not isinstance(body.get("items"), list):
         return None
     grounds = Grounds.of(facts, traces_read)
+    screened = (
+        guard.flag(
+            "reasons",
+            [
+                r["reason"]
+                for r in [*body["items"], *(body.get("policies") or [])]
+                if isinstance(r, dict)
+                and isinstance(r.get("reason"), str)
+                and len(r["reason"]) <= MAX_REASON_CHARS
+            ],
+        )
+        if guard is not None
+        else {}
+    )
+    # Asked after the PII check, which may have gone down on the reasons.
+    leaks_first = guard is None or guard.builds_with_leaks("reasons")
     checked = Checked(items={}, policies=[])
     for item in body["items"]:
         if not isinstance(item, dict):
@@ -1189,7 +1244,7 @@ def check_recommendation(
             continue
         used = item.get("facts_used")
         reason = item.get("reason")
-        problem = check_reason(reason, grounds)
+        problem = check_reason(reason, grounds, screened, leaks_first)
         if problem is None and (
             not isinstance(used, list) or not {str(u) for u in used} <= grounds.ids
         ):
@@ -1234,7 +1289,7 @@ def check_recommendation(
             checked.failures.append((alias, "could_also_cover_not_a_check"))
             also = None
         reason = p.get("reason")
-        problem = check_reason(reason, grounds)
+        problem = check_reason(reason, grounds, screened, leaks_first)
         if problem:
             checked.failures.append((alias, problem))
         checked.policies.append(
@@ -1284,6 +1339,21 @@ class CallFailed(Exception):
     was not what the prompt asks for."""
 
 
+# The variables each prompt's guard screens, and at which point.
+SCREENED: dict[str, dict[str, str]] = {
+    TOOL_LABELS_PROMPT: {"names": "declared"},
+    PROFILE_PROMPT: {"declared": "declared"},
+    READER_PROMPT: {"spans": "readers"},
+    TOOL_READER_PROMPT: {"calls": "readers"},
+    RECOMMEND_PROMPT: {"facts": "recommend", "policies": "recommend"},
+}
+
+# A call's variables, or what builds them: given whether to build them with `leaks`
+# where they are built (`PiiGuard.leaks_where_built`), so they can be built again when
+# the PII check goes down.
+Variables = Union[Mapping[str, str], Callable[[bool], Mapping[str, str]]]
+
+
 @dataclass
 class Calls:
     """Runs required prompt calls and counts them; safe to share between threads."""
@@ -1293,6 +1363,8 @@ class Calls:
     attempts: int = REQUIRED_ATTEMPTS
     # Waits out a retry's backoff; time.sleep, looked up when needed, by default.
     sleep: Optional[Callable[[float], None]] = None
+    # Screens what each call sends for personal data (SCREENED); None sends it as built.
+    guard: Optional[PiiGuard] = None
     calls: int = 0
     cost_usd: float = 0.0
     input_tokens: int = 0
@@ -1315,6 +1387,7 @@ class Calls:
             self.logger,
             self.attempts if attempts is None else attempts,
             self.sleep,
+            self.guard,
         )
 
     def absorb(self, other: "Calls") -> None:
@@ -1324,7 +1397,36 @@ class Calls:
             self.input_tokens += other.input_tokens
             self.output_tokens += other.output_tokens
 
-    def run(self, prompt: str, variables: Mapping[str, str]) -> PromptCompletion:
+    def screened(self, prompt: str, variables: Variables) -> Mapping[str, str]:
+        """The variables as they may be sent (SCREENED). When the PII check goes down,
+        declared material is built again with `leaks` and screened as in `leaks` mode;
+        a trace excerpt is not sent (CallFailed)."""
+        build = variables if callable(variables) else (lambda _leaks_first: variables)
+        guard = self.guard
+        if guard is None:
+            return build(True)
+        points = SCREENED.get(prompt, {})
+        for _ in range(2):
+            leaks_first = guard.leaks_where_built
+            built = build(leaks_first)
+            try:
+                return {
+                    name: (
+                        guard.screen(points[name], value, leaks_first)
+                        if name in points
+                        else value
+                    )
+                    for name, value in built.items()
+                }
+            except CheckUnavailable as e:
+                if leaks_first or not callable(variables):
+                    raise CallFailed(
+                        f"{prompt} not sent: the PII check is unavailable ({e})"
+                    ) from None
+        raise CallFailed(f"{prompt} not sent: the PII check is unavailable")
+
+    def run(self, prompt: str, variables: Variables) -> PromptCompletion:
+        variables = self.screened(prompt, variables)
         for attempt in range(self.attempts):
             try:
                 with _ENGINE_CALLS:
@@ -1354,6 +1456,10 @@ class LabelInput:
     guardrail_names: set[str]
     model_names: set[str]
     tool_descriptions: Mapping[str, str]
+
+    def names_sent(self) -> set[str]:
+        """Every name sent as it is written: the tools, guardrail spans and models."""
+        return set(self.tool_kinds) | self.guardrail_names | self.model_names
 
     def names(self) -> set[str]:
         """Every name sent, keyed by what it names."""
@@ -1416,12 +1522,19 @@ def label_names(
     ) -> tuple[Labels, list[tuple[str, str]]]:
         # Guardrail spans and models go with the first batch only.
         g, m = (guardrails, models) if i == 0 else (set(), set())
-        text = labeller_input(
-            {t: tools[t] for t in chunk}, collector.tool_descriptions, g, m
-        )
-        parsed = parse_labels(
-            calls.run(TOOL_LABELS_PROMPT, {"names": text}).content, chunk, g, m
-        )
+
+        def names(leaks_first: bool) -> dict[str, str]:
+            return {
+                "names": labeller_input(
+                    {t: tools[t] for t in chunk},
+                    collector.tool_descriptions,
+                    g,
+                    m,
+                    leaks_first,
+                )
+            }
+
+        parsed = parse_labels(calls.run(TOOL_LABELS_PROMPT, names).content, chunk, g, m)
         if parsed is None:
             raise CallFailed(f"{TOOL_LABELS_PROMPT} reply was not a set of labels")
         return parsed
