@@ -1018,6 +1018,29 @@ def test_a_tool_call_naming_no_server_is_counted_out_loud(
     assert "1 MCP tool call(s) named no server" in caplog.text
 
 
+def test_listing_tools_names_no_server_and_is_not_a_warning(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A live proxy (1.111.1) logs `list_mcp_tools` with no server: the list spans every
+    server the key may use. That is not a tool call whose server went unreported."""
+    rows = [
+        row("r1", CI_TOKEN, "2026-10-28T10:00:00"),
+        row(
+            "r2",
+            CI_TOKEN,
+            "2026-10-28T10:30:00",
+            call_type="list_mcp_tools",
+            model="",
+        ),
+    ]
+
+    with caplog.at_level(logging.WARNING):
+        records = scan(FakeSession(spend=[spend_page(rows)]))
+
+    assert not [r for r in records if isinstance(r, McpServerRecord)]
+    assert "named no server" not in caplog.text
+
+
 def test_a_tool_calls_arguments_and_result_are_never_read() -> None:
     rows = [
         row("r1", CI_TOKEN, "2026-10-28T10:00:00"),

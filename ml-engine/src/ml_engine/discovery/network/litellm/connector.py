@@ -99,7 +99,8 @@ TLS_VERIFICATION_FIELD = "tls_verification"
 MAX_ROWS = 250_000
 BATCH_SIZE = 500
 
-_MCP_CALL_TYPES = frozenset({"call_mcp_tool", "list_mcp_tools"})
+_CALL_MCP_TOOL = "call_mcp_tool"
+_MCP_CALL_TYPES = frozenset({_CALL_MCP_TOOL, "list_mcp_tools"})
 _A2A_CALL_TYPE = "asend_message"
 _INVALID_KEY_CODE = "401"
 
@@ -463,7 +464,10 @@ def _fold_server(
     """Count an MCP call on the server it names. `caller` is the key of its caller's
     record, or None when the caller has none."""
     if row.mcp_server is None:
-        counts.tool_calls_without_server += 1
+        # Listing tools asks every server the key may use at once, so the proxy names
+        # none on that row. Only a call to a tool is expected to name its server.
+        if row.call_type == _CALL_MCP_TOOL:
+            counts.tool_calls_without_server += 1
         return
     server = servers.get(row.mcp_server)
     if server is None:
