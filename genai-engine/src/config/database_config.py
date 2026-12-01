@@ -3,8 +3,9 @@ from typing import Any
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import StaticPool
+from sqlalchemy.engine import URL, make_url
 
-from utils.utils import get_postgres_connection_string
+from utils.utils import get_postgres_connection_url
 
 
 class DatabaseConfig(BaseSettings):
@@ -12,6 +13,8 @@ class DatabaseConfig(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
+        # A validation error prints the values it was given, POSTGRES_PASSWORD included
+        hide_input_in_errors=True,
     )
 
     POSTGRES_DB: str | None = None
@@ -25,10 +28,10 @@ class DatabaseConfig(BaseSettings):
     TEST_DATABASE: bool = False
 
     @property
-    def url(self) -> str:
+    def url(self) -> URL:
         if self.TEST_DATABASE:
-            return "sqlite+pysqlite:///:memory:"
-        return get_postgres_connection_string(
+            return make_url("sqlite+pysqlite:///:memory:")
+        return get_postgres_connection_url(
             use_ssl=self.POSTGRES_USE_SSL,
             ssl_key_path="postgres-cert.pem" if self.POSTGRES_USE_SSL else None,
         )
