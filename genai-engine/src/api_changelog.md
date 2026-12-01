@@ -4,7 +4,32 @@ The intention of this changelog is to document API changes as they happen to eff
 
 # 11/23/2026
 - **CHANGE** for **URL**: /api/v1/tasks/{task_id}/prompts/{prompt_name}/versions/{prompt_version}/completions  added the new optional `header` request parameter `x-arthur-session-id`
+# 11/30/2026
+- **CHANGE** for **URL**: /api/v2/configuration  added the property `supported_currencies` to the response with the `200` status: the codes `default_currency` accepts on this engine, limited by `CURRENCY_SUPPORTED_CURRENCIES` when it is set
+- **BREAKING CHANGE** for **URL**: /api/v2/configuration  `default_currency` accepts only the codes in `supported_currencies`; any other code is rejected
+- **CHANGE** for **URL**: /api/v2/display-settings  added the optional property `rate_status` to the response with the `200` status: whether `usd_exchange_rate` is not needed (USD), set by the deployment, current, stale or unavailable
+
 # 11/26/2026
+- **BREAKING CHANGE** for **URL**: /api/v1/traces  token costs are always in USD, also on engines whose `CURRENCY_DEFAULT_CURRENCY` is not USD; convert them for display with `usd_exchange_rate` from `/api/v2/display-settings`
+- **BREAKING CHANGE** for **URL**: /api/v1/traces/spans  token costs are always in USD, also on engines whose `CURRENCY_DEFAULT_CURRENCY` is not USD; convert them for display with `usd_exchange_rate` from `/api/v2/display-settings`
+- **BREAKING CHANGE** for **URL**: /api/v1/traces/sessions  token costs are always in USD, also on engines whose `CURRENCY_DEFAULT_CURRENCY` is not USD; convert them for display with `usd_exchange_rate` from `/api/v2/display-settings`
+- **BREAKING CHANGE** for **URL**: /api/v1/traces/sessions/{session_id}  token costs are always in USD, also on engines whose `CURRENCY_DEFAULT_CURRENCY` is not USD; convert them for display with `usd_exchange_rate` from `/api/v2/display-settings`
+- **BREAKING CHANGE** for **URL**: /api/v1/traces/users  token costs are always in USD, also on engines whose `CURRENCY_DEFAULT_CURRENCY` is not USD; convert them for display with `usd_exchange_rate` from `/api/v2/display-settings`
+- **BREAKING CHANGE** for **URL**: /api/v1/traces/users/{user_id}  token costs are always in USD, also on engines whose `CURRENCY_DEFAULT_CURRENCY` is not USD; convert them for display with `usd_exchange_rate` from `/api/v2/display-settings`
+- **CHANGE** for **URL**: /api/v1/traces  the `display_currency` response's property default value `USD` was added for the status `200`
+- **CHANGE** for **URL**: /api/v1/traces  response property `display_currency` deprecated
+- **CHANGE** for **URL**: /api/v1/traces/sessions  the `display_currency` response's property default value `USD` was added for the status `200`
+- **CHANGE** for **URL**: /api/v1/traces/sessions  response property `display_currency` deprecated
+- **CHANGE** for **URL**: /api/v1/traces/sessions/{session_id}  the `display_currency` response's property default value `USD` was added for the status `200`
+- **CHANGE** for **URL**: /api/v1/traces/sessions/{session_id}  response property `display_currency` deprecated
+- **CHANGE** for **URL**: /api/v1/traces/sessions/{session_id}/metrics  the `display_currency` response's property default value `USD` was added for the status `200`
+- **CHANGE** for **URL**: /api/v1/traces/sessions/{session_id}/metrics  response property `display_currency` deprecated
+- **CHANGE** for **URL**: /api/v1/traces/spans  the `display_currency` response's property default value `USD` was added for the status `200`
+- **CHANGE** for **URL**: /api/v1/traces/spans  response property `display_currency` deprecated
+- **CHANGE** for **URL**: /api/v1/traces/users  the `display_currency` response's property default value `USD` was added for the status `200`
+- **CHANGE** for **URL**: /api/v1/traces/users  response property `display_currency` deprecated
+- **CHANGE** for **URL**: /api/v2/display-settings  added the optional property `exchange_rate_updated_at` to the response with the `200` status
+- **CHANGE** for **URL**: /api/v2/display-settings  added the optional property `usd_exchange_rate` to the response with the `200` status
 - **CHANGE** for **URL**: /api/v1/traces  added the optional property 'traces/items/spans/anyOf[subschema #1]/items/unpriced_span_count' to the response with the '200' status
 - **CHANGE** for **URL**: /api/v1/traces  added the optional property 'traces/items/unpriced_span_count' to the response with the '200' status
 - **CHANGE** for **URL**: /api/v1/traces/sessions  added the optional property 'sessions/items/unpriced_span_count' to the response with the '200' status
