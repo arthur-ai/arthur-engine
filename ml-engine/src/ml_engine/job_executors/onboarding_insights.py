@@ -21,6 +21,7 @@ structured output) skips them all.
 
 import json
 import logging
+import os
 import re
 import threading
 import time
@@ -40,6 +41,11 @@ SYSTEM_TASK_ID = "fcba8383-55ce-42ec-a5c3-528f3492ea8a"
 PROMPT_PREFIX = "onboarding_insight_"
 # Groups one analysis's prompt runs in the engine's system task (one session, one trace).
 SESSION_HEADER = "X-Arthur-Session-Id"
+# Which version of a system-task prompt runs, when not `production`: comma-separated
+# `prompt_name=version` pairs, the version a number or a tag, so a candidate version can
+# be tried on one engine without tagging it production. Empty by default.
+logger = logging.getLogger(__name__)
+PROMPT_VERSIONS_ENV = "ONBOARDING_PROMPT_VERSIONS"
 
 INSIGHT_KINDS = (
     "internet_access",
@@ -97,10 +103,21 @@ class InsightSpan:
     session_id: Optional[str] = None
 
 
+def prompt_versions() -> dict[str, str]:
+    pairs = (
+        p.partition("=") for p in os.environ.get(PROMPT_VERSIONS_ENV, "").split(",")
+    )
+    return {
+        name.strip(): v.strip() for name, _, v in pairs if name.strip() and v.strip()
+    }
+
+
 @dataclass(frozen=True)
 class PromptCompletion:
     content: str
     cost_usd: float
+    input_tokens: int = 0
+    output_tokens: int = 0
 
 
 @dataclass(frozen=True)
@@ -146,12 +163,28 @@ class PromptRejected(Exception):
 # Client errors that a retry can get past.
 _RETRYABLE_CLIENT_ERRORS = {408, 429}
 _CONTENT_TOO_LARGE = 413
+# What the GenAI Engine answers, with a 400, when it could not read a request's body
+# before the connection dropped (a busy engine): the same call can succeed again.
+_BODY_NOT_READ = "error parsing the body"
+
+
+def _retryable(resp: requests.Response) -> bool:
+    """A client error that a retry can get past."""
+    return resp.status_code in _RETRYABLE_CLIENT_ERRORS or (
+        resp.status_code == 400 and _BODY_NOT_READ in resp.text
+    )
 
 
 class InsightEngineClient(Protocol):
     def default_model(self) -> Optional[DefaultModel]: ...
 
     def run_prompt(self, prompt_name: str, traces_text: str) -> PromptCompletion: ...
+
+    def run_prompt_variables(
+        self,
+        prompt_name: str,
+        variables: Mapping[str, str],
+    ) -> PromptCompletion: ...
 
 
 class HttpInsightEngineClient:
@@ -168,12 +201,32 @@ class HttpInsightEngineClient:
         host: str,
         api_key: str,
         session_id: Optional[str] = None,
+        versions: Optional[Mapping[str, str]] = None,
     ) -> None:
         self.host = host.rstrip("/")
         self.headers = {"Authorization": f"Bearer {api_key}"}
         self.session_id = session_id
+        # The version or tag to run, by prompt name; `production` for any not named.
+        # Named only when trying a candidate version before it is tagged production.
+        self.versions = dict(versions or {})
         if session_id:
             self.headers[SESSION_HEADER] = session_id
+
+    def task_rules(self, task_id: str) -> list[dict[str, Any]]:
+        """The task's own rules in the engine (type, enabled, where it applies): what
+        the agent already runs through validate. Empty when the engine cannot say."""
+        try:
+            resp = requests.get(
+                f"{self.host}/api/v2/tasks/{task_id}",
+                headers=self.headers,
+                timeout=30,
+            )
+            resp.raise_for_status()
+            rules = resp.json().get("rules") or []
+        except Exception as e:  # noqa: BLE001  (the analysis goes on without them)
+            logger.warning(f"Could not read the task's rules ({type(e).__name__})")
+            return []
+        return [r for r in rules if isinstance(r, dict)]
 
     def report_session(self, summary: dict[str, Any]) -> None:
         """Tell the engine what the whole analysis did, so its trace in the system task
@@ -203,21 +256,33 @@ class HttpInsightEngineClient:
         return DefaultModel(provider=body["provider"], model_name=body["model_name"])
 
     def run_prompt(self, prompt_name: str, traces_text: str) -> PromptCompletion:
+        return self.run_prompt_variables(prompt_name, {"traces": traces_text})
+
+    def run_prompt_variables(
+        self,
+        prompt_name: str,
+        variables: Mapping[str, str],
+    ) -> PromptCompletion:
+        """Run the `production` version of a system-task prompt with these variables,
+        or the version or tag given for it here or in PROMPT_VERSIONS_ENV."""
+        version = self.versions.get(prompt_name) or prompt_versions().get(
+            prompt_name, "production"
+        )
         resp = requests.post(
             f"{self.host}/api/v1/tasks/{SYSTEM_TASK_ID}/prompts/{prompt_name}"
-            "/versions/production/completions",
+            f"/versions/{version}/completions",
             headers=self.headers,
             json={
-                "variables": [{"name": "traces", "value": traces_text}],
+                "variables": [
+                    {"name": name, "value": value} for name, value in variables.items()
+                ],
                 "stream": False,
             },
             timeout=CALL_TIMEOUT_SECONDS,
         )
         if resp.status_code == _CONTENT_TOO_LARGE:
             raise PromptTooLarge()
-        if 400 <= resp.status_code < 500 and (
-            resp.status_code not in _RETRYABLE_CLIENT_ERRORS
-        ):
+        if 400 <= resp.status_code < 500 and not _retryable(resp):
             raise PromptRejected(resp.status_code)
         resp.raise_for_status()
         body = resp.json()
@@ -228,6 +293,8 @@ class HttpInsightEngineClient:
         return PromptCompletion(
             content=content if isinstance(content, str) else "",
             cost_usd=float(body.get("cost") or 0),
+            input_tokens=int(body.get("input_tokens") or 0),
+            output_tokens=int(body.get("output_tokens") or 0),
         )
 
 

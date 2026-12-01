@@ -44,6 +44,13 @@ from job_executors.onboarding_insights import (
     trace_facts,
 )
 
+
+@pytest.fixture(autouse=True)
+def _llm_insights_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests cover the six LLM questions, which run only when switched on."""
+    monkeypatch.setenv("ONBOARDING_LLM_INSIGHTS", "1")
+
+
 logger = logging.getLogger("test-onboarding-insights")
 
 Answer = Callable[[str, str], str]  # (kind, traces text) -> reply content
@@ -681,7 +688,7 @@ def test_the_job_reports_each_insight_as_a_finding() -> None:
 
     assert result.outcome == OnboardingOutcome.COMPLETED
     report = _report(result)
-    findings = {f.kind: f for f in report.findings}
+    findings = {f.kind: f for f in report.findings if "." not in f.kind}
     assert set(findings) == set(INSIGHT_KINDS)
     failures = findings["tool_failures"]
     assert failures.title == "Tool failures: yes, in 2 of 15 sampled traces"
@@ -703,9 +710,11 @@ def test_the_job_reports_each_insight_as_a_finding() -> None:
         assert row["trace_id"] not in failures.title
         assert row["trace_id"] not in failures.detail
     assert findings["internet_access"].values["fired"] == 0.0
-    # Only the rule insights are still not built.
-    assert [(s.kind, s.reason) for s in report.skipped] == [
-        ("rule_insights", "not_implemented"),
+    # Only the rule insights are still not built. (This fake engine has no hybrid
+    # prompts, so the hybrid analysis could not run, and says so.)
+    assert [s.kind for s in report.skipped] == [
+        "analysis_could_not_run",
+        "rule_insights",
     ]
 
 
@@ -714,12 +723,14 @@ def test_the_job_completes_when_every_insight_call_fails() -> None:
 
     with patch("job_executors.onboarding_insights.time.sleep") as slept:
         result = _job(rows, FakeEngine(fail=lambda kind, attempt: True))
-    # The job's run waits out its backoff through time.sleep, which the test replaces.
-    assert slept.call_count == len(INSIGHT_KINDS) * 2
+    # The job's run waits out its backoff through time.sleep, which the test replaces:
+    # twice for each insight, and once each for the hybrid analysis's labels and
+    # profile calls (the profile reads the tool names), which are retried once.
+    assert slept.call_count == len(INSIGHT_KINDS) * 2 + 2
 
     assert result.outcome == OnboardingOutcome.COMPLETED
     report = _report(result)
-    assert report.findings == []
+    assert [f for f in report.findings if "." not in f.kind] == []
     assert sorted(
         s.kind for s in report.skipped if s.reason == "model_unavailable"
     ) == sorted(
@@ -735,7 +746,7 @@ def test_the_job_completes_without_a_default_model() -> None:
 
     assert result.outcome == OnboardingOutcome.COMPLETED
     report = _report(result)
-    assert report.findings == []
+    assert [f for f in report.findings if "." not in f.kind] == []
     assert ("llm_insights", "default_model_not_configured") in [
         (s.kind, s.reason) for s in report.skipped
     ]
@@ -814,6 +825,21 @@ def test_the_http_client_reads_an_unset_default_model(httpserver: Any) -> None:
     client = HttpInsightEngineClient(httpserver.url_for("/"), "engine-key")
 
     assert client.default_model() is None
+
+
+def test_a_body_the_engine_could_not_read_is_a_failed_call_not_a_refused_one(
+    httpserver: Any,
+) -> None:
+    # A busy engine answers this when the request's body did not reach it.
+    httpserver.expect_request(
+        f"/api/v1/tasks/{SYSTEM_TASK_ID}/prompts/onboarding_insight_user_facing"
+        "/versions/production/completions",
+    ).respond_with_json({"detail": "There was an error parsing the body"}, status=400)
+
+    client = HttpInsightEngineClient(httpserver.url_for("/"), "engine-key")
+
+    with pytest.raises(requests.HTTPError):
+        client.run_prompt("onboarding_insight_user_facing", "FACTS\n...")
 
 
 @pytest.mark.parametrize(

@@ -7,6 +7,8 @@ taken over every span, GUARDRAIL ones included, as the engine stores them.
 """
 
 import logging
+import re
+import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -26,6 +28,9 @@ from connectors.connector import ConnectorReadResult
 from dataset_loader import DatasetLoader
 from job_executors import onboarding_analysis_executor
 from job_executors.onboarding_analysis_executor import (
+    NO_LLM_SPANS,
+    NO_RETRIEVAL_SPANS,
+    NO_TOOL_SPANS,
     INSIGHT_NOT_IMPLEMENTED,
     OnboardingAddress,
     OnboardingAnalysisExecutor,
@@ -38,10 +43,22 @@ from job_executors.onboarding_analysis_executor import (
     OnboardingResultNotSent,
     PlatformOnboardingResultUploader,
     SampleSummary,
+    SpanProfile,
     _draw_sample,
     _finding,
+    label_spans,
+    span_facts,
+    span_gaps,
 )
+from job_executors.onboarding_evidence import Labels, ToolLabel
 from job_executors.onboarding_insights import MergedVerdict
+
+
+@pytest.fixture(autouse=True)
+def _llm_insights_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests cover the six LLM questions, which run only when switched on."""
+    monkeypatch.setenv("ONBOARDING_LLM_INSIGHTS", "1")
+
 
 NOW = datetime(2026, 11, 17, 12, 0, 0, tzinfo=timezone.utc)
 TASK_ID = str(uuid.uuid4())
@@ -366,7 +383,9 @@ def test_raw_data_disabled_does_not_stop_the_analysis() -> None:
         result = run()
 
     assert result.outcome == OnboardingOutcome.COMPLETED
-    run.connector.read_with_total_count.assert_called_once()
+    # One page holds every trace in the window, so it is read once, with spans, and the
+    # totals are counted from it.
+    assert run.connector.read_with_total_count.call_count == 1
     assert _report(result).totals.traces == 20
 
 
@@ -417,10 +436,11 @@ def test_completed_counts_every_trace() -> None:
     assert sum(h.traces for h in totals.traces_per_hour_avg) == pytest.approx(50 / 30)
     assert totals.quietest_hour_utc == 0
     assert report.sample is not None and report.sample.traces == 50
-    # No GenAI Engine to run the prompts: each insight is listed as skipped, never as
-    # "nothing found".
+    # No GenAI Engine to run the prompts: no finding at all, and the analysis and each
+    # insight are listed as skipped, never as "nothing found".
     assert report.findings == []
     assert [(s.kind, s.reason) for s in report.skipped] == [
+        ("analysis_needs_model", "Set a default model to analyse this agent's traces."),
         ("rule_insights", INSIGHT_NOT_IMPLEMENTED),
         ("llm_insights", "engine_not_configured"),
     ]
@@ -849,11 +869,15 @@ def test_the_job_reports_its_steps_and_result_for_its_trace() -> None:
     [summary] = engine.summaries
     assert summary["status"] == "ok"
     assert [s["name"] for s in summary["steps"]] == [
+        "read_and_count",
         "read_traces",
         "sample",
         "llm_insights",
     ]
-    assert summary["steps"][0]["attributes"] == {"traces": 12}
+    assert summary["steps"][1]["attributes"] == {
+        "traces": 12,
+        "counted_without_spans": False,
+    }
     assert summary["input"] == {
         "agent_task_id": TASK_ID,
         "connector_id": "connector-1",
@@ -881,3 +905,222 @@ def test_a_summary_that_cannot_be_sent_does_not_fail_the_job() -> None:
     result = _Run(rows, insight_client=engine)()
 
     assert result.outcome == OnboardingOutcome.COMPLETED
+
+
+def test_the_report_profiles_each_span_name_by_kind_and_place() -> None:
+    # What Create wires transforms to: the first LLM span reads what the user asked, the
+    # last what the agent answered.
+    def trace(start: datetime, with_tool: bool) -> dict[str, Any]:
+        trace_id = uuid.uuid4().hex
+        root = _span(trace_id, "support_agent", "AGENT", start, seconds=5)
+        spans = [
+            root,
+            _span(trace_id, "plan", "LLM", start + timedelta(seconds=1)),
+            _span(trace_id, "respond", "LLM", start + timedelta(seconds=4)),
+        ]
+        if with_tool:
+            spans.append(
+                _span(trace_id, "lookup_order", "TOOL", start + timedelta(seconds=2))
+            )
+        return _trace(trace_id, spans)
+
+    rows = [trace(_days_ago(i), with_tool=i % 2 == 0) for i in range(20)]
+    report = _report(_Run(rows)())
+
+    spans = {s.name: s for s in report.spans}
+    assert {name: s.kind for name, s in spans.items()} == {
+        "support_agent": "AGENT",
+        "plan": "LLM",
+        "respond": "LLM",
+        "lookup_order": "TOOL",
+    }
+    assert spans["support_agent"].position == 0
+    assert spans["plan"].position == 1
+    # Third in traces without the tool, fourth in those with it.
+    assert spans["respond"].position == 2.5
+    assert spans["lookup_order"].traces == 10 and spans["plan"].traces == 20
+    # The most frequent names first.
+    assert report.spans[-1].name == "lookup_order"
+
+
+@pytest.mark.skipif(
+    not ONBOARDING_ANALYSIS_SUPPORTED,
+    reason="this arthur-client cannot run onboarding analysis jobs",
+)
+def test_the_span_profile_is_a_valid_platform_upload() -> None:
+    rows = [_agent_trace(_days_ago(i)) for i in range(20)]
+    result = _Run(rows)()
+    body = api_bindings.PutOnboardingAnalysisResult.from_dict(
+        result.model_dump(mode="json")
+    )
+    if not hasattr(body.report, "spans"):
+        pytest.skip("this arthur-client predates the span profile")
+    assert [s.name for s in body.report.spans] == [
+        s.name for s in _report(result).spans
+    ]
+
+
+def _profile(
+    name: str, kind: str, position: float = 0, traces: int = 10
+) -> SpanProfile:
+    return SpanProfile(name=name, kind=kind, position=position, traces=traces)
+
+
+def test_tool_labels_mark_outside_and_reference_spans() -> None:
+    spans = [
+        _profile("plan", "LLM"),
+        _profile("web_search", "TOOL"),
+        _profile("lookup_order", "TOOL"),
+        _profile("policy_kb", "RETRIEVER"),
+    ]
+    labels = Labels(
+        tools={
+            "web_search": ToolLabel(family="web", reaches_outside="yes"),
+            "lookup_order": ToolLabel(family="other", reaches_outside="no"),
+        },
+    )
+
+    label_spans(spans, labels)
+
+    by_name = {s.name: s for s in spans}
+    assert by_name["web_search"].reaches_outside and by_name["web_search"].reference
+    assert not by_name["lookup_order"].reaches_outside
+    assert not by_name["lookup_order"].reference
+    # A retriever is reference material by its kind, labelled or not.
+    assert by_name["policy_kb"].reference and not by_name["policy_kb"].reaches_outside
+    assert not by_name["plan"].reference
+
+
+def test_span_gaps_match_what_create_can_wire() -> None:
+    chatbot = [_profile("ChatOpenAI", "LLM")]
+    assert span_gaps(chatbot, calls_validate=False) == {
+        "eval.groundedness": NO_RETRIEVAL_SPANS,
+        "guardrail.hallucination": NO_RETRIEVAL_SPANS,
+        "eval.tool_selection": NO_TOOL_SPANS,
+    }
+    # An agent that calls validate gets the hallucination guardrail as a rule, which
+    # reads the context it sends, not spans.
+    assert "guardrail.hallucination" not in span_gaps(chatbot, calls_validate=True)
+    web = [_profile("ChatOpenAI", "LLM"), _profile("web_search", "TOOL")]
+    label_spans(web, Labels(tools={"web_search": ToolLabel(family="web")}))
+    assert span_gaps(web, calls_validate=False) == {}
+    no_llm = span_gaps([_profile("job", "CHAIN")], calls_validate=False)
+    assert no_llm["guardrail.pii"] == NO_LLM_SPANS
+    assert no_llm["eval.goal_accuracy"] == NO_LLM_SPANS
+
+
+def test_span_facts_name_the_spans_each_check_can_read() -> None:
+    spans = [_profile("plan", "LLM"), _profile("policy_kb", "RETRIEVER")]
+    label_spans(spans, Labels())
+
+    facts = span_facts(spans, start=7)
+
+    assert [f.id for f in facts] == ["F7", "F8", "F9", "F10"]
+    assert (facts[0].value, facts[0].names) == (1, ("plan",))
+    assert (facts[1].value, facts[1].names) == (1, ("policy_kb",))
+    assert facts[2].value == 0 and facts[3].value == 0
+
+
+# --- Reading page by page ----------------------------------------------------------------
+
+
+def _paged_run(rows: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch) -> _Run:
+    """A run whose connector serves `rows` in pages of three, newest first."""
+    monkeypatch.setattr(onboarding_analysis_executor, "PAGE_TRACES", 3)
+    run = _Run(rows)
+
+    def read(dataset, start, end, filters=None, pagination_options=None):
+        include_spans = all(
+            f.value != "false"
+            for f in dataset.dataset_locator.fields
+            if f.key == "include_spans"
+        )
+        if pagination_options is None:
+            served = rows
+        else:
+            page, size = pagination_options.page_params
+            served = rows[(page - 1) * size : page * size]
+        if not include_spans:
+            served = [{**r, "spans": []} for r in served]
+        return ConnectorReadResult(rows=served, total_count=len(rows))
+
+    run.connector.read_with_total_count.side_effect = read
+    return run
+
+
+def test_pages_that_cover_the_window_give_the_totals_without_a_second_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rows = [_agent_trace(_days_ago(i / 2), failed=i % 4 == 0) for i in range(8)]
+    run = _paged_run(rows, monkeypatch)
+
+    totals = _report(run(min_traces=1)).totals
+
+    # Three pages, each read once, with spans: none counted again without them.
+    assert run.connector.read_with_total_count.call_count == 3
+    assert totals.traces == 8
+    # The error rate reads the spans, which only the pages carry.
+    assert totals.error_rate == pytest.approx(2 / 8)
+
+
+def test_pages_cut_short_by_the_ceiling_count_the_window_without_spans(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(onboarding_analysis_executor.MAX_TRACES_ENV, "6")
+    rows = [_agent_trace(_days_ago(i / 2)) for i in range(8)]
+    run = _paged_run(rows, monkeypatch)
+
+    totals = _report(run(min_traces=1)).totals
+
+    # Two pages of three reach the ceiling; one more read counts all eight.
+    assert run.connector.read_with_total_count.call_count == 3
+    assert totals.traces == 8
+
+
+def test_each_page_but_the_last_says_how_far_the_read_is_in_words(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    rows = [_agent_trace(_days_ago(i / 2)) for i in range(12)]
+    run = _paged_run(rows, monkeypatch)
+    caplog.set_level(logging.INFO, logger=logger.name)
+
+    run(min_traces=1)
+
+    lines = [r.getMessage() for r in caplog.records if r.name == logger.name]
+    assert [line for line in lines if "through your traces" in line] == [
+        "About a quarter of the way through your traces.",
+        "About halfway through your traces.",
+        "About three quarters of the way through your traces.",
+    ]
+    for line in lines:
+        assert not re.search(r"\b12\b", line), line
+
+
+def test_a_long_wait_says_the_still_line_and_a_short_one_says_nothing() -> None:
+    said: list[str] = []
+    job_logger = MagicMock()
+    job_logger.info.side_effect = said.append
+    now = [0.0]
+    progress = onboarding_analysis_executor.Progress(
+        job_logger,
+        every=0.05,
+        clock=lambda: now[0],
+    )
+
+    with progress.waiting("Still reading your traces."):
+        pass
+    assert said == []
+
+    with progress.waiting("Still reading.", "Still reading, nearly there."):
+        now[0] = 1.0
+        time.sleep(0.3)
+        now[0] = 2.0
+        time.sleep(0.3)
+    assert said[:2] == ["Still reading.", "Still reading, nearly there."]
+
+
+def test_reading_lines_never_state_a_count() -> None:
+    for fraction in [i / 20 for i in range(21)]:
+        line = onboarding_analysis_executor.reading_line(fraction)
+        assert not any(ch.isdigit() for ch in line), line
