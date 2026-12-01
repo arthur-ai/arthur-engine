@@ -203,3 +203,37 @@ def test_a_stop_between_the_two_tags_does_not_end_arthurs_updates(
     production = _version(db_session, prompt_name, PRODUCTION_TAG)
     assert production.messages[0].content == "newer arthur text"
     assert seed_tag(_prompt("newer arthur text")) in production.tags
+
+
+@pytest.mark.unit_tests
+def test_a_stop_while_production_moves_leaves_it_on_the_version_it_had(
+    db_session: Session,
+    prompt_name: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo = SystemTaskRepository(db_session)
+    repo._seed_prompt(prompt_name, _prompt("arthur text"))
+
+    # The engine stops after `production` left the old version and before it reached
+    # the new one: the write that adds it to the new version fails.
+    add = db_session.add
+
+    def stop_on_production(row: Any) -> None:
+        if getattr(row, "tag", None) == PRODUCTION_TAG:
+            raise RuntimeError("the engine stopped")
+        add(row)
+
+    monkeypatch.setattr(db_session, "add", stop_on_production)
+    with pytest.raises(RuntimeError):
+        repo._seed_prompt(prompt_name, _prompt("newer arthur text"))
+    monkeypatch.undo()
+
+    production = _version(db_session, prompt_name, PRODUCTION_TAG)
+    assert production.messages[0].content == "arthur text"
+    assert seed_tag(_prompt("arthur text")) in production.tags
+
+    # The next startup seeds again and `production` moves.
+    repo._seed_prompt(prompt_name, _prompt("newer arthur text"))
+    production = _version(db_session, prompt_name, PRODUCTION_TAG)
+    assert production.messages[0].content == "newer arthur text"
+    assert seed_tag(_prompt("newer arthur text")) in production.tags

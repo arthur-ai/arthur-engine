@@ -272,9 +272,10 @@ class SystemTaskRepository:
         - `production` is a version someone else made (no seed tag): leave it.
         The new version is tagged with its seed tag and `production`, so `production` only
         moves off a version the seeder wrote. Versions saved since then keep their content.
-        The seed tag is written first: a stop between the two writes then leaves
-        `production` where it was, and the next startup seeds again. Written second, it
-        would leave a `production` version with no seed tag, which is never updated again.
+        Both tags are written in one transaction: a stop part-way leaves `production`
+        where it was, with its seed tag, and the next startup seeds again. Committed one
+        at a time, a stop could leave a `production` version with no seed tag, which is
+        never updated again, or no `production` version at all.
         """
         tag = seed_tag(prompt)
         try:
@@ -301,13 +302,19 @@ class SystemTaskRepository:
             item_name=name,
             item=prompt,
         )
-        for version_tag in (tag, PRODUCTION_TAG):
-            self.agentic_prompt_repo.add_tag_to_llm_item_version(
-                task_id=ARTHUR_SYSTEM_TASK_ID,
-                item_name=name,
-                item_version=str(saved.version),
-                tag=version_tag,
-            )
+        try:
+            for version_tag in (tag, PRODUCTION_TAG):
+                self.agentic_prompt_repo.add_tag_to_llm_item_version(
+                    task_id=ARTHUR_SYSTEM_TASK_ID,
+                    item_name=name,
+                    item_version=str(saved.version),
+                    tag=version_tag,
+                    commit=False,
+                )
+            self.db_session.commit()
+        except Exception:
+            self.db_session.rollback()
+            raise
         logger.info(f"Prompt {name} version {saved.version} seeded.")
 
     def _seed_onboarding_prompts(self) -> None:
