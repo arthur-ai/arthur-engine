@@ -3,7 +3,7 @@ import React, { createContext, useContext, ReactNode } from "react";
 
 import { useApi } from "@/hooks/useApi";
 import { useApiQuery } from "@/hooks/useApiQuery";
-import { DisplaySettingsResponse } from "@/lib/api-client/api-client";
+import type { DisplaySettingsResponse, RateStatus } from "@/lib/api-client/api-client";
 import { useUserSettingsStore } from "@/stores/user-settings.store";
 
 /** Query key used by the display settings API call (for cache invalidation). */
@@ -14,6 +14,12 @@ const defaultDisplaySettings: DisplaySettingsResponse = { default_currency: "USD
 interface DisplaySettingsContextValue {
   /** Currency the API's USD costs are shown in, with the rate to convert them. USD when the engine has no rate. */
   currency: DisplayCurrency;
+  /** The currency the engine is set to, even while its rate is unavailable and costs show in USD. */
+  defaultCurrency: string;
+  /** Where the rate came from, and whether it is current. */
+  rateStatus: RateStatus;
+  /** When the rate was fetched, as an ISO timestamp; null for USD and for a rate the deployment sets. */
+  rateUpdatedAt: string | null;
   /** True only when BOTH server and user have chatbot enabled. */
   chatbotEnabled: boolean;
   /** Whether the server allows chatbot at all. */
@@ -73,6 +79,9 @@ export const DisplaySettingsProvider: React.FC<DisplaySettingsProviderProps> = (
 
   const value: DisplaySettingsContextValue = {
     currency: getDisplayCurrency(settings),
+    defaultCurrency: settings.default_currency ?? "USD",
+    rateStatus: settings.rate_status ?? "not_needed",
+    rateUpdatedAt: settings.exchange_rate_updated_at ?? null,
     chatbotEnabled: serverChatbotEnabled && enableChatbot,
     serverChatbotEnabled,
     enableChatbot,
