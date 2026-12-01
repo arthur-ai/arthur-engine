@@ -776,6 +776,19 @@ def test_agentic_dataset_invalid_status_code_raises(
                 "status_code": ["Error", "Unset"],
             },
         ),
+        (
+            {
+                "continuous_eval_run_status": (
+                    DataResultFilterOp.IN,
+                    ["passed", "failed"],
+                ),
+            },
+            {"continuous_eval_run_status": ["passed", "failed"]},
+        ),
+        (
+            {"continuous_eval_run_status": (DataResultFilterOp.EQUALS, "passed")},
+            {"continuous_eval_run_status": ["passed"]},
+        ),
     ],
 )
 def test_agentic_dataset_filter_parameter_mapping(
