@@ -22,7 +22,10 @@ import Typography from "@mui/material/Typography";
 import React, { useEffect, useState } from "react";
 
 import { DEFAULT_TIMEZONE_OPTIONS } from "./constants";
+import { CostCurrencyField } from "./CostCurrencyField";
 import type { UserSettingsModalProps } from "./types";
+
+import type { SupportedCurrency } from "@/lib/api-client/api-client";
 
 const METHOD_COLORS: Record<string, string> = {
   GET: "info.main",
@@ -73,6 +76,7 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
   initialTraceRetentionDays,
   allowedTraceRetentionDays = NO_RETENTION_DAYS,
   isLoadingTraceRetention = false,
+  costCurrency,
   isTenant = false,
   title = "Settings",
   saveLabel = "Save",
@@ -91,6 +95,8 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
   const [blacklistSearch, setBlacklistSearch] = useState("");
   const retentionDefault = initialTraceRetentionDays ?? allowedTraceRetentionDays[0];
   const [traceRetentionDays, setTraceRetentionDays] = useState<number | undefined>(retentionDefault);
+  // Only what the user picked in this session; the field shows the saved currency until then.
+  const [pickedCurrency, setPickedCurrency] = useState<SupportedCurrency>();
 
   useEffect(() => {
     if (open) {
@@ -127,6 +133,7 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
       timezone: value,
       use24Hour,
       traceRetentionDays: traceRetentionDays !== initialTraceRetentionDays ? traceRetentionDays : undefined,
+      defaultCurrency: pickedCurrency !== costCurrency?.savedCurrency ? pickedCurrency : undefined,
       enableChatbot,
       blacklistEndpoints,
     });
@@ -140,7 +147,15 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
   const cancelDisabled = isSaving;
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth aria-labelledby={TITLE_ID} aria-describedby={DESCRIPTION_ID}>
+    <Dialog
+      open={open}
+      onClose={onClose}
+      maxWidth="sm"
+      fullWidth
+      aria-labelledby={TITLE_ID}
+      aria-describedby={DESCRIPTION_ID}
+      slotProps={{ transition: { onEnter: () => setPickedCurrency(undefined) } }}
+    >
       <DialogTitle id={TITLE_ID}>{title}</DialogTitle>
       <DialogContent id={DESCRIPTION_ID}>
         {isLoading && (
@@ -196,6 +211,14 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
                 Traces older than this many days are automatically deleted.
               </Typography>
             </FormControl>
+            {costCurrency && (
+              <CostCurrencyField
+                {...costCurrency}
+                value={pickedCurrency ?? costCurrency.savedCurrency}
+                onChange={setPickedCurrency}
+                disabled={isLoading || isLoadingTraceRetention || isSaving}
+              />
+            )}
           </>
         )}
 
