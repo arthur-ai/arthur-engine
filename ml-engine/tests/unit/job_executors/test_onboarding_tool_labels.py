@@ -175,6 +175,34 @@ def test_a_compact_family_it_could_not_tell_is_other_and_keeps_its_answers() -> 
     assert failures == []
 
 
+def test_an_object_family_it_could_not_tell_is_other_and_keeps_its_answers() -> None:
+    from job_executors.onboarding_evidence import count_evidence, record_trace
+
+    reply = _reply(
+        tools=[
+            {
+                "name": "run",
+                "family": "cannot_tell",
+                "touches_people_data": "yes",
+                "changes_things": "no",
+                "reaches_outside": "cannot_tell",
+            }
+        ]
+    )
+    labels, failures = parse_labels(reply, ["run"], [], [])
+
+    # The same as the compact reply's `?`: the family is `other`, the answers count.
+    assert labels.tools == {"run": ToolLabel("other", "yes", "no", "cannot_tell")}
+    assert failures == []
+    span = {
+        "span_kind": "TOOL",
+        "span_name": "run",
+        "raw_data": {"attributes": {"tool": {"name": "run"}}},
+    }
+    record = record_trace("t1", None, None, [span], lambda raw: raw)
+    assert count_evidence([record], labels).family_traces == {"other": 1}
+
+
 def test_checks_recorded_outside_guardrail_spans_are_offered_to_the_labeller() -> None:
     from typing import Any
 
