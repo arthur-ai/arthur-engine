@@ -2345,15 +2345,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@tanstack/devtools-event-client@npm:^0.4.1":
-  version: 0.4.4
-  resolution: "@tanstack/devtools-event-client@npm:0.4.4"
-  bin:
-    intent: ./bin/intent.js
-  checksum: 10c0/81884dc159fb30f896a804f2c0da2c3de75da1a7686850d3d59dedce4d583ea533a0396f9d27fb72f04134116a6193d9e52396674c29adb8be31fb331224e746
-  languageName: node
-  linkType: hard
-
 "@tanstack/devtools-event-client@npm:^0.5.0":
   version: 0.5.0
   resolution: "@tanstack/devtools-event-client@npm:0.5.0"
@@ -2382,17 +2373,6 @@ __metadata:
     typescript:
       optional: true
   checksum: 10c0/3f12d5ed7f01ce7e2f86f21553818b958183f7f88a17b2b253e7bf4c6d665f2c83f6b0489397be9c57af4fb157a7371478e3f83bece164dc39fb380e0869f18d
-  languageName: node
-  linkType: hard
-
-"@tanstack/form-core@npm:1.33.5":
-  version: 1.33.5
-  resolution: "@tanstack/form-core@npm:1.33.5"
-  dependencies:
-    "@tanstack/devtools-event-client": "npm:^0.4.1"
-    "@tanstack/pacer-lite": "npm:^0.1.1"
-    "@tanstack/store": "npm:^0.11.0"
-  checksum: 10c0/626bb5555e1c654bba8eb3ea38a415de52ebdfcd2e8189f2e7c91cb4d8355d81194276bece3067ca0709acfb2d02bdca4393550d84ecfde11378ad57f2b60f5f
   languageName: node
   linkType: hard
 
