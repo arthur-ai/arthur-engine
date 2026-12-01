@@ -1296,16 +1296,16 @@ def test_a_batch_that_fails_in_parallel_is_asked_again_alone(
     assert _report(result).findings
 
 
-def test_system_health_is_a_baseline_the_model_is_not_asked_about() -> None:
-    assert "policy.system_health" not in CATALOG_KEYS
+def test_a_run_reports_no_policy_finding_but_the_organizations_own() -> None:
     engine = FakeEngine(recommendation=_recommendation(_items()))
 
-    finding = _by_kind(_run(engine))["policy.system_health"]
+    kinds = set(_by_kind(_run(engine)))
 
-    assert finding.values["strength"] == 2.0
-    assert finding.values["baseline"] == 1.0
-    assert finding.title.endswith("recommended for every application")
-    assert "baseline for every application" in finding.detail
+    # A policy finding is only ever a match to one of the organization's policies:
+    # no template, no baseline.
+    assert {
+        k for k in kinds if k.startswith("policy.") and not k.startswith("policy.match.")
+    } == set()
 
 
 def test_the_tasks_enabled_engine_rules_are_already_in_place() -> None:
@@ -1388,7 +1388,7 @@ def test_the_model_is_not_asked_about_policy_templates() -> None:
     assert "policy.hardened_external" not in checked.items
 
     kinds = set(_by_kind(_run(FakeEngine(recommendation=_recommendation(_items())))))
-    assert kinds & set(TEMPLATES) == {"policy.system_health"}
+    assert kinds & set(TEMPLATES) == set()
 
 
 def test_progress_lines_are_impersonal() -> None:
