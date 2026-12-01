@@ -1993,7 +1993,7 @@ class ApplicationConfiguration(BaseModel):
             configs,
         )
         if not default_currency or not default_currency.strip():
-            default_currency = currency_config.DEFAULT_CURRENCY or "USD"
+            default_currency = currency_config.DEFAULT_CURRENCY.value
         default_currency = default_currency.strip().upper()
 
         return ApplicationConfiguration(
@@ -2019,6 +2019,7 @@ class ApplicationConfiguration(BaseModel):
             max_llm_rules_per_task_count=self.max_llm_rules_per_task_count,
             trace_retention_days=self.trace_retention_days,
             allowed_trace_retention_days=constants.ALLOWED_TRACE_RETENTION_DAYS,
+            supported_currencies=currency_config.offered_currencies(),
         )
 
 
