@@ -40,7 +40,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from connectors.shield_connector import ShieldBaseConnector
 from job_executors.task_management_job_executors import TaskManagementJobExecutor
@@ -74,13 +74,25 @@ class TaskEvalSpec(_Spec):
 
 class TaskTransformVariableSpec(_Spec):
     variable_name: str
-    span_name: str
+    # The span to read, by exact name; None reads by span_kind alone.
+    span_name: str | None = None
     attribute_path: str
     fallback: str | None = None
-    # Which span to read when a trace holds several with this name: the last for an
-    # answer (an agent's reply after its calls to the same model picked tools). The
-    # GenAI Engine's transform variable takes it as span_selector.
-    span_selector: Literal["first", "last"] = "first"
+    # Which span to read when a trace holds several that match: the last for an
+    # answer (an agent's reply after its calls to the same model picked tools), or all
+    # of them joined (every tool call an answer may repeat). The GenAI Engine's
+    # transform variable takes it as span_selector.
+    span_selector: Literal["first", "last", "all"] = "first"
+    # The span kind to read (TOOL): with no span_name, every span of that kind.
+    span_kind: str | None = None
+
+    @model_validator(mode="after")
+    def _names_a_span(self) -> "TaskTransformVariableSpec":
+        if not self.span_name and not self.span_kind:
+            raise ValueError(
+                f"Variable {self.variable_name} needs a span_name, a span_kind or both.",
+            )
+        return self
 
     def body(self) -> dict[str, Any]:
         """The variable as the GenAI Engine takes it. span_selector is sent only when
@@ -201,16 +213,19 @@ def instructions_upgrade(existing: dict[str, Any], spec: TaskEvalSpec) -> bool:
 
 def _variables_key(
     variables: list[Any],
-) -> list[tuple[str, str, str, str | None, str]]:
+) -> list[tuple[str, str, str, str | None, str, str]]:
     # A definition saved without span_selector reads the first span; the engine
-    # answers with "first" for those.
+    # answers with "first" for those. One saved without span_kind reads by name alone;
+    # the engine answers with null for those, and with a null span_name for a variable
+    # read by kind alone.
     return sorted(
         (
             v["variable_name"],
-            v["span_name"],
+            v.get("span_name") or "",
             v["attribute_path"],
             v.get("fallback"),
             v.get("span_selector") or "first",
+            v.get("span_kind") or "",
         )
         for v in variables
     )
@@ -242,7 +257,8 @@ def selector_upgrades(
         if found is None:
             return None
         key = _variables_key([found])[0]
-        if key[:4] != _variables_key([wanted.model_dump()])[0][:4]:
+        want = _variables_key([wanted.model_dump()])[0]
+        if key[:4] != want[:4] or key[5] != want[5]:
             return None
         if key[4] == wanted.span_selector:
             continue

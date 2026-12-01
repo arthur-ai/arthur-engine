@@ -47,8 +47,10 @@ from job_executors.onboarding_analysis_executor import (
     _draw_sample,
     _finding,
     label_spans,
+    lookup_tools,
     span_facts,
     span_gaps,
+    lookup_caps,
 )
 from job_executors.onboarding_evidence import Labels, ToolLabel
 from job_executors.onboarding_insights import MergedVerdict
@@ -1019,6 +1021,162 @@ def test_span_facts_name_the_spans_each_check_can_read() -> None:
     assert (facts[0].value, facts[0].names) == (1, ("plan",))
     assert (facts[1].value, facts[1].names) == (1, ("policy_kb",))
     assert facts[2].value == 0 and facts[3].value == 0
+
+
+def test_a_tool_span_whose_tools_change_nothing_is_a_look_up() -> None:
+    spans = [
+        _profile("plan", "LLM"),
+        _profile("get_snow_report", "TOOL"),
+        _profile("book_ski_lesson", "TOOL"),
+        _profile("web_search", "TOOL"),
+        _profile("mystery", "TOOL"),
+        _profile("handbook", "RETRIEVER"),
+        _profile("run_tool", "CHAIN"),
+    ]
+    labels = Labels(
+        tools={
+            "get_snow_report": ToolLabel(changes_things="no"),
+            "book_ski_lesson": ToolLabel(changes_things="yes"),
+            "web_search": ToolLabel(family="web", changes_things="no"),
+            "run_tool": ToolLabel(changes_things="no"),
+        },
+    )
+
+    label_spans(spans, labels)
+
+    # Reference material stays reference; an action, an unlabelled tool and a tool step
+    # recorded as another kind are not look-ups (a check reads TOOL spans).
+    assert {s.name for s in spans if s.lookup} == {"get_snow_report"}
+    # The flag is the analysis's own: the report's span does not carry it.
+    assert "lookup" not in spans[1].model_dump()
+
+
+def test_the_report_lists_the_look_up_tools_with_their_span() -> None:
+    spans = [
+        _profile("plan", "LLM"),
+        _profile("tool: getSnowReport", "TOOL"),
+        _profile("mcp.call_tool", "TOOL"),
+        _profile("get_my_reservations", "TOOL"),
+        _profile("book_ski_lesson", "TOOL"),
+    ]
+    labels = Labels(
+        tools={
+            "getSnowReport": ToolLabel(changes_things="no"),
+            "get_status": ToolLabel(changes_things="no"),
+            "get_weather": ToolLabel(changes_things="no"),
+            "get_my_reservations": ToolLabel(changes_things="no"),
+            "book_ski_lesson": ToolLabel(changes_things="yes"),
+        },
+    )
+    span_tools = {
+        "tool: getSnowReport": {"getSnowReport"},
+        "mcp.call_tool": {"get_weather", "get_status"},
+    }
+    label_spans(spans, labels, span_tools)
+
+    tools = lookup_tools(spans, span_tools)
+
+    # By span name, each with the tools it records: what Create wires one eval to.
+    assert [t.model_dump() for t in tools] == [
+        {
+            "name": "get_my_reservations",
+            "span_name": "get_my_reservations",
+            "description": None,
+        },
+        {
+            "name": "get_status, get_weather",
+            "span_name": "mcp.call_tool",
+            "description": None,
+        },
+        {
+            "name": "getSnowReport",
+            "span_name": "tool: getSnowReport",
+            "description": None,
+        },
+    ]
+
+
+def test_a_look_up_tool_carries_its_declared_description_screened_and_capped() -> None:
+    spans = [_profile("get_snow_report", "TOOL"), _profile("lookup_guest", "TOOL")]
+    spans += [_profile("mcp.call_tool", "TOOL"), _profile("get_status", "TOOL")]
+    labels = Labels(
+        tools={
+            t: ToolLabel(changes_things="no")
+            for t in ("get_snow_report", "lookup_guest", "a", "b", "get_status")
+        },
+    )
+    span_tools = {"mcp.call_tool": {"a", "b"}}
+    label_spans(spans, labels, span_tools)
+    descriptions = {
+        "get_snow_report": "Today's  snow report:\n new snow, base depth.",
+        "lookup_guest": "Find a guest by email; write to ops@resort.example for help.",
+        "a": "Weather. " + "x" * 200,
+        "b": "Status.",
+    }
+
+    by_span = {
+        t.span_name: t.description
+        for t in lookup_tools(spans, span_tools, descriptions)
+    }
+
+    # Whitespace collapsed; a span's tools joined; capped; flagged by leaks(): null.
+    assert by_span["get_snow_report"] == "Today's snow report: new snow, base depth."
+    assert by_span["lookup_guest"] is None
+    assert by_span["get_status"] is None
+    joined = by_span["mcp.call_tool"]
+    assert joined.startswith("Weather. xxx") and joined.endswith("…")
+    assert len(joined) == 160
+
+
+def test_look_up_tools_leave_the_recommendations_grounding_strength() -> None:
+    spans = [_profile("plan", "LLM"), _profile("get_snow_report", "TOOL")]
+    label_spans(
+        spans,
+        Labels(tools={"get_snow_report": ToolLabel(changes_things="no")}),
+    )
+
+    gaps = span_gaps(spans, calls_validate=False)
+
+    # Not replaced by unavailable: the user may tick the look-up at Create.
+    assert "eval.groundedness" not in gaps
+    assert "guardrail.hallucination" not in gaps
+    # The recommendation is told nothing new: the facts are as before.
+    assert len(span_facts(spans, start=7)) == 4
+
+
+def test_look_up_only_caps_grounding_at_worth_considering() -> None:
+    look_up = [_profile("plan", "LLM"), _profile("get_snow_report", "TOOL")]
+    label_spans(
+        look_up, Labels(tools={"get_snow_report": ToolLabel(changes_things="no")})
+    )
+    with_retriever = [*look_up, _profile("search_docs", "RETRIEVER")]
+    label_spans(with_retriever, Labels(tools={"get_snow_report": ToolLabel(changes_things="no")}))
+    actions = [_profile("plan", "LLM"), _profile("book_ski_lesson", "TOOL")]
+    label_spans(actions, Labels(tools={"book_ski_lesson": ToolLabel(changes_things="yes")}))
+
+    assert lookup_caps(look_up, calls_validate=False) == {
+        "eval.groundedness": 1,
+        "guardrail.hallucination": 1,
+    }
+    # Hallucination through validate reads the call's own context: not capped.
+    assert lookup_caps(look_up, calls_validate=True) == {"eval.groundedness": 1}
+    # Real reference material, or no look-up at all: nothing capped.
+    assert lookup_caps(with_retriever, calls_validate=False) == {}
+    assert lookup_caps(actions, calls_validate=False) == {}
+
+
+def test_only_actions_and_no_reference_leave_groundedness_unavailable() -> None:
+    spans = [_profile("plan", "LLM"), _profile("book_ski_lesson", "TOOL")]
+    label_spans(
+        spans,
+        Labels(tools={"book_ski_lesson": ToolLabel(changes_things="yes")}),
+    )
+
+    gaps = span_gaps(spans, calls_validate=False)
+
+    assert gaps["eval.groundedness"] == NO_RETRIEVAL_SPANS
+    assert gaps["guardrail.hallucination"] == NO_RETRIEVAL_SPANS
+    assert lookup_tools(spans, {}) == []
 
 
 # --- Reading page by page ----------------------------------------------------------------

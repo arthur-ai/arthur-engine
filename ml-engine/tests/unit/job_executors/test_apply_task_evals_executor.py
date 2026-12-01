@@ -852,6 +852,91 @@ def test_an_answer_asks_for_the_last_span_and_a_default_sends_nothing() -> None:
         )
 
 
+TOOL_CALLS_CONTEXT = {
+    "variable_name": "context",
+    "span_kind": "TOOL",
+    "attribute_path": "attributes.*.value",
+    "span_selector": "all",
+}
+
+
+def _with_tool_calls_context(spec: dict[str, Any] = SPEC) -> dict[str, Any]:
+    """SPEC plus the transform groundedness reads on an agent whose answers repeat its
+    look-up tools: every TOOL span's input and output, by kind, as one context."""
+    transform = {
+        "name": "context_and_answer_tool_calls",
+        "variables": [
+            {
+                "variable_name": "question",
+                "span_name": "plan",
+                "attribute_path": "attributes.input.value",
+            },
+            TOOL_CALLS_CONTEXT,
+            {
+                "variable_name": "answer",
+                "span_name": "respond",
+                "attribute_path": "attributes.output.value",
+                "span_selector": "last",
+            },
+        ],
+    }
+    return {**spec, "transforms": [*spec["transforms"], transform]}
+
+
+def _tool_calls_transform(engine: FakeEngine) -> dict[str, Any]:
+    [found] = [
+        t for t in engine.transforms if t["name"] == "context_and_answer_tool_calls"
+    ]
+    return found
+
+
+def test_a_variable_can_read_every_span_of_a_kind() -> None:
+    context = TaskTransformVariableSpec.model_validate(TOOL_CALLS_CONTEXT)
+
+    # The GenAI Engine takes span_kind with no span_name, and "all" joins every match.
+    assert context.body() == TOOL_CALLS_CONTEXT
+    with pytest.raises(ValueError):
+        TaskTransformVariableSpec(
+            variable_name="context",
+            attribute_path="attributes.output.value",
+        )
+
+
+def test_create_sends_a_kind_only_variable_and_a_repeat_is_already_there() -> None:
+    engine = FakeEngine()
+
+    outcome = apply(engine, _with_tool_calls_context())
+
+    assert outcome.conflicts == [] and outcome.errors == []
+    sent = _tool_calls_transform(engine)
+    by_name = {v["variable_name"]: v for v in sent["definition"]["variables"]}
+    assert by_name["context"] == TOOL_CALLS_CONTEXT
+    assert "span_kind" not in by_name["question"]
+    # The engine answers with span_name null on the kind-only variable.
+    _as_the_engine_echoes(engine)
+    for v in sent["definition"]["variables"]:
+        v.setdefault("span_name", None)
+    posted = len(engine.posts)
+
+    again = apply(engine, _with_tool_calls_context())
+
+    assert again.conflicts == [] and again.created == []
+    assert len(engine.posts) == posted
+
+
+def test_a_stored_variable_of_another_kind_is_a_conflict() -> None:
+    engine = FakeEngine()
+    apply(engine, _with_tool_calls_context())
+    _as_the_engine_echoes(engine)
+    for v in _tool_calls_transform(engine)["definition"]["variables"]:
+        if v["variable_name"] == "context":
+            v["span_kind"] = "RETRIEVER"
+
+    outcome = apply(engine, _with_tool_calls_context())
+
+    assert "context_and_answer_tool_calls" in str(outcome.conflicts)
+
+
 def test_create_sends_span_selector_last_in_the_transform_body() -> None:
     engine = FakeEngine()
 
@@ -1259,3 +1344,16 @@ def test_an_agent_with_old_instructions_and_a_first_span_answer_upgrades_both_wi
     ]
     judge = next(ce for ce in engine.continuous_evals if ce["name"] == "goal_accuracy")
     assert judge["llm_eval_version"] == 2
+
+
+def test_a_variable_can_read_every_span_of_one_tool() -> None:
+    """A ticked look-up tool: every span of that name and kind TOOL, joined."""
+    one_tool = {
+        "variable_name": "context",
+        "span_name": "get_snow_report",
+        "span_kind": "TOOL",
+        "attribute_path": "attributes.*.value",
+        "span_selector": "all",
+    }
+
+    assert TaskTransformVariableSpec.model_validate(one_tool).body() == one_tool

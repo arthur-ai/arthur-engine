@@ -311,6 +311,61 @@ def test_the_spec_parses_with_and_without_policies() -> None:
 # --- labels, then profile, then recommend ------------------------------------------------
 
 
+def test_with_no_reference_and_only_actions_grounding_is_unavailable() -> None:
+    engine = FakeEngine(
+        labels={
+            **LABELS,
+            "tools": [
+                _tool("lookup_order", changes="yes"),
+                _tool("issue_refund", changes="yes"),
+            ],
+        },
+    )
+
+    result = _run(engine, policies=POLICIES)
+
+    findings = _by_kind(result)
+    for key in ("eval.groundedness", "guardrail.hallucination"):
+        assert findings[key].values["unavailable"] == 1.0
+        assert findings[key].values["strength"] == 0.0
+        assert findings[key].detail == (
+            "Arthur couldn't find retrieved or looked-up material in this agent's traces"
+        )
+    assert _report(result).lookup_tools == []
+
+
+def test_a_look_up_agent_keeps_the_recommendations_consider() -> None:
+    engine = FakeEngine(
+        recommendation=_recommendation(
+            _items(
+                **{
+                    "guardrail.hallucination": {"strength": "consider"},
+                    "eval.groundedness": {"strength": "not_needed"},
+                },
+            ),
+        ),
+    )
+
+    findings = _by_kind(_run(engine, policies=POLICIES))
+
+    assert findings["guardrail.hallucination"].values["strength"] == 1.0
+    assert "unavailable" not in findings["guardrail.hallucination"].values
+    assert findings["eval.groundedness"].values["strength"] == 0.0
+    assert "unavailable" not in findings["eval.groundedness"].values
+
+
+def test_a_look_up_agent_shows_grounding_at_most_worth_considering() -> None:
+    # The model says recommended; nothing is ticked yet, so the check is off.
+    findings = _by_kind(_run(FakeEngine(), policies=POLICIES))
+
+    for key in ("eval.groundedness", "guardrail.hallucination"):
+        assert findings[key].values["strength"] == 1.0
+        assert findings[key].title.endswith(": worth considering")
+        assert "unavailable" not in findings[key].values
+    # Other items keep the model's strength.
+    assert findings["eval.goal_accuracy"].values["strength"] == 2.0
+
+
 def test_labels_then_profile_then_recommend() -> None:
     engine = FakeEngine()
 
@@ -341,22 +396,18 @@ def test_labels_then_profile_then_recommend() -> None:
     unavailable = {
         key for key in CATALOG_KEYS if findings[key].values.get("unavailable")
     }
-    # The agent has no retrieval spans and does not call validate, so Create could not
-    # wire these, whatever the model said: they say so at strength 0.
-    assert unavailable == {"eval.groundedness", "guardrail.hallucination"}
-    for key in unavailable:
-        assert findings[key].values["strength"] == 0.0
-        assert findings[key].title.endswith(
-            "unavailable: Arthur couldn't find retrieved or looked-up material in this agent's traces"
-        )
-        assert findings[key].detail == (
-            "Arthur couldn't find retrieved or looked-up material in this agent's traces"
-        )
+    # No retrieval spans, but lookup_order changes nothing: the user may tick it at
+    # Create, so the check is offered, at most worth considering until a tool is ticked.
+    assert unavailable == set()
+    assert "Look-up tool span names" not in sent["facts"]
+    [lookup] = _report(result).lookup_tools
+    assert (lookup.name, lookup.span_name) == ("lookup_order", "lookup_order")
     # The recommendation was told which spans a trace check can read.
     assert "Reference span names" in sent["facts"]
     assert "LLM span names a check on stored traces can read" in sent["facts"]
+    grounding = {"eval.groundedness", "guardrail.hallucination"}
     for key in set(CATALOG_KEYS) - unavailable - {"policy.system_health"}:
-        assert findings[key].values["strength"] == 2.0
+        assert findings[key].values["strength"] == (1.0 if key in grounding else 2.0)
         # The fact ids are for checking, not for the agent's owner.
         assert findings[key].detail == "The agent changes records for customers."
     policy = findings["policy.match.P1"]
