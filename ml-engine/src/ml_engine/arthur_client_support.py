@@ -98,3 +98,22 @@ DEQUEUE_DECLARES_AGENT_TASK_SYNC = (
         "discovery_source_id"
     ].is_required()
 )
+
+# The wire value of the APPLY_TASK_EVALS job kind, matched by value, so this module loads
+# with a client that predates the kind. The executor parses the spec from the job's raw JSON, so all it
+# needs from the client is to read the job at all, which a client without the kind
+# cannot: the job agent then fails the one run as unreadable, and every other kind runs.
+APPLY_TASK_EVALS_JOB_KIND = "apply_task_evals"
+
+
+def client_supports_apply_task_evals() -> bool:
+    """Whether the installed client has the job kind, and so can read the job."""
+    return any(kind.value == APPLY_TASK_EVALS_JOB_KIND for kind in JobKind)
+
+
+APPLY_TASK_EVALS_SUPPORTED = client_supports_apply_task_evals()
+
+APPLY_TASK_EVALS_UNSUPPORTED_MESSAGE = (
+    "This engine's arthur-client does not support "
+    f"{APPLY_TASK_EVALS_JOB_KIND} jobs; upgrade arthur-client."
+)

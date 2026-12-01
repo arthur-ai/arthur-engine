@@ -10,6 +10,7 @@ from urllib.parse import urlparse
 import genai_client.exceptions
 import genai_client.rest
 import pandas as pd
+import requests
 from arthur_client.api_bindings import (
     AvailableDataset,
     ConnectorCheckOutcome,
@@ -94,6 +95,8 @@ MAX_TASK_STATS_WORKERS = 10
 # (connect, read). The generated client defaults to no timeout, so one stalled stats request
 # would hold up the whole listing.
 TASK_STATS_TIMEOUT_SECONDS = (5.0, 10.0)
+# connect, read: saving an eval or transform is one row in the engine's database
+GENAI_JSON_TIMEOUT_SECONDS = (5.0, 60.0)
 # Stats are best-effort: once this is spent, the remaining tasks list without them.
 TASK_STATS_BUDGET_SECONDS = 60.0
 # First engine release with POST /api/v2/inferences/overview; older engines get one inference query per task.
@@ -864,6 +867,29 @@ class ShieldBaseConnector(Connector, ABC):
             TraceTransformResponse.model_validate(transform_data)
             for transform_data in data.get("transforms", [])
         ]
+
+    def genai_json(
+        self,
+        method: str,
+        path: str,
+        body: Any = None,
+        params: dict[str, Any] | None = None,
+    ) -> Any:
+        """One GenAI Engine call by path, with this connector's host and key, its JSON
+        body parsed. For routes whose request models the generated client gets wrong
+        or does not have (the v2 ML eval route's config union, the default model);
+        raises requests.HTTPError on a status of 400 or above."""
+        config = self._genai_client.configuration
+        resp = requests.request(
+            method,
+            f"{config.host}{path}",
+            headers={"Authorization": f"Bearer {config.access_token}"},
+            json=body,
+            params=params,
+            timeout=GENAI_JSON_TIMEOUT_SECONDS,
+        )
+        resp.raise_for_status()
+        return resp.json() if resp.content else None
 
     @property
     @abstractmethod
