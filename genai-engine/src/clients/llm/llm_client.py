@@ -11,9 +11,7 @@ from arthur_common.models.llm_model_providers import ModelProvider
 from fastapi import HTTPException
 from litellm import completion_cost, model_cost_map_url
 from litellm.litellm_core_utils.get_model_cost_map import (
-    ModelCostMapReloadResult,
     ModelCostMapReloadUnavailable,
-    adopt_model_cost_map,
     get_model_cost_map_source_info,
     refetch_model_cost_map,
 )
@@ -130,30 +128,23 @@ def get_supported_text_models() -> dict[str, list[str]]:
     return SUPPORTED_TEXT_MODELS
 
 
-async def _refetch_model_cost_map() -> ModelCostMapReloadResult:
-    # A client per refresh: each refresh runs in its own event loop.
-    async with httpx.AsyncClient() as client:
-        return await refetch_model_cost_map(url=model_cost_map_url, client=client)
-
-
 def refresh_models_and_prices() -> None:
     """Reload LiteLLM's price map, and from that one download replace both the prices
     cost calculation reads (litellm.model_cost) and SUPPORTED_TEXT_MODELS. A failed or
     invalid download leaves both as they were. With LITELLM_LOCAL_MODEL_COST_MAP or
-    LITELLM_OFFLINE_MODE set, LiteLLM returns its bundled map without a network call.
+    LITELLM_OFFLINE_MODE set, LiteLLM reloads its bundled map without a network call.
     """
-    result = asyncio.run(_refetch_model_cost_map())
-    if isinstance(result, ModelCostMapReloadUnavailable):
-        logger.warning(
-            "Failed to refresh LLM prices and model list, keeping the current ones: "
-            f"{result.reason}",
-        )
-        return
-
+    # Held across the reload: LiteLLM swaps litellm.model_cost in one assignment, then
+    # re-applies register_model overrides to the new map in place, and a list built in
+    # between would miss them. Reads only wait for it once the map has been swapped.
     with _supported_models_lock:
-        # Swaps litellm.model_cost in one assignment, then re-applies register_model
-        # overrides to the new map in place; the list is built after, so it has them too.
-        adopt_model_cost_map(result.model_cost_map)
+        result = asyncio.run(refetch_model_cost_map(url=model_cost_map_url))
+        if isinstance(result, ModelCostMapReloadUnavailable):
+            logger.warning(
+                "Failed to refresh LLM prices and model list, keeping the current ones: "
+                f"{result.reason}",
+            )
+            return
         _rebuild_supported_text_models()
     source = get_model_cost_map_source_info()["url"] or "the list bundled with LiteLLM"
     logger.info(f"Refreshed LLM prices and model list from {source}")

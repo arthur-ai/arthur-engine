@@ -1,10 +1,9 @@
-import functools
 import json
 import logging
 import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import httpx
 import litellm
 import pytest
 from arthur_common.models.llm_model_providers import ModelProvider
@@ -14,9 +13,10 @@ from litellm.litellm_core_utils.fallback_generalizations import (
 )
 from litellm.litellm_core_utils.get_model_cost_map import (
     GetModelCostMap,
-    _cost_map_source_info,
+    _LastLoad,
     adopt_model_cost_map,
     get_model_cost_map,
+    model_cost_inputs,
 )
 from litellm.types.utils import ModelResponse, TokenCountResponse, Usage
 from pydantic import BaseModel, Field
@@ -371,44 +371,65 @@ NEW_OUTPUT_COST_PER_TOKEN = 0.002
 def restore_price_map():
     """Put LiteLLM's process-wide price map and the engine's model list back after a refresh."""
     model_cost = litellm.model_cost
-    loaded_catalog = GetModelCostMap._loaded_catalog
-    loaded_catalog_fields = GetModelCostMap._loaded_catalog_fields
-    source_info = dict(vars(_cost_map_source_info))
+    # the loaded price map, its revision, and the register_model calls kept across reloads
+    model_cost_state = model_cost_inputs.snapshot()
+    last_load = _LastLoad.current
     generalization_rules = get_fallback_generalization_rules()
     supported_text_models = llm_client_module.SUPPORTED_TEXT_MODELS
     supported_models_source = llm_client_module._supported_models_source
-    registered_model_cost = dict(litellm.utils._runtime_registered_model_cost)
     yield
-    # before the map is put back, which re-applies these registrations to it
-    litellm.utils._runtime_registered_model_cost.clear()
-    litellm.utils._runtime_registered_model_cost.update(registered_model_cost)
+    # before the map is put back, which re-applies the kept registrations to it
+    model_cost_inputs.restore(model_cost_state)
+    _LastLoad.current = last_load
     set_fallback_generalizations(generalization_rules)
-    GetModelCostMap._loaded_catalog = loaded_catalog
-    GetModelCostMap._loaded_catalog_fields = loaded_catalog_fields
-    vars(_cost_map_source_info).clear()
-    vars(_cost_map_source_info).update(source_info)
     adopt_model_cost_map(model_cost)
     llm_client_module.SUPPORTED_TEXT_MODELS = supported_text_models
     llm_client_module._supported_models_source = supported_models_source
 
 
-def _serve_price_map(monkeypatch, status_code: int, body: bytes = b"") -> list:
-    """Answer the refresh's download with the given response; returns the requests it made."""
-    requests = []
+@pytest.fixture
+def serve_price_map(monkeypatch):
+    """Point the price map download at a local server. LiteLLM downloads it natively, so
+    the download can't be mocked in Python. Call with the (status, body) responses to give
+    in turn, the last one repeating; returns the paths requested.
+    """
+    responses: list[tuple[int, bytes]] = []
+    requests: list[str] = []
 
-    def handler(request: httpx.Request) -> httpx.Response:
-        requests.append(request)
-        return httpx.Response(status_code, content=body)
+    class PriceMapHandler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            requests.append(self.path)
+            status_code, body = responses[min(len(requests), len(responses)) - 1]
+            self.send_response(status_code)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
 
-    # The environment running the tests may itself be offline (the OSS scanner image is).
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), PriceMapHandler)
+    threading.Thread(
+        target=server.serve_forever,
+        kwargs={"poll_interval": 0.05},
+        daemon=True,
+    ).start()
+    # The tests run on LiteLLM's bundled map (tests/__init__.py); these ones download.
     monkeypatch.delenv("LITELLM_LOCAL_MODEL_COST_MAP", raising=False)
     monkeypatch.delenv("LITELLM_OFFLINE_MODE", raising=False)
     monkeypatch.setattr(
-        llm_client_module.httpx,
-        "AsyncClient",
-        functools.partial(httpx.AsyncClient, transport=httpx.MockTransport(handler)),
+        llm_client_module,
+        "model_cost_map_url",
+        f"http://127.0.0.1:{server.server_port}/model_prices_and_context_window.json",
     )
-    return requests
+
+    def serve(*answers: tuple[int, bytes]) -> list[str]:
+        responses[:] = answers
+        return requests
+
+    yield serve
+    server.shutdown()
+    server.server_close()
 
 
 def _changed_price_map() -> bytes:
@@ -434,13 +455,13 @@ def _cost_of_1000_in_100_out() -> tuple[float | None, str]:
 
 @pytest.mark.unit_tests
 def test_refresh_updates_prices_and_model_list_from_one_download(
-    monkeypatch,
+    serve_price_map,
     restore_price_map,
 ):
     expected = 1000 * NEW_INPUT_COST_PER_TOKEN + 100 * NEW_OUTPUT_COST_PER_TOKEN
     # Pricing before the refresh also fills LiteLLM's model-info caches with the old price.
     assert _cost_of_1000_in_100_out()[0] != pytest.approx(expected)
-    requests = _serve_price_map(monkeypatch, 200, _changed_price_map())
+    requests = serve_price_map((200, _changed_price_map()))
 
     llm_client_module.refresh_models_and_prices()
 
@@ -456,7 +477,7 @@ def test_refresh_updates_prices_and_model_list_from_one_download(
 
 @pytest.mark.unit_tests
 def test_refresh_lists_chat_models_added_with_register_model(
-    monkeypatch,
+    serve_price_map,
     restore_price_map,
 ):
     # A self-hosted model priced at runtime; LiteLLM keeps it across reloads of its map.
@@ -472,7 +493,7 @@ def test_refresh_lists_chat_models_added_with_register_model(
             },
         },
     )
-    _serve_price_map(monkeypatch, 200, _changed_price_map())
+    serve_price_map((200, _changed_price_map()))
 
     llm_client_module.refresh_models_and_prices()
 
@@ -514,7 +535,7 @@ def test_supported_models_skips_malformed_entries():
     ids=["download fails", "download is not JSON", "download is not a full price map"],
 )
 def test_failed_refresh_keeps_prices_and_model_list(
-    monkeypatch,
+    serve_price_map,
     caplog,
     restore_price_map,
     status_code,
@@ -524,7 +545,7 @@ def test_failed_refresh_keeps_prices_and_model_list(
     model_cost = litellm.model_cost
     supported_text_models = llm_client_module.SUPPORTED_TEXT_MODELS
     cost = _cost_of_1000_in_100_out()
-    _serve_price_map(monkeypatch, status_code, body)
+    serve_price_map((status_code, body))
 
     with caplog.at_level(logging.WARNING, logger="clients.llm.llm_client"):
         llm_client_module.refresh_models_and_prices()
@@ -542,11 +563,12 @@ def test_failed_refresh_keeps_prices_and_model_list(
 )
 def test_refresh_uses_bundled_price_map_without_a_download_when_offline(
     monkeypatch,
+    serve_price_map,
     restore_price_map,
     env_var,
 ):
     # Start from downloaded prices, so the bundled ones are a visible change.
-    requests = _serve_price_map(monkeypatch, 200, _changed_price_map())
+    requests = serve_price_map((200, _changed_price_map()))
     llm_client_module.refresh_models_and_prices()
     assert len(requests) == 1
 
@@ -564,27 +586,20 @@ def test_refresh_uses_bundled_price_map_without_a_download_when_offline(
 
 @pytest.mark.unit_tests
 def test_model_list_follows_the_price_map_litellm_swaps_in_after_a_failed_startup_download(
-    monkeypatch,
+    serve_price_map,
     restore_price_map,
 ):
     # LiteLLM's own start-up load, run for real: the first download fails, so it falls back
     # to its bundled map, then its background retry downloads the map and swaps it in.
-    responses = iter(
-        [httpx.Response(503), httpx.Response(200, content=_changed_price_map())],
-    )
-    transport = httpx.MockTransport(lambda request: next(responses))
-    monkeypatch.delenv("LITELLM_LOCAL_MODEL_COST_MAP", raising=False)
-    monkeypatch.delenv("LITELLM_OFFLINE_MODE", raising=False)
+    requests = serve_price_map((503, b""), (200, _changed_price_map()))
     threads_before = set(threading.enumerate())
 
-    with httpx.Client(transport=transport) as client:
-        get_model_cost_map(
-            url=litellm.model_cost_map_url,
-            sleep=lambda seconds: None,
-            client=client,
-        )
-        for retry_thread in set(threading.enumerate()) - threads_before:
-            retry_thread.join()
+    get_model_cost_map(url=llm_client_module.model_cost_map_url)
+    # LiteLLM waits at least 2 seconds before it retries.
+    for retry_thread in set(threading.enumerate()) - threads_before:
+        retry_thread.join()
+
+    assert len(requests) == 2
 
     assert litellm.model_cost[REPRICED_MODEL]["input_cost_per_token"] == (
         NEW_INPUT_COST_PER_TOKEN
