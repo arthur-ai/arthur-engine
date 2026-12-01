@@ -6,6 +6,7 @@ import type { DatasetEvents } from "./datasets";
 import type { FeedbackEvents } from "./feedback";
 import type { OnboardingEvents } from "./onboarding";
 import type { PlaygroundEvents } from "./playground";
+import type { SettingsEvents } from "./settings";
 import type { TaskTourEvents } from "./task-tour";
 import type { TracingEvents } from "./tracing";
 
@@ -26,6 +27,7 @@ export interface AnalyticsEvents
     FeedbackEvents,
     OnboardingEvents,
     TaskTourEvents,
-    CrossLinkEvents {}
+    CrossLinkEvents,
+    SettingsEvents {}
 
 export type AnalyticsEventName = keyof AnalyticsEvents;

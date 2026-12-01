@@ -323,18 +323,18 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@arthur/shared-components@npm:^5.0.0":
-  version: 5.0.1
-  resolution: "@arthur/shared-components@npm:5.0.1::__archiveUrl=https%3A%2F%2Fgitlab.com%2Fapi%2Fv4%2Fprojects%2F54848372%2Fpackages%2Fnpm%2F%40arthur%2Fshared-components%2F-%2F%40arthur%2Fshared-components-5.0.1.tgz"
+"@arthur/shared-components@npm:^5.1.0":
+  version: 5.1.0
+  resolution: "@arthur/shared-components@npm:5.1.0::__archiveUrl=https%3A%2F%2Fgitlab.com%2Fapi%2Fv4%2Fprojects%2F54848372%2Fpackages%2Fnpm%2F%40arthur%2Fshared-components%2F-%2F%40arthur%2Fshared-components-5.1.0.tgz"
   dependencies:
     "@arizeai/openinference-semantic-conventions": "npm:2.18.0"
-    "@arthur/shield-types": "npm:^5.0.1"
-    "@arthur/unify-types": "npm:^5.0.1"
+    "@arthur/shield-types": "npm:^5.1.0"
+    "@arthur/unify-types": "npm:^5.1.0"
     "@floating-ui/react": "npm:0.27.20"
     "@tanstack/form-core": "npm:1.33.5"
     "@tanstack/react-form": "npm:1.33.5"
-    "@tanstack/react-query": "npm:5.108.3"
-    "@tanstack/react-query-devtools": "npm:5.108.3"
+    "@tanstack/react-query": "npm:5.108.4"
+    "@tanstack/react-query-devtools": "npm:5.108.4"
     "@tanstack/react-table": "npm:9.3.1"
     clsx: "npm:2.1.1"
     dayjs: "npm:1.11.23"
@@ -362,25 +362,25 @@ __metadata:
     react-dom: ^18.0.0 || ^19.0.0
     react-error-boundary: ^6.1.6
     react-router: ^8.5.2
-  checksum: 10c0/76e387de0e85f91a471b7e700c6e00ebe885394f68af6ec25de889bf84ee610ae59d125d75fc62c8bff68cc0a5203a7d4e8beb28ffe3b8a593b714174e2d3d0e
+  checksum: 10c0/648b8a558032626890c0bb656149a30f004ed04431bf75571bfff34db6c71f5fda00248ba3dbb3cb42ed02df1280f20bd17865ff59ffe0facbbfb4799de7efc7
   languageName: node
   linkType: hard
 
-"@arthur/shield-types@npm:^5.0.1":
-  version: 5.0.1
-  resolution: "@arthur/shield-types@npm:5.0.1::__archiveUrl=https%3A%2F%2Fgitlab.com%2Fapi%2Fv4%2Fprojects%2F54848372%2Fpackages%2Fnpm%2F%40arthur%2Fshield-types%2F-%2F%40arthur%2Fshield-types-5.0.1.tgz"
+"@arthur/shield-types@npm:^5.1.0":
+  version: 5.1.0
+  resolution: "@arthur/shield-types@npm:5.1.0::__archiveUrl=https%3A%2F%2Fgitlab.com%2Fapi%2Fv4%2Fprojects%2F54848372%2Fpackages%2Fnpm%2F%40arthur%2Fshield-types%2F-%2F%40arthur%2Fshield-types-5.1.0.tgz"
   dependencies:
     react: "npm:^19.3.1"
-  checksum: 10c0/ec2faa45e6b8617e125390579a4a23f615d5788b5829da7c8a1a0f3f4061f423a6fd7cdeb458050da6e2025c435260d034787571720cdb2a4e752fe773b6e5ac
+  checksum: 10c0/53f0e3e2e81e77ecf15c8c1ed58255735d84455fd91e9c24df74dbef9dad495598a60d79133a9a13898b9593e4ea4563dc4e6077613b0216bb86766a91b4fbd4
   languageName: node
   linkType: hard
 
-"@arthur/unify-types@npm:^5.0.1":
-  version: 5.0.1
-  resolution: "@arthur/unify-types@npm:5.0.1::__archiveUrl=https%3A%2F%2Fgitlab.com%2Fapi%2Fv4%2Fprojects%2F54848372%2Fpackages%2Fnpm%2F%40arthur%2Funify-types%2F-%2F%40arthur%2Funify-types-5.0.1.tgz"
+"@arthur/unify-types@npm:^5.1.0":
+  version: 5.1.0
+  resolution: "@arthur/unify-types@npm:5.1.0::__archiveUrl=https%3A%2F%2Fgitlab.com%2Fapi%2Fv4%2Fprojects%2F54848372%2Fpackages%2Fnpm%2F%40arthur%2Funify-types%2F-%2F%40arthur%2Funify-types-5.1.0.tgz"
   dependencies:
     react: "npm:19.3.1"
-  checksum: 10c0/be35156acf1fa70c4f994c59c12b0fd823f821aa1642abdfb91783781f386dbb228cbd14f139900cfeaed32c06274c52f3cb6015acd4b71619a6036511994778
+  checksum: 10c0/18e3a79e42d4b4ea5dd85038ddd1129dfbcaedd2503667d85ead52822e34bccf76f3b1891d1cf71c0edea2339cd4ca3715d93f4edc5f78454fbbe4d4608d68ee
   languageName: node
   linkType: hard
 
@@ -2454,35 +2454,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@tanstack/query-core@npm:5.108.3":
-  version: 5.108.3
-  resolution: "@tanstack/query-core@npm:5.108.3"
-  checksum: 10c0/0f9705e9cd74f442db852c3378cc51d2c96585663e39ccde2064d2102c285f012a5736dc57f84a43ee8faccd7bb9f25ee2c0535dcbd1df5418547b1b72b26710
-  languageName: node
-  linkType: hard
-
 "@tanstack/query-core@npm:5.108.4":
   version: 5.108.4
   resolution: "@tanstack/query-core@npm:5.108.4"
   checksum: 10c0/3ea20c613e0800b82ccee872a3946b8030156003b8cc15a9c6615b6ce1bd49e4c77935585353f7409a2168c52fc2c02f2d0b619637e77d4f0028f270fb64f17e
-  languageName: node
-  linkType: hard
-
-"@tanstack/query-devtools@npm:5.108.3":
-  version: 5.108.3
-  resolution: "@tanstack/query-devtools@npm:5.108.3"
-  dependencies:
-    "@kobalte/core": "npm:^0.13.14"
-    "@solid-primitives/keyed": "npm:^1.5.3"
-    "@solid-primitives/resize-observer": "npm:^2.2.0"
-    "@solid-primitives/storage": "npm:^1.3.11"
-    "@tanstack/match-sorter-utils": "npm:^9.1.2"
-    "@tanstack/query-core": "npm:5.108.3"
-    "@tanstack/solid-virtual": "npm:^3.13.52"
-    solid-js: "npm:^1.9.20"
-    solid-transition-group: "npm:^0.2.3"
-    superjson: "npm:^2.2.6"
-  checksum: 10c0/7ddc932be2274c40c99b7765b30a313d6f9888c70c15a4a06db4700726c96adb70ee7318417007a44c44bd66b1742670a90d813f29e93c5020c8162741274bf0
   languageName: node
   linkType: hard
 
@@ -2532,22 +2507,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@tanstack/react-query-devtools@npm:5.108.3":
-  version: 5.108.3
-  resolution: "@tanstack/react-query-devtools@npm:5.108.3"
-  dependencies:
-    "@tanstack/query-devtools": "npm:5.108.3"
-  peerDependencies:
-    "@tanstack/react-query": ^5.108.3
-    "@types/react": ^18 || ^19
-    react: ^18 || ^19
-  peerDependenciesMeta:
-    "@types/react":
-      optional: true
-  checksum: 10c0/0482f876e6fd32cb28c5e860bce3e542802942950dec1671d440ccce8ea5828e5625b9bb95afbcb3ff79bea6883cfc09e59b842444ef859a1ad2d00be0a653d1
-  languageName: node
-  linkType: hard
-
 "@tanstack/react-query-devtools@npm:5.108.4":
   version: 5.108.4
   resolution: "@tanstack/react-query-devtools@npm:5.108.4"
@@ -2561,21 +2520,6 @@ __metadata:
     "@types/react":
       optional: true
   checksum: 10c0/bce2fd19925497386699710e41561c314dcecd4ea2cbdae914310edb27ae444283d45dffb7b195a98664192a2bc7f13081629e71193f34f152b2aece657886b5
-  languageName: node
-  linkType: hard
-
-"@tanstack/react-query@npm:5.108.3":
-  version: 5.108.3
-  resolution: "@tanstack/react-query@npm:5.108.3"
-  dependencies:
-    "@tanstack/query-core": "npm:5.108.3"
-  peerDependencies:
-    "@types/react": ^18 || ^19
-    react: ^18 || ^19
-  peerDependenciesMeta:
-    "@types/react":
-      optional: true
-  checksum: 10c0/6f7975175d587e39a26f7860a884f258519e454b610f4945cfa86618f6e3da96cae7804582e10bb95658c00a30ba00d4052acf5fa0e728565ec67aa052f4a6d9
   languageName: node
   linkType: hard
 
@@ -8827,7 +8771,7 @@ __metadata:
     "@amplitude/experiment-js-client": "npm:^1.21.1"
     "@amplitude/plugin-session-replay-browser": "npm:^1.33.6"
     "@arizeai/openinference-semantic-conventions": "npm:2.18.0"
-    "@arthur/shared-components": "npm:^5.0.0"
+    "@arthur/shared-components": "npm:^5.1.0"
     "@base-ui/react": "npm:1.9.0"
     "@dnd-kit/core": "npm:6.3.1"
     "@dnd-kit/sortable": "npm:10.0.0"
