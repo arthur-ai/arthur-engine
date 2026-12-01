@@ -46,7 +46,18 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from enum import Enum
-from typing import Any, Callable, Iterator, Literal, Mapping, Protocol, Self
+from typing import (
+    Any,
+    Callable,
+    Collection,
+    Iterable,
+    Iterator,
+    Literal,
+    Mapping,
+    Protocol,
+    Self,
+    Sequence,
+)
 
 import arthur_client.api_bindings as api_bindings
 import duckdb
@@ -65,7 +76,14 @@ from arthur_common.models.connectors import (
 from arthur_common.models.schema_definitions import AGENTIC_TRACE_SCHEMA
 from arthur_common.tools.duckdb_data_loader import DuckDBOperator
 from duckdb import DuckDBPyConnection
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
 from arthur_client_support import (
     ONBOARDING_RESULT_API,
@@ -74,6 +92,7 @@ from arthur_client_support import (
 )
 from dataset_loader import DatasetLoader
 from job_executors.onboarding_evidence import (
+    RETRIEVAL_KINDS,
     TOOL_KINDS,
     Evidence,
     Labels,
@@ -214,6 +233,10 @@ class OnboardingAnalysisJobSpec(BaseModel):
     max_root_spans: int = Field(default=100_000, ge=1)
     max_spans: int = Field(default=10_000, ge=1)
     policies: list[OnboardingPolicy] = Field(default_factory=list)
+    # The attribute paths the Platform's eval catalog reads. The analysis counts, per
+    # span it reports, how many traces carry each; empty from a Platform that does not
+    # send them, and then nothing is counted.
+    eval_paths: list[str] = Field(default_factory=list)
 
     @field_validator("start_timestamp", "end_timestamp")
     @classmethod
@@ -307,6 +330,15 @@ class SkippedInsight(_EngineReport):
     reason: str
 
 
+class SpanPath(_EngineReport):
+    """On how many of the traces holding a span the first span of that name, which is
+    the one a transform reads, carries an attribute path."""
+
+    path: str
+    present: int
+    total: int
+
+
 class SpanProfile(_EngineReport):
     """A span name with its kind and its average place in a trace by start time (0
     for the first span), so the Platform can wire a transform to, say, the agent's
@@ -322,6 +354,25 @@ class SpanProfile(_EngineReport):
     # A retriever, or a tool labelled retrieval or web: reference material the answer
     # can be checked against, which hallucination and groundedness read.
     reference: bool = False
+    # Kind LLM, or a span of another kind whose attributes record a model call (a
+    # framework that records its model calls as CHAIN spans): what the trace checks and
+    # evals read. The Platform's catalog must read the same field.
+    model_call: bool = False
+    # Kind TOOL, or another kind the analysis found recording a tool step (an UNKNOWN
+    # span whose attributes name the tool): what tool selection reads.
+    tool_call: bool = False
+    # Per path the job spec named, how many of the traces holding the span carry it.
+    # None when the spec named none: the Platform then wires as before.
+    paths: list[SpanPath] | None = None
+
+    @model_serializer(mode="wrap")
+    def _no_paths_key_without_counts(self, handler: Any) -> Any:
+        # A Platform that sends no paths refuses any field it does not declare, a null
+        # one included: without counts, the key is left out.
+        data = handler(self)
+        if isinstance(data, dict) and data.get("paths") is None:
+            data.pop("paths", None)
+        return data
 
 
 class OnboardingReport(_EngineReport):
@@ -711,6 +762,7 @@ class OnboardingAnalysisExecutor:
                 strategy=reader_strategy(),
                 budget=reader_budget(),
             )
+            collector.eval_paths = tuple(spec.eval_paths)
             seen_names: set[str] = set()
             span_tally = SpanTally()
             calls_validate = False
@@ -797,6 +849,10 @@ class OnboardingAnalysisExecutor:
                 conn.execute(f"DROP TABLE IF EXISTS {TRACE_SUMMARY_TABLE}")
             span_names = sorted(seen_names)[:MAX_SPAN_NAMES]
             spans = span_tally.profile()
+            mark_model_calls(
+                spans, collector.model_call_names, set(collector.span_tools)
+            )
+            mark_paths(spans, collector.eval_paths, collector.path_counts)
             # The span kinds alone, until the tool labels say more.
             label_spans(spans, Labels())
 
@@ -929,7 +985,9 @@ class OnboardingAnalysisExecutor:
             # check to the spans the recommendation was made from.
             spans = spans if spans is not None else []
             label_spans(spans, labels, collector.span_tools)
-            gaps = span_gaps(spans, calls_validate)
+            gaps = span_gaps(spans, calls_validate, collector.model_call_outputs)
+            # Offered items some recent traces lack an input of: their reason says so.
+            notes = {k: v for k, v in input_check(spans)[1].items() if k not in gaps}
             facts = build_facts(ev, declared)
             facts += span_facts(spans, start=len(facts) + 1)
             progress.say(tools_line(ev))
@@ -1012,7 +1070,7 @@ class OnboardingAnalysisExecutor:
             SkippedInsight(kind=key, reason="analysis_could_not_run")
             for key in checked.missing
         ]
-        return _hybrid_findings(ev, card, checked, read_traces, gaps), skipped
+        return _hybrid_findings(ev, card, checked, read_traces, gaps, notes), skipped
 
     def _label_early(self, names: LabelInput) -> tuple[Labels, Calls] | None:
         """Labels for names a page brought, from a cached entry that labels
@@ -1401,6 +1459,12 @@ NO_RETRIEVAL_SPANS = (
     "Arthur couldn't find retrieved or looked-up material in this agent's traces"
 )
 NO_TOOL_SPANS = "Arthur couldn't find tool calls in this agent's traces"
+# Tool selection reads the tool calls a model call returned, which only an LLM span
+# records where the eval looks for them (its output messages).
+NO_READABLE_TOOL_CHOICE = (
+    "This agent's traces record its model calls as generic steps, so Arthur can't yet "
+    "read which tool the model chose"
+)
 # The catalog checks that, run as continuous evals, read the agent's LLM spans.
 _TRACE_CHECKS = (
     "guardrail.prompt_injection",
@@ -1432,14 +1496,164 @@ def label_spans(
         )
 
 
-def span_gaps(spans: list[SpanProfile], calls_validate: bool | None) -> dict[str, str]:
+def mark_paths(
+    spans: list[SpanProfile],
+    paths: Sequence[str],
+    counts: Mapping[tuple[str, str], list[int]],
+) -> None:
+    """Gives each span its path counts, when the job spec named paths."""
+    if not paths:
+        return
+    for s in spans:
+        s.paths = [
+            SpanPath(
+                path=p,
+                present=counts.get((s.name, p), [0, 0])[1],
+                total=counts.get((s.name, p), [0, 0])[0],
+            )
+            for p in paths
+        ]
+
+
+# What the Platform's eval catalog reads, item by item, so an item it would refuse is
+# unavailable here too.
+INPUT_PATH = "attributes.input.value"
+OUTPUT_PATH = "attributes.output.value"
+LLM_OUTPUT_MESSAGES_PATH = "attributes.llm.output_messages"
+RETRIEVED_DOCUMENTS_PATH = "attributes.retrieval.documents"
+MAX_OUTSIDE_SPANS = 5
+MAX_REFERENCE_SPANS = 3
+# The share of the traces holding a span that must carry a path for an item reading it
+# to be offered; the Platform's catalog uses the same bar.
+PATH_COVERAGE_BAR = 0.9
+Target = list[tuple[str, str]]  # (span name, path)
+
+
+def _busiest(spans: list[SpanProfile]) -> list[SpanProfile]:
+    return sorted(spans, key=lambda s: (-s.traces, s.name))
+
+
+def catalog_targets(spans: list[SpanProfile]) -> dict[str, list[Target]]:
+    """Per catalog item, the (span, path) pairs each of its continuous evals reads."""
+    llms = sorted(
+        (s for s in spans if s.kind == LLM_SPAN_KIND or s.model_call),
+        key=lambda s: (s.position, s.name),
+    )
+    if not llms:
+        return {}
+    first, last = llms[0].name, llms[-1].name
+    first_kind = next((s.name for s in llms if s.kind == LLM_SPAN_KIND), None)
+    outside = _busiest([s for s in spans if s.reaches_outside])[:MAX_OUTSIDE_SPANS]
+    reference = _busiest(
+        [s for s in spans if s.reference or s.kind == RETRIEVER_SPAN_KIND]
+    )[:MAX_REFERENCE_SPANS]
+    question, answer = (first, INPUT_PATH), (last, OUTPUT_PATH)
+    grounded = [
+        [
+            question,
+            (
+                s.name,
+                (
+                    RETRIEVED_DOCUMENTS_PATH
+                    if s.kind == RETRIEVER_SPAN_KIND
+                    else OUTPUT_PATH
+                ),
+            ),
+            answer,
+        ]
+        for s in reference
+    ]
+    tool_choice = (
+        [[(first_kind, INPUT_PATH), (first_kind, LLM_OUTPUT_MESSAGES_PATH)]]
+        if first_kind
+        else [[(first, INPUT_PATH), (first, OUTPUT_PATH)]]
+    )
+    return {
+        "guardrail.prompt_injection": [[question]]
+        + [[(s.name, OUTPUT_PATH)] for s in outside],
+        "guardrail.pii": [[question], [answer]],
+        "guardrail.toxicity": [[question], [answer]],
+        "guardrail.hallucination": grounded,
+        "eval.groundedness": grounded,
+        "eval.tool_selection": tool_choice,
+        "eval.goal_accuracy": [[question, answer]],
+        "eval.response_relevance": [[question, answer]],
+    }
+
+
+def input_check(spans: list[SpanProfile]) -> tuple[dict[str, str], dict[str, str]]:
+    """The items whose inputs too few traces carry, with the numbers, and the items
+    some traces lack an input of, with how many. A span without counts passes."""
+    by_name = {s.name: s for s in spans}
+    gaps: dict[str, str] = {}
+    notes: dict[str, str] = {}
+    for key, targets in catalog_targets(spans).items():
+        if not targets:
+            continue
+        kept, refused, partial = 0, [], []
+        for target in targets:
+            short, lacking = [], []
+            for name, path in target:
+                span = by_name.get(name)
+                counts = {p.path: p for p in span.paths or []} if span else {}
+                if path not in counts:
+                    continue
+                present, total = counts[path].present, counts[path].total
+                where = path.removeprefix("attributes.")
+                if total == 0 or present < PATH_COVERAGE_BAR * total:
+                    short.append(
+                        f"{where} is found on {present} of {total} recent traces with {name}"
+                    )
+                elif present < total:
+                    lacking.append(
+                        f"{total - present} of {total} recent traces lack {where} on "
+                        f"{name}; the eval records an error on those"
+                    )
+            if short:
+                refused.extend(short)
+            else:
+                kept += 1
+                partial.extend(lacking)
+        if not kept:
+            gaps[key] = "Arthur can't find what this check reads: " + "; ".join(
+                dict.fromkeys(refused)
+            )
+            continue
+        partial.extend(f"not wired where {r}" for r in refused)
+        if partial:
+            notes[key] = "; ".join(dict.fromkeys(partial))
+    return gaps, notes
+
+
+def mark_model_calls(
+    spans: list[SpanProfile],
+    names: set[str],
+    tool_names: Collection[str] = frozenset(),
+) -> None:
+    """Marks each span name that records model calls, LLM kind or not, and each that
+    records tool steps, TOOL kind or not. A retriever is reference material, not a tool
+    the model chose, so it never enables tool selection."""
+    for s in spans:
+        s.model_call = s.kind == LLM_SPAN_KIND or s.name in names
+        s.tool_call = s.kind == TOOL_SPAN_KIND or (
+            s.name in tool_names and s.kind not in RETRIEVAL_KINDS
+        )
+
+
+def span_gaps(
+    spans: list[SpanProfile],
+    calls_validate: bool | None,
+    model_call_outputs: Iterable[str] = (),
+) -> dict[str, str]:
     """The catalog items Create cannot wire to this agent's spans, with why. The same
     rules as the Platform's onboarding eval catalog, which builds the evals from these
     spans. The evals always read spans; a check reads them only as a continuous eval,
-    which it is when the agent does not call validate."""
-    has_llm = any(s.kind == LLM_SPAN_KIND for s in spans)
+    which it is when the agent does not call validate. `model_call_outputs` names the
+    model-call spans that carry an output value: tool selection reads the first model
+    call's output value when no model call is an LLM span."""
+    has_llm = any(s.kind == LLM_SPAN_KIND or s.model_call for s in spans)
     has_reference = any(s.reference for s in spans)
-    has_tool = any(s.kind == TOOL_SPAN_KIND for s in spans)
+    has_tool = any(s.kind == TOOL_SPAN_KIND or s.tool_call for s in spans)
     gaps: dict[str, str] = {}
     trace_checks = _TRACE_CHECKS if calls_validate is False else ()
     if not has_llm:
@@ -1452,16 +1666,28 @@ def span_gaps(spans: list[SpanProfile], calls_validate: bool | None) -> dict[str
             gaps["guardrail.hallucination"] = NO_RETRIEVAL_SPANS
     if not has_tool:
         gaps["eval.tool_selection"] = NO_TOOL_SPANS
+    elif not any(s.kind == LLM_SPAN_KIND for s in spans):
+        # The Platform's catalog picks the first model call by position, then name.
+        first = min(
+            (s for s in spans if s.model_call), key=lambda s: (s.position, s.name)
+        )
+        if first.name not in set(model_call_outputs):
+            gaps["eval.tool_selection"] = NO_READABLE_TOOL_CHOICE
+    # An item Create would wire but whose input too few traces carry.
+    for key, reason in input_check(spans)[0].items():
+        if key in gaps or (key.startswith("guardrail.") and key not in trace_checks):
+            continue
+        gaps[key] = reason
     return gaps
 
 
 def span_facts(spans: list[SpanProfile], start: int) -> list[Fact]:
     """The spans a check run on stored traces can read, as facts the recommendation may
     cite, numbered on from `start`."""
-    llm = [s.name for s in spans if s.kind == LLM_SPAN_KIND]
+    llm = [s.name for s in spans if s.kind == LLM_SPAN_KIND or s.model_call]
     reference = [s.name for s in spans if s.reference]
     outside = [s.name for s in spans if s.reaches_outside]
-    tools = [s.name for s in spans if s.kind == TOOL_SPAN_KIND]
+    tools = [s.name for s in spans if s.kind == TOOL_SPAN_KIND or s.tool_call]
     rows = [
         ("LLM span names a check on stored traces can read", llm),
         (
@@ -1579,6 +1805,7 @@ def _hybrid_findings(
     checked: Checked,
     read_traces: bool,
     gaps: dict[str, str] | None = None,
+    notes: dict[str, str] | None = None,
 ) -> list[Finding]:
     """The profile, a finding per catalog item, the cost note, and each policy matched."""
     n = ev.traces
@@ -1634,6 +1861,11 @@ def _hybrid_findings(
             detail = ALREADY_IN_ARTHUR if key in ev.rule_keys else ALREADY_DETAIL
         else:
             detail = shown(decision.reason)
+        note = None if gap or has else (notes or {}).get(key)
+        if note and detail:
+            # Kept within the detail's length: the note is cut before the reason is.
+            room = MAX_DETAIL_LENGTH - len(detail) - 3
+            detail = f"{detail} ({note[: max(room, 0)]})" if room > 20 else detail
         findings.append(
             Finding(
                 kind=key,

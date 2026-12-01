@@ -49,6 +49,7 @@ from job_executors.onboarding_evidence import (
     Labels,
     TraceRecord,
     declared_tools,
+    is_model_call,
     leaks,
     public_span_name,
     record_trace,
@@ -426,6 +427,10 @@ def _schema_tool(schema: Any) -> tuple[Optional[str], str]:
     return fn.get("name"), desc
 
 
+# The share of a span name's spans that must carry an input the eval reads.
+OUTPUT_VALUE_SHARE = 0.9
+
+
 class Collector:
     """What one pass over the pages keeps: a record of every trace (labels only), the
     declared material, the span kinds of each tool and, for allowlisted tasks, the text
@@ -447,6 +452,16 @@ class Collector:
         self.tool_kinds: dict[str, set[str]] = {}
         # The tools each span name records: one name (`mcp.call_tool`) can be many tools.
         self.span_tools: dict[str, set[str]] = {}
+        # Span names whose spans record a model call, whatever their kind.
+        self.model_call_names: set[str] = set()
+        # The attribute paths to count, and per (span name, path): [traces holding the
+        # span, of those whose first span of that name carries the path].
+        self.eval_paths: tuple[str, ...] = ()
+        self.path_counts: dict[tuple[str, str], list[int]] = {}
+        # Per model-call span name: [spans, spans with an output value]. A model call
+        # of another kind than LLM keeps the provider's response there, tool calls
+        # included, which is what tool selection reads on it.
+        self._model_call_outputs: dict[str, list[int]] = {}
         # For readers only: the arguments and results of a tool's first few calls.
         self.tool_calls: dict[str, list[str]] = {}
         self.texts: dict[str, str] = {}
@@ -465,8 +480,17 @@ class Collector:
             )
             in_check = self._in_check(spans)
             given = declared_tools(spans, self.read_raw)
+            if self.eval_paths:
+                self._count_paths(spans)
             for i, s in enumerate(spans):
-                tool = tool_identity(s, _attrs(self.read_raw(s.get("raw_data"))), given)
+                attrs = _attrs(self.read_raw(s.get("raw_data")))
+                tool = tool_identity(s, attrs, given)
+                if is_model_call(s, attrs):
+                    name = public_span_name(s.get("span_name") or "")
+                    self.model_call_names.add(name)
+                    seen = self._model_call_outputs.setdefault(name, [0, 0])
+                    seen[0] += 1
+                    seen[1] += _get(attrs, "output.value") not in (None, "")
                 self._declared_from(s, tool, requester, in_check[i])
                 if tool:
                     self.tool_kinds.setdefault(tool, set()).add(
@@ -481,6 +505,30 @@ class Collector:
             self.records.append(record)
             if self.keep_readers and self._could_pick(record):
                 self.texts[record.trace_id] = self._reader_text(spans)
+
+    def _count_paths(self, spans: list[Mapping[str, Any]]) -> None:
+        """For each span name in this trace, whether its first span carries each path:
+        a transform reads the first span of a name it finds."""
+        seen: set[str] = set()
+        for s in spans:
+            name = s.get("span_name") or ""
+            if not name or name in seen:
+                continue
+            seen.add(name)
+            raw = self.read_raw(s.get("raw_data"))
+            for path in self.eval_paths:
+                count = self.path_counts.setdefault((name, path), [0, 0])
+                count[0] += 1
+                count[1] += _get(raw, path) not in (None, "", [], {})
+
+    @property
+    def model_call_outputs(self) -> set[str]:
+        """Model-call span names whose spans nearly all carry an output value."""
+        return {
+            name
+            for name, (n, with_output) in self._model_call_outputs.items()
+            if n and with_output >= OUTPUT_VALUE_SHARE * n
+        }
 
     @property
     def guardrail_names(self) -> set[str]:
@@ -568,11 +616,14 @@ class Collector:
         name = tool or ""
         if tool:
             declared.tool_names.add(tool)
-        # A check's model call declares the check, not the agent.
-        if (kind != "LLM" and not tool) or in_check:
-            return
         attrs = _attrs(self.read_raw(s.get("raw_data")))
-        if kind == "LLM":
+        # A model call of any kind (a CHAIN span carrying llm.* attributes) declares
+        # what an LLM span does.
+        model_call = is_model_call(s, attrs)
+        # A check's model call declares the check, not the agent.
+        if (not model_call and not tool) or in_check:
+            return
+        if model_call:
             for message in _messages(_get(attrs, "llm.input_messages")):
                 content = _text(message.get("content")).strip()
                 if message.get("role") == "system" and content:

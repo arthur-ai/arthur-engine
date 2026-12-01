@@ -321,6 +321,39 @@ def brings_outside_content(label: "ToolLabel") -> bool:
     return label.reaches_outside == "yes" or label.family in ("web", "mcp_app")
 
 
+def is_model_call(s: Mapping[str, Any], attrs: Mapping[str, Any]) -> bool:
+    """Whether a span records a model call: kind LLM, or any kind whose attributes carry
+    what a model call records (a model name, token counts, input or output messages).
+    Some frameworks record their model calls as CHAIN or unmarked spans."""
+    if s.get("span_kind") == "LLM":
+        return True
+    # An embedding, retrieval or reranking step records token counts too, but it is not
+    # a model call the trace checks and evals read.
+    if s.get("span_kind") in RETRIEVAL_KINDS:
+        return False
+    llm = attrs.get("llm")
+    if isinstance(llm, dict) and any(
+        llm.get(k)
+        for k in (
+            "model_name",
+            "model",
+            "token_count",
+            "usage",
+            "input_messages",
+            "output_messages",
+        )
+    ):
+        return True
+    gen_ai = attrs.get("gen_ai")
+    if isinstance(gen_ai, dict) and (gen_ai.get("usage") or gen_ai.get("request")):
+        return True
+    # A model name with token usage beside it, in the span's metadata.
+    meta = attrs.get("metadata")
+    return (
+        isinstance(meta, dict) and bool(meta.get("model")) and bool(meta.get("usage"))
+    )
+
+
 def record_trace(
     trace_id: Any,
     session_id: str | None,
@@ -331,7 +364,8 @@ def record_trace(
     llm_starts: list[Any] = [
         s.get("start_time")
         for s in spans
-        if s.get("span_kind") == "LLM" and s.get("start_time") is not None
+        if s.get("start_time") is not None
+        and is_model_call(s, _attrs(read_raw(s.get("raw_data"))))
     ]
     last_llm = max(llm_starts) if llm_starts else None
     tools: set[str] = set()
@@ -345,7 +379,7 @@ def record_trace(
         kind = s.get("span_kind") or ""
         name = public_span_name(s.get("span_name") or "")
         attrs = _attrs(read_raw(s.get("raw_data")))
-        if kind == "LLM":
+        if is_model_call(s, attrs):
             llm = attrs.get("llm")
             model = llm.get("model_name") if isinstance(llm, dict) else None
             if model:

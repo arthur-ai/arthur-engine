@@ -209,3 +209,230 @@ def test_bringing_in_outside_text_is_not_the_same_as_reaching_outside() -> None:
     # A labeller that does not ask: reaching outside, or a web or connected-app tool.
     assert brings_outside_content(ToolLabel("web"))
     assert not brings_outside_content(ToolLabel("other"))
+
+
+def test_a_chain_span_that_records_a_model_call_is_one() -> None:
+    from job_executors.onboarding_analysis_executor import SpanProfile, mark_model_calls, span_gaps
+    from job_executors.onboarding_evidence import is_model_call
+
+    chain = {"span_kind": "CHAIN", "span_name": "llm.call"}
+    assert is_model_call(chain, {"llm": {"model_name": "gpt-4o-mini"}})
+    assert is_model_call(chain, {"llm": {"token_count": {"prompt": 10}}})
+    assert not is_model_call(chain, {"input": {"value": "x"}})
+    # Shapes frameworks record a model call under on a CHAIN span: llm.model and
+    # llm.usage; metadata model and usage.
+    assert is_model_call(chain, {"llm": {"model": "claude-sonnet-4-5", "usage": {"input_tokens": 9}}})
+    assert is_model_call(chain, {"metadata": {"model": "mistral-large-2411", "usage": {"prompt_tokens": 9}}})
+    assert not is_model_call(chain, {"metadata": {"model": "x"}})
+    assert not is_model_call(chain, {"llm": {"prompt_template": {"version": "v7"}}})
+    # An embedding step records token counts but is not a model call the checks read.
+    embedding = {"span_kind": "EMBEDDING", "span_name": "embed_query"}
+    assert not is_model_call(embedding, {"llm": {"token_count": {"total": 7}}})
+
+    spans = [SpanProfile(name="llm.call", kind="CHAIN", position=1.0, traces=10)]
+    assert span_gaps(spans, calls_validate=False)["guardrail.pii"]
+    mark_model_calls(spans, {"llm.call"})
+    assert "guardrail.pii" not in span_gaps(spans, calls_validate=False)
+    # An UNKNOWN span that records a tool step is what tool selection reads.
+    steps = spans + [SpanProfile(name="tool:get_shipment", kind="UNKNOWN", position=2.0, traces=10)]
+    mark_model_calls(steps, {"llm.call"})
+    assert span_gaps(steps, calls_validate=False)["eval.tool_selection"]
+    mark_model_calls(steps, {"llm.call"}, {"tool:get_shipment"})
+    # The tool step is found, but the model's tool choice is not where the eval reads
+    # it: the only model call is a CHAIN span.
+    from job_executors.onboarding_analysis_executor import NO_READABLE_TOOL_CHOICE
+
+    assert span_gaps(steps, calls_validate=False)["eval.tool_selection"] == NO_READABLE_TOOL_CHOICE
+
+
+def test_a_retriever_is_not_a_tool_call() -> None:
+    from job_executors.onboarding_analysis_executor import SpanProfile, mark_model_calls, span_gaps
+
+    # A retrieval agent: the retriever span is in the collector's tool spans (a
+    # retriever is a tool step for the labeller), but the model did not choose it.
+    spans = [
+        SpanProfile(name="pgvector_search", kind="RETRIEVER", position=2.0, traces=10),
+        SpanProfile(name="ChatModel", kind="LLM", position=5.0, traces=10),
+    ]
+    mark_model_calls(spans, set(), {"pgvector_search"})
+    assert not spans[0].tool_call
+    assert "eval.tool_selection" in span_gaps(spans, calls_validate=False)
+    # An untyped span that records a tool step still is one.
+    step = [SpanProfile(name="tool_call lookup", kind="UNKNOWN", position=1.0, traces=10)]
+    mark_model_calls(step, set(), {"tool_call lookup"})
+    assert step[0].tool_call
+
+
+def test_tool_selection_needs_a_model_call_recorded_as_an_llm_span() -> None:
+    from job_executors.onboarding_analysis_executor import (
+        NO_READABLE_TOOL_CHOICE,
+        SpanProfile,
+        mark_model_calls,
+        span_gaps,
+    )
+
+    # An agent whose model calls are CHAIN spans with the tool calls in their output,
+    # where the tool selection eval does not look.
+    spans = [
+        SpanProfile(name="call_mistral", kind="CHAIN", position=1.0, traces=10),
+        SpanProfile(name="lookup_aid", kind="TOOL", position=2.0, traces=10),
+    ]
+    mark_model_calls(spans, {"call_mistral"})
+    gaps = span_gaps(spans, calls_validate=False)
+    assert gaps["eval.tool_selection"] == NO_READABLE_TOOL_CHOICE
+    # The other checks and evals read the CHAIN span's input and output.
+    assert "eval.response_relevance" not in gaps and "guardrail.pii" not in gaps
+    # One LLM span is enough.
+    spans.append(SpanProfile(name="ChatOpenAI", kind="LLM", position=3.0, traces=10))
+    assert "eval.tool_selection" not in span_gaps(spans, calls_validate=False)
+
+
+def test_tool_selection_reads_a_chain_model_calls_output_value() -> None:
+    from job_executors.onboarding_analysis_executor import (
+        NO_READABLE_TOOL_CHOICE,
+        SpanProfile,
+        mark_model_calls,
+        span_gaps,
+    )
+    from job_executors.onboarding_hybrid import Collector
+
+    # An agent whose model calls are CHAIN spans: each has a metadata model and
+    # usage, no llm.* attributes, and the provider's response (tool calls included) in
+    # its output value.
+    call = {
+        "span_kind": "CHAIN",
+        "span_name": "call_mistral",
+        "raw_data": {
+            "attributes": {
+                "metadata": {"model": "mistral-large-2411", "usage": {"prompt_tokens": 9}},
+                "input": {"value": "Where is my refund?"},
+                "output": {"value": {"choices": [{"message": {"tool_calls": [{"function": {"name": "get_aid_status"}}]}}]}},
+            }
+        },
+    }
+    tool = {"span_kind": "TOOL", "span_name": "get_aid_status", "raw_data": {"attributes": {"tool": {"name": "get_aid_status"}}}}
+    c = Collector(lambda x: x, keep_readers=False)
+    c.add([(f"t{i}", None, None, [call, tool]) for i in range(10)])
+    assert c.model_call_outputs == {"call_mistral"}
+
+    spans = [
+        SpanProfile(name="call_mistral", kind="CHAIN", position=1.0, traces=10),
+        SpanProfile(name="get_aid_status", kind="TOOL", position=2.0, traces=10),
+    ]
+    mark_model_calls(spans, c.model_call_names)
+    assert "eval.tool_selection" not in span_gaps(spans, False, c.model_call_outputs)
+    # Without an output value on it, the model's tool choice cannot be read.
+    assert span_gaps(spans, False)["eval.tool_selection"] == NO_READABLE_TOOL_CHOICE
+    bare = {**call, "raw_data": {"attributes": {"metadata": call["raw_data"]["attributes"]["metadata"]}}}
+    c2 = Collector(lambda x: x, keep_readers=False)
+    c2.add([(f"t{i}", None, None, [bare, tool]) for i in range(10)])
+    assert c2.model_call_outputs == set()
+
+
+# -- inputs present before Create ------------------------------------------------
+
+EVAL_PATHS = (
+    "attributes.input.value",
+    "attributes.output.value",
+    "attributes.llm.output_messages",
+    "attributes.retrieval.documents",
+)
+
+
+def test_the_collector_counts_each_path_on_the_first_span_of_a_name() -> None:
+    from job_executors.onboarding_hybrid import Collector
+
+    def chat(out: object) -> dict:
+        attrs = {"input": {"value": "hi"}}
+        if out is not None:
+            attrs["output"] = {"value": out}
+        return {"span_kind": "LLM", "span_name": "chat", "raw_data": {"attributes": attrs}}
+
+    c = Collector(lambda x: x, keep_readers=False)
+    c.eval_paths = EVAL_PATHS
+    # Trace 2's first chat span has no output; its second one does not count.
+    c.add([("t1", None, None, [chat("a")]), ("t2", None, None, [chat(None), chat("b")]), ("t3", None, None, [chat("")])])
+    assert c.path_counts[("chat", "attributes.input.value")] == [3, 3]
+    assert c.path_counts[("chat", "attributes.output.value")] == [3, 1]
+    # Without paths in the spec, nothing is counted.
+    c2 = Collector(lambda x: x, keep_readers=False)
+    c2.add([("t1", None, None, [chat("a")])])
+    assert c2.path_counts == {}
+
+
+def _profiled(**counts: dict[str, tuple[int, int]]):
+    from job_executors.onboarding_analysis_executor import SpanProfile, mark_model_calls, mark_paths
+
+    spans = [
+        SpanProfile(name="chat", kind="LLM", position=0.0, traces=40),
+        SpanProfile(name="kb", kind="RETRIEVER", position=1.0, traces=40, reference=True),
+    ]
+    flat = {(name, path): [t, p] for name, paths in counts.items() for path, (p, t) in paths.items()}
+    mark_model_calls(spans, {"chat"})
+    mark_paths(spans, EVAL_PATHS, flat)
+    return spans
+
+
+def test_an_item_whose_input_too_few_traces_carry_is_unavailable_with_the_numbers() -> None:
+    from job_executors.onboarding_analysis_executor import span_gaps
+
+    spans = _profiled(
+        chat={"attributes.input.value": (40, 40), "attributes.output.value": (30, 40)},
+        kb={"attributes.retrieval.documents": (40, 40)},
+    )
+    gaps = span_gaps(spans, calls_validate=False)
+    assert gaps["eval.response_relevance"] == (
+        "Arthur can't find what this check reads: output.value is found on 30 of 40 "
+        "recent traces with chat"
+    )
+    assert "eval.groundedness" in gaps and "eval.goal_accuracy" in gaps
+    # The input half of PII still reads what it needs: offered, with a note.
+    assert "guardrail.pii" not in gaps
+    # An agent that calls validate gets the checks from validate, not from its spans.
+    assert "guardrail.pii" not in span_gaps(spans, calls_validate=True)
+
+
+def test_an_item_some_traces_lack_an_input_of_is_offered_and_says_how_many() -> None:
+    from job_executors.onboarding_analysis_executor import input_check, span_gaps
+
+    spans = _profiled(
+        chat={"attributes.input.value": (40, 40), "attributes.output.value": (38, 40)},
+        kb={"attributes.retrieval.documents": (40, 40)},
+    )
+    assert "eval.response_relevance" not in span_gaps(spans, calls_validate=False)
+    assert input_check(spans)[1]["eval.response_relevance"] == (
+        "2 of 40 recent traces lack output.value on chat; the eval records an error on those"
+    )
+
+
+def test_without_counts_nothing_changes() -> None:
+    from job_executors.onboarding_analysis_executor import SpanProfile, input_check, mark_paths, span_gaps
+
+    spans = [SpanProfile(name="chat", kind="LLM", position=0.0, traces=40, model_call=True)]
+    mark_paths(spans, (), {})
+    assert spans[0].paths is None
+    assert input_check(spans) == ({}, {})
+    assert "eval.response_relevance" not in span_gaps(spans, calls_validate=False)
+
+
+def test_a_partial_note_is_added_to_the_shown_reason() -> None:
+    from job_executors.onboarding_analysis_executor import _hybrid_findings
+    from job_executors.onboarding_evidence import Evidence
+    from job_executors.onboarding_hybrid import Card, Checked, ItemDecision
+
+    checked = Checked(
+        items={"eval.response_relevance": ItemDecision(key="eval.response_relevance", strength=2, reason="Customers ask it questions (F2).")},
+        policies=[],
+    )
+    note = "2 of 40 recent traces lack output.value on chat; the eval records an error on those"
+    f = {x.kind: x for x in _hybrid_findings(Evidence(traces=40), Card(), checked, False, {}, {"eval.response_relevance": note})}
+    assert f["eval.response_relevance"].detail == f"Customers ask it questions. ({note})"
+
+
+def test_a_report_without_counts_has_no_paths_key() -> None:
+    from job_executors.onboarding_analysis_executor import SpanPath, SpanProfile
+
+    bare = SpanProfile(name="chat", kind="LLM", position=0.0, traces=4)
+    assert "paths" not in bare.model_dump(mode="json")
+    counted = bare.model_copy(update={"paths": [SpanPath(path="attributes.input.value", present=3, total=4)]})
+    assert counted.model_dump(mode="json")["paths"] == [{"path": "attributes.input.value", "present": 3, "total": 4}]
