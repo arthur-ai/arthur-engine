@@ -4,10 +4,14 @@ from unittest.mock import patch
 
 import pytest
 
+from db_models.configuration_models import DatabaseApplicationConfiguration
+from schemas.enums import ApplicationConfigurations
 from tests.clients.base_test_client import (
     MASTER_KEY_AUTHORIZED_HEADERS,
     GenaiEngineTestClientBase,
+    override_get_db_session,
 )
+from tests.unit.currency_settings import make_currency_config
 from utils import utils
 
 
@@ -182,3 +186,64 @@ def test_display_settings_usd_needs_no_rate(client: GenaiEngineTestClientBase):
     assert response.json()["default_currency"] == "USD"
     assert response.json()["usd_exchange_rate"] == 1.0
     assert response.json()["exchange_rate_updated_at"] is None
+    assert response.json()["rate_status"] == "not_needed"
+
+
+def _forget_default_currency() -> None:
+    """Remove the saved currency, so the engine falls back to its env default again."""
+    db_session = override_get_db_session()
+    db_session.query(DatabaseApplicationConfiguration).filter(
+        DatabaseApplicationConfiguration.name
+        == ApplicationConfigurations.DEFAULT_CURRENCY
+    ).delete()
+    db_session.commit()
+
+
+@pytest.mark.unit_tests
+def test_default_currency_accepts_only_supported_currencies(
+    client: GenaiEngineTestClientBase,
+):
+    headers = {"Authorization": "Bearer admin_0"}
+    unconfigured = make_currency_config()
+    try:
+        with (
+            patch("routers.v2.system_management_routes.currency_config", unconfigured),
+            patch("schemas.internal_schemas.currency_config", unconfigured),
+        ):
+            rejected = client.update_configs(
+                {"default_currency": "XYZ"}, headers=headers
+            )
+            saved = client.update_configs({"default_currency": "EUR"}, headers=headers)
+            config = client.get_configs(headers=headers).json()
+
+        assert rejected.status_code == 400
+        assert saved.status_code == 200
+        assert config["default_currency"] == "EUR"
+        assert "EUR" in config["supported_currencies"]
+    finally:
+        _forget_default_currency()
+
+
+@pytest.mark.unit_tests
+def test_default_currency_follows_the_currencies_the_engine_offers(
+    client: GenaiEngineTestClientBase,
+):
+    """CURRENCY_SUPPORTED_CURRENCIES limits what admins can pick, not only what is fetched."""
+    headers = {"Authorization": "Bearer admin_0"}
+    config = make_currency_config(SUPPORTED_CURRENCIES=["EUR"])
+    try:
+        with (
+            patch("routers.v2.system_management_routes.currency_config", config),
+            patch("schemas.internal_schemas.currency_config", config),
+        ):
+            offered = client.get_configs(headers=headers).json()["supported_currencies"]
+            rejected = client.update_configs(
+                {"default_currency": "JPY"}, headers=headers
+            )
+            saved = client.update_configs({"default_currency": "EUR"}, headers=headers)
+
+        assert offered == ["USD", "EUR"]
+        assert rejected.status_code == 400
+        assert saved.status_code == 200
+    finally:
+        _forget_default_currency()
