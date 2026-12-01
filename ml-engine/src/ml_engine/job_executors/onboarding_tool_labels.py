@@ -259,8 +259,11 @@ def parse_labels(
         if name not in tools:
             failures.append((str(name)[:60], "unknown_tool"))
             continue
+        family = item.get("family")
         label = ToolLabel(
-            family=item.get("family"),
+            # A family the model could not tell is `other`, as `?` is in the compact
+            # reply; its answers still count. Any other family not in FAMILIES fails.
+            family="other" if family == "cannot_tell" else family,
             touches_people_data=item.get("touches_people_data"),
             changes_things=item.get("changes_things"),
             reaches_outside=item.get("reaches_outside"),
