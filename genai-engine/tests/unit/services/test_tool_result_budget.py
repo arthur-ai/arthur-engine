@@ -1,4 +1,5 @@
 import json
+from unittest.mock import patch
 
 import litellm
 import pytest
@@ -113,4 +114,36 @@ def test_result_is_also_capped_in_the_models_tokens():
 
     assert litellm.token_counter(model="gpt-4", text=content) <= 2_048
     assert content.startswith("HTTP 200\n[Response truncated")
+    assert NARROW_HINT in content
+
+
+@pytest.mark.unit_tests
+def test_token_cap_holds_when_tokens_cant_be_counted():
+    # Without a token count the UTF-8 size bounds the result: no token is under a byte
+    body = "🦄" * 4_906
+    budget = ToolResultBudget.for_model("gpt-4", 8_192)
+    with patch(
+        "services.chatbot.tool_result_budget.litellm.token_counter",
+        side_effect=ValueError("no tokenizer"),
+    ):
+        content = bound_tool_result(200, body, budget)
+
+    assert len(content.encode("utf-8")) <= 2_048
+    assert litellm.token_counter(model="gpt-4", text=content) <= 2_048
+
+
+@pytest.mark.unit_tests
+def test_token_cap_holds_when_shrinking_never_fits():
+    # A count that never fits exhausts the tries; the last result is still bounded
+    body = "🦄" * 4_906
+    budget = ToolResultBudget.for_model("gpt-4", 8_192)
+    with patch(
+        "services.chatbot.tool_result_budget.litellm.token_counter",
+        return_value=1_000_000,
+    ) as mock_counter:
+        content = bound_tool_result(200, body, budget)
+
+    # five tries, then the final count
+    assert mock_counter.call_count == 6
+    assert len(content.encode("utf-8")) <= 2_048
     assert NARROW_HINT in content

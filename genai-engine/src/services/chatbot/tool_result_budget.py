@@ -88,20 +88,26 @@ def bound_tool_result(
         return content
     for _ in range(_TOKEN_FIT_ATTEMPTS):
         tokens = _count_tokens(budget.model_name, content)
-        if tokens is None or tokens <= budget.max_tokens:
+        if tokens <= budget.max_tokens:
             return content
         # Shrink in proportion, with a margin: a smaller preview's mix of text differs
         max_chars = int(len(content) * budget.max_tokens / tokens * 0.9)
         content = _bound_chars(status_code, body, max_chars)
-    return content
+    if _count_tokens(budget.model_name, content) <= budget.max_tokens:
+        return content
+    # Still over: bound the UTF-8 size instead. At most 4 bytes per character keeps
+    # the result within max_tokens bytes, and so within max_tokens tokens.
+    return _bound_chars(status_code, body, budget.max_tokens // 4)
 
 
-def _count_tokens(model_name: str, text: str) -> Optional[int]:
+def _count_tokens(model_name: str, text: str) -> int:
     try:
         return int(litellm.token_counter(model=model_name, text=text))
     except Exception as e:
         logger.warning("Could not count tokens for %s: %s", model_name, e)
-        return None
+        # A byte-level BPE token covers at least one byte, so the UTF-8 size is
+        # never below the token count
+        return len(text.encode("utf-8"))
 
 
 def _bound_chars(status_code: int, body: str, max_chars: int) -> str:
