@@ -314,12 +314,13 @@ probes:
 ###################################
 # Google credentials for a Vertex AI model provider saved without a key file: GenAI Engine
 # falls back to these default credentials. Replaces gcpDiscoveryConfig, which is
-# deprecated but still read when gcpCredentials is not set.
+# deprecated but still read whenever gcpCredentials.isEnabled is not true:
+# set both isEnabled flags to false to turn GCP credentials off.
 gcpCredentials:
   isEnabled: false
   # Google Cloud project ID for Vertex AI integration
   # googleCloudProject: ""
   # (Optional) Google Cloud region/location
   # googleCloudLocation: ""
-  # (Optional) Name of the K8s secret containing the GCP service account JSON key
+  # (Required when isEnabled is true) Name of the K8s secret containing the GCP service account JSON key
   # googleCredentialsSecretName: ""

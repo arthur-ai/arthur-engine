@@ -589,12 +589,20 @@
                 },
                 "googleCredentialsSecretName": {
                     "type": "string",
-                    "description": "Name of the K8s secret containing the GCP service account JSON key"
+                    "description": "Name of the K8s secret containing the GCP service account JSON key. Required when isEnabled is true."
                 }
+            },
+            "if": {
+                "properties": {"isEnabled": {"const": true}},
+                "required": ["isEnabled"]
+            },
+            "then": {
+                "required": ["googleCredentialsSecretName"],
+                "properties": {"googleCredentialsSecretName": {"minLength": 1}}
             }
         },
         "gcpDiscoveryConfig": {
-            "description": "Deprecated: use gcpCredentials. Still read when gcpCredentials is not set.",
+            "description": "Deprecated: use gcpCredentials. Read whenever gcpCredentials.isEnabled is not true, so set both isEnabled flags to false to turn GCP credentials off.",
             "type": "object",
             "properties": {
                 "isEnabled": {
@@ -611,8 +619,16 @@
                 },
                 "googleCredentialsSecretName": {
                     "type": "string",
-                    "description": "Name of the K8s secret containing the GCP service account JSON key"
+                    "description": "Name of the K8s secret containing the GCP service account JSON key. Required when isEnabled is true."
                 }
+            },
+            "if": {
+                "properties": {"isEnabled": {"const": true}},
+                "required": ["isEnabled"]
+            },
+            "then": {
+                "required": ["googleCredentialsSecretName"],
+                "properties": {"googleCredentialsSecretName": {"minLength": 1}}
             }
         }
     },
