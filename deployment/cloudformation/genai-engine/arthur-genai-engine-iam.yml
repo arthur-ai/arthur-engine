@@ -65,6 +65,9 @@ Conditions:
   CreateGenaiEngineAuthSecrets: !Not [ !Equals [ !Join [ ",", !Ref GenaiEngineAuthSecretArns ], '' ] ]
   UseInternalModelRepository: !Equals [ !Ref GenaiEngineUseInternalModelRepository, 'true' ]
   EnableDBIAMAuth: !Equals [ !Ref GenaiEngineDBIAMAuthEnabled, 'true' ]
+  AttachDBIAMAuthPolicy: !And
+    - !Condition CreateGenaiEngineTaskRole
+    - !Condition EnableDBIAMAuth
   CreateTaskRoleWithModelAccess: !And
     - !Condition CreateGenaiEngineTaskRole
     - !Condition UseInternalModelRepository
@@ -101,18 +104,25 @@ Resources:
                     - !Sub "arn:aws:s3:::${ArthurResourceNamespace}-genai-engine-models${ArthurResourceNameSuffix}-${AWS::AccountId}"
                     - !Sub "arn:aws:s3:::${ArthurResourceNamespace}-genai-engine-models${ArthurResourceNameSuffix}-${AWS::AccountId}/*"
           - !Ref AWS::NoValue
-        # Sign in to the database as this one user with an IAM token. The resource ID, not the
-        # cluster identifier, names the database in the ARN.
-        - !If
-          - EnableDBIAMAuth
-          - PolicyName: !Sub "${ArthurResourceNamespace}-genai-engine-rds-connect${ArthurResourceNameSuffix}"
-            PolicyDocument:
-              Version: '2012-10-17'
-              Statement:
-                - Effect: Allow
-                  Action: 'rds-db:connect'
-                  Resource: !Sub "arn:${AWS::Partition}:rds-db:${AWS::Region}:${AWS::AccountId}:dbuser:${GenaiEngineDBResourceId}/${GenaiEngineDBIAMAuthUsername}"
-          - !Ref AWS::NoValue
+
+  # Sign in to the database as this one user with an IAM token. The resource ID, not the
+  # cluster identifier, names the database in the ARN.
+  # A resource of its own, not an inline policy of the role: when the flag is turned off, the
+  # stack then removes it in its cleanup phase, after the tasks that sign in with IAM tokens
+  # have been replaced. Inline, it went first, and those tasks could open no new connections.
+  GenaiEngineTaskRoleDBConnectPolicy:
+    Type: AWS::IAM::Policy
+    Condition: AttachDBIAMAuthPolicy
+    Properties:
+      PolicyName: !Sub "${ArthurResourceNamespace}-genai-engine-rds-connect${ArthurResourceNameSuffix}"
+      Roles:
+        - !Ref GenaiEngineTaskRole
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: 'rds-db:connect'
+            Resource: !Sub "arn:${AWS::Partition}:rds-db:${AWS::Region}:${AWS::AccountId}:dbuser:${GenaiEngineDBResourceId}/${GenaiEngineDBIAMAuthUsername}"
 
   # Model Upload Task Role - for uploading models to S3
   GenaiEngineModelUploadTaskRole:
