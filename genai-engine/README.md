@@ -31,6 +31,7 @@ The GenAI Engine (formerly known as Arthur Shield) is **a tool for evaluating an
   - [Performance Tests](#performance-tests)
   - [Generate Changelog](#generate-changelog)
   - [Running the engine with the guardrail feature disabled](#running-the-engine-with-the-guardrail-feature-disabled)
+  - [LLM prices and running the engine air-gapped](#llm-prices-and-running-the-engine-air-gapped)
 
 ## Getting Started
 
@@ -50,8 +51,7 @@ Note: The GenAI Engine is currently limited to providing you with the guardrail 
 4. Provide `/docs` the access to use the API endpoints by entering your new API key, via the "Authorize" button, located at the top right of the page
 5. Create a new task (use case/LLM application) by expanding the `POST /api/v2/task` endpoint on the `/docs` page. Click on "Try it out", provide a task name, and click "Execute".
 6. Configure evaluation rules in the newly created task with the `POST /api/v2/tasks/{task_id}/rules` endpoint
-7. Run LLM prompt and generated response evaluations by using the "Task Based Validation" endpoints. For the response validation endpoint, "context" must be provided for the hallucination rule if it's enabled. Hallucinations are generated responses characterized as incorrect or unfaithful responses given a user input and source knowledge (context). The context is often the Retrieval-Augmented Generation(RAG) data from your LLM application.
-8. Try the default rules, which are global rules that are automatically applied to every task
+7. Run LLM prompt and generated response evaluations by using the task endpoints under the "Validation" section (`POST /api/v2/tasks/{task_id}/validate_prompt` and `POST /api/v2/tasks/{task_id}/validate_response/{inference_id}`). For the response validation endpoint, "context" must be provided for the hallucination rule if it's enabled. Hallucinations are generated responses characterized as incorrect or unfaithful responses given a user input and source knowledge (context). The context is often the Retrieval-Augmented Generation(RAG) data from your LLM application.
 
 ![Arthur GenAI Engine API](../docs/images/arthur-genai-api.png)
 
@@ -66,6 +66,8 @@ For more information, refer to the [User Guide](https://shield.docs.arthur.ai).
 
 - [User Guide](https://shield.docs.arthur.ai)
 - API Documentation - (`/docs` on your GenAI Engine instance)
+- [PostgreSQL connection settings](docs/postgres-connection.md) - the `POSTGRES_*` variables, and how to write a user or password with special characters
+- [RDS IAM database authentication](docs/rds-iam-auth.md) - sign in to RDS or Aurora PostgreSQL without a database password
 
 ## Multi-tenancy
 
@@ -376,3 +378,13 @@ If you are not using the guardrail feature, you can skip the model loading proce
 ```
 GENAI_ENGINE_SKIP_MODEL_LOADING=true
 ```
+
+## LLM prices and running the engine air-gapped
+The engine prices LLM token usage (trace cost, eval and experiment spend) with LiteLLM's model price list. It downloads the latest list from `raw.githubusercontent.com` at startup and again every 8 hours, so new models and price changes are picked up without a restart. A download that fails or returns an invalid list is logged as a warning and the prices already loaded stay in use.
+
+An air-gapped engine cannot reach that URL. It still works, using the price list bundled in the image, but it attempts the download at startup and on every refresh. Set either of these environment variables to use the bundled list without any download attempt:
+```
+LITELLM_LOCAL_MODEL_COST_MAP=true
+LITELLM_OFFLINE_MODE=true
+```
+`LITELLM_LOCAL_MODEL_COST_MAP` covers the price list only; `LITELLM_OFFLINE_MODE` also stops LiteLLM's other downloads, such as the Cohere and Llama tokenizers from Hugging Face, so token counts the engine has to estimate for those models use tiktoken. Prices and the list of known models are then those of the engine version you run, and change when you upgrade. The Helm chart sets both with `genaiEngineLiteLLMOfflineMode: true`, and the CloudFormation templates set both when `GenaiEngineUseInternalModelRepository` (airgapped mode) is `true`.

@@ -13,15 +13,18 @@ from typing import Any
 
 import pytest
 
-from discovery import source_connectors
+from discovery import standalone_connectors
 from discovery.cloud.gcp_vertex.connector import settings_from
 from discovery.endpoint.jamf.connector import _settings_from as jamf_settings_from
 from standalone.discovery_config import (
     DISCOVERY_CONFIG_ENV_VAR,
     StandaloneConfigError,
+    config_fingerprint,
     load_config,
     standalone_config_path,
 )
+from standalone.sinks.csv_file import CsvDestination
+from standalone.sinks.siem.elasticsearch import ElasticsearchDestination
 from standalone.sinks.siem.splunk_hec import SplunkHecDestination
 from standalone.sinks.webhook import WebhookDestination
 
@@ -263,14 +266,35 @@ def test_an_unknown_vendor_is_refused(tmp_path: Path) -> None:
     assert "sources.0.vendor" in load_error(tmp_path, text)
 
 
+def test_a_local_source_loads(tmp_path: Path) -> None:
+    """`local` has no Platform vendor, so the file accepts it beside the Platform's."""
+    sources = """\
+sources:
+  - name: this-machine
+    vendor: local
+    fields:
+      - {key: inventory_dir, value: /etc/deckard/local-scan}
+    configs:
+      - {name: inventory, query: "", query_language: none, lookback_window_seconds: 0}
+"""
+    config = load_config(write(tmp_path, minimal(sources=sources)))
+
+    assert config is not None
+    [scan] = config.scans()
+    assert scan.config.vendor == "local"
+    assert scan.source_fields == {"inventory_dir": "/etc/deckard/local-scan"}
+    assert scan.credentials == {}
+    assert scan.lookback_hours == 0
+
+
 @pytest.fixture
 def undeclared_connector(monkeypatch: pytest.MonkeyPatch) -> None:
     class Undeclared:
         pass
 
-    connectors = {**source_connectors(), "microsoft_sentinel": Undeclared}
+    connectors = {**standalone_connectors(), "microsoft_sentinel": Undeclared}
     monkeypatch.setattr(
-        "standalone.discovery_config.source_connectors",
+        "standalone.discovery_config.standalone_connectors",
         lambda: connectors,
     )
 
@@ -284,15 +308,16 @@ def test_a_connector_that_does_not_declare_secrets_is_refused(tmp_path: Path) ->
 
 def test_every_registered_connector_declares_its_secrets() -> None:
     """Without it a connector can only be scanned via the Platform."""
-    for vendor, connector in source_connectors().items():
+    for vendor, connector in standalone_connectors().items():
         assert isinstance(
-            getattr(connector, "SENSITIVE_FIELDS", None), frozenset
+            getattr(connector, "SENSITIVE_FIELDS", None),
+            frozenset,
         ), vendor
 
 
 def test_an_unknown_query_language_is_refused(tmp_path: Path) -> None:
     text = minimal(
-        sources=VERTEX_SOURCE.replace("query_language: none", "query_language: sql")
+        sources=VERTEX_SOURCE.replace("query_language: none", "query_language: sql"),
     )
 
     assert "query_language must be one of" in load_error(tmp_path, text)
@@ -482,6 +507,62 @@ def test_a_misspelt_destination_key_is_refused(tmp_path: Path) -> None:
     assert "tokne" in message and "token" in message
 
 
+def test_an_elasticsearch_destination_reads_its_key_from_a_file(
+    tmp_path: Path,
+) -> None:
+    write(tmp_path, "es-api-key-value-0005\n", "secrets/es-key")
+    text = minimal(
+        destination=textwrap.dedent(
+            """\
+            destination:
+              type: elasticsearch
+              url: https://es.example.com:9243
+              api_key: {file: secrets/es-key}
+            """,
+        ),
+    )
+
+    config = load_config(write(tmp_path, text))
+
+    assert config is not None
+    assert isinstance(config.destination, ElasticsearchDestination)
+    assert config.destination.api_key is not None
+    assert config.destination.api_key.get_secret_value() == "es-api-key-value-0005"
+
+
+def test_a_csv_destination_path_resolves_beside_the_config(tmp_path: Path) -> None:
+    text = minimal(
+        destination=textwrap.dedent(
+            """\
+            destination:
+              type: csv
+              path: output/agents.csv
+            """,
+        ),
+    )
+
+    config = load_config(write(tmp_path, text))
+
+    assert config is not None
+    assert isinstance(config.destination, CsvDestination)
+    assert config.destination.path == str(tmp_path / "output" / "agents.csv")
+
+
+def test_a_csv_destination_takes_no_http_settings(tmp_path: Path) -> None:
+    text = minimal(
+        destination=textwrap.dedent(
+            """\
+            destination:
+              type: csv
+              path: /var/lib/arthur/discovery/agents.csv
+              url: https://hooks.example.com/ingest
+            """,
+        ),
+    )
+
+    assert "url" in load_error(tmp_path, text)
+
+
 @pytest.mark.parametrize("allow", [False, True])
 def test_http_destination_needs_an_explicit_opt_in(
     tmp_path: Path,
@@ -517,6 +598,8 @@ def test_http_destination_needs_an_explicit_opt_in(
         ('"3600"', None),  # a string with no unit is ambiguous
         ("6 hours", None),
         ("30s", None),  # under the minimum
+        ("99999999999d", None),  # past what a timedelta holds
+        ("1.0e+300", None),  # a YAML float of seconds, as large
     ],
 )
 def test_interval_formats(
@@ -656,4 +739,40 @@ def test_a_vendor_the_platform_added_after_the_first_release_loads(
         """,
     )
     config = load_config(write(tmp_path, minimal(sources=sources)))
-    assert [s.vendor.value for s in config.sources] == [vendor]
+    assert [s.vendor for s in config.sources] == [vendor]
+
+
+def test_an_elasticsearch_credential_error_never_quotes_the_password(
+    tmp_path: Path,
+) -> None:
+    text = minimal(
+        destination=textwrap.dedent(
+            """\
+            destination:
+              type: elasticsearch
+              url: https://es.example.com:9243
+              api_key: es-api-key-value-0005
+              username: arthur
+              password: es-passw0rd-value-0003
+            """,
+        ),
+    )
+
+    message = load_error(tmp_path, text)
+
+    assert "not both" in message
+    assert "es-passw0rd-value-0003" not in message
+    assert "es-api-key-value-0005" not in message
+
+
+def test_an_alias_that_contains_itself_is_refused(tmp_path: Path) -> None:
+    text = "version: 1\nsources: &a [*a]\n"
+
+    assert "alias that contains itself" in load_error(tmp_path, text)
+    assert config_fingerprint(tmp_path / "discovery.yaml")
+
+
+def test_an_alias_used_twice_is_not_a_self_reference(tmp_path: Path) -> None:
+    text = minimal(sources=VERTEX_SOURCE + "x-again: &f {a: 1}\nx-more: *f\n")
+
+    assert "contains itself" not in load_error(tmp_path, text)

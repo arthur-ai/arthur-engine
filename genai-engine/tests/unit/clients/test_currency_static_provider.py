@@ -1,40 +1,35 @@
-from types import SimpleNamespace
-
 import pytest
 
 from clients.currency.static_provider import StaticCurrencyRateProvider
+from tests.unit.currency_settings import make_currency_config
 
 
-def _config(
-    default_currency: str = "EUR",
-    exchange_rate: float = 0.92,
-) -> SimpleNamespace:
-    return SimpleNamespace(
-        DEFAULT_CURRENCY=default_currency,
-        CURRENCY_EXCHANGE_RATE=exchange_rate,
-    )
+def _provider(**settings: object) -> StaticCurrencyRateProvider:
+    return StaticCurrencyRateProvider(config=make_currency_config(**settings))
 
 
 @pytest.mark.unit_tests
 def test_static_provider_fetch_rates_returns_usd_and_default_currency():
-    config = _config(default_currency="EUR", exchange_rate=0.92)
-    provider = StaticCurrencyRateProvider(config=config)
-    rates = provider.fetch_rates("USD")
-    assert rates == {"USD": 1.0, "EUR": 0.92}
+    provider = _provider(DEFAULT_CURRENCY="EUR", CURRENCY_EXCHANGE_RATE=0.92)
+    assert provider.fetch_rates("USD") == {"USD": 1.0, "EUR": 0.92}
 
 
 @pytest.mark.unit_tests
 def test_static_provider_fetch_rates_skips_default_when_usd():
-    config = _config(default_currency="USD", exchange_rate=1.0)
-    provider = StaticCurrencyRateProvider(config=config)
-    rates = provider.fetch_rates("USD")
-    assert rates == {"USD": 1.0}
+    provider = _provider(DEFAULT_CURRENCY="USD", CURRENCY_EXCHANGE_RATE=1.0)
+    assert provider.fetch_rates("USD") == {"USD": 1.0}
 
 
 @pytest.mark.unit_tests
-def test_static_provider_fetch_rates_respects_exchange_rate():
-    config = _config(default_currency="GBP", exchange_rate=0.79)
-    provider = StaticCurrencyRateProvider(config=config)
-    rates = provider.fetch_rates("USD")
-    assert rates["GBP"] == 0.79
-    assert rates["USD"] == 1.0
+def test_static_provider_returns_every_rate_the_deployment_sets():
+    provider = _provider(
+        DEFAULT_CURRENCY="GBP",
+        CURRENCY_EXCHANGE_RATE=0.79,
+        USD_RATES={"EUR": 0.92, "JPY": 150.0},
+    )
+    assert provider.fetch_rates("USD") == {
+        "USD": 1.0,
+        "EUR": 0.92,
+        "JPY": 150.0,
+        "GBP": 0.79,
+    }

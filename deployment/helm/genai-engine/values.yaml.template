@@ -192,7 +192,7 @@ ingress:
 ## Advanced - GenAI Engine
 ###################################
 # GenAI Engine version
-genaiEngineVersion: '2.1.1048'
+genaiEngineVersion: '2.1.1156'
 # Max number of tokens GenAI Engine can process against LLM for hallucination data checks
 genaiEngineHallucinationCheckMaxTokenLimit: 3000
 # Max number of tokens GenAI Engine can process against LLM for sensitive data checks
@@ -284,6 +284,18 @@ modelPVC:
   # Must be read-write: the HuggingFace loaders write .lock/cache files under the mount even in
   # offline mode, so a read-only mount fails with "[Errno 30] Read-only file system".
   readOnly: false
+
+###################################
+## Advanced - LLM price list: online (GitHub) vs offline (bundled in the image)
+###################################
+# GenAI Engine prices LLM token usage with LiteLLM's model price list:
+#   false (default) -> ONLINE. The list is downloaded from raw.githubusercontent.com at startup
+#                      and every 8 hours, so new models and price changes arrive without an upgrade.
+#   true            -> OFFLINE, for air-gapped clusters. The engine uses the list bundled in its
+#                      image and never attempts the download; prices are those of the engine
+#                      version. The chart sets LITELLM_OFFLINE_MODE + LITELLM_LOCAL_MODEL_COST_MAP;
+#                      offline mode also skips LiteLLM's tokenizer downloads from Hugging Face.
+genaiEngineLiteLLMOfflineMode: false
 
 ###################################
 ## Advanced - Health probes

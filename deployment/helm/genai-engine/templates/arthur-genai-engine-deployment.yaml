@@ -192,6 +192,12 @@ spec:
             - name: HF_HUB_OFFLINE
               value: "1"
             {{- end }}
+            {{- if .Values.genaiEngineLiteLLMOfflineMode }}
+            - name: LITELLM_OFFLINE_MODE
+              value: "true"
+            - name: LITELLM_LOCAL_MODEL_COST_MAP
+              value: "true"
+            {{- end }}
             {{- if $gcp.isEnabled }}
             - name: GOOGLE_CLOUD_PROJECT
               value: {{ $gcp.googleCloudProject | quote }}
