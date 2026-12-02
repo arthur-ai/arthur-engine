@@ -65,6 +65,8 @@ For more information, refer to the [User Guide](https://shield.docs.arthur.ai).
 
 - [User Guide](https://shield.docs.arthur.ai)
 - API Documentation - (`/docs` on your GenAI Engine instance)
+- [PostgreSQL connection settings](docs/postgres-connection.md) - the `POSTGRES_*` variables, and how to write a user or password with special characters
+- [RDS IAM database authentication](docs/rds-iam-auth.md) - sign in to RDS or Aurora PostgreSQL without a database password
 
 ## Multi-tenancy
 
