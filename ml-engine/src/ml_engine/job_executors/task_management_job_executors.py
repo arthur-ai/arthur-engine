@@ -1,7 +1,7 @@
 import json
 import logging
 from dataclasses import dataclass, field
-from typing import Any, Tuple
+from typing import Any, Collection, Tuple
 
 import arthur_client
 import genai_client.exceptions
@@ -368,8 +368,10 @@ class _TaskRuleAdder:
     """Adds rules to a task idempotently, keyed by rule name, then by rule type.
 
     A requested rule whose name and definition match a task rule already on the
-    task is skipped, so the same job can run twice. The same name with a different
-    definition is a conflict for that rule only: the other rules are still added,
+    task is skipped, so the same job can run twice. A name may be on the task more
+    than once, from runs that added it twice: any rule of the name with the
+    definition will do, one switched on preferred. The name with only other
+    definitions is a conflict for that rule only: the other rules are still added,
     and the conflicting names are returned in the outcome for the caller to report.
 
     With no task rule of its name, a task rule of the same type stands in for the
@@ -393,25 +395,43 @@ class _TaskRuleAdder:
         task_id: str,
         rules_to_add: list[NewRuleRequest],
         rollback_on_failure: bool = True,
+        rule_ids_switched_off_or_removed: Collection[str] = (),
+        rule_ids_switched_on: Collection[str] = (),
     ) -> RuleApplyOutcome:
-        # default rules are not the task's own, so a task rule may share their name
-        existing_rules = {
-            rule.name: rule
+        # default rules are not the task's own, so a task rule may share their name.
+        # Rules the caller switches off or removes after this are not counted as
+        # there, and those it switches on count as on
+        task_rules = [
+            (
+                rule.model_copy(update={"enabled": True})
+                if rule.id in rule_ids_switched_on
+                else rule
+            )
             for rule in self.connector.read_task(task_id=task_id).rules
             if rule.scope == RuleScope.TASK
-        }
+            and rule.id not in rule_ids_switched_off_or_removed
+        ]
         outcome = RuleApplyOutcome()
         created_rules = []
         reenabled_rules = []
         try:
             for rule in rules_to_add:
-                existing_rule = existing_rules.get(rule.name)
-                by_type = existing_rule is None
+                same_name = [r for r in task_rules if r.name == rule.name]
+                by_type = not same_name
                 if by_type:
-                    existing_rule = self._rule_of_the_same_type(
-                        rule,
-                        list(existing_rules.values()),
+                    existing_rule = self._rule_of_the_same_type(rule, task_rules)
+                else:
+                    existing_rule = self._prefer_enabled(
+                        [r for r in same_name if self._same_definition(rule, r)],
                     )
+                if existing_rule is None and not by_type:
+                    self.logger.error(
+                        f"Rule {rule.name} is already on the task with a different "
+                        f"definition (rule id "
+                        f"{', '.join(str(r.id) for r in same_name)}), not adding it",
+                    )
+                    outcome.conflicts.append(rule.name)
+                    continue
                 if existing_rule is not None:
                     # names the rule standing in for it, or gives its id
                     where, rule_id = (
@@ -423,13 +443,7 @@ class _TaskRuleAdder:
                         if by_type
                         else ("", f" (rule id {existing_rule.id})")
                     )
-                    if not by_type and not self._same_definition(rule, existing_rule):
-                        self.logger.error(
-                            f"Rule {rule.name} is already on the task with a different "
-                            f"definition (rule id {existing_rule.id}), not adding it",
-                        )
-                        outcome.conflicts.append(rule.name)
-                    elif existing_rule.enabled is not False:
+                    if existing_rule.enabled is not False:
                         self.logger.info(
                             f"Rule {rule.name} is already on the task{where}, skipping",
                         )
@@ -451,9 +465,14 @@ class _TaskRuleAdder:
                             rule_id=str(existing_rule.id),
                         )
                         reenabled_rules.append(existing_rule)
-                        existing_rules[existing_rule.name] = existing_rule.model_copy(
-                            update={"enabled": True},
-                        )
+                        task_rules = [
+                            (
+                                r.model_copy(update={"enabled": True})
+                                if r.id == existing_rule.id
+                                else r
+                            )
+                            for r in task_rules
+                        ]
                         outcome.reenabled.append(rule.name)
                         self.logger.info(f"Rule {rule.name} re-enabled")
                     continue
@@ -463,7 +482,7 @@ class _TaskRuleAdder:
                     new_rule=rule,
                 )
                 created_rules.append(rule_resp)
-                existing_rules[rule.name] = rule_resp
+                task_rules.append(rule_resp)
                 outcome.added.append(rule.name)
                 self.logger.info(f"Rule {rule.name} added")
         except Exception:
@@ -508,9 +527,13 @@ class _TaskRuleAdder:
             and (rule.apply_to_response or not requested.apply_to_response)
             and cls._same_config(requested, rule)
         ]
+        return cls._prefer_enabled(standing_in)
+
+    @staticmethod
+    def _prefer_enabled(rules: list[RuleResponse]) -> RuleResponse | None:
         return next(
-            (rule for rule in standing_in if rule.enabled is not False),
-            next(iter(standing_in), None),
+            (rule for rule in rules if rule.enabled is not False),
+            next(iter(rules), None),
         )
 
     @classmethod
@@ -1065,7 +1088,9 @@ class UpdateTaskJobExecutor(TaskManagementJobExecutor):
         # added twice; if any fail to add, rollback ones that were already
         # created so we leave the task how we found it. A name conflict is not a
         # failure to add: the other rules stay, and the job fails at the end. So is a
-        # rule found switched off and left off.
+        # rule found switched off and left off. They are matched against the task as
+        # the steps below leave it: the Platform sends an edit as the old rule to
+        # archive and the new one to add
         rules_outcome = RuleApplyOutcome()
         if job_spec.rules_to_add:
             rule_adder = _TaskRuleAdder(connector=connector, logger=self.logger)
@@ -1073,6 +1098,13 @@ class UpdateTaskJobExecutor(TaskManagementJobExecutor):
                 task_id=task_id,
                 rules_to_add=job_spec.rules_to_add,
                 rollback_on_failure=True,
+                rule_ids_switched_off_or_removed={
+                    str(rule_id)
+                    for rule_id in job_spec.rules_to_disable + job_spec.rules_to_archive
+                },
+                rule_ids_switched_on={
+                    str(rule_id) for rule_id in job_spec.rules_to_enable
+                },
             )
 
         # the below steps should never fail unless the Shield API is down

@@ -10,6 +10,7 @@ import uuid
 from typing import Any
 from unittest.mock import MagicMock
 
+import genai_client.exceptions
 import pytest
 from arthur_common.models.common_schemas import (
     KeywordsConfig,
@@ -61,6 +62,8 @@ class FakeEngine:
         return rule
 
     def delete_task_rule(self, task_id: str, rule_id: str) -> None:
+        if not any(rule.id == rule_id for rule in self.rules):
+            raise genai_client.exceptions.NotFoundException(status=404)
         if self._name(rule_id) in self.fail_to_remove:
             raise RuntimeError("delete failed")
         self.rules = [rule for rule in self.rules if rule.id != rule_id]
@@ -826,3 +829,112 @@ def test_update_job_counts_a_same_type_rule_as_already_there(
     executor.execute(spec)
     assert engine.added == ["Prompt injection"]
     upload.assert_called()
+
+
+# The job's own enable, disable and archive steps run after the rules are added, so
+# matching treats the task as those steps will leave it.
+
+
+def test_update_job_replaces_an_archived_rule_with_a_new_one_of_its_name() -> None:
+    # the Platform sends an edit as the old rule's id to archive and the new rule
+    old = _rule_response(_keywords("Blocked words", "alpha"))
+    engine = FakeEngine([old])
+    executor, _ = _executor(engine)
+    spec = UpdateModelTaskRulesJobSpec(
+        scope_model_id=uuid.uuid4(),
+        rules_to_archive=[uuid.UUID(old.id)],
+        rules_to_add=[_keywords("Blocked words", "gamma")],
+    )
+
+    executor.execute(spec)
+
+    (rule,) = engine.rules
+    assert rule.name == "Blocked words"
+    assert rule.config == KeywordsConfig(keywords=["gamma"])
+    # a rerun finds the new rule, and the old one already gone
+    executor.execute(spec)
+    assert engine.added == ["Blocked words"]
+
+
+def test_update_job_does_not_let_an_archived_rule_stand_in() -> None:
+    old = _rule_response(_pii("PII check"))
+    engine = FakeEngine([old])
+    executor, _ = _executor(engine)
+    spec = UpdateModelTaskRulesJobSpec(
+        scope_model_id=uuid.uuid4(),
+        rules_to_archive=[uuid.UUID(old.id)],
+        rules_to_add=[_pii("PII leakage")],
+    )
+
+    executor.execute(spec)
+
+    assert _names(engine) == ["PII leakage"]
+
+
+def test_update_job_does_not_let_a_rule_it_switches_off_stand_in() -> None:
+    old = _rule_response(_pii("PII check"))
+    engine = FakeEngine([old])
+    executor, _ = _executor(engine)
+    spec = UpdateModelTaskRulesJobSpec(
+        scope_model_id=uuid.uuid4(),
+        rules_to_disable=[uuid.UUID(old.id)],
+        rules_to_add=[_pii("PII leakage")],
+    )
+
+    executor.execute(spec)
+
+    assert _names(engine) == ["PII check", "PII leakage"]
+    assert {rule.name: rule.enabled for rule in engine.rules} == {
+        "PII check": False,
+        "PII leakage": True,
+    }
+
+
+def test_update_job_counts_a_rule_it_switches_on_as_on(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(task_management_job_executors, "REENABLE_DISABLED_RULES", False)
+    off = _switched_off(_keywords("Blocked words", "alpha", "beta"))
+    engine = FakeEngine([off])
+    executor, _ = _executor(engine)
+    spec = UpdateModelTaskRulesJobSpec(
+        scope_model_id=uuid.uuid4(),
+        rules_to_enable=[uuid.UUID(off.id)],
+        rules_to_add=[_keywords("Blocked words", "alpha", "beta")],
+    )
+
+    executor.execute(spec)
+
+    assert engine.added == []
+    assert [rule.enabled for rule in engine.rules] == [True]
+
+
+# Earlier runs could add a rule twice, so a name may be on the task more than once.
+
+
+def test_an_enabled_rule_of_the_name_is_preferred_to_a_switched_off_one() -> None:
+    engine = FakeEngine(
+        [_rule_response(_pii("PII leakage")), _switched_off(_pii("PII leakage"))],
+    )
+
+    outcome = _adder(engine).add_rules_to_task(TASK_ID, [_pii("PII leakage")])
+
+    assert outcome.existing == ["PII leakage"] and outcome.reenabled == []
+    assert engine.toggles == [] and engine.added == []
+
+
+def test_a_rule_of_the_name_with_the_definition_is_found_among_others() -> None:
+    engine = FakeEngine(
+        [
+            _rule_response(_keywords("Blocked words", "alpha", "beta")),
+            _rule_response(_keywords("Blocked words", "alpha")),
+        ],
+    )
+
+    outcome = _adder(engine).add_rules_to_task(
+        TASK_ID,
+        [_keywords("Blocked words", "alpha", "beta")],
+    )
+
+    assert outcome.existing == ["Blocked words"] and outcome.conflicts == []
+    assert engine.added == []
