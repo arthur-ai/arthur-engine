@@ -170,6 +170,22 @@ def test_a_conversion_listener_is_a_server_named_by_its_route_with_its_tools() -
 
 
 @responses.activate
+def test_a_tool_without_a_name_is_named_by_its_title() -> None:
+    """Kong's own conversion-listener example gives each tool an `annotations.title`
+    and no `name`. `name` wins when a tool has both."""
+    tools = [
+        {"description": "list orders", "annotations": {"title": "list_orders"}},
+        {**tool("get_order"), "annotations": {"title": "Get an order"}},
+        {"description": "no name at all", "annotations": "junk"},
+    ]
+    one_workspace(responses.mock, [plugin(tools=tools, instance_name="orders")])
+
+    [record] = scan()
+
+    assert [t.name for t in record.tools] == ["get_order", "list_orders"]
+
+
+@responses.activate
 def test_an_instance_name_names_the_server_and_the_route_is_not_asked_for() -> None:
     one_workspace(
         responses.mock,

@@ -15,7 +15,8 @@ A list answers `data` and `offset`, and the next page is asked for by sending th
 A PLUGIN'S CONFIG HOLDS SECRETS. A session store's password, cloud credentials, and
 whatever headers a tool sends upstream are all in `config`, which the list returns. So
 a plugin is reduced to `McpPlugin` here, in the client, and nothing else of its config
-leaves this module: its `mode` and its tools' names.
+leaves this module: its `mode` and its tools' names. A tool is named by its `name`, or
+by its `annotations.title` when it has none: `name` is optional and overrides the title.
 
 No error text from Kong is copied into an exception or the log.
 """
@@ -231,7 +232,7 @@ def _plugin_of(item: dict[str, Any]) -> Optional[McpPlugin]:
     names = {
         name
         for name in (
-            _text(tool.get("name"))
+            _tool_name(tool)
             for tool in (tools if isinstance(tools, list) else [])
             if isinstance(tool, dict)
         )
@@ -246,6 +247,15 @@ def _plugin_of(item: dict[str, Any]) -> Optional[McpPlugin]:
         route_id=_text(route.get("id")) if isinstance(route, dict) else None,
         changed=_epoch(item.get("updated_at")) or _epoch(item.get("created_at")),
         tools=tuple(sorted(names)),
+    )
+
+
+def _tool_name(tool: dict[str, Any]) -> Optional[str]:
+    """A tool's name as Kong serves it: its `name`, which is optional, or else its
+    `annotations.title`, which `name` overrides."""
+    annotations = tool.get("annotations")
+    return _text(tool.get("name")) or _text(
+        annotations.get("title") if isinstance(annotations, dict) else None,
     )
 
 
