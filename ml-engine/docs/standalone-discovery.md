@@ -1317,9 +1317,9 @@ working is visible where its agents are:
 }
 ```
 
-`failed_records` lists each agent the destination refused on its own, as
+`failed_records` lists each agent or MCP server the destination refused on its own, as
 `{"external_id": "…", "reason": "document_parsing_exception", "detail": "…"}`, while
-the rest of the scan's agents were delivered. Only a destination that answers per event
+the rest of the scan's records were delivered. Only a destination that answers per event
 (`elasticsearch`) refuses one this way.
 
 `error_code` is one of `invalid_job`, `unsupported_vendor`, `not_configured`,
