@@ -740,10 +740,10 @@ Each AgentCore gateway is reported as an [MCP server](#what-the-destination-rece
 not an agent, with `detection: registered` and its ARN as `external_id`. So is each of a
 gateway's targets whose type is `MCP_SERVER`, a server the gateway fronts, with
 `external_id` `{gateway ARN}/target/{target id}`. Targets of other types (a Lambda, an
-OpenAPI schema) are the gateway's own tools and are counted in the job log. The lists
-do not say who calls a gateway or which tools it serves, so these events carry no
-`used_by` and no `tools`. Like agents, gateways are an inventory: the lookback is not
-applied.
+OpenAPI schema) are the gateway's own tools and are counted in the job log. A target
+AWS lists with no type is skipped with a job-log warning. The lists do not say who
+calls a gateway or which tools it serves, so these events carry no `used_by` and no
+`tools`. Like agents, gateways are an inventory: the lookback is not applied.
 
 #### `aws_containers` — ECS and EKS workloads
 

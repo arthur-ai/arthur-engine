@@ -595,7 +595,7 @@ def test_an_mcp_server_target_is_a_record_under_its_gateway() -> None:
     assert params == {"gatewayIdentifier": GATEWAY_ID, "maxResults": 100}
 
 
-def test_a_target_of_another_type_or_none_is_counted_and_not_a_record(
+def test_a_target_of_another_type_is_counted_and_not_a_record(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     aws = FakeAws(
@@ -603,7 +603,7 @@ def test_a_target_of_another_type_or_none_is_counted_and_not_a_record(
         targets={
             GATEWAY_ID: [
                 [target("T000000001", kind="LAMBDA")],
-                [target("T000000002", kind=None), target("T000000003")],
+                [target("T000000002", kind="OPEN_API_SCHEMA"), target("T000000003")],
             ],
         },
     )
@@ -617,6 +617,29 @@ def test_a_target_of_another_type_or_none_is_counted_and_not_a_record(
     assert "1 gateway(s) and 1 MCP server(s) behind them, with 2 target(s)" in (
         caplog.text
     )
+    assert "0 resource(s) skipped" in caplog.text
+
+
+def test_a_target_with_no_type_is_skipped_out_loud_not_counted_as_another_type(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """AWS marks `targetType` optional, so a target without it may be a server."""
+    aws = FakeAws(
+        gateways={REGION: [[gateway(GATEWAY_ID)]]},
+        targets={
+            GATEWAY_ID: [[target("T000000002", kind=None), target("T000000003")]],
+        },
+    )
+    with caplog.at_level(logging.INFO):
+        records = scan(aws, fields=INVENTORY)
+
+    assert [r.external_id for r in records] == [
+        GATEWAY_ARN,
+        f"{GATEWAY_ARN}/target/T000000003",
+    ]
+    assert f"target T000000002 of {GATEWAY_ARN} with no type; skipped" in caplog.text
+    assert "with 0 target(s) of other types" in caplog.text
+    assert "1 resource(s) skipped" in caplog.text
 
 
 def test_a_gateway_whose_targets_are_refused_is_still_a_record(

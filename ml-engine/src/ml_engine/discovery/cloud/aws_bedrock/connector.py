@@ -347,7 +347,21 @@ class _Scan:
             yield record
             targets = self._client.gateway_targets(region, str(summary["gatewayId"]))
             for target in self._part("ListGatewayTargets", region, targets):
-                if target.get("targetType") != MCP_SERVER_TARGET:
+                kind = target.get("targetType")
+                if not kind:
+                    # AWS may leave the type out, and a target with none could be a
+                    # server: skipped out loud, not counted as another type.
+                    self.skipped += 1
+                    self._log.warning(
+                        "Bedrock ListGatewayTargets in %s returned target %s of %s "
+                        "with no type; skipped, because it cannot be told whether it "
+                        "is an MCP server",
+                        region,
+                        target.get("targetId") or "with no id",
+                        record.external_id,
+                    )
+                    continue
+                if kind != MCP_SERVER_TARGET:
                     self.counts["other_targets"] += 1
                     continue
                 served = target_record(target, record, region, self._log)
