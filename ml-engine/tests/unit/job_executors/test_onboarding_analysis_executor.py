@@ -751,6 +751,20 @@ def test_a_window_start_without_an_offset_is_read_as_utc() -> None:
     assert end - start == timedelta(days=7, hours=12)
 
 
+def test_a_spec_that_still_sends_max_root_spans_is_read_without_it() -> None:
+    # Nothing bounded the read by it, so the spec no longer declares it, and a Platform
+    # that still sends it is not refused.
+    spec = OnboardingAnalysisJobSpec.model_validate(
+        {
+            "connector_id": "connector-1",
+            "address": {"task_id": TASK_ID},
+            "max_root_spans": 100_000,
+        },
+    )
+
+    assert "max_root_spans" not in spec.model_dump()
+
+
 def test_a_client_without_the_route_cannot_upload(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
