@@ -42,6 +42,21 @@ Parameters:
       - 'false'
     Default: 'false'
     Description: 'Enable internal model repository. When enabled, creates roles with S3 access for model storage.'
+  GenaiEngineDBIAMAuthEnabled:
+    Type: String
+    AllowedValues:
+      - 'true'
+      - 'false'
+    Default: 'false'
+    Description: 'Enable IAM database authentication. When enabled, the provisioned GenAI Engine task role may connect to the database as GenaiEngineDBIAMAuthUsername. A bring-your-own task role is left as it is.'
+  GenaiEngineDBResourceId:
+    Type: String
+    Default: ''
+    Description: 'Resource ID of the database (cluster-XXXX or db-XXXX). Only used for IAM database authentication.'
+  GenaiEngineDBIAMAuthUsername:
+    Type: String
+    Default: ''
+    Description: 'Postgres user the GenAI Engine signs in as under IAM database authentication.'
 
 Conditions:
   CreateGenaiEngineEC2InstanceProfile: !Equals [ !Ref GenaiEngineBYOEC2InstanceProfileIAMArn, '' ]
@@ -49,6 +64,10 @@ Conditions:
   CreateGenaiEngineTaskExecutionRole: !Equals [ !Ref GenaiEngineBYOTaskExecutionRoleIAMArn, '' ]
   CreateGenaiEngineAuthSecrets: !Not [ !Equals [ !Join [ ",", !Ref GenaiEngineAuthSecretArns ], '' ] ]
   UseInternalModelRepository: !Equals [ !Ref GenaiEngineUseInternalModelRepository, 'true' ]
+  EnableDBIAMAuth: !Equals [ !Ref GenaiEngineDBIAMAuthEnabled, 'true' ]
+  AttachDBIAMAuthPolicy: !And
+    - !Condition CreateGenaiEngineTaskRole
+    - !Condition EnableDBIAMAuth
   CreateTaskRoleWithModelAccess: !And
     - !Condition CreateGenaiEngineTaskRole
     - !Condition UseInternalModelRepository
@@ -85,6 +104,25 @@ Resources:
                     - !Sub "arn:aws:s3:::${ArthurResourceNamespace}-genai-engine-models${ArthurResourceNameSuffix}-${AWS::AccountId}"
                     - !Sub "arn:aws:s3:::${ArthurResourceNamespace}-genai-engine-models${ArthurResourceNameSuffix}-${AWS::AccountId}/*"
           - !Ref AWS::NoValue
+
+  # Sign in to the database as this one user with an IAM token. The resource ID, not the
+  # cluster identifier, names the database in the ARN.
+  # A resource of its own, not an inline policy of the role: when the flag is turned off, the
+  # stack then removes it in its cleanup phase, after the tasks that sign in with IAM tokens
+  # have been replaced. Inline, it went first, and those tasks could open no new connections.
+  GenaiEngineTaskRoleDBConnectPolicy:
+    Type: AWS::IAM::Policy
+    Condition: AttachDBIAMAuthPolicy
+    Properties:
+      PolicyName: !Sub "${ArthurResourceNamespace}-genai-engine-rds-connect${ArthurResourceNameSuffix}"
+      Roles:
+        - !Ref GenaiEngineTaskRole
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: 'rds-db:connect'
+            Resource: !Sub "arn:${AWS::Partition}:rds-db:${AWS::Region}:${AWS::AccountId}:dbuser:${GenaiEngineDBResourceId}/${GenaiEngineDBIAMAuthUsername}"
 
   # Model Upload Task Role - for uploading models to S3
   GenaiEngineModelUploadTaskRole:

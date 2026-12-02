@@ -3,7 +3,7 @@ revision = 3
 requires-python = ">=3.11, <3.14"
 
 [options]
-exclude-newer = "2026-11-28T10:06:19.81866697Z"
+exclude-newer = "2026-11-29T18:34:42.187569231Z"
 exclude-newer-span = "P3D"
 
 [manifest]
@@ -142,7 +142,7 @@ wheels = [
 
 [[package]]
 name = "arthur-observability-sdk"
-version = "2.1.1153"
+version = "2.1.1158"
 source = { editable = "." }
 dependencies = [
     { name = "httpx" },

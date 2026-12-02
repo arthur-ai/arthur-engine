@@ -5,7 +5,6 @@ import logging
 import os
 import re
 import traceback
-import urllib
 from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import datetime, timezone
 from typing import Any, Callable, Literal, overload
@@ -22,8 +21,6 @@ from opentelemetry import context as otel_context
 from opentelemetry import trace
 from opentelemetry.trace import Tracer
 from sqlalchemy import text
-from sqlalchemy.engine import URL, make_url
-from sqlalchemy.exc import ArgumentError
 from sqlalchemy.orm import Session
 
 import utils.constants as constants
@@ -133,43 +130,6 @@ class TracedThreadPoolExecutor(ThreadPoolExecutor):
             )
         else:
             return super().submit(lambda: cv_context.run(fn, *args, **kwargs))
-
-
-def get_postgres_connection_url(
-    use_ssl: bool = False,
-    ssl_key_path: str | None = None,
-) -> URL:
-    postgres_user = os.environ["POSTGRES_USER"]
-    postgres_pass = os.environ["POSTGRES_PASSWORD"]
-    postgres_url = os.environ["POSTGRES_URL"]
-    postgres_port = os.environ["POSTGRES_PORT"]
-    postgres_db_name = os.environ["POSTGRES_DB"]
-
-    params = {}
-
-    if use_ssl:
-        params["sslmode"] = "verify-full"
-    if ssl_key_path is not None:
-        params["sslrootcert"] = ssl_key_path
-
-    query_params = urllib.parse.urlencode(params)
-
-    connection_string = (
-        f"postgresql+psycopg2://{postgres_user}:{postgres_pass}@{postgres_url}:{postgres_port}/{postgres_db_name}?"
-        + query_params
-    )
-
-    # Parsed here the way create_engine parses a string, so every setting still means what
-    # it always has (the user and password are percent-decoded). What callers get is the
-    # URL object, whose str() and repr() mask the password.
-    try:
-        return make_url(connection_string)
-    except (ArgumentError, ValueError):
-        # The parser's own message can quote part of the string, password included
-        raise ValueError(
-            "Could not parse the database URL built from the POSTGRES_* settings. "
-            "Special characters in POSTGRES_USER and POSTGRES_PASSWORD must be percent-encoded.",
-        ) from None
 
 
 def get_jwks_uri() -> str:
