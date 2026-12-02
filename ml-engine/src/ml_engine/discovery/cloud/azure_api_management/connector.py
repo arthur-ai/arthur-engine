@@ -248,14 +248,16 @@ def _tools(
     api_name: str,
     counts: _Counts,
 ) -> Optional[list[Tool]]:
-    """The server's tools by resource name, or None when it has none here or they
-    could not be read."""
+    """The server's tools by display name, or None when it has none here or they
+    could not be read. `properties.displayName` is the tool's name as an MCP client
+    sees it; the resource's own `name` is its id in Resource Manager."""
     try:
         names = sorted(
             {
                 name
                 for name in (
-                    _text(t.get("name")) for t in client.tools(service, api_name)
+                    _text(_mapping(t.get("properties")).get("displayName"))
+                    for t in client.tools(service, api_name)
                 )
                 if name is not None
             },

@@ -104,6 +104,8 @@ def api(
 
 
 def tool(name: str) -> dict[str, Any]:
+    """A tool as Resource Manager lists it: `name` is its resource id's last segment,
+    `properties.displayName` the MCP tool's name."""
     return {"name": name, "properties": {"displayName": name.title()}}
 
 
@@ -216,14 +218,18 @@ def test_only_apis_of_type_mcp_are_servers_and_other_revisions_are_skipped(
 
 
 @responses.activate
-def test_a_servers_tools_are_named_by_their_resource_names() -> None:
-    one_service(
-        responses.mock,
-        [api("weather-mcp")],
-        {"weather-mcp": [tool("get-forecast"), tool("get-alerts"), {"name": ""}]},
-    )
+def test_a_servers_tools_are_named_by_their_display_names() -> None:
+    """`ToolContractProperties.displayName` is the "Tool Name" in the 2025-09-01-preview
+    spec. A tool without one has no MCP name to report."""
+    listed = [
+        tool("get-forecast"),
+        tool("get-alerts"),
+        {"name": ""},
+        {"name": "tool-42", "properties": {}},
+    ]
+    one_service(responses.mock, [api("weather-mcp")], {"weather-mcp": listed})
     [record] = scan()
-    assert [t.name for t in record.tools] == ["get-alerts", "get-forecast"]
+    assert [t.name for t in record.tools] == ["Get-Alerts", "Get-Forecast"]
 
 
 @responses.activate
