@@ -7,7 +7,8 @@ import httpx
 from pydantic import BaseModel
 
 from services.chatbot.tool_result_budget import (
-    MAX_TOOL_RESULT_CHARS,
+    DEFAULT_TOOL_RESULT_BUDGET,
+    ToolResultBudget,
     bound_tool_result,
 )
 from utils.llm_tool_functions import is_allowed_delete_path, is_blacklisted
@@ -21,10 +22,13 @@ class ApiCallResult(BaseModel):
     status_code: int
     body: str
 
-    def to_tool_result_content(self, max_chars: int = MAX_TOOL_RESULT_CHARS) -> str:
+    def to_tool_result_content(
+        self,
+        budget: ToolResultBudget = DEFAULT_TOOL_RESULT_BUDGET,
+    ) -> str:
         """The response as the model sees it: in full, or a preview when it is too
         large to fit in the model's context window."""
-        return bound_tool_result(self.status_code, self.body, max_chars)
+        return bound_tool_result(self.status_code, self.body, budget)
 
 
 class ApiCallService:

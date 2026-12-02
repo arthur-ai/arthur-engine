@@ -8,7 +8,13 @@ and Codex cap tool output the same way, at 25,000 and 10,000 tokens.
 """
 
 import json
+import logging
+from dataclasses import dataclass
 from typing import Any, Optional
+
+import litellm
+
+logger = logging.getLogger(__name__)
 
 # Trace JSON tokenizes at roughly 2.4 characters per token.
 _CHARS_PER_TOKEN = 2.4
@@ -17,6 +23,9 @@ MAX_TOOL_RESULT_CHARS = 50_000
 # On a model with a smaller input window, one result takes at most this share of it,
 # leaving room for the prompt and the rest of the turn.
 TOOL_RESULT_WINDOW_SHARE = 0.25
+
+# Shrinking to fit a token count stops after this many tries.
+_TOKEN_FIT_ATTEMPTS = 5
 
 # In a preview, long values (span input and output) keep this many characters...
 _PREVIEW_VALUE_CHARS = 300
@@ -39,12 +48,63 @@ def max_tool_result_chars(input_window: Optional[int]) -> int:
     return min(MAX_TOOL_RESULT_CHARS, share)
 
 
+@dataclass(frozen=True)
+class ToolResultBudget:
+    """How much of one API response the model reads."""
+
+    max_chars: int = MAX_TOOL_RESULT_CHARS
+    # Set when the model's input window is known. The result is then also counted in
+    # that model's tokens: text other than English JSON (emoji, CJK) can take several
+    # tokens per character, so the character cap alone doesn't bound it.
+    max_tokens: Optional[int] = None
+    model_name: Optional[str] = None
+
+    @classmethod
+    def for_model(
+        cls,
+        model_name: str,
+        input_window: Optional[int],
+    ) -> "ToolResultBudget":
+        if not input_window:
+            return cls()
+        return cls(
+            max_chars=max_tool_result_chars(input_window),
+            max_tokens=int(input_window * TOOL_RESULT_WINDOW_SHARE),
+            model_name=model_name,
+        )
+
+
+DEFAULT_TOOL_RESULT_BUDGET = ToolResultBudget()
+
+
 def bound_tool_result(
     status_code: int,
     body: str,
-    max_chars: int = MAX_TOOL_RESULT_CHARS,
+    budget: ToolResultBudget = DEFAULT_TOOL_RESULT_BUDGET,
 ) -> str:
     """The tool message for an API response: in full when it fits, else a preview."""
+    content = _bound_chars(status_code, body, budget.max_chars)
+    if budget.max_tokens is None or budget.model_name is None:
+        return content
+    for _ in range(_TOKEN_FIT_ATTEMPTS):
+        tokens = _count_tokens(budget.model_name, content)
+        if tokens is None or tokens <= budget.max_tokens:
+            return content
+        # Shrink in proportion, with a margin: a smaller preview's mix of text differs
+        max_chars = int(len(content) * budget.max_tokens / tokens * 0.9)
+        content = _bound_chars(status_code, body, max_chars)
+    return content
+
+
+def _count_tokens(model_name: str, text: str) -> Optional[int]:
+    try:
+        return int(litellm.token_counter(model=model_name, text=text))
+    except Exception as e:
+        logger.warning("Could not count tokens for %s: %s", model_name, e)
+        return None
+
+
+def _bound_chars(status_code: int, body: str, max_chars: int) -> str:
     status_line = f"HTTP {status_code}\n"
     if len(status_line) + len(body) <= max_chars:
         return status_line + body

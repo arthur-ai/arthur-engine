@@ -21,8 +21,8 @@ from schemas.enums import SSEEventType
 from schemas.request_schemas import PromptCompletionRequest
 from schemas.response_schemas import AgenticPromptRunResponse
 from services.chatbot.tool_result_budget import (
-    MAX_TOOL_RESULT_CHARS,
-    max_tool_result_chars,
+    DEFAULT_TOOL_RESULT_BUDGET,
+    ToolResultBudget,
 )
 from services.prompt.chat_completion_service import ChatCompletionService
 from services.trace.internal_trace_service import InternalTraceService, TraceSpanBuilder
@@ -103,7 +103,7 @@ class BaseChatbotService(ABC):
         self,
         tool_call: ToolCall,
         agent_span: TraceSpanBuilder,
-        max_result_chars: int = MAX_TOOL_RESULT_CHARS,
+        result_budget: ToolResultBudget = DEFAULT_TOOL_RESULT_BUDGET,
     ) -> AsyncGenerator[Tuple[Optional[str], Optional[OpenAIMessage]], None]:
         raise NotImplementedError
 
@@ -352,14 +352,15 @@ class BaseChatbotService(ABC):
                 )
                 new_messages = list(current_prompt.messages) + [assistant_msg]
 
-                max_result_chars = max_tool_result_chars(
+                result_budget = ToolResultBudget.for_model(
+                    current_prompt.model_name,
                     model_input_window(current_prompt.model_name),
                 )
                 for tool_call in tool_calls:
                     async for sse_event, tool_message in self.execute_tool(
                         tool_call,
                         agent_span,
-                        max_result_chars,
+                        result_budget,
                     ):
                         if sse_event is not None:
                             yield sse_event

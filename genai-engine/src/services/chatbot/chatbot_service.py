@@ -18,7 +18,10 @@ from schemas.chatbot_schemas import (
 from schemas.enums import SSEEventType
 from services.chatbot.api_call_service import ApiCallService
 from services.chatbot.base_chatbot_service import BaseChatbotService
-from services.chatbot.tool_result_budget import MAX_TOOL_RESULT_CHARS
+from services.chatbot.tool_result_budget import (
+    DEFAULT_TOOL_RESULT_BUDGET,
+    ToolResultBudget,
+)
 from services.prompt.chat_completion_service import ChatCompletionService
 from services.trace.internal_trace_service import TraceSpanBuilder
 from utils import constants
@@ -80,7 +83,7 @@ class ChatbotService(BaseChatbotService):
         self,
         tool_call: ToolCall,
         agent_span: TraceSpanBuilder,
-        max_result_chars: int = MAX_TOOL_RESULT_CHARS,
+        result_budget: ToolResultBudget = DEFAULT_TOOL_RESULT_BUDGET,
     ) -> AsyncGenerator[Tuple[Optional[str], Optional[OpenAIMessage]], None]:
         tool_call_id = tool_call.id
         args_str = tool_call.function.arguments or "{}"
@@ -142,7 +145,7 @@ class ChatbotService(BaseChatbotService):
             )
 
             # Bounding a large response is CPU work; do it once for all three uses
-            tool_content = result.to_tool_result_content(max_result_chars)
+            tool_content = result.to_tool_result_content(result_budget)
             self.tracing.set_tool_output(tool_span, tool_content)
             self.tracing.end_span(tool_span)
 

@@ -1,10 +1,12 @@
 import json
 
+import litellm
 import pytest
 
 from services.chatbot.tool_result_budget import (
     MAX_TOOL_RESULT_CHARS,
     NARROW_HINT,
+    ToolResultBudget,
     bound_tool_result,
     max_tool_result_chars,
 )
@@ -91,7 +93,24 @@ def test_cap_follows_a_small_model_window():
     assert max_tool_result_chars(8_192) == 4_915
 
     body = _traces_body(traces=50, spans=15, content_chars=8_000)
-    content = bound_tool_result(200, body, max_tool_result_chars(8_192))
+    content = bound_tool_result(200, body, ToolResultBudget.for_model("gpt-4", 8_192))
 
     assert len(content) <= 4_915
+    assert NARROW_HINT in content
+
+
+@pytest.mark.unit_tests
+def test_result_is_also_capped_in_the_models_tokens():
+    # Emoji take about three gpt-4 tokens each, so the character cap alone lets
+    # 14,722 tokens through to a model whose whole window is 8,192
+    body = "🦄" * 4_906
+    budget = ToolResultBudget.for_model("gpt-4", 8_192)
+    assert budget.max_tokens == 2_048
+    chars_only = bound_tool_result(200, body, ToolResultBudget(max_chars=4_915))
+    assert litellm.token_counter(model="gpt-4", text=chars_only) > 8_192
+
+    content = bound_tool_result(200, body, budget)
+
+    assert litellm.token_counter(model="gpt-4", text=content) <= 2_048
+    assert content.startswith("HTTP 200\n[Response truncated")
     assert NARROW_HINT in content
