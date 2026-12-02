@@ -1225,6 +1225,48 @@ def test_folders_alone_are_a_scope_and_a_source_without_parents_keeps_its_scope(
     assert not any(url.startswith(RESOURCE_MANAGER_API) for url, _ in plain.calls)
 
 
+def test_excluded_projects_and_folders_are_left_out_of_an_organization(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """An excluded project is never listed for VMs, and an excluded folder is never
+    walked, so nothing under it is even named."""
+    fake = org_fake()
+    with caplog.at_level(logging.INFO):
+        records = scan(
+            fake,
+            {
+                "organization_id": "123456789",
+                "exclude_project_ids": "acme-dev-456",
+                "exclude_folder_ids": "777",
+            },
+        )
+
+    assert sorted(r.external_id for r in records) == ["1:codex-cli", "3:codex-cli"]
+    assert fake.listed() == ["acme-prod-123", "acme-ml-789"]
+    assert not any(
+        params.get("parent") == "folders/777"
+        for url, params in fake.calls
+        if url.startswith(RESOURCE_MANAGER_API)
+    )
+    assert (
+        "excluding project(s) acme-dev-456; excluding folder(s) 777 (1 project(s) "
+        "left out (acme-dev-456))" in caplog.text
+    )
+
+
+def test_exclude_wins_over_a_project_the_source_names() -> None:
+    fake = org_fake()
+    settings = settings_from(
+        {"project_ids": "acme-prod-123, acme-dev-456", "exclude_project_ids": PROJECT},
+    )
+    assert settings.projects.exclude_project_ids == (PROJECT,)
+    scan(
+        fake,
+        {"project_ids": "acme-prod-123, acme-dev-456", "exclude_project_ids": PROJECT},
+    )
+    assert fake.listed() == ["acme-dev-456"]
+
+
 def test_a_project_without_the_compute_api_is_counted_and_is_not_a_refusal(
     caplog: pytest.LogCaptureFixture,
 ) -> None:

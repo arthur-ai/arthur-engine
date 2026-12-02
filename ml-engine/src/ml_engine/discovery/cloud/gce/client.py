@@ -12,8 +12,7 @@ read for its metadata; one `getGuestAttributes` per in-scope VM. That is small e
 make over REST with google-auth's `AuthorizedSession`, which is already a dependency,
 rather than adding google-cloud-compute for it. A source scoped to an organization or a
 folder adds Resource Manager's two listings, `projects` and `folders`, under the same
-session: `resourcemanager.projects.list` and `resourcemanager.folders.list` on the parent,
-both in `roles/browser`, and a token carrying `CLOUD_PLATFORM_READONLY_SCOPE`.
+session; `discovery.gcp_projects` has the walk, which every Google source shares.
 
 ONE CALL AT A TIME. A guest-attribute read is a call per VM, and Compute Engine's read
 quota is per project per minute. Sequential calls pace themselves well inside it, and a
@@ -24,27 +23,36 @@ failing the scan.
 import logging
 import time
 from dataclasses import dataclass, field
-from typing import Any, Iterator, Mapping, Optional
+from typing import Any, Collection, Iterator, Mapping, Optional
 from urllib.parse import quote
 
 import requests
 from google.auth.exceptions import RefreshError
 
+from discovery import gcp_projects
 from discovery.gcp_credentials import mark_refused_credential
+from discovery.gcp_projects import (
+    CLOUD_PLATFORM_READONLY_SCOPE,
+    RESOURCE_MANAGER_API,
+)
 from discovery.retry import MAX_ATTEMPTS, RETRY_STATUSES, backoff_seconds
 
 COMPUTE_API = "https://compute.googleapis.com/compute/v1"
 COMPUTE_READONLY_SCOPE = "https://www.googleapis.com/auth/compute.readonly"
-RESOURCE_MANAGER_API = "https://cloudresourcemanager.googleapis.com/v3"
-# Resource Manager is outside the compute scope. Still read-only: a scope narrows what a
-# token may do, and IAM says what the account may do at all.
-CLOUD_PLATFORM_READONLY_SCOPE = (
-    "https://www.googleapis.com/auth/cloud-platform.read-only"
-)
 
 # Google's reason on the 403 for a project where the Compute Engine API is not enabled.
 # No VM can exist in such a project, so it is not a refusal.
 API_NOT_ENABLED_REASON = "accessNotConfigured"
+
+__all__ = [
+    "API_NOT_ENABLED_REASON",
+    "CLOUD_PLATFORM_READONLY_SCOPE",
+    "COMPUTE_READONLY_SCOPE",
+    "RESOURCE_MANAGER_API",
+    "ComputeEngineClient",
+    "ComputeEngineError",
+    "Instance",
+]
 
 # The collector's reporter writes every key under this one namespace.
 NAMESPACE = "arthur/"
@@ -59,8 +67,6 @@ METADATA_FLAGS = (GUEST_ATTRIBUTES_FLAG, OSCONFIG_FLAG)
 
 # The listing's own maximum.
 PAGE_SIZE = 500
-# Resource Manager's.
-RESOURCE_MANAGER_PAGE_SIZE = 100
 
 # Google's reasons for a 403 that is a rate limit, not a refusal.
 _RATE_LIMIT_REASONS = frozenset(
@@ -149,41 +155,14 @@ class ComputeEngineClient:
                 return
             params["pageToken"] = token
 
-    def projects_under(self, parent: str) -> Iterator[str]:
-        """The ID of every active project under `parent`, folders walked depth first.
-
-        `parent` is `organizations/N` or `folders/N`. Resource Manager lists a parent's
-        direct children only, so each folder found is walked in turn. A project being
-        deleted is left out: nothing in it can be read.
-        """
-        for project in self._listed(
-            f"{RESOURCE_MANAGER_API}/projects",
-            parent,
-            "projects",
-        ):
-            if project.get("state") == "ACTIVE" and project.get("projectId"):
-                yield str(project["projectId"])
-        for folder in self._listed(
-            f"{RESOURCE_MANAGER_API}/folders",
-            parent,
-            "folders",
-        ):
-            if folder.get("state", "ACTIVE") == "ACTIVE" and folder.get("name"):
-                yield from self.projects_under(str(folder["name"]))
-
-    def _listed(self, url: str, parent: str, key: str) -> Iterator[Mapping[str, Any]]:
-        """One Resource Manager listing under `parent`, every page."""
-        params: dict[str, Any] = {
-            "parent": parent,
-            "pageSize": RESOURCE_MANAGER_PAGE_SIZE,
-        }
-        while True:
-            page = self._get(url, params) or {}
-            yield from page.get(key) or []
-            token = page.get("nextPageToken")
-            if not token:
-                return
-            params["pageToken"] = token
+    def projects_under(
+        self,
+        parent: str,
+        exclude_folders: Collection[str] = (),
+    ) -> Iterator[str]:
+        """The ID of every active project under `parent`, folders walked depth first
+        and the excluded ones left out. See `discovery.gcp_projects`."""
+        return gcp_projects.projects_under(self._get, parent, exclude_folders)
 
     def project_flags(self, project: str) -> Mapping[str, Optional[str]]:
         """The project's `METADATA_FLAGS`, each None when unset. One read for both."""

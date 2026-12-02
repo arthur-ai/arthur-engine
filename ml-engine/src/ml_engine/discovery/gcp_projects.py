@@ -1,0 +1,349 @@
+"""Which GCP projects a source reads: the ones it names, or the ones under a parent.
+
+Shared by every connector that reads Google project by project -- Compute Engine, Cloud
+Run and GKE, Vertex AI Agent Engine -- so the fields that name a scope, the walk that
+turns a parent into projects and the rules for leaving some out are written once.
+
+AN ORGANIZATION OR A FOLDER IS A ROSTER, NOT A LIST SOMEONE KEEPS. A source may name
+projects, or a parent whose active projects Resource Manager lists, folders walked -- or
+both. A project nobody told the governance team about is in scope the day it is created.
+The walk needs `resourcemanager.projects.list` and `resourcemanager.folders.list` on the
+parent, both in `roles/browser`, and a token carrying `CLOUD_PLATFORM_READONLY_SCOPE` or
+wider.
+
+EXCLUDE WINS. `exclude_project_ids` leaves a project out however it came to be in scope,
+named or listed; `exclude_folder_ids` leaves out a folder and everything under it, and
+the folder is never walked, so nothing in it is even listed. A source that names a
+project and excludes it too reads nothing from it, as a label that is both included and
+excluded scans no VM.
+
+NAMED AND LISTED ARE KEPT APART. A named project is the source's own choice, and a
+connector fails the scan when it is refused one. A listed project is whatever the parent
+held that day, and one refusal among a hundred is reported and passed over.
+`ProjectRoster.projects` says which each is, so the connector can tell.
+
+THE HTTP IS THE CALLER'S. `projects_under` takes the connector's own GET, so its retries,
+its stop check and the exception type its scan already handles apply to the walk too.
+`session_getter` is that GET for a connector with no REST client of its own.
+"""
+
+import re
+import time
+from dataclasses import dataclass, field
+from typing import Any, Callable, Collection, Iterable, Iterator, Mapping, Optional
+
+import requests
+from google.auth.exceptions import RefreshError
+
+from discovery.endpoint.scope import parse_group_names
+from discovery.gcp_credentials import GCP_PROJECT_ID, mark_refused_credential
+from discovery.retry import MAX_ATTEMPTS, RETRY_STATUSES, backoff_seconds
+from job_executors.discovery_scan import DiscoveryConfigurationError
+
+RESOURCE_MANAGER_API = "https://cloudresourcemanager.googleapis.com/v3"
+# Resource Manager's own maximum.
+RESOURCE_MANAGER_PAGE_SIZE = 100
+# Resource Manager is outside a product's own scope. Still read-only: a scope narrows
+# what a token may do, and IAM says what the account may do at all.
+CLOUD_PLATFORM_READONLY_SCOPE = (
+    "https://www.googleapis.com/auth/cloud-platform.read-only"
+)
+
+# Non-sensitive source fields. At least one of the first three names a scope.
+PROJECT_IDS_FIELD = "project_ids"
+ORGANIZATION_ID_FIELD = "organization_id"
+FOLDER_IDS_FIELD = "folder_ids"
+EXCLUDE_PROJECT_IDS_FIELD = "exclude_project_ids"
+EXCLUDE_FOLDER_IDS_FIELD = "exclude_folder_ids"
+
+# Google's reasons on the 403 for a project where the API being called is not enabled:
+# the first from its older APIs (Compute Engine), the second from the rest. Nothing the
+# API serves can exist in such a project, so under a parent it is not a refusal.
+API_NOT_ENABLED_REASONS = frozenset({"accessNotConfigured", "SERVICE_DISABLED"})
+
+# A Resource Manager organization or folder number, as it appears after the prefix.
+_RESOURCE_NUMBER = re.compile(r"^[0-9]{1,30}$")
+
+# (url, params) -> the JSON body. A connector's own GET, raising its own error.
+Getter = Callable[[str, Mapping[str, Any]], Optional[dict[str, Any]]]
+
+
+@dataclass(frozen=True)
+class ProjectScope:
+    """The projects a source reads, as its fields name them."""
+
+    project_ids: tuple[str, ...] = ()
+    organization_id: Optional[str] = None
+    folder_ids: tuple[str, ...] = ()
+    exclude_project_ids: tuple[str, ...] = ()
+    exclude_folder_ids: tuple[str, ...] = ()
+
+    @property
+    def parents(self) -> tuple[str, ...]:
+        """The Resource Manager parents whose active projects the scan enumerates. An
+        excluded folder is not one, even when the source also names it."""
+        organization = (
+            (f"organizations/{self.organization_id}",) if self.organization_id else ()
+        )
+        return (
+            *organization,
+            *(
+                f"folders/{folder}"
+                for folder in self.folder_ids
+                if folder not in self.exclude_folder_ids
+            ),
+        )
+
+    def describe(self) -> str:
+        """The exclusions, for a scan's opening log line; empty when there are none."""
+        parts = []
+        if self.exclude_project_ids:
+            parts.append(f"excluding project(s) {', '.join(self.exclude_project_ids)}")
+        if self.exclude_folder_ids:
+            parts.append(f"excluding folder(s) {', '.join(self.exclude_folder_ids)}")
+        return "; ".join(parts)
+
+
+@dataclass
+class ProjectRoster:
+    """The projects one scan reads, each once, in the order it reads them."""
+
+    # Project ID -> True when a parent listed it, False when the source named it.
+    projects: dict[str, bool] = field(default_factory=dict)
+    # Projects in scope that `exclude_project_ids` left out.
+    excluded: list[str] = field(default_factory=list)
+
+    @property
+    def enumerated(self) -> list[str]:
+        return [project for project, listed in self.projects.items() if listed]
+
+
+def project_scope_from(
+    source_fields: Mapping[str, str],
+    *,
+    source: str,
+    project_ids_fields: tuple[str, ...] = (PROJECT_IDS_FIELD,),
+    allow_project_numbers: bool = False,
+) -> ProjectScope:
+    """The scope from a source's non-sensitive fields, or why it cannot be scanned.
+
+    `source` names the source in what is raised, e.g. "Compute Engine source".
+    `project_ids_fields` is where named projects are read from, every field given: a
+    source that once took a single `project_id` passes both names and keeps working.
+    `allow_project_numbers` lets a named project be its number, for a source whose API
+    takes either and that has never refused one.
+    """
+    named: list[str] = []
+    for name in project_ids_fields:
+        named.extend(parse_group_names(source_fields.get(name)))
+    projects = tuple(dict.fromkeys(named))
+    organization = (source_fields.get(ORGANIZATION_ID_FIELD) or "").strip() or None
+    folders = parse_group_names(source_fields.get(FOLDER_IDS_FIELD))
+    exclude_projects = parse_group_names(source_fields.get(EXCLUDE_PROJECT_IDS_FIELD))
+    exclude_folders = parse_group_names(source_fields.get(EXCLUDE_FOLDER_IDS_FIELD))
+
+    first = project_ids_fields[0]
+    if not projects and not organization and not folders:
+        raise DiscoveryConfigurationError(
+            f"{source} names nothing to scan: set '{first}', "
+            f"'{ORGANIZATION_ID_FIELD}' or '{FOLDER_IDS_FIELD}'. They are source "
+            f"fields, not secrets.",
+        )
+    for field_name, values in (
+        (first, projects),
+        (EXCLUDE_PROJECT_IDS_FIELD, exclude_projects),
+    ):
+        bad = [
+            p
+            for p in values
+            if not GCP_PROJECT_ID.match(p)
+            and not (allow_project_numbers and _RESOURCE_NUMBER.match(p))
+        ]
+        if bad:
+            raise DiscoveryConfigurationError(
+                f"{source}'s '{field_name}' has value(s) that are not GCP project "
+                f"IDs: {', '.join(repr(p) for p in bad)}. A project ID is 6 to 30 "
+                f"lowercase letters, digits and hyphens, not the project's name or "
+                f"number.",
+            )
+    bad = [
+        n
+        for n in (*((organization,) if organization else ()), *folders)
+        if not _RESOURCE_NUMBER.match(n)
+    ]
+    if bad:
+        raise DiscoveryConfigurationError(
+            f"{source}'s '{ORGANIZATION_ID_FIELD}' or '{FOLDER_IDS_FIELD}' has "
+            f"value(s) that are not organization or folder numbers: "
+            f"{', '.join(repr(n) for n in bad)}. Use the number alone, without an "
+            f"organizations/ or folders/ prefix.",
+        )
+    bad = [n for n in exclude_folders if not _RESOURCE_NUMBER.match(n)]
+    if bad:
+        raise DiscoveryConfigurationError(
+            f"{source}'s '{EXCLUDE_FOLDER_IDS_FIELD}' has value(s) that are not "
+            f"folder numbers: {', '.join(repr(n) for n in bad)}. Use the number "
+            f"alone, without a folders/ prefix.",
+        )
+    return ProjectScope(
+        project_ids=projects,
+        organization_id=organization,
+        folder_ids=folders,
+        exclude_project_ids=exclude_projects,
+        exclude_folder_ids=exclude_folders,
+    )
+
+
+def projects_under(
+    get: Getter,
+    parent: str,
+    exclude_folders: Collection[str] = (),
+) -> Iterator[str]:
+    """The ID of every active project under `parent`, folders walked depth first.
+
+    `parent` is `organizations/N` or `folders/N`. Resource Manager lists a parent's
+    direct children only, so each folder found is walked in turn -- unless its number
+    is in `exclude_folders`, which leaves it and everything under it unlisted. A
+    project being deleted is left out: nothing in it can be read.
+    """
+    for project in _listed(get, f"{RESOURCE_MANAGER_API}/projects", parent, "projects"):
+        if project.get("state") == "ACTIVE" and project.get("projectId"):
+            yield str(project["projectId"])
+    for folder in _listed(get, f"{RESOURCE_MANAGER_API}/folders", parent, "folders"):
+        name = str(folder.get("name") or "")
+        if folder.get("state", "ACTIVE") != "ACTIVE" or not name:
+            continue
+        if name.removeprefix("folders/") in exclude_folders:
+            continue
+        yield from projects_under(get, name, exclude_folders)
+
+
+def _listed(
+    get: Getter, url: str, parent: str, key: str
+) -> Iterator[Mapping[str, Any]]:
+    """One Resource Manager listing under `parent`, every page."""
+    params: dict[str, Any] = {
+        "parent": parent,
+        "pageSize": RESOURCE_MANAGER_PAGE_SIZE,
+    }
+    while True:
+        page = get(url, params) or {}
+        yield from page.get(key) or []
+        token = page.get("nextPageToken")
+        if not token:
+            return
+        params["pageToken"] = token
+
+
+def project_roster(
+    scope: ProjectScope,
+    under: Callable[[str], Iterable[str]],
+) -> ProjectRoster:
+    """The projects named, then every active project under each parent, each once.
+
+    `under` lists one parent's projects, folders walked and excluded folders left out:
+    a client's `projects_under`. A project named as well as listed stays named.
+    """
+    excluded = set(scope.exclude_project_ids)
+    roster = ProjectRoster()
+
+    def add(project: str, listed: bool) -> None:
+        if project in excluded:
+            if project not in roster.excluded:
+                roster.excluded.append(project)
+            return
+        roster.projects.setdefault(project, listed)
+
+    for project in scope.project_ids:
+        add(project, False)
+    for parent in scope.parents:
+        for project in under(parent):
+            add(project, True)
+    return roster
+
+
+class ResourceManagerError(RuntimeError):
+    """A Resource Manager call failed in a way retrying will not fix."""
+
+    def __init__(self, message: str, status_code: Optional[int] = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
+
+def session_getter(
+    session: requests.Session,
+    sleep: Callable[[float], None] = time.sleep,
+    timeout_seconds: float = 30.0,
+) -> Getter:
+    """A GET for `projects_under`, for a connector that has no REST client of its own.
+
+    Retries what passes, and raises `ResourceManagerError` with the status
+    `discovery_scan.failure_code` reads. A token that could not be minted is marked as
+    a refused credential and re-raised as google-auth raised it; see `gcp_credentials`.
+    """
+
+    def get(url: str, params: Mapping[str, Any]) -> Optional[dict[str, Any]]:
+        path = url.removeprefix(RESOURCE_MANAGER_API)
+        last: Optional[str] = None
+        for attempt in range(1, MAX_ATTEMPTS + 1):
+            try:
+                resp = session.get(url, params=params, timeout=timeout_seconds)
+            except RefreshError as e:
+                mark_refused_credential(e)
+                raise
+            except (requests.ConnectionError, requests.Timeout) as exc:
+                if attempt == MAX_ATTEMPTS:
+                    raise ResourceManagerError(
+                        f"Resource Manager GET {path} unreachable: {exc}",
+                    ) from exc
+                last = type(exc).__name__
+                sleep(backoff_seconds(attempt, None))
+                continue
+
+            if resp.status_code == 200:
+                try:
+                    body: dict[str, Any] = resp.json()
+                except ValueError as exc:
+                    raise ResourceManagerError(
+                        f"Resource Manager GET {path} answered HTTP 200 with a body "
+                        f"that is not JSON",
+                    ) from exc
+                return body
+
+            if resp.status_code in RETRY_STATUSES and attempt < MAX_ATTEMPTS:
+                sleep(backoff_seconds(attempt, resp.headers.get("Retry-After")))
+                last = f"HTTP {resp.status_code}"
+                continue
+
+            raise ResourceManagerError(
+                f"Resource Manager GET {path} failed with HTTP {resp.status_code}"
+                f"{_google_message(resp)}",
+                status_code=resp.status_code,
+            )
+
+        raise ResourceManagerError(
+            f"Resource Manager GET {path} still failing after {MAX_ATTEMPTS} "
+            f"attempts ({last})",
+        )
+
+    return get
+
+
+def _google_message(resp: requests.Response) -> str:
+    """Google's own reason, e.g. which permission was missing on which parent. Safe to
+    carry: the credential travels in a header Google does not echo."""
+    try:
+        body = resp.json()
+    except ValueError:
+        return ""
+    error = body.get("error") if isinstance(body, dict) else None
+    message = str((error or {}).get("message") or "").strip() if error else ""
+    return f": {message[:300]}" if message else ""
+
+
+def named(items: Collection[str]) -> str:
+    """` (a, b, c, ...)` naming the first few, or nothing for none."""
+    if not items:
+        return ""
+    shown = ", ".join(list(items)[:10])
+    return f" ({shown}{', ...' if len(items) > 10 else ''})"

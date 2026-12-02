@@ -470,6 +470,24 @@
           "priority": 14
         },
         {
+          "name": "exclude_project_ids",
+          "is_sensitive": false,
+          "is_optional": true,
+          "d_type": "string",
+          "description": "Comma-separated IDs of projects never to read. Wins over every other scope field: a project listed here is left out whether it was named or found under the organization or a folder. Example: sandbox-123456, scratch-654321",
+          "allowed_values": null,
+          "priority": 16
+        },
+        {
+          "name": "exclude_folder_ids",
+          "is_sensitive": false,
+          "is_optional": true,
+          "d_type": "string",
+          "description": "Comma-separated numbers of folders never to read: every project under each is left out, its subfolders included. A project the source names by ID is still read. Example: 333333333333",
+          "allowed_values": null,
+          "priority": 18
+        },
+        {
           "name": "include_labels",
           "is_sensitive": false,
           "is_optional": true,
@@ -508,18 +526,54 @@
         {
           "name": "project_ids",
           "is_sensitive": false,
-          "is_optional": false,
+          "is_optional": true,
           "d_type": "string",
-          "description": "IDs (not numbers) of the GCP projects whose Cloud Run services, Cloud Run jobs and GKE workloads are listed, comma-separated. Example: my-project-123456",
+          "description": "IDs (not numbers) of the GCP projects whose Cloud Run services, Cloud Run jobs and GKE workloads are listed, comma-separated. Set this, organization_id or folder_ids. Example: my-project-123456",
           "allowed_values": null,
           "priority": 10
+        },
+        {
+          "name": "organization_id",
+          "is_sensitive": false,
+          "is_optional": true,
+          "d_type": "string",
+          "description": "The organization's number: every active project under it is read, its folders walked. Needs roles/browser and roles/run.viewer and roles/container.viewer granted on the organization. Example: 123456789012",
+          "allowed_values": null,
+          "priority": 12
+        },
+        {
+          "name": "folder_ids",
+          "is_sensitive": false,
+          "is_optional": true,
+          "d_type": "string",
+          "description": "Comma-separated folder numbers: every active project under each is read. Needs roles/browser and roles/run.viewer and roles/container.viewer granted on the folders. Example: 111111111111, 222222222222",
+          "allowed_values": null,
+          "priority": 14
+        },
+        {
+          "name": "exclude_project_ids",
+          "is_sensitive": false,
+          "is_optional": true,
+          "d_type": "string",
+          "description": "Comma-separated IDs of projects never to read. Wins over every other scope field: a project listed here is left out whether it was named or found under the organization or a folder. Example: sandbox-123456, scratch-654321",
+          "allowed_values": null,
+          "priority": 16
+        },
+        {
+          "name": "exclude_folder_ids",
+          "is_sensitive": false,
+          "is_optional": true,
+          "d_type": "string",
+          "description": "Comma-separated numbers of folders never to read: every project under each is left out, its subfolders included. A project the source names by ID is still read. Example: 333333333333",
+          "allowed_values": null,
+          "priority": 18
         },
         {
           "name": "regions",
           "is_sensitive": false,
           "is_optional": true,
           "d_type": "string",
-          "description": "Regions to list Cloud Run jobs in, comma-separated. Empty asks every region Cloud Run serves, one call each, which takes most of a scan's time. Example: us-central1,us-east4",
+          "description": "Regions to list Cloud Run jobs in, comma-separated. Empty asks every region Cloud Run serves, one call each in every project, which takes most of a scan's time: set it when scanning an organization. Example: us-central1,us-east4",
           "allowed_values": null,
           "priority": 20
         },
@@ -540,7 +594,7 @@
           "is_sensitive": true,
           "is_optional": true,
           "d_type": "string",
-          "description": "JSON key of a service account with roles/run.viewer and roles/container.viewer on each project, plus roles/logging.privateLogViewer to select workloads by the service accounts that called Vertex AI models (Data Access audit logs must be on for aiplatform.googleapis.com). Without it, workloads are selected by catalog image only and the audit log is reported as a denied scope. Paste the whole key file. Leave empty only when the engine is configured to use its own workload credentials.",
+          "description": "JSON key of a service account with roles/run.viewer and roles/container.viewer on each project (or on the organization or folders, with roles/browser there too), plus roles/logging.privateLogViewer to select workloads by the service accounts that called Vertex AI models (Data Access audit logs must be on for aiplatform.googleapis.com). Without it, workloads are selected by catalog image only and the audit log is reported as a denied scope. Paste the whole key file. Leave empty only when the engine is configured to use its own workload credentials.",
           "allowed_values": null,
           "priority": 40
         }
@@ -592,18 +646,54 @@
         {
           "name": "project_id",
           "is_sensitive": false,
-          "is_optional": false,
+          "is_optional": true,
           "d_type": "string",
-          "description": "ID of the GCP project whose Vertex AI Agent Engines (reasoning engines) are listed. Example: my-project-123456",
+          "description": "IDs of the GCP projects whose Vertex AI Agent Engines (reasoning engines) are listed, comma-separated. Set this, organization_id or folder_ids. Example: my-project-123456",
           "allowed_values": null,
           "priority": 10
+        },
+        {
+          "name": "organization_id",
+          "is_sensitive": false,
+          "is_optional": true,
+          "d_type": "string",
+          "description": "The organization's number: every active project under it is read, its folders walked. Needs roles/browser and roles/aiplatform.viewer granted on the organization. Example: 123456789012",
+          "allowed_values": null,
+          "priority": 12
+        },
+        {
+          "name": "folder_ids",
+          "is_sensitive": false,
+          "is_optional": true,
+          "d_type": "string",
+          "description": "Comma-separated folder numbers: every active project under each is read. Needs roles/browser and roles/aiplatform.viewer granted on the folders. Example: 111111111111, 222222222222",
+          "allowed_values": null,
+          "priority": 14
+        },
+        {
+          "name": "exclude_project_ids",
+          "is_sensitive": false,
+          "is_optional": true,
+          "d_type": "string",
+          "description": "Comma-separated IDs of projects never to read. Wins over every other scope field: a project listed here is left out whether it was named or found under the organization or a folder. Example: sandbox-123456, scratch-654321",
+          "allowed_values": null,
+          "priority": 16
+        },
+        {
+          "name": "exclude_folder_ids",
+          "is_sensitive": false,
+          "is_optional": true,
+          "d_type": "string",
+          "description": "Comma-separated numbers of folders never to read: every project under each is left out, its subfolders included. A project the source names by ID is still read. Example: 333333333333",
+          "allowed_values": null,
+          "priority": 18
         },
         {
           "name": "location",
           "is_sensitive": false,
           "is_optional": true,
           "d_type": "string",
-          "description": "Vertex AI region the Agent Engines are deployed in. Defaults to us-central1. Example: europe-west1",
+          "description": "Vertex AI regions the Agent Engines are deployed in, comma-separated. Each project is listed once per region. Defaults to us-central1. Example: us-central1, europe-west1",
           "allowed_values": null,
           "priority": 20
         },
@@ -612,7 +702,7 @@
           "is_sensitive": true,
           "is_optional": true,
           "d_type": "string",
-          "description": "JSON key of the service account the engine reads with. roles/aiplatform.viewer lists Agent Engines; with read_audit_logs on, it also needs roles/logging.privateLogViewer. Paste the whole key file. Leave empty only when the engine is configured to use its own workload credentials, which then need the same roles.",
+          "description": "JSON key of the service account the engine reads with. roles/aiplatform.viewer lists Agent Engines; with read_audit_logs on, it also needs roles/logging.privateLogViewer. Scoped by organization or folders, grant them there, with roles/browser. Paste the whole key file. Leave empty only when the engine is configured to use its own workload credentials, which then need the same roles.",
           "allowed_values": null,
           "priority": 30
         },

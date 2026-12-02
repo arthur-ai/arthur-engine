@@ -1,11 +1,32 @@
 """GCP Vertex AI Agent Engine's side of a DISCOVER_AGENTS scan.
 
-Lists the Agent Engines (Google's API still calls them reasoning engines) in one project
-and region, and emits one record per engine. This replaces the discovery phase of GenAI
-Engine's `global_agent_polling_service`, which did the same listing from the engine's
-GOOGLE_CLOUD_PROJECT / GOOGLE_CLOUD_LOCATION startup variables; here the project and
-region come from a discovery source instead, so one engine can scan several projects and
-none needs a restart to change which.
+Lists the Agent Engines (Google's API still calls them reasoning engines) in each of the
+source's projects and regions, and emits one record per engine. This replaces the
+discovery phase of GenAI Engine's `global_agent_polling_service`, which did the same
+listing from the engine's GOOGLE_CLOUD_PROJECT / GOOGLE_CLOUD_LOCATION startup
+variables; here the projects and regions come from a discovery source instead, so one
+engine can scan several projects and none needs a restart to change which.
+
+AN ORGANIZATION OR A FOLDER IS A ROSTER. A source names projects, or an organization or
+folders whose active projects Resource Manager lists, less the ones it excludes
+(`discovery.gcp_projects`). Agent Engines are regional and the API has no all-regions
+listing, so a scan is one listing per project per region in `location`. Under a parent:
+
+- a project where the Vertex AI API is not enabled is counted and passed over. No
+  engine can be deployed there, and most projects under an organization are like that;
+- a project and region the credential is refused, or that does not answer, is a denied
+  scope the run reports (`ReportsDeniedScopes`), and the scan goes on;
+- a scan refused every listing it made fails, because a scan allowed to read nothing is
+  not an organization without agents.
+
+A NAMED project keeps failing the scan on any refusal, as it always has: the source
+asked for that project by name. So does a refused credential, and a refused Resource
+Manager listing, which is the roster itself.
+
+`project_id` AND `location` EACH TAKE SEVERAL. Both fields predate a source reading more
+than one project and region and keep their names, so no saved source has to change;
+each is now a comma-separated list. `project_ids` is read too, as the other Google
+sources spell it.
 
 THE RESOURCE NAME IS COPIED, NEVER REBUILT. The legacy Vertex poller mapped each task
 it created to Google's `api_resource.name` verbatim as a SERVICE_NAME key -- a path that
@@ -34,6 +55,7 @@ log names for one that says less.
 """
 
 import logging
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import (
     Any,
@@ -47,6 +69,7 @@ from typing import (
 )
 
 import agentplatform
+import google.auth
 from arthur_client.api_bindings import DiscoverySourceConfigSpec
 from arthur_common.models.agent_discovery_schemas import DiscoveredAgentRecord
 from arthur_common.models.agent_governance_schemas import (
@@ -56,20 +79,41 @@ from arthur_common.models.agent_governance_schemas import (
     SourceAddress,
 )
 from google.auth.credentials import Credentials
-from google.auth.exceptions import RefreshError
+from google.auth.exceptions import DefaultCredentialsError, RefreshError
+from google.auth.transport.requests import AuthorizedSession
 from google.genai import errors as genai_errors
 from pydantic import BaseModel
 
 from discovery.cloud.gcp_vertex.audit import EntryReader, audit_records, read_entries
+from discovery.endpoint.scope import parse_group_names
 from discovery.gcp_credentials import (
     SERVICE_ACCOUNT_KEY_FIELD,
     mark_refused_credential,
     service_account_credentials,
 )
+from discovery.gcp_projects import (
+    API_NOT_ENABLED_REASONS,
+    PROJECT_IDS_FIELD,
+    ProjectScope,
+    named,
+    project_roster,
+    project_scope_from,
+    projects_under,
+    session_getter,
+)
+from job_executors.discovery_scan import (
+    DENIED_PERMISSION,
+    DENIED_UNREACHABLE,
+    DeniedScope,
+    DiscoveryConfigurationError,
+)
 
 VENDOR = "gcp_vertex"
 
+# The projects to read, comma-separated; `project_ids` is read as well. Beside it, the
+# fields that name an organization, folders and exclusions (`discovery.gcp_projects`).
 PROJECT_ID_FIELD = "project_id"
+# The regions to list each project's engines in, comma-separated.
 LOCATION_FIELD = "location"
 # "true" to also read the project's Vertex AI Data Access audit log for the service
 # accounts that call models directly. See `discovery.cloud.gcp_vertex.audit`.
@@ -91,14 +135,58 @@ BATCH_SIZE = 100
 
 
 class VertexSettings(BaseModel):
+    """One listing: a project and a region of the source's scope."""
+
     project_id: str
     location: str
     read_audit_logs: bool = False
 
 
+@dataclass(frozen=True)
+class VertexSourceSettings:
+    """What a source's fields ask for: every project of `projects`, in every region."""
+
+    projects: ProjectScope
+    locations: tuple[str, ...] = (DEFAULT_LOCATION,)
+    read_audit_logs: bool = False
+
+
+class VertexScanError(RuntimeError):
+    """A scan under a parent that was refused everything it tried to list."""
+
+    def __init__(self, message: str, status_code: Optional[int] = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
+
 # (settings, credentials or None for ADC) -> the SDK's AgentEngine objects. A seam so tests
 # can hand in fakes without patching the SDK.
 AgentEngineLister = Callable[[VertexSettings, Optional[Credentials]], Iterable[Any]]
+
+# (parent, excluded folder numbers, credentials or None for ADC) -> the IDs of the
+# active projects under an organization or folder. A seam, as the lister is.
+ProjectLister = Callable[
+    [str, Sequence[str], Optional[Credentials]],
+    Iterable[str],
+]
+
+
+def list_projects_under(
+    parent: str,
+    exclude_folders: Sequence[str],
+    credentials: Optional[Credentials],
+) -> Iterable[str]:
+    """Resource Manager's walk of one parent; see `discovery.gcp_projects`."""
+    if credentials is None:
+        try:
+            credentials, _ = google.auth.default(scopes=[CLOUD_PLATFORM_SCOPE])
+        except DefaultCredentialsError as e:
+            raise DiscoveryConfigurationError(
+                f"Vertex AI source has no '{SERVICE_ACCOUNT_KEY_FIELD}', and this "
+                f"engine has no Application Default Credentials to use instead: {e}",
+            ) from None
+    session = AuthorizedSession(credentials)  # type: ignore[no-untyped-call]
+    return projects_under(session_getter(session), parent, exclude_folders)
 
 
 def list_agent_engines(
@@ -125,7 +213,12 @@ def list_agent_engines(
 
 
 class VertexAgentEngineConnector:
-    """Implements `job_executors.discovery_scan.DiscoverySourceConnector`."""
+    """Implements `job_executors.discovery_scan.DiscoverySourceConnector`,
+    `ReportsDeniedScopes` and `AcceptsStopCheck`.
+
+    Holds one scan's denied scopes and stop check, which is safe only because a
+    connector is built fresh for every scan -- see `DiscoveryConnectorFactory`.
+    """
 
     SENSITIVE_FIELDS: ClassVar[frozenset[str]] = frozenset({SERVICE_ACCOUNT_KEY_FIELD})
 
@@ -134,10 +227,22 @@ class VertexAgentEngineConnector:
         lister: AgentEngineLister = list_agent_engines,
         audit_reader: EntryReader = read_entries,
         clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+        project_lister: ProjectLister = list_projects_under,
     ) -> None:
         self._lister = lister
         self._audit_reader = audit_reader
         self._clock = clock
+        self._project_lister = project_lister
+        self._denied: list[DeniedScope] = []
+        self._should_stop: Callable[[], bool] = lambda: False
+
+    def denied_scopes(self) -> Sequence[DeniedScope]:
+        """The listed projects and regions the scan was refused, and continued past."""
+        return tuple(self._denied)
+
+    def stop_when(self, should_stop: Callable[[], bool]) -> None:
+        """Asked before every listing and after every engine."""
+        self._should_stop = should_stop
 
     def scan(
         self,
@@ -147,7 +252,7 @@ class VertexAgentEngineConnector:
         source_fields: Mapping[str, str],
         logger: logging.Logger,
     ) -> Iterator[Sequence[DiscoveredAgentRecord]]:
-        """Every Agent Engine in the source's project and region, in batches.
+        """Every Agent Engine in the source's projects and regions, in batches.
 
         `lookback_hours` is not applied to the listing. The list API is an inventory, not a log: an
         engine deployed a year ago and never updated is still deployed, and filtering
@@ -156,53 +261,191 @@ class VertexAgentEngineConnector:
         settings = settings_from(source_fields)
         google_credentials = credentials_from(credentials, logger)
 
+        try:
+            roster = project_roster(
+                settings.projects,
+                lambda parent: self._project_lister(
+                    parent,
+                    settings.projects.exclude_folder_ids,
+                    google_credentials,
+                ),
+            )
+        except RefreshError as e:
+            mark_refused_credential(e)
+            raise
+        projects = roster.projects
+        parents = settings.projects.parents
+
         logger.info(
-            "Vertex AI Agent Engine scan starting against project %s, location %s, "
-            "using %s",
-            settings.project_id,
-            settings.location,
+            "Vertex AI Agent Engine scan starting against %s project(s)%s%s%s, "
+            "location(s) %s, using %s",
+            len(projects),
+            named(list(projects)),
+            f", {len(roster.enumerated)} under {', '.join(parents)}" if parents else "",
+            (
+                f", {settings.projects.describe()} ({len(roster.excluded)} "
+                f"project(s) left out{named(roster.excluded)})"
+                if settings.projects.describe()
+                else ""
+            ),
+            ", ".join(settings.locations),
             (
                 "the source's service account key"
                 if google_credentials is not None
                 else "Application Default Credentials"
             ),
         )
-
-        listed = skipped = 0
-        batch: list[DiscoveredAgentRecord] = []
-        for engine in with_vendor_status(self._lister, settings, google_credentials):
-            listed += 1
-            record = record_for(engine, settings, logger)
-            if record is None:
-                skipped += 1
-                continue
-            batch.append(record)
-            if len(batch) >= BATCH_SIZE:
-                yield batch
-                batch = []
-        logger.info(
-            "Vertex AI Agent Engine scan listed %s engine(s) in %s/%s, %s skipped",
-            listed,
-            settings.project_id,
-            settings.location,
-            skipped,
-        )
-
-        # Unlike the listing, the audit log is a log: the lookback applies.
-        if settings.read_audit_logs:
-            batch.extend(
-                audit_records(
-                    self._audit_reader,
-                    settings.project_id,
-                    google_credentials,
-                    lookback_hours,
-                    self._clock(),
-                    VENDOR,
-                    logger,
-                )
+        if not projects:
+            logger.warning(
+                "Vertex AI Agent Engine scan found no active project under %s%s. "
+                "Nothing can be read, so this is the parent, or the credential's view "
+                "of it, and not an organization without agents.",
+                ", ".join(parents) or "its scope",
+                (
+                    f" once {len(roster.excluded)} excluded project(s) are left out"
+                    if roster.excluded
+                    else ""
+                ),
             )
-        for offset in range(0, len(batch), BATCH_SIZE):
-            yield batch[offset : offset + BATCH_SIZE]
+
+        batch: list[DiscoveredAgentRecord] = []
+        without_api: list[str] = []
+        listings = 0
+        stopped = False
+
+        for project, listed in projects.items():
+            api_off = False
+            read = 0
+            for location in settings.locations:
+                if self._should_stop():
+                    stopped = True
+                    break
+                target = VertexSettings(
+                    project_id=project,
+                    location=location,
+                    read_audit_logs=settings.read_audit_logs,
+                )
+                count = skipped = 0
+                try:
+                    for engine in with_vendor_status(
+                        self._lister,
+                        target,
+                        google_credentials,
+                    ):
+                        count += 1
+                        record = record_for(engine, target, logger)
+                        if record is None:
+                            skipped += 1
+                        else:
+                            batch.append(record)
+                        if len(batch) >= BATCH_SIZE:
+                            yield batch
+                            batch = []
+                        if self._should_stop():
+                            stopped = True
+                            break
+                except genai_errors.APIError as e:
+                    if not listed or e.code == 401:
+                        # A named project is the source's own choice, and a refused
+                        # credential is not one project's problem: either ends the scan.
+                        raise
+                    if api_not_enabled(e):
+                        # No Vertex AI API, so no engine can be deployed there, in this
+                        # region or any other.
+                        without_api.append(project)
+                        api_off = True
+                        break
+                    reason = DENIED_PERMISSION if e.code == 403 else DENIED_UNREACHABLE
+                    scope = f"projects/{project}/locations/{location}"
+                    self._denied.append(DeniedScope(scope, reason))
+                    logger.warning(
+                        "%s: not read (%s): %s %s",
+                        scope,
+                        reason,
+                        e.code,
+                        e.message,
+                    )
+                    continue
+                read += 1
+                listings += 1
+                logger.info(
+                    "Vertex AI Agent Engine scan listed %s engine(s) in %s/%s, %s "
+                    "skipped",
+                    count,
+                    project,
+                    location,
+                    skipped,
+                )
+                if stopped:
+                    break
+            if stopped:
+                break
+
+            # Unlike the listing, the audit log is a log: the lookback applies. Not
+            # read for a project with no Vertex AI API, where no model can have been
+            # called, nor for one refused in every region, which would be refused this.
+            if settings.read_audit_logs and read and not api_off:
+                batch.extend(
+                    audit_records(
+                        self._audit_reader,
+                        project,
+                        google_credentials,
+                        lookback_hours,
+                        self._clock(),
+                        VENDOR,
+                        logger,
+                    )
+                )
+                while len(batch) >= BATCH_SIZE:
+                    yield batch[:BATCH_SIZE]
+                    batch = batch[BATCH_SIZE:]
+
+        if batch:
+            yield batch
+
+        if stopped:
+            logger.info("Vertex AI Agent Engine scan stopped early on request")
+        if parents:
+            logger.info(
+                "Vertex AI Agent Engine scope: %s project(s) under %s; %s without the "
+                "Vertex AI API%s; %s project region(s) refused%s",
+                len(roster.enumerated),
+                ", ".join(parents),
+                len(without_api),
+                named(without_api),
+                len(self._denied),
+                named([denied.scope for denied in self._denied]),
+            )
+        if self._denied and not listings:
+            # Refused everywhere it could have read. Not an organization without
+            # agents: the credential has no view of the scope it was given.
+            raise VertexScanError(
+                f"Vertex AI Agent Engine scan was refused every listing it made "
+                f"({len(self._denied)}{named([d.scope for d in self._denied])}). "
+                f"Check the credential's roles/aiplatform.viewer on the organization "
+                f"or folder.",
+                status_code=(
+                    403
+                    if all(d.reason == DENIED_PERMISSION for d in self._denied)
+                    else None
+                ),
+            )
+
+
+def api_not_enabled(e: genai_errors.APIError) -> bool:
+    """Whether Google refused the call because the project has no Vertex AI API.
+
+    The SDK keeps the answer's JSON on `details`; Google names the reason in the
+    error's own `details` list, as `SERVICE_DISABLED`.
+    """
+    if e.code != 403 or not isinstance(e.details, dict):
+        return False
+    error = e.details.get("error")
+    entries = (error if isinstance(error, dict) else e.details).get("details")
+    return isinstance(entries, list) and any(
+        isinstance(entry, dict) and entry.get("reason") in API_NOT_ENABLED_REASONS
+        for entry in entries
+    )
 
 
 def with_vendor_status(
@@ -230,19 +473,23 @@ def with_vendor_status(
         raise
 
 
-def settings_from(source_fields: Mapping[str, str]) -> VertexSettings:
-    """The project and region from the source's non-sensitive fields."""
-    project_id = (source_fields.get(PROJECT_ID_FIELD) or "").strip()
-    if not project_id:
-        raise ValueError(
-            f"Vertex AI source is missing required field '{PROJECT_ID_FIELD}'. "
-            f"It is a source field, not a secret.",
-        )
-    location = (source_fields.get(LOCATION_FIELD) or "").strip() or DEFAULT_LOCATION
+def settings_from(source_fields: Mapping[str, str]) -> VertexSourceSettings:
+    """The projects and regions from the source's non-sensitive fields.
+
+    A project may be named by its number here, as it always could: Vertex AI takes
+    either, and a source saved with one keeps scanning.
+    """
+    projects = project_scope_from(
+        source_fields,
+        source="Vertex AI source",
+        project_ids_fields=(PROJECT_ID_FIELD, PROJECT_IDS_FIELD),
+        allow_project_numbers=True,
+    )
+    locations = parse_group_names(source_fields.get(LOCATION_FIELD))
     read_audit_logs = (source_fields.get(READ_AUDIT_LOGS_FIELD) or "").strip().lower()
-    return VertexSettings(
-        project_id=project_id,
-        location=location,
+    return VertexSourceSettings(
+        projects=projects,
+        locations=locations or (DEFAULT_LOCATION,),
         read_audit_logs=read_audit_logs in {"true", "1", "yes"},
     )
 

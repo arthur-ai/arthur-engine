@@ -14,6 +14,8 @@ FIVE GOOGLE ENDPOINTS AND ONE KUBERNETES ONE, NO SDK. Over REST with google-auth
   Workload Identity pool and node pools' service accounts.
 - Resource Manager v1 `projects/P`: the project NUMBER, read only when a workload runs
   as the Compute Engine default service account, whose email is built from it.
+- Resource Manager v3 `projects` and `folders`, only for a source scoped to an
+  organization or folders: the walk in `discovery.gcp_projects`.
 - The cluster's own Kubernetes API at its endpoint, verified against the cluster CA
   GKE returned, authorised by the same Google OAuth token.
 
@@ -34,13 +36,15 @@ import os
 import tempfile
 import time
 from contextlib import contextmanager
-from typing import Any, Callable, Iterator, Mapping, Optional
+from typing import Any, Callable, Collection, Iterator, Mapping, Optional
 from urllib.parse import quote
 
 import requests
 from google.auth.exceptions import RefreshError
 
+from discovery import gcp_projects
 from discovery.gcp_credentials import mark_refused_credential
+from discovery.gcp_projects import API_NOT_ENABLED_REASONS
 from discovery.retry import MAX_ATTEMPTS, RETRY_STATUSES, backoff_seconds
 
 RUN_V1_API = "https://run.googleapis.com/v1"
@@ -61,11 +65,26 @@ _RATE_LIMIT_REASONS = frozenset(
 
 
 class GcpContainersError(RuntimeError):
-    """A Cloud Run, GKE or Kubernetes call failed in a way retrying will not fix."""
+    """A Cloud Run, GKE or Kubernetes call failed in a way retrying will not fix.
 
-    def __init__(self, message: str, status_code: Optional[int] = None) -> None:
+    `reasons` are Google's own on the error, where it gave any.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        status_code: Optional[int] = None,
+        reasons: Collection[str] = (),
+    ) -> None:
         super().__init__(message)
         self.status_code = status_code
+        self.reasons = frozenset(reasons)
+
+    @property
+    def api_not_enabled(self) -> bool:
+        """The 403 Google sends for a project where the API called is not enabled.
+        Nothing that API serves can exist there."""
+        return self.status_code == 403 and bool(self.reasons & API_NOT_ENABLED_REASONS)
 
 
 class ScanStopped(Exception):
@@ -133,6 +152,15 @@ class GcpContainersClient:
                 ", ".join(str(z) for z in missing),
             )
         return list(body.get("clusters") or [])
+
+    def projects_under(
+        self,
+        parent: str,
+        exclude_folders: Collection[str] = (),
+    ) -> Iterator[str]:
+        """The ID of every active project under `parent`, folders walked depth first
+        and the excluded ones left out. See `discovery.gcp_projects`."""
+        return gcp_projects.projects_under(self._get, parent, exclude_folders)
 
     def project_number(self, project: str) -> str:
         """The project's number, for the default compute service account's email."""
@@ -262,6 +290,7 @@ class GcpContainersClient:
             raise GcpContainersError(
                 f"GET {path} failed with HTTP {resp.status_code}{_message(resp)}",
                 status_code=429 if rate_limited else resp.status_code,
+                reasons=_reasons(resp),
             )
 
         raise GcpContainersError(
@@ -322,16 +351,25 @@ def _error(resp: requests.Response) -> Mapping[str, Any]:
     return body if body.get("kind") == "Status" else {}
 
 
-def _is_rate_limit(resp: requests.Response) -> bool:
+def _reasons(resp: requests.Response) -> set[str]:
+    """Every reason on an error, Google's or Kubernetes'."""
     error = _error(resp)
-    reasons = {str(error.get("reason"))}
+    reasons = {str(error.get("reason"))} if error.get("reason") else set()
     # Google lists its reasons in `errors` and `details`; Kubernetes' Status has a
     # top-level `reason` and a `details` object, not a list.
     for key in ("errors", "details"):
         entries = error.get(key)
         if isinstance(entries, list):
-            reasons |= {str(e.get("reason")) for e in entries if isinstance(e, dict)}
-    return bool(reasons & _RATE_LIMIT_REASONS)
+            reasons |= {
+                str(e.get("reason"))
+                for e in entries
+                if isinstance(e, dict) and e.get("reason")
+            }
+    return reasons
+
+
+def _is_rate_limit(resp: requests.Response) -> bool:
+    return bool(_reasons(resp) & _RATE_LIMIT_REASONS)
 
 
 def _message(resp: requests.Response) -> str:
