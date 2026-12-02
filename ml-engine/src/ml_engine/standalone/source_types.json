@@ -386,6 +386,51 @@
         }
       ]
     },
+    "azure_api_management": {
+      "vendor": "azure_api_management",
+      "display_name": "Azure API Management",
+      "source_class": "cloud",
+      "availability": "preview",
+      "query_language": "none",
+      "fields": [
+        {
+          "name": "subscription_id",
+          "is_sensitive": false,
+          "is_optional": false,
+          "d_type": "string",
+          "description": "ID of the Azure subscription whose API Management services are read for MCP servers. Example: 00000000-0000-0000-0000-000000000000",
+          "allowed_values": null,
+          "priority": 10
+        },
+        {
+          "name": "tenant_id",
+          "is_sensitive": false,
+          "is_optional": true,
+          "d_type": "string",
+          "description": "Microsoft Entra tenant ID of the service principal the engine reads with. Leave empty when the engine uses its own Azure identity. Example: 00000000-0000-0000-0000-000000000000",
+          "allowed_values": null,
+          "priority": 20
+        },
+        {
+          "name": "client_id",
+          "is_sensitive": false,
+          "is_optional": true,
+          "d_type": "string",
+          "description": "Application (client) ID of the service principal the engine reads with. Leave empty when the engine uses its own Azure identity.",
+          "allowed_values": null,
+          "priority": 30
+        },
+        {
+          "name": "client_secret",
+          "is_sensitive": true,
+          "is_optional": true,
+          "d_type": "string",
+          "description": "Client secret of the service principal. The principal needs the API Management Service Reader Role on the subscription. Leave empty only when the engine runs with its own Azure identity, which then needs the same role.",
+          "allowed_values": null,
+          "priority": 40
+        }
+      ]
+    },
     "elastic_security": {
       "vendor": "elastic_security",
       "display_name": "Elastic Security",
@@ -432,6 +477,42 @@
             "off"
           ],
           "priority": 40
+        }
+      ]
+    },
+    "gcp_agent_registry": {
+      "vendor": "gcp_agent_registry",
+      "display_name": "Google Cloud Agent Registry",
+      "source_class": "cloud",
+      "availability": "preview",
+      "query_language": "none",
+      "fields": [
+        {
+          "name": "project_id",
+          "is_sensitive": false,
+          "is_optional": false,
+          "d_type": "string",
+          "description": "ID of the GCP project whose Agent Registry is read for MCP servers. Example: my-project-123456",
+          "allowed_values": null,
+          "priority": 10
+        },
+        {
+          "name": "locations",
+          "is_sensitive": false,
+          "is_optional": true,
+          "d_type": "string",
+          "description": "Registry locations to read, comma-separated. Empty reads every location the project lists. global is always read. Example: us,europe-west1",
+          "allowed_values": null,
+          "priority": 20
+        },
+        {
+          "name": "service_account_key",
+          "is_sensitive": true,
+          "is_optional": true,
+          "d_type": "string",
+          "description": "JSON key of the service account the engine reads with. roles/agentregistry.viewer lists the registry's MCP servers. Paste the whole key file. Leave empty only when the engine is configured to use its own workload credentials, which then need the same role.",
+          "allowed_values": null,
+          "priority": 30
         }
       ]
     },
@@ -681,6 +762,55 @@
           "description": "Jamf Pro computer groups never to scan, as comma-separated names. Wins over include_groups: a computer in both is left out, and nothing from it is decoded or reported. A name Jamf does not have fails the scan. Needs the same group privileges as include_groups. Example: Contractors, Executive Devices",
           "allowed_values": null,
           "priority": 50
+        }
+      ]
+    },
+    "kong": {
+      "vendor": "kong",
+      "display_name": "Kong Gateway",
+      "source_class": "network",
+      "availability": "preview",
+      "query_language": "none",
+      "fields": [
+        {
+          "name": "base_url",
+          "is_sensitive": false,
+          "is_optional": false,
+          "d_type": "string",
+          "description": "Address of Kong's Admin API, not its proxy port or Kong Manager. Must be https. Example: https://kong-admin.example.com:8444",
+          "allowed_values": null,
+          "priority": 10
+        },
+        {
+          "name": "admin_token",
+          "is_sensitive": true,
+          "is_optional": false,
+          "d_type": "string",
+          "description": "RBAC token of a Kong admin with the read-only role in every workspace to be scanned. Sent as the Kong-Admin-Token header.",
+          "allowed_values": null,
+          "priority": 20
+        },
+        {
+          "name": "ca_certificate",
+          "is_sensitive": false,
+          "is_optional": true,
+          "d_type": "string",
+          "description": "PEM certificate of the CA that signed the Admin API's certificate, when it is a private CA. Required when tls_verification is ca_only. Otherwise, empty trusts the engine's system CAs.",
+          "allowed_values": null,
+          "priority": 30
+        },
+        {
+          "name": "tls_verification",
+          "is_sensitive": false,
+          "is_optional": true,
+          "d_type": "enum",
+          "description": "How the Admin API's certificate is checked. full (the default): issuer and hostname. ca_only: issuer only, trusting just the CA in ca_certificate, for a certificate that does not name the host the engine connects to; needs ca_certificate. off: no check at all.",
+          "allowed_values": [
+            "full",
+            "ca_only",
+            "off"
+          ],
+          "priority": 40
         }
       ]
     },
