@@ -2,6 +2,10 @@ The intention of this changelog is to document API changes as they happen to eff
 
 ---
 
+# 12/01/2026
+- **BREAKING CHANGE** for **URL**: /api/v1/tasks/{task_id}/prompts/{prompt_name}/versions  added `subschema #2` to the `versions/items/model_provider` response property `anyOf` list for the response status `200`
+- **CHANGE**  a breaking change was detected but the version is still `2.1.1154`
+
 # 11/30/2026
 - **CHANGE** for **URL**: /api/v1/tasks/{task_id}/prompts/{prompt_name}/versions/{prompt_version}/completions  added the new optional `header` request parameter `x-arthur-session-id`
 - **CHANGE** for **URL**: /api/v2/configuration  added the property `supported_currencies` to the response with the `200` status: the codes `default_currency` accepts on this engine, limited by `CURRENCY_SUPPORTED_CURRENCIES` when it is set

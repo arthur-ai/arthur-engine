@@ -3,6 +3,7 @@
 import json
 import random
 import threading
+from datetime import timedelta
 from typing import Any, Generator
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
@@ -239,6 +240,53 @@ async def test_a_sessions_runs_sit_under_one_root_span_that_ends_with_the_last(
 
 @pytest.mark.unit_tests
 @pytest.mark.asyncio
+async def test_a_failure_opening_the_session_root_does_not_fail_the_run(
+    db_session: Session,
+    prompt_name: str,
+) -> None:
+    with patch.object(
+        AgenticPromptRepository,
+        "_open_session_root",
+        side_effect=RuntimeError("the database is away"),
+    ):
+        response = await _run(
+            db_session,
+            prompt_name,
+            session_id=f"onboarding_analysis:{uuid4()}",
+        )
+
+    # The run answers, and is recorded without a root.
+    assert response.content == "the reply"
+    [run] = _spans(db_session, prompt_name)
+    assert run.parent_span_id is None
+
+
+@pytest.mark.unit_tests
+@pytest.mark.asyncio
+async def test_a_run_that_ended_earlier_does_not_move_the_roots_end_back(
+    db_session: Session,
+    prompt_name: str,
+) -> None:
+    session_id = f"onboarding_analysis:{uuid4()}"
+    await _run(db_session, prompt_name, session_id=session_id)
+    root = (
+        db_session.query(DatabaseSpan)
+        .filter(DatabaseSpan.span_id == session_root_span_id(session_id).hex())
+        .one()
+    )
+    # Another request's run of this session ended later and committed that.
+    later = root.end_time + timedelta(hours=1)
+    root.end_time = later
+    db_session.commit()
+
+    await _run(db_session, prompt_name, session_id=session_id)
+
+    db_session.refresh(root)
+    assert root.end_time == later
+
+
+@pytest.mark.unit_tests
+@pytest.mark.asyncio
 async def test_the_model_call_runs_off_the_event_loop(
     db_session: Session,
     prompt_name: str,
@@ -319,17 +367,20 @@ def test_the_route_passes_the_session_header_on(
     assert status_code == 200
     run = AsyncMock(return_value=AgenticPromptRunResponse(content="ok", cost="0"))
 
-    with patch(
-        "routers.v1.agentic_prompt_routes.AgenticPromptRepository.run_saved_prompt",
-        run,
-    ):
-        response = client.base_client.post(
-            f"/api/v1/tasks/{task.id}/prompts/any/versions/production/completions",
-            headers={
-                **client.authorized_user_api_key_headers,
-                "X-Arthur-Session-Id": "onboarding_analysis:job-1",
-            },
-        )
+    try:
+        with patch(
+            "routers.v1.agentic_prompt_routes.AgenticPromptRepository.run_saved_prompt",
+            run,
+        ):
+            response = client.base_client.post(
+                f"/api/v1/tasks/{task.id}/prompts/any/versions/production/completions",
+                headers={
+                    **client.authorized_user_api_key_headers,
+                    "X-Arthur-Session-Id": "onboarding_analysis:job-1",
+                },
+            )
 
-    assert response.status_code == 200
-    assert run.call_args.kwargs["session_id"] == "onboarding_analysis:job-1"
+        assert response.status_code == 200
+        assert run.call_args.kwargs["session_id"] == "onboarding_analysis:job-1"
+    finally:
+        client.delete_task(task.id)

@@ -5,6 +5,7 @@ import re
 import uuid
 from typing import List, Optional, Type, cast
 
+import litellm
 from arthur_common.models.common_schemas import VariableTemplateValue
 from arthur_common.models.llm_model_providers import (
     LLMConfigSettings,
@@ -256,9 +257,14 @@ class AgenticPromptRepository(
             service_name="system task prompt",
             trace_id=session_trace_id(session_id) if session_id else None,
         )
-        root_span_id = (
-            self._open_session_root(tracer, session_id) if session_id else None
-        )
+        root_span_id: Optional[bytes] = None
+        if session_id:
+            try:
+                root_span_id = self._open_session_root(tracer, session_id)
+            except Exception:
+                # Recording never fails the run: the run is recorded without its root.
+                logger.exception("Failed to open the session's root span")
+                self.db_session.rollback()
         span = tracer.start_llm_span(
             None,
             model_name=prompt.model_name,
@@ -317,16 +323,19 @@ class AgenticPromptRepository(
         self,
         tracer: InternalTraceService,
         root_span_id: bytes,
+        lock: bool = False,
     ) -> Optional[DatabaseSpan]:
-        return (
-            self.db_session.query(DatabaseSpan)
-            .filter(
-                DatabaseSpan.task_id == ARTHUR_SYSTEM_TASK_ID,
-                DatabaseSpan.trace_id == tracer.trace_id.hex(),
-                DatabaseSpan.span_id == root_span_id.hex(),
-            )
-            .first()
+        query = self.db_session.query(DatabaseSpan).filter(
+            DatabaseSpan.task_id == ARTHUR_SYSTEM_TASK_ID,
+            DatabaseSpan.trace_id == tracer.trace_id.hex(),
+            DatabaseSpan.span_id == root_span_id.hex(),
         )
+        if lock:
+            # A session's runs can end in parallel requests. The lock makes them take
+            # turns, and populate_existing re-reads what the last one committed, so a
+            # run that ended earlier cannot move the end back.
+            query = query.with_for_update().populate_existing()
+        return query.first()
 
     def _open_session_root(
         self,
@@ -364,8 +373,9 @@ class AgenticPromptRepository(
         try:
             end_ns = int(span.end_time.timestamp() * 1e9)
             end_time = timestamp_ns_to_datetime(end_ns)
-            root = self._session_root(tracer, root_span_id)
+            root = self._session_root(tracer, root_span_id, lock=True)
             if root is None or root.end_time >= end_time:
+                self.db_session.rollback()
                 return
             root.end_time = end_time
             root.raw_data = {**root.raw_data, "endTimeUnixNano": str(end_ns)}
@@ -373,6 +383,22 @@ class AgenticPromptRepository(
         except Exception:
             logger.exception("Failed to extend the session's root span")
             self.db_session.rollback()
+
+    @staticmethod
+    def _known_not_to_support_schema(provider: str, model_name: str) -> bool:
+        """Whether litellm knows the model and says it cannot answer in a JSON schema.
+
+        A model litellm has no entry for (a self-hosted deployment, a new release) is not
+        refused: litellm reports no support for it only because it knows nothing about
+        it, and the provider is left to answer."""
+        try:
+            litellm.get_model_info(model=model_name, custom_llm_provider=provider)
+        except Exception:
+            return False
+        return not supports_response_schema(
+            model=model_name,
+            custom_llm_provider=provider,
+        )
 
     def _with_resolved_model(self, prompt: AgenticPrompt) -> AgenticPrompt:
         """The prompt with the model it runs on. A prompt saved with the 'empty'
@@ -388,10 +414,7 @@ class AgenticPromptRepository(
         if (
             isinstance(response_format, LLMResponseFormat)
             and response_format.type == LLMResponseFormatEnum.JSON_SCHEMA
-            and not supports_response_schema(
-                model=model_name,
-                custom_llm_provider=provider.value,
-            )
+            and self._known_not_to_support_schema(provider.value, model_name)
         ):
             raise HTTPException(
                 status_code=HTTP_400_BAD_REQUEST,

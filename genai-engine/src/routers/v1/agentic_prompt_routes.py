@@ -470,9 +470,10 @@ async def run_saved_agentic_prompt(
         None,
         alias="X-Arthur-Session-Id",
         max_length=128,
-        description="Groups runs of Arthur system task prompts: each run is recorded "
-        "as an LLM span in the system task, and runs sent with the same value share "
-        "one session and one trace. Ignored for other tasks.",
+        description="Groups non-streaming runs of Arthur system task prompts: each "
+        "such run is recorded as an LLM span in the system task, and runs sent with "
+        "the same value share one session and one trace. Ignored for other tasks and "
+        "for streamed runs, which are not recorded.",
     ),
     db_session: Session = Depends(get_db_session),
     current_user: User | None = Depends(multi_validator.validate_api_multi_auth),

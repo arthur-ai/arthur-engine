@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
+from arthur_common.models.common_schemas import PaginationParameters
 from arthur_common.models.llm_model_providers import (
     LLMResponseFormat,
     LLMResponseFormatEnum,
@@ -287,3 +288,42 @@ async def test_a_prompt_that_names_its_model_gets_no_provider_default(
 
     defaults.assert_not_called()
     assert "reasoning_effort" not in client.completion.call_args.kwargs
+
+
+@pytest.mark.unit_tests
+@pytest.mark.asyncio
+async def test_a_default_model_litellm_does_not_know_is_not_refused(
+    repo: AgenticPromptRepository,
+    prompt_name: str,
+) -> None:
+    # A self-hosted model has no entry in litellm's model table, so litellm reports no
+    # schema support for it. That is not knowledge that it lacks it: the run goes on.
+    repo.save_llm_item(TASK_ID, prompt_name, _seeded())
+    client = LLMClient(provider=ModelProvider.VLLM, api_key="key")
+    client.completion = MagicMock(return_value=_completion())  # type: ignore[method-assign]
+
+    with (
+        patch(RESOLVE, return_value=(ModelProvider.VLLM, "a-model-of-our-own")),
+        patch(GET_CLIENT, return_value=client),
+    ):
+        await _run(repo, prompt_name)
+
+    kwargs = client.completion.call_args.kwargs
+    assert kwargs["response_format"]["type"] == "json_schema"
+
+
+@pytest.mark.unit_tests
+def test_the_versions_of_a_prompt_without_a_model_can_be_listed(
+    repo: AgenticPromptRepository,
+    prompt_name: str,
+) -> None:
+    repo.save_llm_item(TASK_ID, prompt_name, _seeded())
+
+    listed = repo.get_llm_item_versions(
+        TASK_ID,
+        prompt_name,
+        PaginationParameters(page=0, page_size=10),
+    )
+
+    [version] = listed.versions  # type: ignore[attr-defined]
+    assert version.model_provider == "empty"
