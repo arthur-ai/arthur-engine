@@ -2,6 +2,8 @@ The intention of this changelog is to document API changes as they happen to eff
 
 ---
 
+# 11/23/2026
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/prompts/{prompt_name}/versions/{prompt_version}/completions  added the new optional `header` request parameter `x-arthur-session-id`
 # 11/30/2026
 - **CHANGE** for **URL**: /api/v2/configuration  added the property `supported_currencies` to the response with the `200` status: the codes `default_currency` accepts on this engine, limited by `CURRENCY_SUPPORTED_CURRENCIES` when it is set
 - **BREAKING CHANGE** for **URL**: /api/v2/configuration  `default_currency` accepts only the codes in `supported_currencies`; any other code is rejected
