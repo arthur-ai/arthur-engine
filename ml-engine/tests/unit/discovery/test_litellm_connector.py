@@ -1227,16 +1227,22 @@ def test_a_server_never_edited_is_dated_by_its_creation() -> None:
     assert server.last_seen == datetime(2026, 10, 1, 9, 0, tzinfo=timezone.utc)
 
 
-def test_a_registered_server_without_a_date_is_counted_and_not_reported(
+def test_a_registered_server_without_a_date_is_dated_by_the_scan(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    """The proxy lists a server from its config file with no `created_at` or
+    `updated_at`. It is registered all the same."""
     listed = [registered("from-config", None, created_at=None), registered("jira")]
     session = FakeSession(servers=[FakeResponse(200, listed)])
     with caplog.at_level(logging.INFO, logger=LOG.name):
-        [server] = scan(session)
-    assert server.name == "jira"
-    assert "1 registered MCP server(s) not reported" in caplog.text
-    assert "1 more registered" in caplog.text
+        from_config, jira = scan(session)
+    assert from_config.name == "from-config"
+    assert from_config.detection is McpServerDetection.REGISTERED
+    assert from_config.last_seen == datetime(2026, 10, 28, 12, 0, tzinfo=timezone.utc)
+    assert jira.last_seen == datetime(2026, 10, 20, 9, 0, tzinfo=timezone.utc)
+    assert "2 more registered" in caplog.text
+    assert "gave no time for 1 of those registered MCP server(s)" in caplog.text
+    check_batch([from_config, jira], "LiteLLM")
 
 
 @pytest.mark.parametrize("status", [401, 403, 404])

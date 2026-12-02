@@ -96,7 +96,8 @@ class RegisteredServer:
     `name` is its `mcp_info.server_name`, which is what a tool call's row names it by
     and can differ from its `server_name`, then its `server_name`, then its `alias`,
     then its `server_id`. `changed` is `updated_at`, or `created_at` for a server never
-    edited, as the proxy wrote it.
+    edited, as the proxy wrote it, and None for a server from the proxy's config file,
+    which has neither.
     """
 
     name: str

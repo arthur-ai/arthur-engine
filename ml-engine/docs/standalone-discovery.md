@@ -1066,8 +1066,12 @@ have if called, so a server keeps one identity either way, and its `last_seen` i
 it was last changed on the proxy. The scan reads only each server's name and that time,
 never its address or command. The list holds the servers the proxy shows the scan's
 key, which may be fewer than it has. When the proxy refuses the list or does not serve
-it, only called servers are reported and the job log says so; a server the proxy gives
-no time for is counted there and not reported.
+it, only called servers are reported and the job log says so.
+
+The proxy gives no time for a server defined in its config file. Such a server is
+reported with the scan's time as its `last_seen`, so that time moves on every scan and
+says when the server was seen registered, not when it last changed. The job log counts
+them.
 
 The key needs `proxy_admin_viewer`: the scan first calls `GET /user/list`, which answers a
 key without the role 403, then `GET /key/list` for the keys' agent bindings. It calls no

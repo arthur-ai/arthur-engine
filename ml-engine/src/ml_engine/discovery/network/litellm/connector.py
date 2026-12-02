@@ -46,7 +46,9 @@ one identity as it goes from registered to called and back: it is named by its
 `mcp_info.server_name`, as the request log names it, before its `server_name`. A server
 that was called is reported once, as `called`. The list is enrichment, as the key list is: when the
 proxy refuses it or does not serve it, only called servers are reported, which the job
-log says. A registered server the proxy gives no date for is counted and not reported.
+log says. The proxy gives no date for a server defined in its config file, where its
+database rows have one. Such a server is reported with the scan's own time as its
+`last_seen`, which is when it was seen registered, and counted in the job log.
 
 A key with no requests in the window is not a record. When `/key/list` is refused
 (enrichment is optional), bindings are unknown: a bound key's rows read as claimed
@@ -284,7 +286,14 @@ class LiteLLMConnector:
         records: list[DiscoveryOutputRecord] = [
             *callers.records(VENDOR, instance),
             *(_server_record(servers[name], instance) for name in sorted(servers)),
-            *self._registered(client, logger, instance, set(servers), counts),
+            *self._registered(
+                client,
+                logger,
+                instance,
+                set(servers),
+                end.replace(tzinfo=timezone.utc),
+                counts,
+            ),
         ]
         # Reported before the first batch is handed over, so a publish that fails part
         # way cannot leave a capped answer unannounced.
@@ -319,10 +328,12 @@ class LiteLLMConnector:
         logger: logging.Logger,
         instance: str,
         called: set[str],
+        scanned: datetime,
         counts: _Counts,
     ) -> list[McpServerRecord]:
         """A record for each server the proxy lists that no tool call named.
-        Enrichment: a refusal, or a proxy without the route, is a warning."""
+        Enrichment: a refusal, or a proxy without the route, is a warning. `scanned`
+        dates a server the proxy gives no time for."""
         if self._should_stop():
             return []
         try:
@@ -341,11 +352,14 @@ class LiteLLMConnector:
         for server in listed:
             if server.name in called or server.name in records:
                 continue
-            record = _registered_record(server, instance)
-            if record is None:
+            changed = _time(server.changed)
+            if changed is None:
                 counts.registered_undated += 1
-                continue
-            records[server.name] = record
+            records[server.name] = _registered_record(
+                server,
+                instance,
+                changed or scanned,
+            )
         counts.registered_servers = len(records)
         return [records[name] for name in sorted(records)]
 
@@ -377,9 +391,10 @@ class LiteLLMConnector:
                 counts.registered_servers,
             )
         if counts.registered_undated:
-            logger.warning(
-                "LiteLLM: %s registered MCP server(s) not reported, because the proxy "
-                "gave no time for them and last_seen is required.",
+            logger.info(
+                "LiteLLM: the proxy gave no time for %s of those registered MCP "
+                "server(s), as it gives none for one from its config file, so their "
+                "last_seen is this scan's time.",
                 counts.registered_undated,
             )
         if counts.tool_calls_without_server:
@@ -507,16 +522,14 @@ def _server_record(server: _Server, instance: str) -> McpServerRecord:
 def _registered_record(
     server: RegisteredServer,
     instance: str,
-) -> Optional[McpServerRecord]:
-    """A registered server's record, or None when the proxy gave no time for it:
-    `last_seen` is required, and inventing one would date the record to the scan."""
-    changed = _time(server.changed)
-    if changed is None:
-        return None
+    last_seen: datetime,
+) -> McpServerRecord:
+    """A registered server's record. `last_seen` is when it last changed on the proxy,
+    or the scan's time for one the proxy gives no time for."""
     return McpServerRecord(
         external_id=f"{VENDOR}:{instance}:mcp_server:{server.name}",
         name=server.name,
-        last_seen=changed,
+        last_seen=last_seen,
         detection=McpServerDetection.REGISTERED,
     )
 
