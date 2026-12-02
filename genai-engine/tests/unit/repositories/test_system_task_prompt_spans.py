@@ -193,6 +193,85 @@ async def test_a_long_variable_is_recorded_in_full(
 
 @pytest.mark.unit_tests
 @pytest.mark.asyncio
+async def test_the_recorded_input_is_what_the_provider_was_sent(
+    db_session: Session,
+    prompt_name: str,
+) -> None:
+    """The span renders the template as the run does, a filter included."""
+    AgenticPromptRepository(db_session).save_llm_item(
+        ARTHUR_SYSTEM_TASK_ID,
+        prompt_name,
+        CreateAgenticPromptRequest(
+            model_name="gpt-4o",
+            model_provider=ModelProvider.OPENAI,
+            messages=[OpenAIMessage(role=MessageRole.USER, content="{{ x | upper }}")],
+        ),
+    )
+    client = _client()
+    with patch(GET_CLIENT, return_value=client):
+        await AgenticPromptRepository(db_session).run_saved_prompt(
+            ARTHUR_SYSTEM_TASK_ID,
+            prompt_name,
+            "latest",
+            PromptCompletionRequest(variables=[{"name": "x", "value": "hello"}]),
+            org_id=DEFAULT_ORG_ID,
+        )
+
+    sent = client.completion.call_args.kwargs["messages"]  # type: ignore[attr-defined]
+    assert sent == [{"role": "user", "content": "HELLO"}]
+    [span] = _spans(db_session, prompt_name)
+    assert span.raw_data["attributes"]["input"]["value"] == {"messages": sent}
+
+
+@pytest.mark.unit_tests
+@pytest.mark.asyncio
+async def test_a_reply_of_tool_calls_is_recorded(
+    db_session: Session,
+    prompt_name: str,
+) -> None:
+    client = LLMClient(provider=ModelProvider.OPENAI, api_key="key")
+    response = litellm.ModelResponse(
+        choices=[
+            {
+                "message": {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [
+                        {
+                            "id": "call_1",
+                            "type": "function",
+                            "function": {
+                                "name": "TOOL-NAME-MARKER",
+                                "arguments": '{"city": "ARGUMENT-MARKER"}',
+                            },
+                        },
+                    ],
+                },
+            },
+        ],
+        usage={"prompt_tokens": 100, "completion_tokens": 20, "total_tokens": 120},
+    )
+    client.completion = MagicMock(  # type: ignore[method-assign]
+        return_value=LLMModelResponse(response=response, cost="0.0125"),
+    )
+    with patch(GET_CLIENT, return_value=client):
+        run = await AgenticPromptRepository(db_session).run_saved_prompt(
+            ARTHUR_SYSTEM_TASK_ID,
+            prompt_name,
+            "latest",
+            PromptCompletionRequest(variables=[{"name": "x", "value": "v"}]),
+            org_id=DEFAULT_ORG_ID,
+        )
+
+    assert run.tool_calls
+    [span] = _spans(db_session, prompt_name)
+    recorded = json.dumps(span.raw_data)
+    assert "TOOL-NAME-MARKER" in recorded
+    assert "ARGUMENT-MARKER" in recorded
+
+
+@pytest.mark.unit_tests
+@pytest.mark.asyncio
 async def test_runs_with_one_session_id_share_a_session_and_a_trace(
     db_session: Session,
     prompt_name: str,

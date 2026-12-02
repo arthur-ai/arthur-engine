@@ -1,7 +1,6 @@
 import copy
 import json
 import logging
-import re
 import uuid
 from typing import List, Optional, Type, cast
 
@@ -12,6 +11,8 @@ from arthur_common.models.llm_model_providers import (
     LLMResponseFormat,
     LLMResponseFormatEnum,
     OpenAIMessage,
+    ToolCall,
+    ToolCallFunction,
 )
 from fastapi import HTTPException
 from litellm import supports_response_schema
@@ -62,27 +63,24 @@ def session_trace_id(session_id: str) -> bytes:
 
 
 def recorded_input_messages(
+    renderer: ChatCompletionService,
     messages: List[OpenAIMessage],
     variables: Optional[List[VariableTemplateValue]],
 ) -> List[OpenAIMessage]:
-    """The prompt's messages as a span records them: each variable filled in, in full."""
-    values = {v.name: v.value for v in variables or []}
-
-    def fill(text: str) -> str:
-        return re.sub(
-            r"\{\{\s*(\w+)\s*\}\}",
-            lambda m: values.get(m.group(1), m.group(0)),
-            text,
+    """The prompt's messages as a span records them: rendered by the renderer the run
+    itself uses, on a copy, so the span shows what the provider is sent, each variable
+    in full. A template that does not render is recorded as it is written: recording
+    never fails the run."""
+    if not variables:
+        return copy.deepcopy(messages)
+    try:
+        return renderer.replace_variables(
+            {v.name: v.value for v in variables},
+            copy.deepcopy(messages),
         )
-
-    return [
-        (
-            m.model_copy(update={"content": fill(m.content)})
-            if isinstance(m.content, str)
-            else m.model_copy()
-        )
-        for m in messages
-    ]
+    except Exception:
+        logger.exception("Failed to render the prompt's messages for its span")
+        return copy.deepcopy(messages)
 
 
 def session_root_span_id(session_id: str) -> bytes:
@@ -282,7 +280,11 @@ class AgenticPromptRepository(
             span.set_attribute(SpanAttributes.SESSION_ID, session_id)
         tracer.set_llm_input_messages(
             span,
-            recorded_input_messages(prompt.messages, completion_request.variables),
+            recorded_input_messages(
+                self.chat_completion_service,
+                prompt.messages,
+                completion_request.variables,
+            ),
         )
         try:
             response = self.chat_completion_service.run_chat_completion(
@@ -308,6 +310,17 @@ class AgenticPromptRepository(
         tracer.set_llm_response(
             span,
             content=content,
+            tool_calls=[
+                ToolCall(
+                    id=call.id,
+                    type="function",
+                    function=ToolCallFunction(
+                        name=call.function.name or "",
+                        arguments=call.function.arguments or "{}",
+                    ),
+                )
+                for call in response.tool_calls or []
+            ],
             output_envelope="raw" if content.lstrip().startswith("{") else "text",
         )
         try:
