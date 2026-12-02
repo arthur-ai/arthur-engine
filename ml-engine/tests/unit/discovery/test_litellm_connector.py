@@ -1080,6 +1080,30 @@ def test_listing_tools_names_no_server_and_is_not_a_warning(
     assert "named no server" not in caplog.text
 
 
+def test_a_failed_tool_call_naming_no_server_is_not_a_warning(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A call to a tool that does not exist fails before the proxy picks a server."""
+    rows = [
+        row("r1", CI_TOKEN, "2026-10-28T10:00:00"),
+        row(
+            "r2",
+            CI_TOKEN,
+            "2026-10-28T10:30:00",
+            call_type="call_mcp_tool",
+            tool="github-no_such_tool",
+            model="",
+            status="failure",
+        ),
+    ]
+
+    with caplog.at_level(logging.WARNING):
+        records = scan(FakeSession(spend=[spend_page(rows)]))
+
+    assert not [r for r in records if isinstance(r, McpServerRecord)]
+    assert "named no server" not in caplog.text
+
+
 def test_a_tool_calls_arguments_and_result_are_never_read() -> None:
     rows = [
         row("r1", CI_TOKEN, "2026-10-28T10:00:00"),

@@ -475,8 +475,9 @@ def _fold_server(
     record, or None when the caller has none."""
     if row.mcp_server is None:
         # Listing tools asks every server the key may use at once, so the proxy names
-        # none on that row. Only a call to a tool is expected to name its server.
-        if row.call_type == _CALL_MCP_TOOL:
+        # none on that row, and a call that failed may have reached none: one to a
+        # tool that does not exist. Only a call that succeeded must name its server.
+        if row.call_type == _CALL_MCP_TOOL and row.succeeded:
             counts.tool_calls_without_server += 1
         return
     server = servers.get(row.mcp_server)

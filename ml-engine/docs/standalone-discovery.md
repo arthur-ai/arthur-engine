@@ -1057,8 +1057,8 @@ Each MCP server a tool call names is reported as an
 [MCP server event](#what-the-destination-receives), with the tools called on it and the
 callers that called it, as `detection: called`. A server is reported even when every
 call to it failed and so its caller has no record. The scan reads the server's name from
-the request log and never the call's arguments or result; a tool call that names no
-server is counted in a job-log warning.
+the request log and never the call's arguments or result; a tool call that succeeded
+and names no server is counted in a job-log warning.
 
 A server registered on the proxy that nothing called in the window is reported too, as
 `detection: registered`, from `GET /v1/mcp/server`. It has the `external_id` it would
