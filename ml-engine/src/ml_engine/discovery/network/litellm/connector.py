@@ -286,20 +286,30 @@ class LiteLLMConnector:
         records: list[DiscoveryOutputRecord] = [
             *callers.records(VENDOR, instance),
             *(_server_record(servers[name], instance) for name in sorted(servers)),
-            *self._registered(
-                client,
-                logger,
-                instance,
-                set(servers),
-                end.replace(tzinfo=timezone.utc),
-                counts,
-            ),
         ]
+        # The server list is enrichment. When it fails for a reason that ends the scan,
+        # what the request log held is published first.
+        failure: Optional[Exception] = None
+        try:
+            records.extend(
+                self._registered(
+                    client,
+                    logger,
+                    instance,
+                    set(servers),
+                    end.replace(tzinfo=timezone.utc),
+                    counts,
+                ),
+            )
+        except Exception as exc:
+            failure = exc
         # Reported before the first batch is handed over, so a publish that fails part
         # way cannot leave a capped answer unannounced.
         self._report(logger, callers, len(servers), counts, capped)
         for offset in range(0, len(records), BATCH_SIZE):
             yield records[offset : offset + BATCH_SIZE]
+        if failure is not None:
+            raise failure
 
     def _keys(
         self,

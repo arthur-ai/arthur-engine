@@ -1268,6 +1268,31 @@ def test_a_server_list_that_is_not_a_list_is_the_vendors_error() -> None:
     assert failure_code(raised.value) is DiscoveryErrorCode.PROVIDER_ERROR
 
 
+def test_a_server_list_that_fails_ends_the_scan_after_the_log_is_published(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The server list is read last. Its failure must not cost the callers and the
+    called servers the request log already gave."""
+    rows = [
+        row("r1", CI_TOKEN, "2026-10-28T10:00:00"),
+        mcp_call("r2", CI_TOKEN, "2026-10-28T10:01:00", "github", "get_issue"),
+    ]
+    session = FakeSession(
+        spend=[spend_page(rows)],
+        servers=[FakeResponse(200, {"servers": []})],
+    )
+    batches = connector(session, max_rows=2).scan(config(), 24, CREDS, FIELDS, LOG)
+
+    with caplog.at_level(logging.WARNING, logger=LOG.name):
+        caller, github = next(batches)
+        assert "2-row cap" in caplog.text
+    assert caller.name == "shared-ci"
+    assert github.detection is McpServerDetection.CALLED
+    with pytest.raises(LiteLLMError) as raised:
+        next(batches)
+    assert failure_code(raised.value) is DiscoveryErrorCode.PROVIDER_ERROR
+
+
 def test_a_registered_servers_url_is_never_read(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
