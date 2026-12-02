@@ -26,8 +26,11 @@ ROWS THAT ARE NOT CALLERS:
 * A refused request (a model the key may not use, a budget) is logged without the
   agent id. It joins its key's record when that record exists, moves `last_seen`, and
   adds no model. It never makes a record of its own.
-* An MCP tool call counts on its caller's record, `last_seen` and the tool, and is
-  never an agent record of its own. Without a caller record it is skipped and counted.
+* An MCP tool call counts on its caller's record, `last_seen` and the tool. A key that
+  only calls tools, its models going to their provider directly, is a caller all the
+  same, so a tool call that succeeded makes its caller's record when nothing else did.
+  A failed one, or a listing of tools, never does: without a caller record it is
+  skipped and counted.
 * An A2A call (`asend_message`) carries the CALLED agent's id, so it is read by its key.
 
 MCP SERVERS ARE RECORDS OF THEIR OWN KIND. Each server a tool call names
@@ -252,12 +255,17 @@ class LiteLLMConnector:
                     if row.model:
                         caller.models.add(row.model)
                 else:
+                    if row.succeeded and row.call_type == _CALL_MCP_TOOL:
+                        # A key that only calls tools is still a caller.
+                        counts.borrowed_ids += borrowed
+                        _fold(callers.caller(key), row, keys.get(row.token))
                     deferred.append((key, row))
             if counts.read >= self._max_rows:
                 capped = True
                 break
 
-        # Refused requests and tool calls only join a caller already seen.
+        # Refused requests, failed tool calls and tool listings only join a caller
+        # already seen.
         for key, row in deferred:
             found = callers.get(key)
             if row.call_type in _MCP_CALL_TYPES:
@@ -387,7 +395,8 @@ class LiteLLMConnector:
             "rejected for an invalid key": counts.invalid_key,
             "without a usable key": counts.no_key,
             "refused, from a key with no other request": counts.refused_without_caller,
-            "MCP tool calls without a caller": counts.tool_calls_without_caller,
+            "failed MCP tool calls and tool listings, from a key with no other "
+            "request": counts.tool_calls_without_caller,
             "unreadable": counts.unreadable,
             "repeated across pages": counts.duplicate,
         }

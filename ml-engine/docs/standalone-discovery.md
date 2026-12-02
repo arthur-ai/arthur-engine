@@ -1047,13 +1047,16 @@ Which caller a request is, strongest first:
 
 A request rejected for an invalid key is skipped and counted. A refused request (a model
 the key may not use) counts toward its key's `last_seen` but adds no model, and never
-makes a record of its own; neither does an MCP tool call, which adds its tool to its
-caller's record.
+makes a record of its own. An MCP tool call adds its tool to its caller's record. A key
+that only calls tools, such as a coding agent whose model requests go to the provider
+directly, is a caller too: a tool call that succeeded makes the record when no model
+request did, and that record has tools and no models. A failed tool call or a listing
+of tools never makes one.
 
 Each MCP server a tool call names is reported as an
 [MCP server event](#what-the-destination-receives), with the tools called on it and the
-callers that called it, as `detection: called`. A server is reported even when its only
-caller made no model request and so is no agent. The scan reads the server's name from
+callers that called it, as `detection: called`. A server is reported even when every
+call to it failed and so its caller has no record. The scan reads the server's name from
 the request log and never the call's arguments or result; a tool call that names no
 server is counted in a job-log warning.
 

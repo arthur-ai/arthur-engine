@@ -592,7 +592,7 @@ def test_a_refused_request_alone_is_no_record(caplog: pytest.LogCaptureFixture) 
     assert "refused, from a key with no other request" in caplog.text
 
 
-def test_a_tool_call_counts_on_its_callers_record_and_is_never_one_of_its_own() -> None:
+def test_a_tool_call_counts_on_its_callers_record() -> None:
     rows = [
         row("r1", CI_TOKEN, "2026-10-28T10:00:00"),
         row(
@@ -603,19 +603,49 @@ def test_a_tool_call_counts_on_its_callers_record_and_is_never_one_of_its_own() 
             tool="github-get_issue",
             model="",
         ),
-        row(
-            "r3",
-            SUPPORT_TOKEN,
-            "2026-10-28T10:40:00",
-            call_type="call_mcp_tool",
-            tool="jira-search",
-            model="",
-        ),
     ]
     [ci] = scan(FakeSession(spend=[spend_page(rows)]))
     assert ci.name == "shared-ci"
     assert [t.name for t in ci.tools] == ["github-get_issue"]
     assert ci.last_seen == datetime(2026, 10, 28, 10, 30, tzinfo=timezone.utc)
+
+
+def test_a_key_that_only_calls_tools_is_a_caller() -> None:
+    """A coding agent can use the proxy for MCP alone and send its model requests to
+    the provider directly. It is a caller with tools and no models."""
+    rows = [
+        mcp_call("r1", SUPPORT_TOKEN, "2026-10-28T10:40:00", "jira", "search"),
+        mcp_call("r2", SUPPORT_TOKEN, "2026-10-28T10:45:00", "jira", "get_issue"),
+    ]
+
+    caller, jira = scan(FakeSession(spend=[spend_page(rows)]))
+
+    assert caller.external_id == f"litellm:{INSTANCE}:virtual_key:{SUPPORT_TOKEN}"
+    assert caller.name == "support-bot"
+    assert caller.creation_source.identity_basis is IdentityBasis.CREDENTIAL
+    assert caller.last_seen == datetime(2026, 10, 28, 10, 45, tzinfo=timezone.utc)
+    assert [t.name for t in caller.tools] == ["jira-get_issue", "jira-search"]
+    assert caller.llm_models is None
+    assert isinstance(jira, McpServerRecord)
+    assert jira.used_by == [caller.external_id]
+    check_batch([caller, jira], "LiteLLM")
+
+
+@pytest.mark.parametrize(
+    "only",
+    [
+        {"call_type": "call_mcp_tool", "tool": "jira-search", "status": "failure"},
+        {"call_type": "list_mcp_tools"},
+    ],
+)
+def test_a_failed_tool_call_or_a_listing_alone_is_no_caller(
+    only: dict[str, str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    rows = [row("r1", SUPPORT_TOKEN, "2026-10-28T10:40:00", model="", **only)]
+    with caplog.at_level(logging.INFO, logger=LOG.name):
+        assert scan(FakeSession(spend=[spend_page(rows)])) == []
+    assert "1 row(s) skipped: failed MCP tool calls and tool listings" in caplog.text
 
 
 def test_an_agent_to_agent_call_is_read_by_its_key_not_the_agent_it_called() -> None:
@@ -954,9 +984,18 @@ def test_a_called_mcp_server_is_a_server_record_with_its_tools_and_callers() -> 
 
 
 def test_a_server_called_only_by_a_key_with_no_record_is_still_reported() -> None:
-    """The key made no model request, so it is no agent record; the server it called
+    """Every call the key made failed, so it is no caller record; the server it called
     exists all the same."""
-    rows = [mcp_call("r1", SUPPORT_TOKEN, "2026-10-28T10:40:00", "jira", "search")]
+    rows = [
+        mcp_call(
+            "r1",
+            SUPPORT_TOKEN,
+            "2026-10-28T10:40:00",
+            "jira",
+            "search",
+            status="failure",
+        ),
+    ]
 
     [jira] = scan(FakeSession(spend=[spend_page(rows)]))
 
@@ -971,7 +1010,7 @@ def test_a_server_name_is_never_split_out_of_the_tool_name() -> None:
         mcp_call("r1", CI_TOKEN, "2026-10-28T10:00:00", "my-internal-tools", "run-job"),
     ]
 
-    [server] = scan(FakeSession(spend=[spend_page(rows)]))
+    _caller, server = scan(FakeSession(spend=[spend_page(rows)]))
 
     assert server.name == "my-internal-tools"
     assert [t.name for t in server.tools] == ["my-internal-tools-run-job"]
@@ -1187,7 +1226,7 @@ def test_a_server_list_the_proxy_does_not_answer_warns_and_keeps_called_servers(
         servers=[FakeResponse(status, {"error": {"message": f"Received={MASKED}"}})],
     )
     with caplog.at_level(logging.WARNING, logger=LOG.name):
-        [server] = scan(session)
+        _caller, server = scan(session)
     assert server.detection is McpServerDetection.CALLED
     assert f"did not answer the MCP server list (HTTP {status})" in caplog.text
     assert MASKED not in caplog.text
