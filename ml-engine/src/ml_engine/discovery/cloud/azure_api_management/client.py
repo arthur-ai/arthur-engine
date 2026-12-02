@@ -81,8 +81,8 @@ def service_path(subscription_id: str, service_id: object) -> Optional[str]:
 class ApiManagementClient:
     """One subscription's API Management services, their APIs and an API's tools.
 
-    `should_stop` is asked before every request; when it answers True a listing ends as
-    if Azure had no more pages.
+    `should_stop` is asked before every request, a retry included; when it answers True
+    a listing ends as if Azure had no more pages.
     """
 
     def __init__(
@@ -120,6 +120,8 @@ class ApiManagementClient:
                 return
             seen.add(url)
             body = self._get(url, path)
+            if body is None:
+                return
             items = body.get("value")
             if not isinstance(items, list):
                 raise ArmError(
@@ -144,9 +146,12 @@ class ApiManagementClient:
             MAX_PAGES,
         )
 
-    def _get(self, url: str, path: str) -> Mapping[str, Any]:
-        """One GET, retried when the failure passes: every call is a read."""
+    def _get(self, url: str, path: str) -> Optional[Mapping[str, Any]]:
+        """One GET, retried when the failure passes: every call is a read. None when
+        the scan was stopped while a retry waited."""
         for attempt in range(1, MAX_ATTEMPTS + 1):
+            if attempt > 1 and self._should_stop():
+                return None
             token = self._credential.get_token(ARM_SCOPE).token
             try:
                 resp = self._http.get(

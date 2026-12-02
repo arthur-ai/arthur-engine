@@ -366,6 +366,26 @@ def test_passing_failures_are_retried() -> None:
     assert len(responses.calls) == 3
 
 
+@responses.activate
+def test_a_stop_while_a_retry_waits_sends_no_further_request() -> None:
+    responses.add(responses.GET, SERVICES, status=503)
+    arm(responses.mock, SERVICES, page([service()]))
+    credential = FakeCredential()
+    stops = iter([False, True])
+    connector = AzureApiManagementConnector(
+        client_factory=lambda cred, log, stop: ApiManagementClient(
+            cred,
+            log,
+            should_stop=stop,
+            sleep=lambda _: None,
+        ),
+    )
+    connector.stop_when(lambda: next(stops, True))
+    assert scan(connector=connector, credential=credential) == []
+    assert len(responses.calls) == 1
+    assert len(credential.scopes) == 1, "no token fetched for the retry either"
+
+
 # --- refusals ---------------------------------------------------------------------
 
 
