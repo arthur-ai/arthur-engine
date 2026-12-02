@@ -389,6 +389,18 @@ def test_a_stop_ends_the_scan_between_locations() -> None:
     assert len(responses.calls) == 1
 
 
+@responses.activate
+def test_a_stop_after_a_refused_location_is_not_every_location_refused() -> None:
+    """`us` was never tried, so the scan cannot say the whole project refused it. Test
+    Connection would report its deadline as a permission failure."""
+    servers(responses.mock, "global", {"error": {"status": "PERMISSION_DENIED"}}, 403)
+    conn = connector()
+    asked = iter([False, False])
+    conn.stop_when(lambda: next(asked, True))
+    assert scan({**FIELDS, "locations": "us"}, conn=conn) == []
+    assert len(responses.calls) == 1
+
+
 # --- settings and credentials -----------------------------------------------------
 
 

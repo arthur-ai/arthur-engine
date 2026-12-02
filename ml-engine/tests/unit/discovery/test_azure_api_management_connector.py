@@ -487,6 +487,24 @@ def test_a_stop_before_the_first_service_reads_none_of_them() -> None:
     assert len(responses.calls) == 1
 
 
+@responses.activate
+def test_a_stop_after_a_refused_service_is_not_every_service_refused() -> None:
+    arm(responses.mock, SERVICES, page([service(), service(OTHER_ID)]))
+    arm(responses.mock, f"{ARM}{SERVICE_ID}/apis", {"error": {"code": "No"}}, 403)
+    stops = iter([False, False, False])
+    connector = AzureApiManagementConnector(
+        client_factory=lambda cred, log, stop: ApiManagementClient(
+            cred,
+            log,
+            should_stop=stop,
+            sleep=lambda _: None,
+        ),
+    )
+    connector.stop_when(lambda: next(stops, True))
+    assert scan(connector=connector) == []
+    assert len(responses.calls) == 2
+
+
 # --- settings and credentials -----------------------------------------------------
 
 

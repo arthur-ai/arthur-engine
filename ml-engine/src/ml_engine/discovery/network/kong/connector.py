@@ -129,10 +129,12 @@ class KongConnector:
         counts = _Counts()
         refused: list[KongError] = []
         batch: list[DiscoveryOutputRecord] = []
+        stopped = False
         try:
             for workspace in workspaces:
                 if self._should_stop():
                     logger.info("Kong scan stopped early on request")
+                    stopped = True
                     break
                 try:
                     for plugin in client.mcp_plugins(workspace, self._should_stop):
@@ -165,8 +167,9 @@ class KongConnector:
             yield batch
 
         _report(logger, counts, len(refused))
-        if counts.workspaces == 0 and refused:
-            # Every workspace was refused: not a Kong with no MCP servers.
+        if counts.workspaces == 0 and refused and not stopped:
+            # Every workspace was refused: not a Kong with no MCP servers. A scan
+            # stopped before it tried them all cannot say that.
             raise refused[0]
 
     def _record(

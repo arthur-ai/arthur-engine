@@ -177,12 +177,14 @@ class GcpAgentRegistryConnector:
         locations = list(dict.fromkeys([GLOBAL_LOCATION, *locations]))
 
         servers = skipped = read = 0
+        stopped = False
         refused: list[AgentRegistryError] = []
         batch: list[DiscoveryOutputRecord] = []
         try:
             for location in locations:
                 if self._should_stop():
                     logger.info("Agent Registry scan stopped early on request")
+                    stopped = True
                     break
                 try:
                     for listed in client.mcp_servers(settings.project_id, location):
@@ -224,8 +226,9 @@ class GcpAgentRegistryConnector:
             skipped,
             len(refused),
         )
-        if read == 0 and refused:
-            # Every location was refused: not a project with no MCP servers.
+        if read == 0 and refused and not stopped:
+            # Every location was refused: not a project with no MCP servers. A scan
+            # stopped before it tried them all cannot say that.
             raise refused[0]
 
 

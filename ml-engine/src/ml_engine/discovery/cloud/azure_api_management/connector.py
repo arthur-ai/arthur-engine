@@ -153,6 +153,7 @@ class AzureApiManagementConnector:
         counts = _Counts()
         refused: list[ArmError] = []
         batch: list[DiscoveryOutputRecord] = []
+        stopped = False
         try:
             with vendor_status():
                 client = self._client_factory(credential, logger, self._should_stop)
@@ -164,6 +165,7 @@ class AzureApiManagementConnector:
                             logger.info(
                                 "Azure API Management scan stopped early on request"
                             )
+                            stopped = True
                             break
                         service = service_path(
                             settings.subscription_id, listed.get("id")
@@ -202,8 +204,9 @@ class AzureApiManagementConnector:
                 close()
 
         _report(logger, counts)
-        if refused and counts.refused_services == counts.services:
-            # Every service was refused: not a subscription with no MCP servers.
+        if refused and counts.refused_services == counts.services and not stopped:
+            # Every service was refused: not a subscription with no MCP servers. A scan
+            # stopped before it tried them all cannot say that.
             raise refused[0]
 
 

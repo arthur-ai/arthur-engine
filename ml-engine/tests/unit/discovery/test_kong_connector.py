@@ -390,6 +390,17 @@ def test_a_stop_ends_the_scan_between_workspaces() -> None:
     assert len(responses.calls) == 2
 
 
+@responses.activate
+def test_a_stop_after_a_refused_workspace_is_not_every_workspace_refused() -> None:
+    kong(responses.mock, "/workspaces", listing([{"name": "default"}, {"name": "b"}]))
+    kong(responses.mock, "/default/plugins", {}, 403)
+    conn = connector()
+    asked = iter([False, False, False])
+    conn.stop_when(lambda: next(asked, True))
+    assert scan(conn) == []
+    assert len(responses.calls) == 2
+
+
 # --- settings ---------------------------------------------------------------------
 
 
