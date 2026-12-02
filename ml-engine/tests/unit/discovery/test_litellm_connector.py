@@ -1118,6 +1118,31 @@ def test_a_server_both_registered_and_called_is_one_called_record() -> None:
     assert len({s.external_id for s in servers}) == 2
 
 
+def test_a_server_whose_log_name_differs_from_its_server_name_is_reported_once() -> (
+    None
+):
+    """The proxy logs a call under `mcp_info.server_name`, which a create request sets
+    apart from `server_name`. Read the other way round, one server was two records."""
+    rows = [mcp_call("r1", CI_TOKEN, "2026-10-28T10:01:00", "github-prod", "get_issue")]
+    listed = [
+        registered("github", mcp_info={"server_name": "github-prod"}),
+        registered("jira", mcp_info={"server_name": " "}),
+        registered("slack", mcp_info="not a mapping"),
+    ]
+    session = FakeSession(
+        spend=[spend_page(rows)],
+        servers=[FakeResponse(200, listed)],
+    )
+
+    servers = [r for r in scan(session) if isinstance(r, McpServerRecord)]
+
+    assert [(s.name, s.detection) for s in servers] == [
+        ("github-prod", McpServerDetection.CALLED),
+        ("jira", McpServerDetection.REGISTERED),
+        ("slack", McpServerDetection.REGISTERED),
+    ]
+
+
 def test_a_registered_server_is_named_by_its_alias_then_its_id_and_listed_once() -> (
     None
 ):

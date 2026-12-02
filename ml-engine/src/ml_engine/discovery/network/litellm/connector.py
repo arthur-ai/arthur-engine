@@ -39,8 +39,9 @@ the row and are never read.
 
 A server registered on the proxy (`/v1/mcp/server`) that nothing called in the window
 is a record too, `registered`, under the id it would have if called, so a server keeps
-one identity as it goes from registered to called and back. A server that was called
-is reported once, as `called`. The list is enrichment, as the key list is: when the
+one identity as it goes from registered to called and back: it is named by its
+`mcp_info.server_name`, as the request log names it, before its `server_name`. A server
+that was called is reported once, as `called`. The list is enrichment, as the key list is: when the
 proxy refuses it or does not serve it, only called servers are reported, which the job
 log says. A registered server the proxy gives no date for is counted and not reported.
 

@@ -93,9 +93,10 @@ class VirtualKey:
 class RegisteredServer:
     """One MCP server registered on the proxy, as `/v1/mcp/server` lists it.
 
-    `name` is its `server_name`, which is what a tool call's row names it by, then its
-    `alias`, then its `server_id`. `changed` is `updated_at`, or `created_at` for a
-    server never edited, as the proxy wrote it.
+    `name` is its `mcp_info.server_name`, which is what a tool call's row names it by
+    and can differ from its `server_name`, then its `server_name`, then its `alias`,
+    then its `server_id`. `changed` is `updated_at`, or `created_at` for a server never
+    edited, as the proxy wrote it.
     """
 
     name: str
@@ -276,8 +277,10 @@ def _key_of(item: Any) -> Optional[VirtualKey]:
 def _server_of(item: Any) -> Optional[RegisteredServer]:
     if not isinstance(item, dict):
         return None
+    info = item.get("mcp_info")
     name = (
-        _text(item.get("server_name"))
+        _text(info.get("server_name") if isinstance(info, dict) else None)
+        or _text(item.get("server_name"))
         or _text(item.get("alias"))
         or _text(item.get("server_id"))
     )
