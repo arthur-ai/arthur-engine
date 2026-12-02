@@ -100,6 +100,21 @@ GRANT rds_iam TO genai_engine_iam;
 
 From the `COMMIT` on, the master user can no longer read the engine's tables. An engine still signing in as the master user fails every request until it is restarted with `POSTGRES_IAM_AUTH_ENABLED=true` and `POSTGRES_USER=genai_engine_iam`, so do the handover and the restart together.
 
+**Going back to the master user.** The handover can be undone, for example when the restart in IAM mode fails and the engine is signing in as the master user again. Run this as the master user, connected to the engine's database:
+
+```sql
+REVOKE rds_iam FROM genai_engine_iam;            -- first
+
+BEGIN;
+GRANT genai_engine_iam TO CURRENT_USER;
+ALTER DATABASE arthur_genai_engine OWNER TO CURRENT_USER;
+REASSIGN OWNED BY genai_engine_iam TO CURRENT_USER;
+REVOKE genai_engine_iam FROM CURRENT_USER;
+COMMIT;
+```
+
+Revoke `rds_iam` first, for the same reason it is granted last: the master user must never be a member of a role that is a member of `rds_iam`. From the `COMMIT` on, the master user owns the database again, including whatever the engine created in IAM mode. An engine running as the master user needs no restart: its next request works. One still signing in as `genai_engine_iam` fails every request. `genai_engine_iam` itself stays, so to switch to IAM again, run the handover from `BEGIN`.
+
 ## CloudFormation
 
 Arthur's CloudFormation templates take these parameters, under *Advanced - Database*:
@@ -113,7 +128,9 @@ Arthur's CloudFormation templates take these parameters, under *Advanced - Datab
 **The stack provisions the Aurora cluster.** The engine starts out signing in as the master user, and the database user cannot exist before the cluster does, so this takes two steps:
 
 1. Create the stack, or leave the existing one, with `PostgresIAMAuthEnabled=false`.
-2. Run the SQL under [The engine signs in as the cluster's master user](#switching-an-existing-install), then update the stack with `PostgresIAMAuthEnabled=true`. The engine is unavailable from the SQL until the new tasks are running.
+2. Run the SQL under [The engine signs in as the cluster's master user](#switching-an-existing-install), then update the stack with `PostgresIAMAuthEnabled=true`. The engine is unavailable from the SQL's `COMMIT` until the new tasks are running. That is the whole stack update, including turning on IAM authentication on the cluster: one parameter controls both, so the stack cannot do that part ahead of time.
+
+If the update fails and rolls back, or `PostgresIAMAuthEnabled` is later set back to `false`, the engine signs in as the master user again, which no longer owns the database. Every request fails with `permission denied`, and a starting task exits at the migration step. Hand the database back with the SQL under [Going back to the master user](#switching-an-existing-install). When setting the parameter back to `false`, run that SQL first and then update the stack: the engine is unavailable in between.
 
 **Bring-your-own Postgres.** Create the user as in [Database Setup](#database-setup), turn on IAM database authentication on the cluster or instance, and set `PostgresIAMAuthEnabled=true` and `PostgresBYOResourceID`. This can be done when the stack is created.
 
@@ -127,6 +144,7 @@ The master user's secret stays in Secrets Manager. The engine no longer reads it
 |---|---|
 | `PAM authentication failed for user "..."` and the container exits while running the migrations | IAM authentication is off on the cluster, the policy names the cluster instead of its resource ID, the role the container runs as is not allowed `rds-db:connect` for this user, the user is not a member of `rds_iam`, or `POSTGRES_URL` is a DNS alias. |
 | `PAM authentication failed for user "..."` with `POSTGRES_IAM_AUTH_ENABLED` off | The user is a member of `rds_iam`, so its password no longer works. See [Switching an Existing Install](#switching-an-existing-install). |
+| `permission denied for table ...` on every request, or `permission denied for table alembic_version` and the container exits while running the migrations | The engine signs in as a user that does not own its database: the master user after the database was handed to the IAM user, or the IAM user after it was handed back. See [Switching an Existing Install](#switching-an-existing-install). |
 | `POSTGRES_USE_SSL must be true when POSTGRES_IAM_AUTH_ENABLED is true` | Set `POSTGRES_USE_SSL=true`. |
 | `certificate verify failed` | The certificate bundle in use does not cover the server's certificate authority. If `POSTGRES_SSL_CERT_DOWNLOAD_URL` is set, it replaced the bundle in the image: check what it points at. |
 | `permission denied to create extension "vector"` | `CHAT_ENABLED=enabled` with a database user that is not a member of `rds_superuser`. See [Database Setup](#database-setup). |
