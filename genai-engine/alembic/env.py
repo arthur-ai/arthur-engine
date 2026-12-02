@@ -17,7 +17,9 @@ config = context.config
 load_dotenv()
 # The same settings, read the same way, as the server's own engine (dependencies.get_db_config)
 db_config = DatabaseConfig(_env_file=os.environ.get("DATABASE_CONFIG_PATH", ".env"))
-config.set_main_option("sqlalchemy.url", db_config.url.replace("%", "%%"))
+# Kept as a URL object and handed to the engine directly, instead of being written to the
+# "sqlalchemy.url" ini option, which would hold the password in plain text.
+db_url = db_config.url
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.
@@ -49,9 +51,8 @@ def run_migrations_offline() -> None:
     script output.
 
     """
-    url = config.get_main_option("sqlalchemy.url")
     context.configure(
-        url=url,
+        url=db_url,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
@@ -72,6 +73,7 @@ def run_migrations_online() -> None:
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        url=db_url,
     )
     # under IAM auth the URL has no password; each connection signs in with a fresh token
     if db_config.POSTGRES_IAM_AUTH_ENABLED:

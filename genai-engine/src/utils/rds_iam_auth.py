@@ -1,3 +1,4 @@
+import os
 from typing import Any
 
 import boto3
@@ -22,8 +23,12 @@ def use_rds_iam_auth(engine: Engine) -> None:
             "RDS IAM database auth requires POSTGRES_USE_SSL to be true",
         )
     # credentials and region come from the default chain (the ECS task role on AWS); its own
-    # session, because boto3's default one isn't thread-safe and engines are built lazily
-    rds_client = boto3.session.Session().client("rds")
+    # session, because boto3's default one isn't thread-safe and engines are built lazily.
+    # boto3 reads AWS_DEFAULT_REGION but not AWS_REGION, so that one is handed over here
+    rds_client = boto3.session.Session().client(
+        "rds",
+        region_name=os.environ.get("AWS_REGION") or None,
+    )
 
     @event.listens_for(engine, "do_connect")
     def _set_iam_auth_token(
