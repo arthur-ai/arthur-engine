@@ -6,7 +6,7 @@ from arthur_common.models.llm_model_providers import ModelProvider
 from fastapi import HTTPException
 from pydantic import SecretStr
 
-from clients.llm.llm_client import SUPPORTED_TEXT_MODELS
+from clients.llm.llm_client import get_supported_text_models
 from db_models.secret_storage_models import DatabaseSecretStorage
 from repositories.model_provider_repository import ModelProviderRepository
 from schemas.enums import SecretType
@@ -45,7 +45,7 @@ def catalog(monkeypatch):
     """Stub the litellm-derived catalog. setitem restores it after the test."""
 
     def _set(models: list[str]) -> None:
-        monkeypatch.setitem(SUPPORTED_TEXT_MODELS, ModelProvider.OPENAI, models)
+        monkeypatch.setitem(get_supported_text_models(), ModelProvider.OPENAI, models)
 
     return _set
 
@@ -139,7 +139,7 @@ def test_whitelist_for_unconfigured_provider_is_none(db_session):
 def test_catalog_available_without_credentials(db_session, monkeypatch):
     """Models can be curated before any secret row exists."""
     monkeypatch.setitem(
-        SUPPORTED_TEXT_MODELS,
+        get_supported_text_models(),
         ModelProvider.GEMINI,
         ["gemini-2.5-pro", "gemini-2.5-flash"],
     )
@@ -155,7 +155,7 @@ def test_catalog_available_without_credentials(db_session, monkeypatch):
 def test_vllm_catalog_still_requires_configuration(db_session, monkeypatch):
     """vLLM has no static catalog — its models come from its own endpoint, which
     needs a stored api_base."""
-    monkeypatch.delitem(SUPPORTED_TEXT_MODELS, ModelProvider.VLLM, raising=False)
+    monkeypatch.delitem(get_supported_text_models(), ModelProvider.VLLM, raising=False)
     repo = ModelProviderRepository(db_session)
 
     with pytest.raises(HTTPException) as excinfo:

@@ -249,7 +249,7 @@ Parameters:
     Default: 'enabled'
   GenaiEngineModelRepositoryURL:
     Type: String
-    Description: '(Optional) URL for internal model repository (S3 bucket). When set, GenAI Engine will download models from this location instead of the internet.'
+    Description: '(Optional) URL for internal model repository (S3 bucket). When set, GenAI Engine will download models from this location instead of the internet, and will run LiteLLM in offline mode: it uses the LLM price list bundled in its image and does not download prices or tokenizers from the internet.'
     Default: ''
   AuditLogRetentionPeriod:
     Type: Number
@@ -457,6 +457,16 @@ Resources:
               - UseInternalModelRepository
               - Name: 'MODEL_REPOSITORY_URL'
                 Value: !Ref GenaiEngineModelRepositoryURL
+              - !Ref AWS::NoValue
+            - !If
+              - UseInternalModelRepository
+              - Name: 'LITELLM_OFFLINE_MODE'
+                Value: 'true'
+              - !Ref AWS::NoValue
+            - !If
+              - UseInternalModelRepository
+              - Name: 'LITELLM_LOCAL_MODEL_COST_MAP'
+                Value: 'true'
               - !Ref AWS::NoValue
             - Name: 'AUDIT_LOG_ENABLED'
               Value: !Ref AuditLogEnabled

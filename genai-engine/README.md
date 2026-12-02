@@ -31,6 +31,7 @@ The GenAI Engine (formerly known as Arthur Shield) is **a tool for evaluating an
   - [Performance Tests](#performance-tests)
   - [Generate Changelog](#generate-changelog)
   - [Running the engine with the guardrail feature disabled](#running-the-engine-with-the-guardrail-feature-disabled)
+  - [LLM prices and running the engine air-gapped](#llm-prices-and-running-the-engine-air-gapped)
 
 ## Getting Started
 
@@ -377,3 +378,13 @@ If you are not using the guardrail feature, you can skip the model loading proce
 ```
 GENAI_ENGINE_SKIP_MODEL_LOADING=true
 ```
+
+## LLM prices and running the engine air-gapped
+The engine prices LLM token usage (trace cost, eval and experiment spend) with LiteLLM's model price list. It downloads the latest list from `raw.githubusercontent.com` at startup and again every 8 hours, so new models and price changes are picked up without a restart. A download that fails or returns an invalid list is logged as a warning and the prices already loaded stay in use.
+
+An air-gapped engine cannot reach that URL. It still works, using the price list bundled in the image, but it attempts the download at startup and on every refresh. Set either of these environment variables to use the bundled list without any download attempt:
+```
+LITELLM_LOCAL_MODEL_COST_MAP=true
+LITELLM_OFFLINE_MODE=true
+```
+`LITELLM_LOCAL_MODEL_COST_MAP` covers the price list only; `LITELLM_OFFLINE_MODE` also stops LiteLLM's other downloads, such as the Cohere and Llama tokenizers from Hugging Face, so token counts the engine has to estimate for those models use tiktoken. Prices and the list of known models are then those of the engine version you run, and change when you upgrade. The Helm chart sets both with `genaiEngineLiteLLMOfflineMode: true`, and the CloudFormation templates set both when `GenaiEngineUseInternalModelRepository` (airgapped mode) is `true`.
