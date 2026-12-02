@@ -97,7 +97,10 @@ def bound_tool_result(
         return content
     # Still over: bound the UTF-8 size instead. At most 4 bytes per character keeps
     # the result within max_tokens bytes, and so within max_tokens tokens.
-    return _bound_chars(status_code, body, budget.max_tokens // 4)
+    max_chars = budget.max_tokens // 4
+    content = _bound_chars(status_code, body, max_chars)
+    # A window too small for even the status line and note gets what of them fits
+    return content[:max_chars]
 
 
 def _count_tokens(model_name: str, text: str) -> int:

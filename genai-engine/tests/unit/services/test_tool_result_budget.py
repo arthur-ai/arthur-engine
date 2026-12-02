@@ -147,3 +147,17 @@ def test_token_cap_holds_when_shrinking_never_fits():
     assert mock_counter.call_count == 6
     assert len(content.encode("utf-8")) <= 2_048
     assert NARROW_HINT in content
+
+
+@pytest.mark.unit_tests
+def test_token_cap_covers_the_note_on_a_tiny_window():
+    # A 1,024-token window leaves 256 tokens, fewer than the truncation note's bytes
+    budget = ToolResultBudget.for_model("gpt-4", 1_024)
+    with patch(
+        "services.chatbot.tool_result_budget.litellm.token_counter",
+        side_effect=ValueError("no tokenizer"),
+    ):
+        content = bound_tool_result(200, "🦄" * 4_906, budget)
+
+    assert len(content.encode("utf-8")) <= 256
+    assert content.startswith("HTTP 200\n")
