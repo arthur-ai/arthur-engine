@@ -228,10 +228,6 @@ class OnboardingAnalysisJobSpec(BaseModel):
     min_traces: int = Field(default=10, ge=1)
     sample_size: int = Field(default=500, ge=1)
     sample: Literal["spread", "newest"] = "spread"
-    # TODO: bound the read by `max_root_spans` and mark the totals `lower_bound` when it
-    # stops there. The loader's single-page read cannot express it: a 100,000-row page is
-    # far over the GenAI Engine's page size limit.
-    max_root_spans: int = Field(default=100_000, ge=1)
     max_spans: int = Field(default=10_000, ge=1)
     policies: list[OnboardingPolicy] = Field(default_factory=list)
     # The attribute paths the Platform's eval catalog reads. The analysis counts, per
