@@ -92,6 +92,17 @@ Parameters:
     Type: String
     Description: 'GenAI Engine secret Postgres ARN'
     NoEcho: true
+  GenaiEnginePostgresIAMAuthEnabled:
+    Type: String
+    Description: 'Sign in to Postgres with RDS IAM tokens from the task role instead of the password in the secret'
+    Default: 'false'
+    AllowedValues:
+      - 'true'
+      - 'false'
+  GenaiEnginePostgresIAMAuthUsername:
+    Type: String
+    Description: 'Postgres user the GenAI Engine signs in as under IAM database authentication'
+    Default: ''
   AuthIngressURL:
     Type: String
     Description: 'Arthur Auth service ingress DNS URL (e.g. https://arthur-auth.mydomain.com)'
@@ -280,6 +291,7 @@ Conditions:
   ImportGenaiEngineSecretRecaptchaApiKeyARN: !Not [ !Equals [ !Ref GenaiEngineSecretRecaptchaApiKeyARN, '' ] ]
   UseInternalModelRepository: !Not [ !Equals [ !Ref GenaiEngineModelRepositoryURL, '' ] ]
   IsAuditLogEnabled: !Equals [ !Ref AuditLogEnabled, 'true' ]
+  IsPostgresIAMAuth: !Equals [ !Ref GenaiEnginePostgresIAMAuthEnabled, 'true' ]
 
 Resources:
   GenaiEngineECSLogGroup:
@@ -344,6 +356,20 @@ Resources:
               Value: !Ref GenaiEnginePostgresUrl
             - Name: 'POSTGRES_USE_SSL'
               Value: 'true'
+            - Name: 'POSTGRES_IAM_AUTH_ENABLED'
+              Value: !Ref GenaiEnginePostgresIAMAuthEnabled
+            # under IAM auth POSTGRES_USER is the IAM user, not the secret's (see Secrets),
+            # and the token is signed for this region
+            - !If
+              - IsPostgresIAMAuth
+              - Name: 'POSTGRES_USER'
+                Value: !Ref GenaiEnginePostgresIAMAuthUsername
+              - !Ref AWS::NoValue
+            - !If
+              - IsPostgresIAMAuth
+              - Name: 'AWS_REGION'
+                Value: !Ref AWS::Region
+              - !Ref AWS::NoValue
             - Name: 'GENAI_ENGINE_ENVIRONMENT'
               Value: 'aws'
             - Name: 'POSTGRES_PORT'
@@ -476,10 +502,16 @@ Resources:
               - Name: 'GENAI_ENGINE_OPENAI_EMBEDDINGS_NAMES_ENDPOINTS_KEYS'
                 ValueFrom: !Ref GenaiEngineSecretOpenAIEmbeddingModelNamesEndpointsKeysARN
               - !Ref AWS::NoValue
-            - Name: 'POSTGRES_USER'
-              ValueFrom: !Sub "${GenaiEngineSecretPostgresARN}:username::"
-            - Name: 'POSTGRES_PASSWORD'
-              ValueFrom: !Sub "${GenaiEngineSecretPostgresARN}:password::"
+            - !If
+              - IsPostgresIAMAuth
+              - !Ref AWS::NoValue
+              - Name: 'POSTGRES_USER'
+                ValueFrom: !Sub "${GenaiEngineSecretPostgresARN}:username::"
+            - !If
+              - IsPostgresIAMAuth
+              - !Ref AWS::NoValue
+              - Name: 'POSTGRES_PASSWORD'
+                ValueFrom: !Sub "${GenaiEngineSecretPostgresARN}:password::"
             - Name: 'APP_SECRET_KEY'
               ValueFrom: !Ref GenaiEngineAppSecretKeyARN
             - Name: 'GENAI_ENGINE_SECRET_STORE_KEY'
