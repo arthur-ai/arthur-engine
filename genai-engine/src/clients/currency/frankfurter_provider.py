@@ -31,9 +31,9 @@ class FrankfurterCurrencyRateProvider(ABCCurrencyRateProvider):
         params: dict[str, str] = {"base": base_currency.upper()}
         if self._config and self._config.SUPPORTED_CURRENCIES:
             symbols = [
-                c
+                c.value
                 for c in self._config.SUPPORTED_CURRENCIES
-                if c != base_currency.upper()
+                if c.value != base_currency.upper()
             ]
             if symbols:
                 params["symbols"] = ",".join(symbols)

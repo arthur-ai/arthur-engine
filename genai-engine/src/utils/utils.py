@@ -5,7 +5,6 @@ import logging
 import os
 import re
 import traceback
-import urllib
 from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import datetime, timezone
 from typing import Any, Callable, Literal, overload
@@ -131,33 +130,6 @@ class TracedThreadPoolExecutor(ThreadPoolExecutor):
             )
         else:
             return super().submit(lambda: cv_context.run(fn, *args, **kwargs))
-
-
-def get_postgres_connection_string(
-    use_ssl: bool = False,
-    ssl_key_path: str | None = None,
-) -> str:
-    postgres_user = os.environ["POSTGRES_USER"]
-    postgres_pass = os.environ["POSTGRES_PASSWORD"]
-    postgres_url = os.environ["POSTGRES_URL"]
-    postgres_port = os.environ["POSTGRES_PORT"]
-    postgres_db_name = os.environ["POSTGRES_DB"]
-
-    params = {}
-
-    if use_ssl:
-        params["sslmode"] = "verify-full"
-    if ssl_key_path is not None:
-        params["sslrootcert"] = ssl_key_path
-
-    query_params = urllib.parse.urlencode(params)
-
-    connection_string = (
-        f"postgresql+psycopg2://{postgres_user}:{postgres_pass}@{postgres_url}:{postgres_port}/{postgres_db_name}?"
-        + query_params
-    )
-
-    return connection_string
 
 
 def get_jwks_uri() -> str:

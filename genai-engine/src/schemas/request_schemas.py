@@ -3,7 +3,11 @@ from typing import Annotated, Any, Dict, List, Literal, Optional, Union
 from uuid import UUID
 
 from arthur_common.models.common_schemas import VariableTemplateValue
-from arthur_common.models.enums import AgenticAnnotationType, ContinuousEvalRunStatus
+from arthur_common.models.enums import (
+    AgenticAnnotationType,
+    ContinuousEvalRunStatus,
+    SupportedCurrency,
+)
 from arthur_common.models.llm_model_providers import (
     LLMResponseFormat,
     LLMTool,
@@ -88,7 +92,7 @@ class DocumentStorageConfigurationUpdateRequest(BaseModel):
 
 class ApplicationConfigurationUpdateRequest(BaseModel):
     chat_task_id: Optional[str] = None
-    default_currency: Optional[str] = None
+    default_currency: Optional[SupportedCurrency] = None
     document_storage_configuration: Optional[
         DocumentStorageConfigurationUpdateRequest
     ] = None
@@ -262,6 +266,16 @@ class PutModelProviderWhitelist(BaseModel):
             "Models to expose for this provider. Null exposes all models. "
             "An empty list is rejected — it would hide every model."
         ),
+    )
+
+
+class PutDefaultModelProvider(BaseModel):
+    provider: ModelProvider = Field(
+        description="Configured provider used wherever no model is named",
+    )
+    model_name: str = Field(
+        min_length=1,
+        description="Model of that provider, e.g. 'gpt-4.1-mini'",
     )
 
 
