@@ -20,6 +20,7 @@ from scorer.checks.pii.pii_utils import (
 from scorer.checks.pii.presidio_gliner_map import PresidioGlinerMapper
 from scorer.checks.pii.validations import is_name
 from scorer.scorer import RuleScorer
+from utils.model_concurrency import one_caller_at_a_time
 
 logging.getLogger("presidio-analyzer").setLevel(logging.ERROR)
 
@@ -44,6 +45,7 @@ class BinaryPIIDataClassifierV1(RuleScorer):
             PresidioGlinerMapper.presidio_to_gliner(PIIEntityTypes.US_PASSPORT.value),
         ]
 
+    @one_caller_at_a_time("pii")
     @track_ml_model_invocation(
         model_name="presidio+urchade/gliner_multi_pii-v1",
         operation="pii",

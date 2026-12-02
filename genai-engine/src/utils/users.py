@@ -29,6 +29,34 @@ def get_user_info_from_payload(payload: dict[str, Any]) -> User:
     return user
 
 
+def _run_before_handler(
+    func: FunctionT,
+    before: Callable[[dict[str, Any]], None],
+) -> Callable[..., Any]:
+    """Wrap a route handler so that `before(kwargs)` runs first.
+
+    The wrapper is a coroutine function only when the handler is one. FastAPI runs a plain
+    handler in its thread pool and a coroutine handler on the event loop, so a coroutine
+    wrapped around a plain handler would run that handler's blocking calls (database
+    queries, model inference) on the event loop and hold up every other request.
+    """
+    if iscoroutinefunction(func):
+
+        @wraps(func)
+        async def async_wrapper(*args: Any, **kwargs: Any) -> Any:
+            before(kwargs)
+            return await func(*args, **kwargs)
+
+        return async_wrapper
+
+    @wraps(func)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        before(kwargs)
+        return func(*args, **kwargs)
+
+    return wrapper
+
+
 def permission_checker(permissions: frozenset[str]) -> Callable[[FunctionT], FunctionT]:
     """Function that check if users permissions are in given set of permissions.
 
@@ -37,17 +65,12 @@ def permission_checker(permissions: frozenset[str]) -> Callable[[FunctionT], Fun
     """
 
     def auth_required(func: FunctionT) -> FunctionT:
-        @wraps(func)
-        async def wrapper(*args: Any, **kwargs: Any) -> Any:
-            """Function that decorates given functions. Check if user has proper permissions
-            and raises proper error message.
+        def check_permissions(kwargs: dict[str, Any]) -> None:
+            """Check if user has proper permissions and raises proper error message.
 
             Raises:
                 HTTPException: 401, when user is not provided from given function
                 HTTPException: 403, when provided user does not have permissions
-
-            Returns:
-                _type_: called given function
             """
             user: User | None = kwargs.get("current_user", None)
             if not user:
@@ -61,11 +84,7 @@ def permission_checker(permissions: frozenset[str]) -> Callable[[FunctionT], Fun
                     headers={"full_stacktrace": "false"},
                 )
 
-            if iscoroutinefunction(func):
-                return await func(*args, **kwargs)
-
-            return func(*args, **kwargs)
-
+        wrapper = _run_before_handler(func, check_permissions)
         wrapper._required_permissions = permissions  # type: ignore[attr-defined]
         return cast(FunctionT, wrapper)
 
@@ -95,12 +114,6 @@ def _fetch_task_org_id(db_session: Session, task_id: Any) -> str | None:
     return None if org_id is None else str(org_id)
 
 
-async def _call(func: FunctionT, *args: Any, **kwargs: Any) -> Any:
-    if iscoroutinefunction(func):
-        return await func(*args, **kwargs)
-    return func(*args, **kwargs)
-
-
 def enforce_org_scope(
     path_param: str = "task_id",
 ) -> Callable[[FunctionT], FunctionT]:
@@ -114,11 +127,10 @@ def enforce_org_scope(
     """
 
     def decorator(func: FunctionT) -> FunctionT:
-        @wraps(func)
-        async def wrapper(*args: Any, **kwargs: Any) -> Any:
+        def check_task_org(kwargs: dict[str, Any]) -> None:
             user: User | None = kwargs.get("current_user")
             if _is_admin(user):
-                return await _call(func, *args, **kwargs)
+                return
 
             assert user is not None  # _is_admin guarantees non-None below
             path_task_id = kwargs.get(path_param)
@@ -145,8 +157,7 @@ def enforce_org_scope(
                     headers={"full_stacktrace": "false"},
                 )
 
-            return await _call(func, *args, **kwargs)
-
+        wrapper = _run_before_handler(func, check_task_org)
         wrapper._org_scope_enforced = True  # type: ignore[attr-defined]
         wrapper._org_scope_kind = "path"  # type: ignore[attr-defined]
         wrapper._org_scope_param = path_param  # type: ignore[attr-defined]
@@ -211,11 +222,10 @@ def enforce_query_org_scope(
     """
 
     def decorator(func: FunctionT) -> FunctionT:
-        @wraps(func)
-        async def wrapper(*args: Any, **kwargs: Any) -> Any:
+        def scope_task_ids(kwargs: dict[str, Any]) -> None:
             user: User | None = kwargs.get("current_user")
             if _is_admin(user):
-                return await _call(func, *args, **kwargs)
+                return
 
             assert user is not None
             db_session = _get_db_session_from_kwargs(kwargs)
@@ -231,7 +241,7 @@ def enforce_query_org_scope(
             located = _find_task_ids_holder(kwargs, query_param)
             if located is None:
                 # The handler doesn't accept this field — nothing to constrain.
-                return await _call(func, *args, **kwargs)
+                return
 
             holder, key_or_attr, supplied = located
             if not supplied:
@@ -251,8 +261,7 @@ def enforce_query_org_scope(
                         headers={"full_stacktrace": "false"},
                     )
 
-            return await _call(func, *args, **kwargs)
-
+        wrapper = _run_before_handler(func, scope_task_ids)
         wrapper._org_scope_enforced = True  # type: ignore[attr-defined]
         wrapper._org_scope_kind = "query"  # type: ignore[attr-defined]
         wrapper._org_scope_param = query_param  # type: ignore[attr-defined]

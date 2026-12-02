@@ -22,7 +22,9 @@ class MultiMethodValidator:
         self.api_key_validator_creators = api_key_validator_creators
 
     # Unused creds variable enables the authorization of requests on the docs site through some FastAPI magic, don't remove it
-    async def validate_api_multi_auth(
+    # A plain function, not a coroutine: validating an API key queries the database, and
+    # FastAPI runs a plain dependency in its thread pool instead of on the event loop
+    def validate_api_multi_auth(
         self,
         request: Request,
         jwk_client: JWKClient = Depends(get_jwk_client),

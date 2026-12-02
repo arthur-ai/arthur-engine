@@ -5,6 +5,8 @@ import numpy as np
 import torch
 from sentence_transformers import SentenceTransformer
 
+from utils.model_concurrency import one_caller_at_a_time
+
 logger = logging.getLogger()
 
 
@@ -88,6 +90,7 @@ class Classifier(torch.nn.Module):
 
         return cls(t, classifier=classifier, label_map=label_map)
 
+    @one_caller_at_a_time("claim_classifier")
     def forward(self, texts: str) -> dict[str, Any]:
         with torch.no_grad():
             embeddings: torch.Tensor = torch.tensor(

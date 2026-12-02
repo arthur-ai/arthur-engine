@@ -1,4 +1,5 @@
 import logging
+import threading
 
 from cachetools import TTLCache
 from sqlalchemy import select
@@ -11,6 +12,9 @@ CACHED_TASK_RULES: TTLCache[str, list[str]] = TTLCache(
     maxsize=1000,
     ttl=cache_config.TASK_RULES_CACHE_TTL,
 )
+# Handlers on different request threads share the cache, and cachetools caches are not
+# thread-safe
+_cache_lock = threading.Lock()
 logger = logging.getLogger(__name__)
 
 
@@ -21,9 +25,10 @@ class TasksRulesRepository:
     def get_task_rules_ids_cached(self, task_id: str) -> list[str]:
         if not cache_config.TASK_RULES_CACHE_ENABLED:
             return self._get_task_rules_ids(task_id)
-        CACHED_TASK_RULES.expire()
         # Try to get from cache first
-        cached_rules = CACHED_TASK_RULES.get(task_id)
+        with _cache_lock:
+            CACHED_TASK_RULES.expire()
+            cached_rules = CACHED_TASK_RULES.get(task_id)
         if cached_rules is not None:
             logger.debug(f"Returning cached rules for task {task_id}")
             return cached_rules
@@ -32,7 +37,8 @@ class TasksRulesRepository:
         logger.debug(f"Querying DB for rules for task {task_id}")
         rules = self._get_task_rules_ids(task_id)
         # Store in cache for future use
-        CACHED_TASK_RULES[task_id] = rules
+        with _cache_lock:
+            CACHED_TASK_RULES[task_id] = rules
         return rules
 
     def _get_task_rules_ids(self, task_id: str, only_enabled: bool = True) -> list[str]:
@@ -46,4 +52,5 @@ class TasksRulesRepository:
         return [rule.rule_id for rule in result]
 
     def clear_cache(self) -> None:
-        CACHED_TASK_RULES.clear()
+        with _cache_lock:
+            CACHED_TASK_RULES.clear()

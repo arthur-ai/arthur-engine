@@ -11,6 +11,7 @@ from transformers.tokenization_utils_base import PreTrainedTokenizerBase
 from monitoring.ai_activity import track_ml_model_invocation
 from schemas.scorer_schemas import RuleScore, ScoreRequest
 from scorer.scorer import RuleScorer
+from utils.model_concurrency import one_caller_at_a_time
 from utils.model_load import (
     get_prompt_injection_classifier,
     get_prompt_injection_model,
@@ -64,6 +65,7 @@ class BinaryPromptInjectionClassifier(RuleScorer):
             PROMPT_INJECTION_TOKENIZER,
         )
 
+    @one_caller_at_a_time("prompt_injection")
     @track_ml_model_invocation(
         model_name="ProtectAI/deberta-v3-base-prompt-injection-v2",
         operation="prompt_injection",

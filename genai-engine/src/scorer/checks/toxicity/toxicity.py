@@ -22,6 +22,7 @@ from schemas.scorer_schemas import (
 from scorer.checks.toxicity.toxicity_profanity.profanity import detect_profanity
 from scorer.scorer import RuleScorer
 from utils import constants
+from utils.model_concurrency import one_caller_at_a_time
 from utils.model_load import (
     get_harmful_request_classifier,
     get_profanity_classifier,
@@ -254,6 +255,7 @@ class ToxicityScorer(RuleScorer):
             return "Toxicity detected"
         return "No toxicity detected!"
 
+    @one_caller_at_a_time("toxicity")
     @track_ml_model_invocation(
         model_name="s-nlp/roberta_toxicity_classifier",
         operation="toxicity",

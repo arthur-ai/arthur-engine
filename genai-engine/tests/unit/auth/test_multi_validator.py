@@ -9,8 +9,8 @@ suite asserts it is set correctly on all three auth paths:
   - JWT request (admin) → org_scope = None
 """
 
-import asyncio
 import uuid
+from inspect import iscoroutinefunction
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -42,15 +42,13 @@ def _run(validator: MultiMethodValidator, request, *, api_key_user, jwt_user):
     jwk_client = MagicMock()
     jwk_client.validate.return_value = jwt_user
 
-    return asyncio.run(
-        validator.validate_api_multi_auth(
-            request=request,
-            jwk_client=jwk_client,
-            token="test-token",
-            api_key_validator_client=api_key_client,
-            db_session=MagicMock(),
-            creds=None,
-        ),
+    return validator.validate_api_multi_auth(
+        request=request,
+        jwk_client=jwk_client,
+        token="test-token",
+        api_key_validator_client=api_key_client,
+        db_session=MagicMock(),
+        creds=None,
     )
 
 
@@ -111,3 +109,10 @@ def test_jwt_path_sets_org_scope_none():
     assert result is user
     assert request.state.user_id == "jwt-sub"
     assert request.state.org_scope is None
+
+
+@pytest.mark.unit_tests
+def test_validate_api_multi_auth_is_a_plain_function():
+    """Validating an API key queries the database. FastAPI runs a plain dependency
+    in its thread pool; a coroutine would run that query on the event loop."""
+    assert not iscoroutinefunction(MultiMethodValidator.validate_api_multi_auth)
