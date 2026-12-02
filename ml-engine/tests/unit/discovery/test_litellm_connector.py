@@ -35,7 +35,6 @@ from discovery.network.litellm.client import (
     SPEND_PAGE_SIZE,
     LiteLLMClient,
     LiteLLMError,
-    LiteLLMSettings,
 )
 from discovery.network.litellm.connector import (
     BATCH_SIZE,
