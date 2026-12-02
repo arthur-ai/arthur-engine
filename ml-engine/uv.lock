@@ -8,7 +8,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-11-29T20:31:04.821200024Z"
+exclude-newer = "2026-11-29T23:29:08.260908467Z"
 exclude-newer-span = "P3D"
 
 [options.exclude-newer-package]
@@ -1555,7 +1555,7 @@ wheels = [
 
 [[package]]
 name = "ml-engine"
-version = "2.1.1160"
+version = "2.1.1161"
 source = { editable = "." }
 dependencies = [
     { name = "adlfs" },
