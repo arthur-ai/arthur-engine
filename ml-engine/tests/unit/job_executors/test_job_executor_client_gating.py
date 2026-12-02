@@ -15,6 +15,8 @@ from arthur_client.api_bindings import JobKind, JobState
 
 import job_executor
 from arthur_client_support import (
+    APPLY_TASK_EVALS_JOB_KIND,
+    APPLY_TASK_EVALS_UNSUPPORTED_MESSAGE,
     ONBOARDING_ANALYSIS_JOB_KIND,
     ONBOARDING_ANALYSIS_UNSUPPORTED_MESSAGE,
     TEST_DISCOVERY_SOURCE_JOB_KIND,
@@ -134,3 +136,44 @@ def test_an_onboarding_analysis_job_names_the_client_to_upgrade(
     raised = errors.call_args.kwargs["exc_info"]
     assert isinstance(raised, NotImplementedError)
     assert str(raised) == ONBOARDING_ANALYSIS_UNSUPPORTED_MESSAGE
+
+
+def test_an_apply_task_evals_job_names_the_client_to_upgrade(
+    unsupported_executor: tuple[job_executor.JobExecutor, MagicMock, MagicMock],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    executor, _, errors = unsupported_executor
+    monkeypatch.setattr(job_executor, "APPLY_TASK_EVALS_SUPPORTED", False)
+    applier = MagicMock()
+    monkeypatch.setattr(job_executor, "ApplyTaskEvalsJobExecutor", applier)
+
+    state = _run_job_of_kind(executor, APPLY_TASK_EVALS_JOB_KIND)
+
+    assert state == JobState.FAILED
+    applier.assert_not_called()
+    raised = errors.call_args.kwargs["exc_info"]
+    assert isinstance(raised, NotImplementedError)
+    assert str(raised) == APPLY_TASK_EVALS_UNSUPPORTED_MESSAGE
+
+
+def test_an_apply_task_evals_job_runs_its_executor_on_the_raw_spec(
+    unsupported_executor: tuple[job_executor.JobExecutor, MagicMock, MagicMock],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    executor, _, errors = unsupported_executor
+    monkeypatch.setattr(job_executor, "APPLY_TASK_EVALS_SUPPORTED", True)
+    applier = MagicMock()
+    monkeypatch.setattr(job_executor, "ApplyTaskEvalsJobExecutor", applier)
+    executor.models_client = MagicMock()
+    executor.tasks_client = MagicMock()
+    executor.jobs_client.get_job_with_http_info.return_value.raw_data = (  # type: ignore[attr-defined]
+        b'{"job_spec": {"job_type": "apply_task_evals", "scope_model_id": "m"}}'
+    )
+
+    state = _run_job_of_kind(executor, APPLY_TASK_EVALS_JOB_KIND)
+
+    assert state == JobState.COMPLETED
+    errors.assert_not_called()
+    applier.return_value.execute.assert_called_once_with(
+        {"job_type": "apply_task_evals", "scope_model_id": "m"},
+    )

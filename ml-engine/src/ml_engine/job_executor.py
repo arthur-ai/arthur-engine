@@ -44,6 +44,9 @@ from arthur_common.models.task_job_specs import (
 from pydantic import StrictBytes
 
 from arthur_client_support import (
+    APPLY_TASK_EVALS_JOB_KIND,
+    APPLY_TASK_EVALS_SUPPORTED,
+    APPLY_TASK_EVALS_UNSUPPORTED_MESSAGE,
     ONBOARDING_ANALYSIS_JOB_KIND,
     ONBOARDING_ANALYSIS_SUPPORTED,
     ONBOARDING_ANALYSIS_UNSUPPORTED_MESSAGE,
@@ -54,6 +57,7 @@ from arthur_client_support import (
 from config import Config
 from dataset_loader import DatasetLoader
 from job_executors.alert_check_executor import AlertCheckExecutor
+from job_executors.apply_task_evals_executor import ApplyTaskEvalsJobExecutor
 from job_executors.compliance_policy_check_executor import (
     CompliancePolicyCheckExecutor,
 )
@@ -492,6 +496,23 @@ class JobExecutor:
                                 exc_info=e,
                             )
                             raise OnboardingAnalysisFailed(type(e).__name__) from None
+                    # Matched by value, so it works with a client that predates the kind.
+                    case kind if kind == APPLY_TASK_EVALS_JOB_KIND:
+                        if not APPLY_TASK_EVALS_SUPPORTED:
+                            raise NotImplementedError(
+                                APPLY_TASK_EVALS_UNSUPPORTED_MESSAGE,
+                            )
+                        ApplyTaskEvalsJobExecutor(
+                            self.models_client,
+                            self.datasets_client,
+                            self.tasks_client,
+                            self.connector_constructor,
+                            self.logger,
+                        ).execute(
+                            # Parsed by the executor: the client's model may predate
+                            # fields the Platform sends.
+                            JobSpecRawParser(job_resp.raw_data).job_spec(),
+                        )
                     case JobKind.COMPLIANCE_POLICY_CHECK:
                         if not isinstance(
                             job.job_spec.actual_instance,
