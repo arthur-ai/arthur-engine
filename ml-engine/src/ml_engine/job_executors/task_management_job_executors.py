@@ -26,6 +26,7 @@ from arthur_client.api_bindings import (
     TasksV1Api,
     TraceTransformResponse,
 )
+from arthur_common.models.common_schemas import PIIConfig
 from arthur_common.models.connectors import SHIELD_DATASET_TASK_ID_FIELD
 from arthur_common.models.enums import RuleScope
 from arthur_common.models.request_schemas import NewMetricRequest, NewRuleRequest
@@ -557,18 +558,36 @@ class _TaskRuleAdder:
         existing_config = (
             existing.config.model_dump(mode="json") if existing.config else {}
         )
-        # compare only what the request sets: the engine fills unset fields with
-        # its defaults, and returns empty lists where the request sent none, so an
-        # unset list asks for none (no PII entity switched off, nothing allowed)
         return all(
             cls._normalize(value) == cls._normalize(existing_config.get(key))
-            for key, value in requested.config.model_dump(mode="json").items()
-            if value is not None or isinstance(existing_config.get(key), list)
+            for key, value in cls._config_as_stored(requested.config).items()
         )
+
+    @staticmethod
+    def _config_as_stored(config: Any) -> dict[str, Any]:
+        """The requested config as the engine reads it back. An unset field is its
+        default; the engine stores no empty value (an unset list asks for none: no
+        PII entity switched off, nothing allowed; an unset hint reads back as "").
+        It stores each PII list as one comma-joined value and splits it back on
+        commas, so an entry with a comma comes back as two."""
+        fields = type(config).model_fields
+        stored = {
+            key: (
+                fields[key].get_default(call_default_factory=True)
+                if value is None
+                else value
+            )
+            for key, value in config.model_dump(mode="json").items()
+        }
+        if isinstance(config, PIIConfig):
+            for key in ("disabled_pii_entities", "allow_list"):
+                if stored[key]:
+                    stored[key] = ",".join(stored[key]).split(",")
+        return stored
 
     @classmethod
     def _normalize(cls, value: Any) -> Any:
-        if value is None or value == []:
+        if value is None or value == [] or value == "":
             return None
         if isinstance(value, list):
             # the engine stores list items as separate rows with no order

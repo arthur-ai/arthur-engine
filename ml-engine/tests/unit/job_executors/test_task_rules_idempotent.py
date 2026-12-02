@@ -13,6 +13,8 @@ from unittest.mock import MagicMock
 import genai_client.exceptions
 import pytest
 from arthur_common.models.common_schemas import (
+    ExampleConfig,
+    ExamplesConfig,
     KeywordsConfig,
     PIIConfig,
     RegexConfig,
@@ -89,6 +91,10 @@ class FakeEngine:
         return self.read_task(task_id)
 
 
+def _comma_round_trip(values: list[str] | None) -> list[str]:
+    return ",".join(values).split(",") if values else []
+
+
 def _rule_response(
     rule: NewRuleRequest,
     scope: RuleScope = RuleScope.TASK,
@@ -98,11 +104,16 @@ def _rule_response(
     if rule.type == RuleType.TOXICITY and config is None:
         config = ToxicityConfig()
     if rule.type == RuleType.PII_DATA:
+        # stored as one comma-joined row each, and split back on commas
         config = PIIConfig(
-            disabled_pii_entities=(config.disabled_pii_entities if config else None)
-            or [],
-            allow_list=(config.allow_list if config else None) or [],
+            disabled_pii_entities=_comma_round_trip(
+                config.disabled_pii_entities if config else None,
+            ),
+            allow_list=_comma_round_trip(config.allow_list if config else None),
         )
+    if rule.type == RuleType.MODEL_SENSITIVE_DATA:
+        # an unset hint is not stored, and read back as ""
+        config = ExamplesConfig(examples=config.examples, hint=config.hint or "")
     now = int(time.time() * 1000)
     return RuleResponse(
         id=str(uuid.uuid4()),
@@ -938,3 +949,48 @@ def test_a_rule_of_the_name_with_the_definition_is_found_among_others() -> None:
 
     assert outcome.existing == ["Blocked words"] and outcome.conflicts == []
     assert engine.added == []
+
+
+def _blood_type(hint: str | None = None) -> NewRuleRequest:
+    return NewRuleRequest(
+        name="Blood type",
+        type=RuleType.MODEL_SENSITIVE_DATA,
+        apply_to_prompt=True,
+        apply_to_response=False,
+        config=ExamplesConfig(
+            examples=[ExampleConfig(example="I am O negative", result=True)],
+            hint=hint,
+        ),
+    )
+
+
+def test_an_unset_hint_is_not_the_same_as_a_hint() -> None:
+    # the hint is part of the judge's prompt, so the check differs
+    engine = FakeEngine(
+        [_rule_response(_blood_type(hint="specific individual's blood type"))],
+    )
+
+    outcome = _adder(engine).add_rules_to_task(TASK_ID, [_blood_type()])
+
+    assert outcome.conflicts == ["Blood type"] and outcome.existing == []
+
+
+def test_an_unset_hint_matches_the_rule_it_added() -> None:
+    engine = FakeEngine()
+
+    _adder(engine).add_rules_to_task(TASK_ID, [_blood_type()])
+    outcome = _adder(engine).add_rules_to_task(TASK_ID, [_blood_type()])
+
+    assert outcome.existing == ["Blood type"] and outcome.conflicts == []
+    assert engine.added == ["Blood type"]
+
+
+def test_an_allow_list_entry_with_a_comma_matches_the_rule_it_added() -> None:
+    rule = _pii("PII leakage", config=PIIConfig(allow_list=["Acme, Inc."]))
+    engine = FakeEngine()
+
+    _adder(engine).add_rules_to_task(TASK_ID, [rule])
+    outcome = _adder(engine).add_rules_to_task(TASK_ID, [rule])
+
+    assert outcome.existing == ["PII leakage"] and outcome.conflicts == []
+    assert engine.added == ["PII leakage"]
