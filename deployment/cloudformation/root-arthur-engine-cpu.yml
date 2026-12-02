@@ -143,6 +143,24 @@ Parameters:
     Default: ''
     AllowedPattern: '^$|^sg-[0-9a-f]{8}(,sg-[0-9a-f]{8})*$|^sg-[0-9a-f]{17}(,sg-[0-9a-f]{17})*$'
     ConstraintDescription: 'Must be a comma-separated list of valid AWS security group IDs (sg- followed by 8 or 17 hexadecimal characters), or leave it empty.'
+  PostgresBYOResourceID:
+    Type: String
+    Description: '(Optional) Resource ID of the bring-your-own Postgres (cluster-XXXX for a cluster, db-XXXX for an instance). Required for IAM database authentication with a bring-your-own Postgres.'
+    Default: ''
+    AllowedPattern: '^$|^(cluster|db)-[A-Z0-9]+$'
+    ConstraintDescription: 'Must be an RDS resource ID (cluster- or db- followed by upper-case letters and digits), or leave it empty.'
+  PostgresIAMAuthEnabled:
+    Type: String
+    Description: 'Sign the GenAI Engine in to Postgres with short-lived IAM tokens from its task role instead of the database password. The database user named below must exist first: see genai-engine/docs/rds-iam-auth.md.'
+    AllowedValues:
+      - 'true'
+      - 'false'
+    Default: 'false'
+  PostgresIAMAuthUsername:
+    Type: String
+    Description: 'Postgres user the GenAI Engine signs in as when IAM database authentication is enabled. It must be a member of rds_iam and own the GenAI Engine database.'
+    AllowedPattern: '.+'
+    Default: 'genai_engine_iam'
   RDSAuroraServerlessScalingConfigurationMinCapacity:
     Type: Number
     Default: 0.5
@@ -322,7 +340,7 @@ Parameters:
       - 'true'
       - 'false'
     Default: 'false'
-    Description: 'Enable internal model repository. When enabled, models are uploaded to an S3 bucket during deployment instead of being downloaded from the internet at runtime. Required for airgapped deployments.'
+    Description: 'Enable internal model repository. When enabled, models are uploaded to an S3 bucket during deployment instead of being downloaded from the internet at runtime, and GenAI Engine runs LiteLLM in offline mode: it uses the LLM price list bundled in its image and does not download prices or tokenizers from the internet. Required for airgapped deployments.'
   GenaiEngineModelUploadImageLocation:
     Description: 'The container image location for Arthur GenAI Engine Model Upload task'
     Type: String
@@ -466,6 +484,9 @@ Metadata:
           - PostgresCredentialsPassword
           - PostgresSSLCertDownloadURL
           - PostgresBYOSecurityGroupIDs
+          - PostgresBYOResourceID
+          - PostgresIAMAuthEnabled
+          - PostgresIAMAuthUsername
           - RDSAuroraServerlessScalingConfigurationMinCapacity
           - RDSAuroraServerlessScalingConfigurationMaxCapacity
       - Label:
@@ -609,6 +630,12 @@ Metadata:
         default: 'Postgres SSL Cert Download URL'
       PostgresBYOSecurityGroupIDs:
         default: 'Bring-Your-Own Postgres Security Group IDs'
+      PostgresBYOResourceID:
+        default: 'Bring-Your-Own Postgres Resource ID'
+      PostgresIAMAuthEnabled:
+        default: 'Postgres IAM Database Authentication'
+      PostgresIAMAuthUsername:
+        default: 'Postgres IAM Database Username'
       GenaiEngineBYOTaskRoleIAMArn:
         default: 'Bring-Your-Own GenAI Engine Task Role'
       GenaiEngineBYOTaskExecutionRoleIAMArn:
@@ -729,6 +756,14 @@ Metadata:
         default: 'IAM Roles AWS Discovery Sources May Assume'
       ArthurApiHost:
         default: 'Arthur Platform URL'
+Rules:
+  PostgresIAMAuthWithBYOPostgres:
+    RuleCondition: !And
+      - !Equals [ !Ref PostgresIAMAuthEnabled, 'true' ]
+      - !Not [ !Equals [ !Ref PostgresBYOEndpoint, '' ] ]
+    Assertions:
+      - Assert: !Not [ !Equals [ !Ref PostgresBYOResourceID, '' ] ]
+        AssertDescription: 'PostgresBYOResourceID is required when IAM database authentication is enabled with a bring-your-own Postgres.'
 Conditions:
   ContainerRepositoryCredentialRequired:
     !Not [ !Equals [ !Ref ContainerRepositoryUsername, '' ] ]
@@ -775,6 +810,8 @@ Resources:
         ArthurRDSSecurityGroupIds: !GetAtt [ CoreSecurityGroupStack, Outputs.ArthurRDSSecurityGroupsOutput ]
         ArthurRDSPrivateSubnets: !Join [ ',', !Ref ArthurPrivateSubnets ]
         ArthurRDSDatabaseName: !Ref GenaiEngineDBDatabaseName
+        ArthurBringYourOwnDBResourceId: !Ref PostgresBYOResourceID
+        ArthurRDSIAMDatabaseAuthentication: !Ref PostgresIAMAuthEnabled
         ArthurRDSScalingConfigurationMinCapacity: !Ref RDSAuroraServerlessScalingConfigurationMinCapacity
         ArthurRDSScalingConfigurationMaxCapacity: !Ref RDSAuroraServerlessScalingConfigurationMaxCapacity
       TemplateURL:  "https://arthur-cft.s3.us-east-2.amazonaws.com/arthur-engine/templates/REPLACE_ME_GENAI_ENGINE_VERSION/core/arthur-core-rds.yml"
@@ -823,6 +860,9 @@ Resources:
             - !GetAtt [ GenaiEngineSecretsStack, Outputs.GenaiEngineSecretStoreKeySecretOutput ]
             - !GetAtt [ GenaiEngineSecretsStack, Outputs.GenaiEngineRecaptchaEnterpriseApiKeySecretOutput ]
         GenaiEngineUseInternalModelRepository: !Ref GenaiEngineUseInternalModelRepository
+        GenaiEngineDBIAMAuthEnabled: !Ref PostgresIAMAuthEnabled
+        GenaiEngineDBResourceId: !GetAtt [ CoreRDSStack, Outputs.RDSResourceIdOutput ]
+        GenaiEngineDBIAMAuthUsername: !Ref PostgresIAMAuthUsername
       TemplateURL:  "https://arthur-cft.s3.us-east-2.amazonaws.com/arthur-engine/templates/REPLACE_ME_GENAI_ENGINE_VERSION/genai-engine/arthur-genai-engine-iam.yml"
   MLEngineIAMStack:
     Type: AWS::CloudFormation::Stack
@@ -908,6 +948,8 @@ Resources:
         GenaiEngineSecretOpenAIGPTModelNamesEndpointsKeysARN: !GetAtt [ GenaiEngineSecretsStack, Outputs.GenaiEngineOpenAIGPTModelNamesEndpointsAndKeysSecretOutput ]
         GenaiEngineSecretOpenAIEmbeddingModelNamesEndpointsKeysARN: !GetAtt [ GenaiEngineSecretsStack, Outputs.GenaiEngineOpenAIEmbeddingModelNamesEndpointsAndKeysSecretOutput ]
         GenaiEngineSecretPostgresARN: !GetAtt [ CoreSecretsStack, Outputs.PostgresCredentialsSecretOutput ]
+        GenaiEnginePostgresIAMAuthEnabled: !Ref PostgresIAMAuthEnabled
+        GenaiEnginePostgresIAMAuthUsername: !Ref PostgresIAMAuthUsername
         GenaiEngineAPIOnlyModeEnabled: 'enabled'
         GenaiEngineSensitiveDataCheckMaxTokenLimit: !Ref GenaiEngineSensitiveDataCheckMaxTokenLimit
         GenaiEngineHallucinationCheckMaxTokenLimit: !Ref GenaiEngineHallucinationCheckMaxTokenLimit

@@ -36,10 +36,18 @@ from discovery.cloud.aws_containers.connector import VENDOR as AWS_CONTAINERS_VE
 from discovery.cloud.aws_containers.connector import AwsContainersConnector
 from discovery.cloud.azure_ai_foundry.connector import VENDOR as AZURE_AI_FOUNDRY_VENDOR
 from discovery.cloud.azure_ai_foundry.connector import AzureAIFoundryConnector
+from discovery.cloud.azure_api_management.connector import (
+    VENDOR as AZURE_API_MANAGEMENT_VENDOR,
+)
+from discovery.cloud.azure_api_management.connector import AzureApiManagementConnector
 from discovery.cloud.ec2.connector import VENDOR as AWS_EC2_VENDOR
 from discovery.cloud.ec2.connector import Ec2Connector
 from discovery.cloud.gce.connector import VENDOR as GCP_COMPUTE_ENGINE_VENDOR
 from discovery.cloud.gce.connector import ComputeEngineConnector
+from discovery.cloud.gcp_agent_registry.connector import (
+    VENDOR as GCP_AGENT_REGISTRY_VENDOR,
+)
+from discovery.cloud.gcp_agent_registry.connector import GcpAgentRegistryConnector
 from discovery.cloud.gcp_containers.connector import VENDOR as GCP_CONTAINERS_VENDOR
 from discovery.cloud.gcp_containers.connector import GcpContainersConnector
 from discovery.cloud.gcp_vertex.connector import VENDOR as GCP_VERTEX_VENDOR
@@ -58,6 +66,8 @@ from discovery.network.cloudwatch_logs.connector import VENDOR as CLOUDWATCH_LOG
 from discovery.network.cloudwatch_logs.connector import CloudWatchLogsConnector
 from discovery.network.gcp_logging.connector import VENDOR as GCP_NETWORK_VENDOR
 from discovery.network.gcp_logging.connector import GcpNetworkConnector
+from discovery.network.kong.connector import VENDOR as KONG_VENDOR
+from discovery.network.kong.connector import KongConnector
 from discovery.network.litellm.connector import VENDOR as LITELLM_VENDOR
 from discovery.network.litellm.connector import LiteLLMConnector
 from discovery.siem.elastic_security.connector import VENDOR as ELASTIC_SECURITY_VENDOR
@@ -98,10 +108,17 @@ def standalone_connectors() -> dict[str, DiscoveryConnectorFactory]:
     sources that only make sense without one.
 
     `local` reads one machine's endpoint collector output from a folder someone mounted
-    into the engine, which a data-plane engine never has. A new dict on every call, as
-    `source_connectors()` is.
+    into the engine, which a data-plane engine never has. `azure_api_management`,
+    `gcp_agent_registry` and `kong` report MCP servers and no agents, which the
+    Platform has nowhere to put. A new dict on every call, as `source_connectors()` is.
     """
-    return {**source_connectors(), LOCAL_VENDOR: LocalConnector}
+    return {
+        **source_connectors(),
+        LOCAL_VENDOR: LocalConnector,
+        AZURE_API_MANAGEMENT_VENDOR: AzureApiManagementConnector,
+        GCP_AGENT_REGISTRY_VENDOR: GcpAgentRegistryConnector,
+        KONG_VENDOR: KongConnector,
+    }
 
 
 def corroborating_vendors() -> frozenset[str]:
@@ -130,6 +147,12 @@ __all__ = [
     "corroborating_vendors",
     "LocalConnector",
     "LOCAL_VENDOR",
+    "AzureApiManagementConnector",
+    "AZURE_API_MANAGEMENT_VENDOR",
+    "GcpAgentRegistryConnector",
+    "GCP_AGENT_REGISTRY_VENDOR",
+    "KongConnector",
+    "KONG_VENDOR",
     "JamfConnector",
     "JAMF_VENDOR",
     "GravityZoneConnector",

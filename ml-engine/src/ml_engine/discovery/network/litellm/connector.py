@@ -26,9 +26,29 @@ ROWS THAT ARE NOT CALLERS:
 * A refused request (a model the key may not use, a budget) is logged without the
   agent id. It joins its key's record when that record exists, moves `last_seen`, and
   adds no model. It never makes a record of its own.
-* An MCP tool call counts on its caller's record, `last_seen` and the tool, and is
-  never a record of its own. Without a caller record it is skipped and counted.
+* An MCP tool call counts on its caller's record, `last_seen` and the tool. A key that
+  only calls tools, its models going to their provider directly, is a caller all the
+  same, so a tool call that succeeded makes its caller's record when nothing else did.
+  A failed one, or a listing of tools, never does: without a caller record it is
+  skipped and counted.
 * An A2A call (`asend_message`) carries the CALLED agent's id, so it is read by its key.
+
+MCP SERVERS ARE RECORDS OF THEIR OWN KIND. Each server a tool call names
+(`metadata.mcp_tool_call_metadata.mcp_server_name`) is one `McpServerRecord`, with the
+tools called on it and the caller records that called it. The server's name is read
+from that field and never split out of the namespaced tool name, whose separator a
+server's own name may contain. The call's arguments and result sit beside the name in
+the row and are never read.
+
+A server registered on the proxy (`/v1/mcp/server`) that nothing called in the window
+is a record too, `registered`, under the id it would have if called, so a server keeps
+one identity as it goes from registered to called and back: it is named by its
+`mcp_info.server_name`, as the request log names it, before its `server_name`. A server
+that was called is reported once, as `called`. The list is enrichment, as the key list is: when the
+proxy refuses it or does not serve it, only called servers are reported, which the job
+log says. The proxy gives no date for a server defined in its config file, where its
+database rows have one. Such a server is reported with the scan's own time as its
+`last_seen`, which is when it was seen registered, and counted in the job log.
 
 A key with no requests in the window is not a record. When `/key/list` is refused
 (enrichment is optional), bindings are unknown: a bound key's rows read as claimed
@@ -37,16 +57,17 @@ agents and a borrowed id cannot be told, which the job log says.
 
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, ClassVar, Iterator, Mapping, Optional, Sequence
 
 from arthur_client.api_bindings import DiscoverySourceConfigSpec
-from arthur_common.models.agent_discovery_schemas import DiscoveredAgentRecord
+from arthur_common.models.agent_discovery_schemas import DiscoveryOutputRecord
 from arthur_common.models.agent_governance_schemas import (
     RAW_CREDENTIAL_PREFIXES,
     IdentityBasis,
     NetworkCallerKind,
+    Tool,
 )
 
 from discovery.address import address_problem
@@ -54,6 +75,7 @@ from discovery.network.gateway_records import (
     Caller,
     CallerKey,
     GatewayCallers,
+    caller_external_id,
     gateway_instance,
 )
 from discovery.network.litellm.client import (
@@ -61,10 +83,15 @@ from discovery.network.litellm.client import (
     LiteLLMClient,
     LiteLLMError,
     LiteLLMSettings,
+    RegisteredServer,
     VirtualKey,
 )
 from discovery.siem.tls import parse_tls_verification
-from job_executors.discovery_scan import DiscoveryConfigurationError
+from job_executors.discovery_scan import (
+    DiscoveryConfigurationError,
+    McpServerDetection,
+    McpServerRecord,
+)
 
 VENDOR = "litellm"
 
@@ -78,7 +105,8 @@ TLS_VERIFICATION_FIELD = "tls_verification"
 MAX_ROWS = 250_000
 BATCH_SIZE = 500
 
-_MCP_CALL_TYPES = frozenset({"call_mcp_tool", "list_mcp_tools"})
+_CALL_MCP_TOOL = "call_mcp_tool"
+_MCP_CALL_TYPES = frozenset({_CALL_MCP_TOOL, "list_mcp_tools"})
 _A2A_CALL_TYPE = "asend_message"
 _INVALID_KEY_CODE = "401"
 
@@ -102,8 +130,19 @@ class _Row:
     call_type: str
     model: Optional[str]
     tool: Optional[str]
+    mcp_server: Optional[str]
     key_alias: Optional[str]
     team_alias: Optional[str]
+
+
+@dataclass
+class _Server:
+    """One MCP server and everything the scan saw called on it."""
+
+    name: str
+    last_seen: datetime
+    tools: set[str] = field(default_factory=set)
+    callers: set[CallerKey] = field(default_factory=set)
 
 
 @dataclass
@@ -116,6 +155,9 @@ class _Counts:
     borrowed_ids: int = 0
     refused_without_caller: int = 0
     tool_calls_without_caller: int = 0
+    tool_calls_without_server: int = 0
+    registered_servers: int = 0
+    registered_undated: int = 0
 
 
 class LiteLLMConnector:
@@ -149,7 +191,7 @@ class LiteLLMConnector:
         credentials: Mapping[str, Optional[str]],
         source_fields: Mapping[str, str],
         logger: logging.Logger,
-    ) -> Iterator[Sequence[DiscoveredAgentRecord]]:
+    ) -> Iterator[Sequence[DiscoveryOutputRecord]]:
         """`logger` is the JOB's, so what this reports reaches the Platform job log.
 
         A lookback of 0 reads everything the proxy still retains.
@@ -188,6 +230,7 @@ class LiteLLMConnector:
         counts = _Counts()
         seen: set[str] = set()
         deferred: list[tuple[CallerKey, _Row]] = []
+        servers: dict[str, _Server] = {}
         capped = False
         for page in client.spend_pages(start, end, self._should_stop):
             for raw in page[: self._max_rows - counts.read]:
@@ -214,14 +257,22 @@ class LiteLLMConnector:
                     if row.model:
                         caller.models.add(row.model)
                 else:
+                    if row.succeeded and row.call_type == _CALL_MCP_TOOL:
+                        # A key that only calls tools is still a caller.
+                        counts.borrowed_ids += borrowed
+                        _fold(callers.caller(key), row, keys.get(row.token))
                     deferred.append((key, row))
             if counts.read >= self._max_rows:
                 capped = True
                 break
 
-        # Refused requests and tool calls only join a caller already seen.
+        # Refused requests, failed tool calls and tool listings only join a caller
+        # already seen.
         for key, row in deferred:
             found = callers.get(key)
+            if row.call_type in _MCP_CALL_TYPES:
+                # The server was called whether or not its caller has a record.
+                _fold_server(servers, row, key if found is not None else None, counts)
             if found is None:
                 if row.call_type in _MCP_CALL_TYPES:
                     counts.tool_calls_without_caller += 1
@@ -232,12 +283,33 @@ class LiteLLMConnector:
             if row.tool and row.succeeded:
                 found.tools.add(row.tool)
 
-        records = callers.records(VENDOR, instance)
+        records: list[DiscoveryOutputRecord] = [
+            *callers.records(VENDOR, instance),
+            *(_server_record(servers[name], instance) for name in sorted(servers)),
+        ]
+        # The server list is enrichment. When it fails for a reason that ends the scan,
+        # what the request log held is published first.
+        failure: Optional[Exception] = None
+        try:
+            records.extend(
+                self._registered(
+                    client,
+                    logger,
+                    instance,
+                    set(servers),
+                    end.replace(tzinfo=timezone.utc),
+                    counts,
+                ),
+            )
+        except Exception as exc:
+            failure = exc
         # Reported before the first batch is handed over, so a publish that fails part
         # way cannot leave a capped answer unannounced.
-        self._report(logger, callers, counts, capped)
+        self._report(logger, callers, len(servers), counts, capped)
         for offset in range(0, len(records), BATCH_SIZE):
             yield records[offset : offset + BATCH_SIZE]
+        if failure is not None:
+            raise failure
 
     def _keys(
         self,
@@ -260,10 +332,52 @@ class LiteLLMConnector:
             )
         return keys
 
+    def _registered(
+        self,
+        client: LiteLLMClient,
+        logger: logging.Logger,
+        instance: str,
+        called: set[str],
+        scanned: datetime,
+        counts: _Counts,
+    ) -> list[McpServerRecord]:
+        """A record for each server the proxy lists that no tool call named.
+        Enrichment: a refusal, or a proxy without the route, is a warning. `scanned`
+        dates a server the proxy gives no time for."""
+        if self._should_stop():
+            return []
+        try:
+            listed = client.mcp_servers()
+        except LiteLLMError as exc:
+            if exc.status_code not in (401, 403, 404):
+                raise
+            logger.warning(
+                "LiteLLM did not answer the MCP server list (HTTP %s), so only "
+                "servers a tool call named are reported: one registered and not "
+                "called in the window is missing.",
+                exc.status_code,
+            )
+            return []
+        records: dict[str, McpServerRecord] = {}
+        for server in listed:
+            if server.name in called or server.name in records:
+                continue
+            changed = _time(server.changed)
+            if changed is None:
+                counts.registered_undated += 1
+            records[server.name] = _registered_record(
+                server,
+                instance,
+                changed or scanned,
+            )
+        counts.registered_servers = len(records)
+        return [records[name] for name in sorted(records)]
+
     def _report(
         self,
         logger: logging.Logger,
         callers: GatewayCallers,
+        servers: int,
         counts: _Counts,
         capped: bool,
     ) -> None:
@@ -279,11 +393,35 @@ class LiteLLMConnector:
             by_basis.get(IdentityBasis.CLAIMED_AGENT, 0),
             by_basis.get(IdentityBasis.CREDENTIAL, 0),
         )
+        if servers or counts.registered_servers:
+            logger.info(
+                "LiteLLM: %s MCP server(s) named by tool calls, and %s more registered "
+                "on the proxy that none named",
+                servers,
+                counts.registered_servers,
+            )
+        if counts.registered_undated:
+            logger.info(
+                "LiteLLM: the proxy gave no time for %s of those registered MCP "
+                "server(s), as it gives none for one from its config file, so their "
+                "last_seen is this scan's time.",
+                counts.registered_undated,
+            )
+        if counts.tool_calls_without_server:
+            # Loud, because a proxy that stopped naming the server would otherwise
+            # read as a proxy nobody calls a server through.
+            logger.warning(
+                "LiteLLM: %s MCP tool call(s) named no server in "
+                "metadata.mcp_tool_call_metadata, so the server each called is not "
+                "reported.",
+                counts.tool_calls_without_server,
+            )
         skipped = {
             "rejected for an invalid key": counts.invalid_key,
             "without a usable key": counts.no_key,
             "refused, from a key with no other request": counts.refused_without_caller,
-            "MCP tool calls without a caller": counts.tool_calls_without_caller,
+            "failed MCP tool calls and tool listings, from a key with no other "
+            "request": counts.tool_calls_without_caller,
             "unreadable": counts.unreadable,
             "repeated across pages": counts.duplicate,
         }
@@ -352,6 +490,60 @@ def _caller_key(
     )
 
 
+def _fold_server(
+    servers: dict[str, _Server],
+    row: _Row,
+    caller: Optional[CallerKey],
+    counts: _Counts,
+) -> None:
+    """Count an MCP call on the server it names. `caller` is the key of its caller's
+    record, or None when the caller has none."""
+    if row.mcp_server is None:
+        # Listing tools asks every server the key may use at once, so the proxy names
+        # none on that row, and a call that failed may have reached none: one to a
+        # tool that does not exist. Only a call that succeeded must name its server.
+        if row.call_type == _CALL_MCP_TOOL and row.succeeded:
+            counts.tool_calls_without_server += 1
+        return
+    server = servers.get(row.mcp_server)
+    if server is None:
+        server = servers[row.mcp_server] = _Server(row.mcp_server, row.when)
+    server.last_seen = max(server.last_seen, row.when)
+    if row.tool and row.succeeded:
+        server.tools.add(row.tool)
+    if caller is not None:
+        server.callers.add(caller)
+
+
+def _server_record(server: _Server, instance: str) -> McpServerRecord:
+    """One server's record. Tools are named as they are on a caller's record, so the
+    two join on the name."""
+    return McpServerRecord(
+        external_id=f"{VENDOR}:{instance}:mcp_server:{server.name}",
+        name=server.name,
+        last_seen=server.last_seen,
+        tools=[Tool(name=t) for t in sorted(server.tools)] or None,
+        detection=McpServerDetection.CALLED,
+        used_by=sorted(caller_external_id(VENDOR, instance, c) for c in server.callers)
+        or None,
+    )
+
+
+def _registered_record(
+    server: RegisteredServer,
+    instance: str,
+    last_seen: datetime,
+) -> McpServerRecord:
+    """A registered server's record. `last_seen` is when it last changed on the proxy,
+    or the scan's time for one the proxy gives no time for."""
+    return McpServerRecord(
+        external_id=f"{VENDOR}:{instance}:mcp_server:{server.name}",
+        name=server.name,
+        last_seen=last_seen,
+        detection=McpServerDetection.REGISTERED,
+    )
+
+
 def _fold(caller: Caller, row: _Row, key: Optional[VirtualKey]) -> None:
     caller.seen(row.when)
     if caller.key.basis is not IdentityBasis.CLAIMED_AGENT:
@@ -382,6 +574,9 @@ def _row_of(raw: Mapping[str, Any]) -> Optional[_Row]:
         call_type=_text(raw.get("call_type")) or "",
         model=_served_model(raw),
         tool=_text(raw.get("mcp_namespaced_tool_name")),
+        mcp_server=_text(
+            _mapping(metadata.get("mcp_tool_call_metadata")).get("mcp_server_name")
+        ),
         key_alias=_text(metadata.get("user_api_key_alias")),
         team_alias=_text(metadata.get("user_api_key_team_alias")),
     )
@@ -409,6 +604,10 @@ def _time(value: Any) -> Optional[datetime]:
     if parsed.tzinfo is None:
         return parsed.replace(tzinfo=timezone.utc)
     return parsed.astimezone(timezone.utc)
+
+
+def _mapping(value: Any) -> Mapping[str, Any]:
+    return value if isinstance(value, dict) else {}
 
 
 def _text(value: Any) -> Optional[str]:
