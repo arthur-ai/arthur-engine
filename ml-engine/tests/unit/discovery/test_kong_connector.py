@@ -186,6 +186,21 @@ def test_a_tool_without_a_name_is_named_by_its_title() -> None:
 
 
 @responses.activate
+@pytest.mark.parametrize("mode", ["passthrough-listener", "listener"])
+def test_only_a_conversion_listeners_tools_are_on_its_record(mode: str) -> None:
+    """A `passthrough-listener` names upstream tools to set access for them, which is
+    not the list of tools the server serves."""
+    one_workspace(
+        responses.mock,
+        [plugin(mode=mode, tools=[tool("get_order")], instance_name="orders")],
+    )
+
+    [record] = scan()
+
+    assert record.tools is None
+
+
+@responses.activate
 def test_an_instance_name_names_the_server_and_the_route_is_not_asked_for() -> None:
     one_workspace(
         responses.mock,

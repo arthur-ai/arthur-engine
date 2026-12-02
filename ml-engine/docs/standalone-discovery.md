@@ -1102,9 +1102,11 @@ job log. So is a disabled plugin.
 `external_id` is `kong:{host}:{workspace}:mcp_server:{plugin id}`. The server is named
 by the plugin's instance name, else by its route's name, else by the plugin id.
 `last_seen` is when the plugin was last updated. `tools` lists the tools a
-`conversion-listener` defines; a `passthrough-listener`'s tools are upstream and a
-`listener`'s belong to other plugins, so neither has any in its event. Kong's Admin API
-does not record who called a server, so there is no `used_by`.
+`conversion-listener` defines, each by its `name` or else its `annotations.title`; a
+`passthrough-listener`'s tools are upstream and a `listener`'s belong to other plugins,
+so neither has any in its event, even where a `passthrough-listener` names some
+upstream tools to set access for them. Kong's Admin API does not record who called a
+server, so there is no `used_by`.
 
 A plugin's `config` also holds session-store passwords and the headers its tools send
 upstream. The scan reads the mode and the tools' names from it and nothing else.

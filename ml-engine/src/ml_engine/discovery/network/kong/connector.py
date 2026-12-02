@@ -21,7 +21,8 @@ thing about a server that renaming its route does not change. It is named by the
 plugin's instance name, else its route's name, else the plugin id. `tools` are the
 names of the tools a `conversion-listener` defines. A `passthrough-listener`'s tools
 are upstream, and a `listener`'s are other plugins', matched by a tag this scan does
-not resolve, so neither has any on its record. Kong's Admin API keeps no record of who
+not resolve, so neither has any on its record: the tools a `passthrough-listener` does
+name are the upstream tools it sets access for, which need not be all of them. Kong's Admin API keeps no record of who
 called a server, so there is no `used_by`.
 
 A DISABLED PLUGIN IS NOT A SERVER. It serves nothing, and is counted.
@@ -67,6 +68,8 @@ BATCH_SIZE = 100
 # The modes in which the plugin's route is an MCP server.
 _SERVER_MODES = frozenset({"passthrough-listener", "conversion-listener", "listener"})
 _TOOLS_ONLY_MODE = "conversion-only"
+# The one mode whose own `tools` are the tools the server serves.
+_SERVES_OWN_TOOLS_MODE = "conversion-listener"
 # The name a Kong without workspaces is given in an external id, which is also the
 # name of the workspace such a Kong's entities are in once it has them.
 _DEFAULT_WORKSPACE = "default"
@@ -204,7 +207,11 @@ class KongConnector:
             ),
             name=name or plugin.id,
             last_seen=plugin.changed,
-            tools=[Tool(name=t) for t in plugin.tools] or None,
+            tools=(
+                [Tool(name=t) for t in plugin.tools] or None
+                if plugin.mode == _SERVES_OWN_TOOLS_MODE
+                else None
+            ),
             detection=McpServerDetection.REGISTERED,
         )
 
