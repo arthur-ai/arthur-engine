@@ -99,6 +99,7 @@ from job_executors.onboarding_evidence import (
     add_task_rules,
     brings_outside_content,
     count_evidence,
+    leaks,
     public_span_name,
 )
 from job_executors.onboarding_hybrid import (
@@ -351,6 +352,11 @@ class SpanProfile(_EngineReport):
     # A retriever, or a tool labelled retrieval or web: reference material the answer
     # can be checked against, which hallucination and groundedness read.
     reference: bool = False
+    # Kind TOOL, every tool it records labelled as changing nothing, and not reference
+    # material: a look-up (a snow report, a product, a bill) whose result an answer may
+    # repeat. The report lists them (`lookup_tools`) for the user to tick at Create; the
+    # flag itself stays in the analysis.
+    lookup: bool = Field(default=False, exclude=True)
     # Kind LLM, or a span of another kind whose attributes record a model call (a
     # framework that records its model calls as CHAIN spans): what the trace checks and
     # evals read. The Platform's catalog must read the same field.
@@ -372,6 +378,33 @@ class SpanProfile(_EngineReport):
         return data
 
 
+class LookupTool(_EngineReport):
+    """A look-up tool the user can tick at Create, so hallucination or groundedness
+    checks each answer against what it returned: the tools a TOOL span records, and
+    the span's name, which the check reads."""
+
+    name: str
+    span_name: str
+    # What the tool declares it does, for the tick list: whitespace collapsed, at most
+    # MAX_LOOKUP_DESCRIPTION characters; None when it declares nothing, or when
+    # `leaks` flags it.
+    description: str | None = None
+
+
+# The longest look-up tool description the report carries.
+MAX_LOOKUP_DESCRIPTION = 160
+
+
+def lookup_description(texts: Iterable[str]) -> str | None:
+    """The declared descriptions of a look-up span's tools, as the tick list shows them."""
+    text = "; ".join(" ".join(t.split()) for t in texts if t and t.strip())
+    if not text or leaks(text):
+        return None
+    if len(text) > MAX_LOOKUP_DESCRIPTION:
+        text = text[: MAX_LOOKUP_DESCRIPTION - 1].rstrip() + "…"
+    return text
+
+
 class OnboardingReport(_EngineReport):
     """The facts a run found. Nothing here is trace content."""
 
@@ -384,6 +417,7 @@ class OnboardingReport(_EngineReport):
     findings: list[Finding] = Field(default_factory=list)
     skipped: list[SkippedInsight] = Field(default_factory=list)
     baselines: dict[str, dict[str, dict[str, float]]] = Field(default_factory=dict)
+    lookup_tools: list[LookupTool] = Field(default_factory=list)
 
 
 class OnboardingAnalysisResult(_EngineReport):
@@ -939,6 +973,11 @@ class OnboardingAnalysisExecutor:
                     calls_validate=calls_validate,
                     span_names=span_names,
                     spans=spans,
+                    lookup_tools=lookup_tools(
+                        spans,
+                        collector.span_tools,
+                        collector.declared.tool_descriptions,
+                    ),
                     findings=findings,
                     skipped=skipped,
                 ),
@@ -1047,6 +1086,7 @@ class OnboardingAnalysisExecutor:
             spans = spans if spans is not None else []
             label_spans(spans, labels, collector.span_tools)
             gaps = span_gaps(spans, calls_validate, collector.model_call_outputs)
+            caps = lookup_caps(spans, calls_validate)
             # Offered items some recent traces lack an input of: their reason says so.
             notes = {k: v for k, v in input_check(spans)[1].items() if k not in gaps}
             facts = build_facts(ev, declared)
@@ -1131,7 +1171,10 @@ class OnboardingAnalysisExecutor:
             SkippedInsight(kind=key, reason="analysis_could_not_run")
             for key in checked.missing
         ] + _guard_skipped(guard)
-        return _hybrid_findings(ev, card, checked, read_traces, gaps, notes), skipped
+        return (
+            _hybrid_findings(ev, card, checked, read_traces, gaps, notes, caps),
+            skipped,
+        )
 
     def _record_guard(self, guard: PiiGuard) -> None:
         """What the PII guard did, as a step of the analysis's trace in the system task:
@@ -1556,6 +1599,9 @@ NO_RETRIEVAL_SPANS = (
     "Arthur couldn't find retrieved or looked-up material in this agent's traces"
 )
 NO_TOOL_SPANS = "Arthur couldn't find tool calls in this agent's traces"
+# The most a grounding check shows when its only reference material is look-up tools,
+# none ticked yet: worth considering.
+LOOKUP_ONLY_STRENGTH = 1
 # Tool selection reads the tool calls a model call returned, which only an LLM span
 # records where the eval looks for them (its output messages).
 NO_READABLE_TOOL_CHOICE = (
@@ -1579,7 +1625,8 @@ def label_spans(
     """Marks each TOOL or RETRIEVER span by its tools' labels: whether its output comes
     from outside, and whether it is reference material. One span name can record many
     tools (`mcp.call_tool`); it is marked when any of them is. A retriever is reference
-    material by its kind alone; an unlabelled tool is neither."""
+    material by its kind alone; an unlabelled tool is neither. A TOOL span is a look-up
+    when every tool it records is labelled as changing nothing."""
     for s in spans:
         if s.kind not in TOOL_KINDS:
             continue
@@ -1591,6 +1638,35 @@ def label_spans(
         s.reference = s.kind == RETRIEVER_SPAN_KIND or any(
             t.family in REFERENCE_FAMILIES for t in tool_labels
         )
+        s.lookup = (
+            s.kind == TOOL_SPAN_KIND
+            and not s.reference
+            and all(t.changes_things == "no" for t in tool_labels)
+        )
+
+
+def lookup_tools(
+    spans: list[SpanProfile],
+    span_tools: Mapping[str, set[str]] | None = None,
+    descriptions: Mapping[str, str] | None = None,
+) -> list[LookupTool]:
+    """The look-up spans, by name, each with the tools it records and what they
+    declare they do."""
+    out = []
+    for s in sorted(spans, key=lambda s: s.name):
+        if not s.lookup:
+            continue
+        tools = sorted((span_tools or {}).get(s.name) or {s.name})
+        out.append(
+            LookupTool(
+                name=", ".join(tools),
+                span_name=s.name,
+                description=lookup_description(
+                    (descriptions or {}).get(t, "") for t in tools
+                ),
+            )
+        )
+    return out
 
 
 def mark_paths(
@@ -1757,7 +1833,9 @@ def span_gaps(
         for key in (*trace_checks, *(k for k in CATALOG_KEYS if k.startswith("eval."))):
             gaps[key] = NO_LLM_SPANS
         return gaps
-    if not has_reference:
+    # With a look-up tool the user may tick at Create, the recommendation's strength
+    # stands; the check is wired only to a ticked tool.
+    if not has_reference and not any(s.lookup for s in spans):
         gaps["eval.groundedness"] = NO_RETRIEVAL_SPANS
         if "guardrail.hallucination" in trace_checks:
             gaps["guardrail.hallucination"] = NO_RETRIEVAL_SPANS
@@ -1776,6 +1854,21 @@ def span_gaps(
             continue
         gaps[key] = reason
     return gaps
+
+
+def lookup_caps(
+    spans: list[SpanProfile], calls_validate: bool | None
+) -> dict[str, int]:
+    """The highest strength each grounding check may show on an agent whose only
+    reference material is look-up tools. Nothing is ticked when the analysis runs, and
+    the check runs only on a ticked tool, so it shows at most worth considering; ticking
+    a tool at Create turns it on. A check that is unavailable stays so."""
+    if any(s.reference for s in spans) or not any(s.lookup for s in spans):
+        return {}
+    caps = {"eval.groundedness": LOOKUP_ONLY_STRENGTH}
+    if calls_validate is False:
+        caps["guardrail.hallucination"] = LOOKUP_ONLY_STRENGTH
+    return caps
 
 
 def span_facts(spans: list[SpanProfile], start: int) -> list[Fact]:
@@ -1858,6 +1951,7 @@ def _hybrid_findings(
     read_traces: bool,
     gaps: dict[str, str] | None = None,
     notes: dict[str, str] | None = None,
+    caps: dict[str, int] | None = None,
 ) -> list[Finding]:
     """The profile, a finding per catalog item, the cost note, and each policy matched."""
     n = ev.traces
@@ -1876,6 +1970,7 @@ def _hybrid_findings(
         has = ev.already_has.get(key, 0)
         gap = (gaps or {}).get(key)
         strength = 0 if has or gap else decision.strength
+        strength = min(strength, (caps or {}).get(key, strength))
         if gap:
             # Whatever the model said, Create could not wire it: it says so instead.
             title = f"{LABELS[key]}: unavailable: {gap}"
