@@ -12,7 +12,11 @@ from clients.llm.llm_client import PROMPT_TOO_LONG_DETAIL, PromptTooLongError
 from repositories.agentic_prompts_repository import AgenticPromptRepository
 from schemas.response_schemas import AgenticPromptRunResponse
 from services.chatbot.api_call_service import ApiCallResult
-from services.chatbot.tool_result_budget import MAX_TOOL_RESULT_CHARS, NARROW_HINT
+from services.chatbot.tool_result_budget import (
+    MAX_TOOL_RESULT_CHARS,
+    NARROW_HINT,
+    max_tool_result_chars,
+)
 from tests.clients.base_test_client import (
     GenaiEngineTestClientBase,
     override_get_db_session,
@@ -450,6 +454,74 @@ def test_chatbot_caps_an_oversized_tool_result(
     assert parse_sse_event(response.text, "tool_result")["content"] == (
         tool_message.content
     )
+
+
+@pytest.mark.unit_tests
+@patch(
+    "services.chatbot.base_chatbot_service.model_input_window",
+    return_value=8_192,
+)
+@patch("services.chatbot.api_call_service.ApiCallService.call")
+@patch(
+    "services.prompt.chat_completion_service.ChatCompletionService.stream_chat_completion",
+)
+def test_chatbot_caps_a_tool_result_to_a_small_model_window(
+    mock_stream,
+    mock_api_call,
+    _,
+    client: GenaiEngineTestClientBase,
+    anthropic_default,
+    create_agentic_task: TaskResponse,
+):
+    """On a model with an 8,192-token window, one result stays within its share."""
+    task = create_agentic_task
+    mock_api_call.return_value = ApiCallResult(
+        method="GET",
+        path="/api/v1/traces",
+        status_code=200,
+        body=json.dumps(
+            {"count": 50, "traces": [{"output_content": "a" * 2_000}] * 50}
+        ),
+    )
+    first_call_events = [
+        "event: final_response\ndata: "
+        + AgenticPromptRunResponse(
+            content=None,
+            tool_calls=[
+                make_tool_call(
+                    "tc4",
+                    "call_arthur_api",
+                    '{"method": "GET", "path": "/api/v1/traces"}',
+                ),
+            ],
+            cost="0.0",
+        ).model_dump_json()
+        + "\n\n",
+    ]
+    responses = [
+        make_stream(first_call_events),
+        make_stream(final_response_events("Here is a summary.")),
+    ]
+    prompts = []
+
+    def next_stream(prompt, *args, **kwargs):
+        prompts.append(prompt)
+        return responses.pop(0)
+
+    mock_stream.side_effect = next_stream
+
+    response = client.base_client.post(
+        f"/api/v1/tasks/{task.id}/chatbot/stream",
+        json={"history": [{"role": "user", "content": "show my traces"}]},
+        headers=client.authorized_user_api_key_headers,
+    )
+
+    assert response.status_code == 200
+    tool_message = next(
+        m for m in prompts[1].messages if m.role == MessageRole.TOOL.value
+    )
+    assert len(tool_message.content) <= max_tool_result_chars(8_192)
+    assert NARROW_HINT in tool_message.content
 
 
 @pytest.mark.unit_tests

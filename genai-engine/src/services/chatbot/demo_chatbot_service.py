@@ -15,6 +15,7 @@ from schemas.agentic_prompt_schemas import AgenticPrompt
 from schemas.chatbot_schemas import WikipediaFetchArgs, WikipediaSearchArgs
 from schemas.enums import SSEEventType
 from services.chatbot.base_chatbot_service import BaseChatbotService
+from services.chatbot.tool_result_budget import MAX_TOOL_RESULT_CHARS
 from services.prompt.chat_completion_service import ChatCompletionService
 from services.trace.internal_trace_service import TraceSpanBuilder
 from utils.sse_events import format_sse_json
@@ -88,6 +89,7 @@ class DemoChatbotService(BaseChatbotService):
         self,
         tool_call: ToolCall,
         agent_span: TraceSpanBuilder,
+        max_result_chars: int = MAX_TOOL_RESULT_CHARS,
     ) -> AsyncGenerator[Tuple[Optional[str], Optional[OpenAIMessage]], None]:
         tool_call_id = tool_call.id
         tool_name = tool_call.function.name

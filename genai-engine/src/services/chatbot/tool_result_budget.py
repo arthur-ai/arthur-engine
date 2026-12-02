@@ -8,10 +8,15 @@ and Codex cap tool output the same way, at 25,000 and 10,000 tokens.
 """
 
 import json
-from typing import Any
+from typing import Any, Optional
 
-# About 20,000 tokens of trace JSON, which tokenizes at roughly 2.4 characters per token.
+# Trace JSON tokenizes at roughly 2.4 characters per token.
+_CHARS_PER_TOKEN = 2.4
+# About 20,000 tokens of trace JSON.
 MAX_TOOL_RESULT_CHARS = 50_000
+# On a model with a smaller input window, one result takes at most this share of it,
+# leaving room for the prompt and the rest of the turn.
+TOOL_RESULT_WINDOW_SHARE = 0.25
 
 # In a preview, long values (span input and output) keep this many characters...
 _PREVIEW_VALUE_CHARS = 300
@@ -23,6 +28,15 @@ NARROW_HINT = (
     "page_size (10 or less), leave include_spans off, filter by time range or name, "
     "or fetch a single item by its ID (for example GET /api/v1/traces/{trace_id})."
 )
+
+
+def max_tool_result_chars(input_window: Optional[int]) -> int:
+    """The cap for a model with this input window in tokens; MAX_TOOL_RESULT_CHARS
+    when the window is unknown or large."""
+    if not input_window:
+        return MAX_TOOL_RESULT_CHARS
+    share = int(input_window * TOOL_RESULT_WINDOW_SHARE * _CHARS_PER_TOKEN)
+    return min(MAX_TOOL_RESULT_CHARS, share)
 
 
 def bound_tool_result(

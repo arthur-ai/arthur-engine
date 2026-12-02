@@ -20,6 +20,10 @@ from schemas.agentic_prompt_schemas import AgenticPrompt
 from schemas.enums import SSEEventType
 from schemas.request_schemas import PromptCompletionRequest
 from schemas.response_schemas import AgenticPromptRunResponse
+from services.chatbot.tool_result_budget import (
+    MAX_TOOL_RESULT_CHARS,
+    max_tool_result_chars,
+)
 from services.prompt.chat_completion_service import ChatCompletionService
 from services.trace.internal_trace_service import InternalTraceService, TraceSpanBuilder
 from utils import constants
@@ -40,9 +44,8 @@ SUMMARIZE_AT_TOKENS = 150_000
 SUMMARIZE_AT_WINDOW_SHARE = 0.85
 
 
-def summarize_threshold(model_name: str) -> Optional[int]:
-    """Token count above which the history is summarized; None when the model's
-    input window is unknown."""
+def model_input_window(model_name: str) -> Optional[int]:
+    """The model's input window in tokens; None when it is unknown."""
     try:
         # get_max_tokens would return the output limit, not the input window
         window = litellm.get_model_info(model_name).get("max_input_tokens")
@@ -51,7 +54,14 @@ def summarize_threshold(model_name: str) -> Optional[int]:
     except Exception as e:
         logger.warning("Could not read the input window for %s: %s", model_name, e)
         return None
-    if not window:
+    return window or None
+
+
+def summarize_threshold(model_name: str) -> Optional[int]:
+    """Token count above which the history is summarized; None when the model's
+    input window is unknown."""
+    window = model_input_window(model_name)
+    if window is None:
         return None
     return min(SUMMARIZE_AT_TOKENS, int(window * SUMMARIZE_AT_WINDOW_SHARE))
 
@@ -93,6 +103,7 @@ class BaseChatbotService(ABC):
         self,
         tool_call: ToolCall,
         agent_span: TraceSpanBuilder,
+        max_result_chars: int = MAX_TOOL_RESULT_CHARS,
     ) -> AsyncGenerator[Tuple[Optional[str], Optional[OpenAIMessage]], None]:
         raise NotImplementedError
 
@@ -341,10 +352,14 @@ class BaseChatbotService(ABC):
                 )
                 new_messages = list(current_prompt.messages) + [assistant_msg]
 
+                max_result_chars = max_tool_result_chars(
+                    model_input_window(current_prompt.model_name),
+                )
                 for tool_call in tool_calls:
                     async for sse_event, tool_message in self.execute_tool(
                         tool_call,
                         agent_span,
+                        max_result_chars,
                     ):
                         if sse_event is not None:
                             yield sse_event

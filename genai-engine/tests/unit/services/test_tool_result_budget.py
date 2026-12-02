@@ -6,6 +6,7 @@ from services.chatbot.tool_result_budget import (
     MAX_TOOL_RESULT_CHARS,
     NARROW_HINT,
     bound_tool_result,
+    max_tool_result_chars,
 )
 
 
@@ -79,3 +80,18 @@ def test_oversized_text_keeps_head_and_tail():
     assert preview.startswith("start-")
     assert preview.endswith("-end")
     assert "chars cut]" in preview
+
+
+@pytest.mark.unit_tests
+def test_cap_follows_a_small_model_window():
+    # Unknown or large windows keep the default cap
+    assert max_tool_result_chars(None) == MAX_TOOL_RESULT_CHARS
+    assert max_tool_result_chars(1_000_000) == MAX_TOOL_RESULT_CHARS
+    # gpt-4's 8,192-token window: a quarter of it, at 2.4 characters per token
+    assert max_tool_result_chars(8_192) == 4_915
+
+    body = _traces_body(traces=50, spans=15, content_chars=8_000)
+    content = bound_tool_result(200, body, max_tool_result_chars(8_192))
+
+    assert len(content) <= 4_915
+    assert NARROW_HINT in content
