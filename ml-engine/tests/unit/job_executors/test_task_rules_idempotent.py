@@ -38,6 +38,9 @@ class FakeEngine:
         self.added: list[str] = []
         self.toggles: list[tuple[str, bool]] = []
         self.fail_on: str | None = None
+        # names of rules whose rollback step the engine fails
+        self.fail_to_remove: set[str] = set()
+        self.fail_to_switch_off: set[str] = set()
 
     def read_task(self, task_id: str) -> TaskResponse:
         now = int(time.time() * 1000)
@@ -58,13 +61,20 @@ class FakeEngine:
         return rule
 
     def delete_task_rule(self, task_id: str, rule_id: str) -> None:
+        if self._name(rule_id) in self.fail_to_remove:
+            raise RuntimeError("delete failed")
         self.rules = [rule for rule in self.rules if rule.id != rule_id]
 
     def enable_task_rule(self, task_id: str, rule_id: str) -> TaskResponse:
         return self._set_enabled(task_id, rule_id, True)
 
     def disable_task_rule(self, task_id: str, rule_id: str) -> TaskResponse:
+        if self._name(rule_id) in self.fail_to_switch_off:
+            raise RuntimeError("disable failed")
         return self._set_enabled(task_id, rule_id, False)
+
+    def _name(self, rule_id: str) -> str:
+        return next(rule.name for rule in self.rules if rule.id == rule_id)
 
     def _set_enabled(self, task_id: str, rule_id: str, enabled: bool) -> TaskResponse:
         # PATCH /api/v2/tasks/{task_id}/rules/{rule_id}: the task's link to the rule
@@ -218,7 +228,8 @@ def test_rules_the_request_does_not_name_are_kept() -> None:
 
 def test_a_default_rule_of_the_same_name_does_not_stand_in_for_a_task_rule() -> None:
     default = _rule_response(
-        _keywords("Blocked words", "alpha"), scope=RuleScope.DEFAULT
+        _keywords("Blocked words", "alpha"),
+        scope=RuleScope.DEFAULT,
     )
     engine = FakeEngine([default])
 
@@ -258,7 +269,8 @@ def test_update_job_run_twice_creates_no_duplicates() -> None:
     engine = FakeEngine()
     executor, upload = _executor(engine)
     spec = UpdateModelTaskRulesJobSpec(
-        scope_model_id=uuid.uuid4(), rules_to_add=_rules()
+        scope_model_id=uuid.uuid4(),
+        rules_to_add=_rules(),
     )
 
     executor.execute(spec)
@@ -283,6 +295,9 @@ def test_update_job_adds_the_others_then_fails_naming_the_conflict() -> None:
     assert engine.added == ["SSN", "Toxicity", "PII"]
     # the task state the platform holds still reflects the rules that were added
     upload.assert_called_once()
+    uploaded = {rule.name: rule for rule in upload.call_args.kwargs["task"].rules}
+    assert sorted(uploaded) == ["Blocked words", "PII", "SSN", "Toxicity"]
+    assert uploaded["Blocked words"].config == KeywordsConfig(keywords=["alpha"])
 
 
 def _switched_off(rule: NewRuleRequest) -> RuleResponse:
@@ -347,7 +362,9 @@ def test_an_enabled_rule_is_already_there_in_either_mode(
     reenable: bool,
 ) -> None:
     monkeypatch.setattr(
-        task_management_job_executors, "REENABLE_DISABLED_RULES", reenable
+        task_management_job_executors,
+        "REENABLE_DISABLED_RULES",
+        reenable,
     )
     engine = FakeEngine([_rule_response(_keywords("Blocked words", "alpha", "beta"))])
 
@@ -389,6 +406,92 @@ def test_an_engine_failure_switches_back_off_the_rules_this_run_switched_on() ->
     assert engine.rules[0].enabled is False
 
 
+def _failure_summary(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [
+        line
+        for line in _logs(caplog)
+        if line.startswith("Failed to apply the task's rules: ")
+    ]
+
+
+def test_a_rule_that_cannot_be_removed_does_not_stop_the_rest_of_the_rollback(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    off = _switched_off(_keywords("Blocked words", "alpha", "beta"))
+    engine = FakeEngine([off])
+    engine.fail_on = "PII"
+    engine.fail_to_remove = {"SSN"}
+    caplog.set_level(logging.INFO)
+
+    # the add's error, not the rollback's
+    with pytest.raises(RuntimeError, match="engine down"):
+        _adder(engine).add_rules_to_task(TASK_ID, _rules())
+
+    # SSN is left behind; Toxicity is still removed and Blocked words switched off
+    assert _names(engine) == ["Blocked words", "SSN"]
+    assert engine.toggles == [(off.id, True), (off.id, False)]
+    assert _failure_summary(caplog) == [
+        "Failed to apply the task's rules: 2 added, 0 already there, 1 re-enabled, "
+        "0 left disabled, 0 conflicts; rolled back: 1 removed, 1 switched back off; "
+        "could not restore SSN",
+    ]
+
+
+def test_a_rule_that_cannot_be_switched_back_off_does_not_stop_the_others(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    blocked = _switched_off(_keywords("Blocked words", "alpha", "beta"))
+    ssn = _switched_off(_rules()[1])
+    engine = FakeEngine([blocked, ssn])
+    engine.fail_on = "Toxicity"
+    engine.fail_to_switch_off = {"Blocked words"}
+    caplog.set_level(logging.INFO)
+
+    with pytest.raises(RuntimeError, match="engine down"):
+        _adder(engine).add_rules_to_task(TASK_ID, _rules())
+
+    assert engine.toggles == [(blocked.id, True), (ssn.id, True), (ssn.id, False)]
+    assert _failure_summary(caplog) == [
+        "Failed to apply the task's rules: 0 added, 0 already there, 2 re-enabled, "
+        "0 left disabled, 0 conflicts; rolled back: 0 removed, 1 switched back off; "
+        "could not restore Blocked words",
+    ]
+
+
+@pytest.mark.parametrize("rollback_on_failure", [True, False])
+def test_a_failed_run_logs_one_summary_of_what_it_did_and_undid(
+    caplog: pytest.LogCaptureFixture,
+    rollback_on_failure: bool,
+) -> None:
+    engine = FakeEngine([_switched_off(_keywords("Blocked words", "alpha", "beta"))])
+    engine.fail_on = "PII"
+    caplog.set_level(logging.INFO)
+
+    with pytest.raises(RuntimeError, match="engine down"):
+        _adder(engine).add_rules_to_task(
+            TASK_ID,
+            _rules(),
+            rollback_on_failure=rollback_on_failure,
+        )
+
+    did = (
+        "Failed to apply the task's rules: 2 added, 0 already there, 1 re-enabled, "
+        "0 left disabled, 0 conflicts; "
+    )
+    assert _failure_summary(caplog) == [
+        (
+            did + "rolled back: 2 removed, 1 switched back off"
+            if rollback_on_failure
+            else did + "not rolled back"
+        ),
+    ]
+    (summary,) = [
+        r for r in caplog.records if r.getMessage().startswith("Failed to apply")
+    ]
+    assert summary.levelno == logging.ERROR
+    assert _summary_lines(caplog) == []
+
+
 @pytest.mark.parametrize("reenable", [True, False])
 def test_update_job_reports_a_switched_off_rule_in_its_summary(
     caplog: pytest.LogCaptureFixture,
@@ -396,7 +499,9 @@ def test_update_job_reports_a_switched_off_rule_in_its_summary(
     reenable: bool,
 ) -> None:
     monkeypatch.setattr(
-        task_management_job_executors, "REENABLE_DISABLED_RULES", reenable
+        task_management_job_executors,
+        "REENABLE_DISABLED_RULES",
+        reenable,
     )
     engine = FakeEngine(
         [
@@ -406,7 +511,8 @@ def test_update_job_reports_a_switched_off_rule_in_its_summary(
     )
     executor, upload = _executor(engine)
     spec = UpdateModelTaskRulesJobSpec(
-        scope_model_id=uuid.uuid4(), rules_to_add=_rules()
+        scope_model_id=uuid.uuid4(),
+        rules_to_add=_rules(),
     )
     caplog.set_level(logging.INFO)
 
@@ -544,7 +650,9 @@ def test_a_rule_of_another_type_is_added() -> None:
 
 def test_a_rule_of_the_same_type_checking_less_of_the_call_is_not_enough() -> None:
     # it checks prompts only; the request also checks responses
-    engine = FakeEngine([_rule_response(_pii("PII in prompts", apply_to_response=False))])
+    engine = FakeEngine(
+        [_rule_response(_pii("PII in prompts", apply_to_response=False))],
+    )
 
     outcome = _adder(engine).add_rules_to_task(TASK_ID, [_pii("PII leakage")])
 
@@ -574,6 +682,41 @@ def test_a_rule_of_the_same_type_with_another_config_is_added() -> None:
     )
 
     assert outcome.added == ["Banned words"] and outcome.conflicts == []
+
+
+@pytest.mark.parametrize(
+    "narrower",
+    [
+        PIIConfig(disabled_pii_entities=["EMAIL_ADDRESS"]),
+        PIIConfig(allow_list=["Acme"]),
+    ],
+)
+def test_a_pii_rule_that_lets_more_through_does_not_stand_in(
+    narrower: PIIConfig,
+) -> None:
+    # a request with neither list checks every entity and allows nothing
+    engine = FakeEngine([_rule_response(_pii("PII check", config=narrower))])
+
+    outcome = _adder(engine).add_rules_to_task(TASK_ID, [_pii("PII leakage")])
+
+    assert outcome.added == ["PII leakage"] and outcome.existing == []
+
+
+def test_a_same_named_pii_rule_that_lets_more_through_is_a_conflict() -> None:
+    engine = FakeEngine(
+        [
+            _rule_response(
+                _pii(
+                    "PII leakage",
+                    config=PIIConfig(disabled_pii_entities=["EMAIL_ADDRESS"]),
+                ),
+            ),
+        ],
+    )
+
+    outcome = _adder(engine).add_rules_to_task(TASK_ID, [_pii("PII leakage")])
+
+    assert outcome.conflicts == ["PII leakage"] and engine.added == []
 
 
 def test_a_default_rule_of_the_same_type_does_not_stand_in() -> None:

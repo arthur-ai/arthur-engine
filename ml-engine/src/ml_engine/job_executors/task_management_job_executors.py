@@ -467,9 +467,27 @@ class _TaskRuleAdder:
                 outcome.added.append(rule.name)
                 self.logger.info(f"Rule {rule.name} added")
         except Exception:
+            undone = "not rolled back"
             if rollback_on_failure:
-                self._rollback_created_rules(task_id, created_rules)
-                self._rollback_reenabled_rules(task_id, reenabled_rules)
+                # each step is tried on every rule: one the engine refuses does not
+                # leave the rest as they are, and the add's error is the one raised
+                not_removed = self._rollback_created_rules(task_id, created_rules)
+                not_switched_off = self._rollback_reenabled_rules(
+                    task_id,
+                    reenabled_rules,
+                )
+                undone = (
+                    f"rolled back: {len(created_rules) - len(not_removed)} removed, "
+                    f"{len(reenabled_rules) - len(not_switched_off)} switched back off"
+                )
+                if not_removed or not_switched_off:
+                    undone += (
+                        "; could not restore "
+                        f"{', '.join(not_removed + not_switched_off)}"
+                    )
+            self.logger.error(
+                f"Failed to apply the task's rules: {outcome.summary()}; {undone}",
+            )
             raise
         self.logger.info(f"Applied the task's rules: {outcome.summary()}")
         return outcome
@@ -497,7 +515,9 @@ class _TaskRuleAdder:
 
     @classmethod
     def _same_definition(
-        cls, requested: NewRuleRequest, existing: RuleResponse
+        cls,
+        requested: NewRuleRequest,
+        existing: RuleResponse,
     ) -> bool:
         return (
             requested.type == existing.type
@@ -515,11 +535,12 @@ class _TaskRuleAdder:
             existing.config.model_dump(mode="json") if existing.config else {}
         )
         # compare only what the request sets: the engine fills unset fields with
-        # its defaults, and returns empty lists where the request sent none
+        # its defaults, and returns empty lists where the request sent none, so an
+        # unset list asks for none (no PII entity switched off, nothing allowed)
         return all(
             cls._normalize(value) == cls._normalize(existing_config.get(key))
             for key, value in requested.config.model_dump(mode="json").items()
-            if value is not None
+            if value is not None or isinstance(existing_config.get(key), list)
         )
 
     @classmethod
@@ -540,24 +561,44 @@ class _TaskRuleAdder:
         self,
         task_id: str,
         created_rules: list[RuleResponse],
-    ) -> None:
+    ) -> list[str]:
+        """Removes the rules this run added; returns the names it could not remove."""
         self.logger.warning(
             f"Error adding rules to task, rolling back {len(created_rules)} rules",
         )
+        not_removed = []
         for rule in created_rules:
             self.logger.warning(f"Removing rule: {rule.name}")
-            self.connector.delete_task_rule(task_id=task_id, rule_id=rule.id)
-            self.logger.warning(f"Rule {rule.name} removed")
-        self.logger.warning("Rollback complete")
+            try:
+                self.connector.delete_task_rule(task_id=task_id, rule_id=rule.id)
+            except Exception as e:
+                self.logger.error(
+                    f"Could not remove rule {rule.name} (rule id {rule.id}): {e}",
+                )
+                not_removed.append(rule.name)
+            else:
+                self.logger.warning(f"Rule {rule.name} removed")
+        return not_removed
 
     def _rollback_reenabled_rules(
         self,
         task_id: str,
         reenabled_rules: list[RuleResponse],
-    ) -> None:
+    ) -> list[str]:
+        """Switches back off the rules this run switched on; returns the names it
+        could not switch off."""
+        not_switched_off = []
         for rule in reenabled_rules:
             self.logger.warning(f"Switching rule back off: {rule.name}")
-            self.connector.disable_task_rule(task_id=task_id, rule_id=str(rule.id))
+            try:
+                self.connector.disable_task_rule(task_id=task_id, rule_id=str(rule.id))
+            except Exception as e:
+                self.logger.error(
+                    f"Could not switch rule {rule.name} back off (rule id "
+                    f"{rule.id}): {e}",
+                )
+                not_switched_off.append(rule.name)
+        return not_switched_off
 
 
 class _TaskTraceMetricAdder:
