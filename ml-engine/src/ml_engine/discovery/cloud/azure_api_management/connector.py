@@ -158,34 +158,42 @@ class AzureApiManagementConnector:
                 client = self._client_factory(credential, logger, self._should_stop)
                 # Listed whole before any is read: a refusal here is the scan's.
                 services = list(client.services(settings.subscription_id))
-                for listed in services:
-                    if self._should_stop():
-                        logger.info(
-                            "Azure API Management scan stopped early on request"
+                try:
+                    for listed in services:
+                        if self._should_stop():
+                            logger.info(
+                                "Azure API Management scan stopped early on request"
+                            )
+                            break
+                        service = service_path(
+                            settings.subscription_id, listed.get("id")
                         )
-                        break
-                    service = service_path(settings.subscription_id, listed.get("id"))
-                    if service is None:
-                        counts.skipped += 1
-                        continue
-                    counts.services += 1
-                    try:
-                        for record in _servers(client, service, counts, logger):
-                            batch.append(record)
-                            if len(batch) >= BATCH_SIZE:
-                                yield batch
-                                batch = []
-                    except ArmError as e:
-                        if e.status_code not in _REFUSED_PART:
-                            raise
-                        counts.refused_services += 1
-                        refused.append(e)
-                        logger.warning(
-                            "Azure API Management service %s not read, the rest of "
-                            "the scan goes on: %s",
-                            service.rsplit("/", 1)[-1],
-                            e,
-                        )
+                        if service is None:
+                            counts.skipped += 1
+                            continue
+                        counts.services += 1
+                        try:
+                            for record in _servers(client, service, counts, logger):
+                                batch.append(record)
+                                if len(batch) >= BATCH_SIZE:
+                                    yield batch
+                                    batch = []
+                        except ArmError as e:
+                            if e.status_code not in _REFUSED_PART:
+                                raise
+                            counts.refused_services += 1
+                            refused.append(e)
+                            logger.warning(
+                                "Azure API Management service %s not read, the rest of "
+                                "the scan goes on: %s",
+                                service.rsplit("/", 1)[-1],
+                                e,
+                            )
+                except Exception:
+                    # Whatever ends the scan, what was read before it is published first.
+                    if batch:
+                        yield batch
+                    raise
             if batch:
                 yield batch
         finally:

@@ -141,7 +141,10 @@ def scan(
     credential: Optional[TokenCredential] = None,
     connector: Optional[AzureApiManagementConnector] = None,
     monkeypatch: Optional[pytest.MonkeyPatch] = None,
+    into: Optional[list[Any]] = None,
 ) -> list[Any]:
+    """Every record of the scan. `into` receives them as they are published, for a
+    scan that fails part way."""
     used = credential or FakeCredential()
     patch = monkeypatch or pytest.MonkeyPatch()
     patch.setattr(apim, "service_principal_credential", lambda *a, **kw: used)
@@ -161,7 +164,10 @@ def scan(
             fields or FIELDS,
             LOG,
         )
-        return [record for batch in batches for record in batch]
+        records: list[Any] = [] if into is None else into
+        for batch in batches:
+            records.extend(batch)
+        return records
     finally:
         if monkeypatch is None:
             patch.undo()
@@ -450,6 +456,21 @@ def test_an_answer_that_is_not_resource_managers_is_the_vendors_error() -> None:
     with pytest.raises(ArmError) as raised:
         scan()
     assert failure_code(raised.value) is DiscoveryErrorCode.PROVIDER_ERROR
+
+
+@responses.activate
+def test_what_was_read_is_published_before_an_error_ends_the_scan() -> None:
+    arm(responses.mock, SERVICES, page([service(), service(OTHER_ID)]))
+    arm(responses.mock, f"{ARM}{SERVICE_ID}/apis", page([api("weather-mcp")]))
+    arm(responses.mock, f"{ARM}{SERVICE_ID}/apis/weather-mcp/tools")
+    arm(responses.mock, f"{ARM}{OTHER_ID}/apis", {"error": {"code": "Bad"}}, 400)
+    published: list[Any] = []
+    with pytest.raises(ArmError) as raised:
+        scan(into=published)
+    assert failure_code(raised.value) is DiscoveryErrorCode.PROVIDER_ERROR
+    assert [r.external_id for r in published] == [
+        f"{SERVICE_ID}/apis/weather-mcp".lower(),
+    ]
 
 
 @responses.activate

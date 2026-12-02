@@ -129,30 +129,38 @@ class KongConnector:
         counts = _Counts()
         refused: list[KongError] = []
         batch: list[DiscoveryOutputRecord] = []
-        for workspace in workspaces:
-            if self._should_stop():
-                logger.info("Kong scan stopped early on request")
-                break
-            try:
-                for plugin in client.mcp_plugins(workspace, self._should_stop):
-                    record = self._record(client, instance, workspace, plugin, counts)
-                    if record is None:
-                        continue
-                    batch.append(record)
-                    if len(batch) >= BATCH_SIZE:
-                        yield batch
-                        batch = []
-            except KongError as exc:
-                if exc.status_code not in (403, 404):
-                    raise
-                refused.append(exc)
-                logger.warning(
-                    "Kong workspace %s not read, the rest of the scan goes on: %s",
-                    workspace or _DEFAULT_WORKSPACE,
-                    exc,
-                )
-                continue
-            counts.workspaces += 1
+        try:
+            for workspace in workspaces:
+                if self._should_stop():
+                    logger.info("Kong scan stopped early on request")
+                    break
+                try:
+                    for plugin in client.mcp_plugins(workspace, self._should_stop):
+                        record = self._record(
+                            client, instance, workspace, plugin, counts
+                        )
+                        if record is None:
+                            continue
+                        batch.append(record)
+                        if len(batch) >= BATCH_SIZE:
+                            yield batch
+                            batch = []
+                except KongError as exc:
+                    if exc.status_code not in (403, 404):
+                        raise
+                    refused.append(exc)
+                    logger.warning(
+                        "Kong workspace %s not read, the rest of the scan goes on: %s",
+                        workspace or _DEFAULT_WORKSPACE,
+                        exc,
+                    )
+                    continue
+                counts.workspaces += 1
+        except Exception:
+            # Whatever ends the scan, what was read before it is published first.
+            if batch:
+                yield batch
+            raise
         if batch:
             yield batch
 

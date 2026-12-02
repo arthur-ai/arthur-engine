@@ -179,33 +179,39 @@ class GcpAgentRegistryConnector:
         servers = skipped = read = 0
         refused: list[AgentRegistryError] = []
         batch: list[DiscoveryOutputRecord] = []
-        for location in locations:
-            if self._should_stop():
-                logger.info("Agent Registry scan stopped early on request")
-                break
-            try:
-                for listed in client.mcp_servers(settings.project_id, location):
-                    record = record_for(listed, logger)
-                    if record is None:
-                        skipped += 1
-                        continue
-                    servers += 1
-                    batch.append(record)
-                    if len(batch) >= BATCH_SIZE:
-                        yield batch
-                        batch = []
-            except AgentRegistryError as e:
-                if e.status_code not in _REFUSED_LOCATION:
-                    raise
-                refused.append(e)
-                logger.warning(
-                    "Agent Registry location %s not read, the rest of the scan goes "
-                    "on: %s",
-                    location,
-                    e,
-                )
-                continue
-            read += 1
+        try:
+            for location in locations:
+                if self._should_stop():
+                    logger.info("Agent Registry scan stopped early on request")
+                    break
+                try:
+                    for listed in client.mcp_servers(settings.project_id, location):
+                        record = record_for(listed, logger)
+                        if record is None:
+                            skipped += 1
+                            continue
+                        servers += 1
+                        batch.append(record)
+                        if len(batch) >= BATCH_SIZE:
+                            yield batch
+                            batch = []
+                except AgentRegistryError as e:
+                    if e.status_code not in _REFUSED_LOCATION:
+                        raise
+                    refused.append(e)
+                    logger.warning(
+                        "Agent Registry location %s not read, the rest of the scan goes "
+                        "on: %s",
+                        location,
+                        e,
+                    )
+                    continue
+                read += 1
+        except Exception:
+            # Whatever ends the scan, what was read before it is published first.
+            if batch:
+                yield batch
+            raise
         if batch:
             yield batch
 

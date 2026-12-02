@@ -119,7 +119,10 @@ def scan(
     conn: Optional[KongConnector] = None,
     fields: Optional[dict[str, str]] = None,
     creds: Optional[dict[str, Optional[str]]] = None,
+    into: Optional[list[Any]] = None,
 ) -> list[Any]:
+    """Every record of the scan. `into` receives them as they are published, for a
+    scan that fails part way."""
     batches = (conn or connector()).scan(
         DiscoverySourceConfigSpec.model_construct(name="kong", query=""),
         24,
@@ -127,7 +130,10 @@ def scan(
         FIELDS if fields is None else fields,
         LOG,
     )
-    return [record for batch in batches for record in batch]
+    records: list[Any] = [] if into is None else into
+    for batch in batches:
+        records.extend(batch)
+    return records
 
 
 # --- registration -----------------------------------------------------------------
@@ -358,6 +364,18 @@ def test_an_answer_that_is_not_the_admin_apis_is_the_vendors_error() -> None:
     with pytest.raises(KongError) as raised:
         scan()
     assert failure_code(raised.value) is DiscoveryErrorCode.PROVIDER_ERROR
+
+
+@responses.activate
+def test_what_was_read_is_published_before_an_error_ends_the_scan() -> None:
+    kong(responses.mock, "/workspaces", listing([{"name": "default"}, {"name": "b"}]))
+    kong(responses.mock, "/default/plugins", listing([plugin(instance_name="one")]))
+    kong(responses.mock, "/b/plugins", {"message": "bad request"}, 400)
+    published: list[Any] = []
+    with pytest.raises(KongError) as raised:
+        scan(into=published)
+    assert failure_code(raised.value) is DiscoveryErrorCode.PROVIDER_ERROR
+    assert [r.name for r in published] == ["one"]
 
 
 @responses.activate

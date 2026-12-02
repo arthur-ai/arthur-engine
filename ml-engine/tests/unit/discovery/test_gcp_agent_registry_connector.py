@@ -107,7 +107,10 @@ def scan(
     fields: Optional[dict[str, str]] = None,
     conn: Optional[GcpAgentRegistryConnector] = None,
     creds: Optional[dict[str, Optional[str]]] = None,
+    into: Optional[list[Any]] = None,
 ) -> list[Any]:
+    """Every record of the scan. `into` receives them as they are published, for a
+    scan that fails part way."""
     batches = (conn or connector()).scan(
         DiscoverySourceConfigSpec.model_construct(name="registry", query=""),
         24,
@@ -115,7 +118,10 @@ def scan(
         fields or FIELDS,
         LOG,
     )
-    return [record for batch in batches for record in batch]
+    records: list[Any] = [] if into is None else into
+    for batch in batches:
+        records.extend(batch)
+    return records
 
 
 # --- registration -----------------------------------------------------------------
@@ -358,6 +364,17 @@ def test_an_answer_that_is_not_googles_is_the_vendors_error() -> None:
     with pytest.raises(AgentRegistryError) as raised:
         scan()
     assert failure_code(raised.value) is DiscoveryErrorCode.PROVIDER_ERROR
+
+
+@responses.activate
+def test_what_was_read_is_published_before_an_error_ends_the_scan() -> None:
+    servers(responses.mock, "global", {"mcpServers": [server("bigquery")]})
+    servers(responses.mock, "us", {"error": {"status": "INVALID_ARGUMENT"}}, 400)
+    published: list[Any] = []
+    with pytest.raises(AgentRegistryError) as raised:
+        scan({**FIELDS, "locations": "us"}, into=published)
+    assert failure_code(raised.value) is DiscoveryErrorCode.PROVIDER_ERROR
+    assert [r.name for r in published] == ["bigquery server"]
 
 
 @responses.activate
