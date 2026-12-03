@@ -1576,3 +1576,21 @@ def test_a_stop_check_ends_the_scan_after_the_vm_in_hand() -> None:
 
     assert [r.external_id for r in records] == ["1:codex-cli"]
     assert fake.reads() == ["vm-1"]
+
+
+def test_the_ancestry_read_is_posted_with_an_empty_body() -> None:
+    """The walk's one non-GET read; see `discovery.gcp_projects`."""
+
+    class Posting:
+        def __init__(self) -> None:
+            self.posted: list[tuple[str, Any]] = []
+
+        def post(self, url: str, params: Any, json: Any, timeout: float) -> Any:
+            self.posted.append((url, json))
+            return FakeResponse(200, {"ancestor": []})
+
+    session = Posting()
+    client = gce_client.ComputeEngineClient(session)  # type: ignore[arg-type]
+    url = "https://cloudresourcemanager.googleapis.com/v1/projects/p:getAncestry"
+    assert client._get(url, {}, method="POST") == {"ancestor": []}
+    assert session.posted == [(url, {})]

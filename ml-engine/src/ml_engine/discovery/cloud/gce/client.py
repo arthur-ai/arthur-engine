@@ -34,6 +34,8 @@ from discovery.gcp_credentials import mark_refused_credential
 from discovery.gcp_projects import (
     CLOUD_PLATFORM_READONLY_SCOPE,
     RESOURCE_MANAGER_API,
+    RESOURCE_MANAGER_HOST,
+    resource_manager_path,
 )
 from discovery.retry import MAX_ATTEMPTS, RETRY_STATUSES, backoff_seconds
 
@@ -199,13 +201,21 @@ class ComputeEngineClient:
         url: str,
         params: Mapping[str, Any],
         missing_ok: bool = False,
+        *,
+        method: str = "GET",
     ) -> Optional[dict[str, Any]]:
         last: Optional[str] = None
         api, path = _api_and_path(url)
 
         for attempt in range(1, MAX_ATTEMPTS + 1):
             try:
-                resp = self._http.get(url, params=params, timeout=self._timeout)
+                if method == "POST":
+                    # An empty body: see `gcp_projects.Getter`.
+                    resp = self._http.post(
+                        url, params=params, json={}, timeout=self._timeout
+                    )
+                else:
+                    resp = self._http.get(url, params=params, timeout=self._timeout)
             except RefreshError as e:
                 # No token could be minted for the request. See gcp_credentials.
                 mark_refused_credential(e)
@@ -213,7 +223,7 @@ class ComputeEngineClient:
             except (requests.ConnectionError, requests.Timeout) as exc:
                 if attempt == MAX_ATTEMPTS:
                     raise ComputeEngineError(
-                        f"{api} GET {path} unreachable: {exc}",
+                        f"{api} {method} {path} unreachable: {exc}",
                     ) from exc
                 last = type(exc).__name__
                 self._sleep(backoff_seconds(attempt, None))
@@ -226,7 +236,7 @@ class ComputeEngineClient:
                     # A proxy's page or a cut-off answer. Raised as this type so one
                     # VM's read is skipped like any other, rather than ending the scan.
                     raise ComputeEngineError(
-                        f"{api} GET {path} answered HTTP 200 with a body "
+                        f"{api} {method} {path} answered HTTP 200 with a body "
                         f"that is not JSON",
                     ) from exc
                 return body
@@ -242,7 +252,7 @@ class ComputeEngineClient:
                 continue
 
             raise ComputeEngineError(
-                f"{api} GET {path} failed with HTTP {resp.status_code}"
+                f"{api} {method} {path} failed with HTTP {resp.status_code}"
                 f"{_google_message(resp)}",
                 # A rate limit Google sent as 403 still says 429 once retries run out:
                 # read as a 403, it would end the scan as permission denied, and Test
@@ -252,15 +262,15 @@ class ComputeEngineClient:
             )
 
         raise ComputeEngineError(
-            f"{api} GET {path} still failing after {MAX_ATTEMPTS} attempts "
+            f"{api} {method} {path} still failing after {MAX_ATTEMPTS} attempts "
             f"({last})",
         )
 
 
 def _api_and_path(url: str) -> tuple[str, str]:
     """Which API a URL calls, and its path there, for what an error says."""
-    if url.startswith(RESOURCE_MANAGER_API):
-        return "Resource Manager", url.removeprefix(RESOURCE_MANAGER_API)
+    if url.startswith(RESOURCE_MANAGER_HOST):
+        return "Resource Manager", resource_manager_path(url)
     return "Compute Engine", url.removeprefix(COMPUTE_API)
 
 

@@ -232,6 +232,8 @@ class GcpContainersClient:
         url: str,
         params: Mapping[str, Any],
         verify: Optional[str] = None,
+        *,
+        method: str = "GET",
     ) -> Optional[dict[str, Any]]:
         last: Optional[str] = None
         path = _path(url)
@@ -242,12 +244,16 @@ class GcpContainersClient:
         }
         if verify is not None:
             kwargs["verify"] = verify
+        # An empty body: see `gcp_projects.Getter`.
+        send = self._http.post if method == "POST" else self._http.get
+        if method == "POST":
+            kwargs["json"] = {}
 
         for attempt in range(1, MAX_ATTEMPTS + 1):
             if self._should_stop():
                 raise ScanStopped()
             try:
-                resp = self._http.get(url, **kwargs)
+                resp = send(url, **kwargs)
             except RefreshError as e:
                 # No token could be minted for the request. See gcp_credentials.
                 mark_refused_credential(e)
@@ -255,11 +261,13 @@ class GcpContainersClient:
             except requests.exceptions.SSLError as exc:
                 # A cluster CA that does not verify its own endpoint is not transient.
                 raise GcpContainersError(
-                    f"GET {path} failed TLS verification against the cluster CA",
+                    f"{method} {path} failed TLS verification against the cluster CA",
                 ) from exc
             except (requests.ConnectionError, requests.Timeout) as exc:
                 if attempt == MAX_ATTEMPTS:
-                    raise GcpContainersError(f"GET {path} unreachable: {exc}") from exc
+                    raise GcpContainersError(
+                        f"{method} {path} unreachable: {exc}"
+                    ) from exc
                 last = type(exc).__name__
                 self._sleep(backoff_seconds(attempt, None))
                 continue
@@ -269,12 +277,12 @@ class GcpContainersClient:
                     body: dict[str, Any] = resp.json()
                 except ValueError as exc:
                     raise GcpContainersError(
-                        f"GET {path} answered HTTP 200 with a body that is not JSON",
+                        f"{method} {path} answered HTTP 200 with a body that is not JSON",
                         status_code=200,
                     ) from exc
                 if not isinstance(body, dict):
                     raise GcpContainersError(
-                        f"GET {path} answered HTTP 200 with a body that is not an "
+                        f"{method} {path} answered HTTP 200 with a body that is not an "
                         f"object",
                         status_code=200,
                     )
@@ -288,13 +296,13 @@ class GcpContainersClient:
                 continue
 
             raise GcpContainersError(
-                f"GET {path} failed with HTTP {resp.status_code}{_message(resp)}",
+                f"{method} {path} failed with HTTP {resp.status_code}{_message(resp)}",
                 status_code=429 if rate_limited else resp.status_code,
                 reasons=_reasons(resp),
             )
 
         raise GcpContainersError(
-            f"GET {path} still failing after {MAX_ATTEMPTS} attempts ({last})",
+            f"{method} {path} still failing after {MAX_ATTEMPTS} attempts ({last})",
         )
 
 

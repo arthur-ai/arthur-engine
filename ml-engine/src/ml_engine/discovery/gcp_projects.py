@@ -14,8 +14,10 @@ wider.
 EXCLUDE WINS. `exclude_project_ids` leaves a project out however it came to be in scope,
 named or listed; `exclude_folder_ids` leaves out a folder and everything under it, and
 the folder is never walked, so nothing in it is even listed -- nor is a folder the source
-names that sits below it, which is why a named folder's ancestry is read first when
-there are folder exclusions (`resourcemanager.folders.get`, also in `roles/browser`). A
+names that sits below it. That needs the named folder's ancestry, and a grant on a
+folder reaches down, not up, so it is read from the first project found under the
+folder (`projects.getAncestry`, which needs only `resourcemanager.projects.get` on that
+project, in `roles/browser`). A folder with no project has nothing to read anyway. A
 source that names a project and excludes it too reads nothing from it, as a label that
 is both included and excluded scans no VM. A project the source names stays named even
 when it sits in an excluded folder: the folder exclusion is about what a walk finds.
@@ -39,7 +41,16 @@ its stop check and the exception type its scan already handles apply to the walk
 import re
 import time
 from dataclasses import dataclass, field
-from typing import Any, Callable, Collection, Iterable, Iterator, Mapping, Optional
+from typing import (
+    Any,
+    Callable,
+    Collection,
+    Iterable,
+    Iterator,
+    Mapping,
+    Optional,
+    Protocol,
+)
 
 import requests
 from google.auth.exceptions import RefreshError
@@ -49,7 +60,10 @@ from discovery.gcp_credentials import GCP_PROJECT_ID, mark_refused_credential
 from discovery.retry import MAX_ATTEMPTS, RETRY_STATUSES, backoff_seconds
 from job_executors.discovery_scan import DiscoveryConfigurationError
 
-RESOURCE_MANAGER_API = "https://cloudresourcemanager.googleapis.com/v3"
+RESOURCE_MANAGER_HOST = "https://cloudresourcemanager.googleapis.com"
+RESOURCE_MANAGER_API = f"{RESOURCE_MANAGER_HOST}/v3"
+# v3 has no ancestry read; v1's returns every ancestor whatever the caller may see.
+RESOURCE_MANAGER_V1_API = f"{RESOURCE_MANAGER_HOST}/v1"
 # Resource Manager's own maximum.
 RESOURCE_MANAGER_PAGE_SIZE = 100
 # Resource Manager is outside a product's own scope. Still read-only: a scope narrows
@@ -73,8 +87,21 @@ API_NOT_ENABLED_REASONS = frozenset({"accessNotConfigured", "SERVICE_DISABLED"})
 # A Resource Manager organization or folder number, as it appears after the prefix.
 _RESOURCE_NUMBER = re.compile(r"^[0-9]{1,30}$")
 
-# (url, params) -> the JSON body. A connector's own GET, raising its own error.
-Getter = Callable[[str, Mapping[str, Any]], Optional[dict[str, Any]]]
+
+class Getter(Protocol):
+    """(url, params) -> the JSON body. A connector's own GET, raising its own error.
+
+    `method="POST"` sends the same call with an empty JSON body, for the one Resource
+    Manager read that is not a GET (`projects.getAncestry`).
+    """
+
+    def __call__(
+        self,
+        url: str,
+        params: Mapping[str, Any],
+        *,
+        method: str = "GET",
+    ) -> Optional[dict[str, Any]]: ...
 
 
 @dataclass(frozen=True)
@@ -220,25 +247,35 @@ def projects_under(
     is in `exclude_folders`, which leaves it and everything under it unlisted. A
     project being deleted is left out: nothing in it can be read.
 
-    A folder `parent` below an excluded folder yields nothing. Its ancestry is read
-    only when there are folder exclusions, one `folders.get` per level.
+    A folder `parent` below an excluded folder yields nothing. When there are folder
+    exclusions, the first project found under it is asked for its ancestry before it is
+    yielded, one call; see the module docstring.
     """
-    if exclude_folders and parent.startswith("folders/"):
-        if _below_excluded(get, parent, exclude_folders):
-            return
-    yield from _walk(get, parent, exclude_folders)
+    walk = _walk(get, parent, exclude_folders)
+    if not (exclude_folders and parent.startswith("folders/")):
+        yield from walk
+        return
+    first = next(walk, None)
+    if first is None or _excluded_above(get, first, exclude_folders):
+        return
+    yield first
+    yield from walk
 
 
-def _below_excluded(get: Getter, folder: str, exclude_folders: Collection[str]) -> bool:
-    """Whether a folder or any folder above it is excluded."""
-    seen: set[str] = set()
-    while folder.startswith("folders/") and folder not in seen:
-        if folder.removeprefix("folders/") in exclude_folders:
-            return True
-        seen.add(folder)
-        body = get(f"{RESOURCE_MANAGER_API}/{folder}", {}) or {}
-        folder = str(body.get("parent") or "")
-    return False
+def _excluded_above(
+    get: Getter, project: str, exclude_folders: Collection[str]
+) -> bool:
+    """Whether any folder above a project is excluded."""
+    body = get(
+        f"{RESOURCE_MANAGER_V1_API}/projects/{project}:getAncestry",
+        {},
+        method="POST",
+    )
+    return any(
+        str((ancestor.get("resourceId") or {}).get("type")) == "folder"
+        and str((ancestor.get("resourceId") or {}).get("id")) in exclude_folders
+        for ancestor in (body or {}).get("ancestor") or []
+    )
 
 
 def _walk(get: Getter, parent: str, exclude_folders: Collection[str]) -> Iterator[str]:
@@ -337,21 +374,31 @@ def session_getter(
     Raises `WalkStopped` when `should_stop` is true before a call.
     """
 
-    def get(url: str, params: Mapping[str, Any]) -> Optional[dict[str, Any]]:
-        path = url.removeprefix(RESOURCE_MANAGER_API)
+    def get(
+        url: str,
+        params: Mapping[str, Any],
+        *,
+        method: str = "GET",
+    ) -> Optional[dict[str, Any]]:
+        path = resource_manager_path(url)
         last: Optional[str] = None
         for attempt in range(1, MAX_ATTEMPTS + 1):
             if should_stop():
                 raise WalkStopped()
             try:
-                resp = session.get(url, params=params, timeout=timeout_seconds)
+                if method == "POST":
+                    resp = session.post(
+                        url, params=params, json={}, timeout=timeout_seconds
+                    )
+                else:
+                    resp = session.get(url, params=params, timeout=timeout_seconds)
             except RefreshError as e:
                 mark_refused_credential(e)
                 raise
             except (requests.ConnectionError, requests.Timeout) as exc:
                 if attempt == MAX_ATTEMPTS:
                     raise ResourceManagerError(
-                        f"Resource Manager GET {path} unreachable: {exc}",
+                        f"Resource Manager {method} {path} unreachable: {exc}",
                     ) from exc
                 last = type(exc).__name__
                 sleep(backoff_seconds(attempt, None))
@@ -362,7 +409,7 @@ def session_getter(
                     body: dict[str, Any] = resp.json()
                 except ValueError as exc:
                     raise ResourceManagerError(
-                        f"Resource Manager GET {path} answered HTTP 200 with a body "
+                        f"Resource Manager {method} {path} answered HTTP 200 with a body "
                         f"that is not JSON",
                     ) from exc
                 return body
@@ -373,17 +420,25 @@ def session_getter(
                 continue
 
             raise ResourceManagerError(
-                f"Resource Manager GET {path} failed with HTTP {resp.status_code}"
+                f"Resource Manager {method} {path} failed with HTTP {resp.status_code}"
                 f"{_google_message(resp)}",
                 status_code=resp.status_code,
             )
 
         raise ResourceManagerError(
-            f"Resource Manager GET {path} still failing after {MAX_ATTEMPTS} "
+            f"Resource Manager {method} {path} still failing after {MAX_ATTEMPTS} "
             f"attempts ({last})",
         )
 
     return get
+
+
+def resource_manager_path(url: str) -> str:
+    """A Resource Manager URL's path, for what an error says: v3's without its
+    version, as every listing is; v1's ancestry read with it."""
+    if url.startswith(RESOURCE_MANAGER_API):
+        return url.removeprefix(RESOURCE_MANAGER_API)
+    return url.removeprefix(RESOURCE_MANAGER_HOST)
 
 
 def _google_message(resp: requests.Response) -> str:

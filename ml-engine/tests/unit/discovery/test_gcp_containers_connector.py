@@ -1342,3 +1342,21 @@ def test_settings_take_an_organization_or_folders_without_projects() -> None:
     assert settings.project_ids == ()
     assert settings.projects.parents == ("organizations/123", "folders/555")
     assert settings.projects.exclude_folder_ids == ("777",)
+
+
+def test_the_ancestry_read_is_posted_with_an_empty_body() -> None:
+    """The walk's one non-GET read; see `discovery.gcp_projects`."""
+
+    class Posting:
+        def __init__(self) -> None:
+            self.posted: list[tuple[str, Any]] = []
+
+        def post(self, url: str, **kwargs: Any) -> Any:
+            self.posted.append((url, kwargs["json"]))
+            return FakeResponse(200, {"ancestor": []})
+
+    session = Posting()
+    client = containers_client.GcpContainersClient(session)  # type: ignore[arg-type]
+    url = "https://cloudresourcemanager.googleapis.com/v1/projects/p:getAncestry"
+    assert client._get(url, {}, method="POST") == {"ancestor": []}
+    assert session.posted == [(url, {})]

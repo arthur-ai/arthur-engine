@@ -477,6 +477,9 @@ class VertexAgentEngineConnector:
                 len(self._denied),
                 named([denied.scope for denied in self._denied]),
             )
+        # Asked once more: a stop that came during the last listing, refused, is seen by
+        # no other check, and a stopped scan was not refused everywhere.
+        stopped = stopped or self._should_stop()
         if self._denied and not listings and not stopped:
             # Refused everywhere it could have read. Not an organization without
             # agents: the credential has no view of the scope it was given.

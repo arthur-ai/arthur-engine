@@ -1008,6 +1008,25 @@ def test_a_stop_after_a_refusal_is_not_reported_as_refused_everywhere(
     assert len(connector.denied_scopes()) == 1
 
 
+def test_a_stop_during_the_only_refused_listing_is_not_a_refusal_everywhere(
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+) -> None:
+    """One project, one region: no later check would see the stop."""
+    lister = OrgLister(
+        {("acme-prod-123", "us-central1"): google_error(403, "PERMISSION_DENIED")},
+    )
+    connector = VertexAgentEngineConnector(
+        lister=lister,
+        project_lister=Projects({ORG: ["acme-prod-123"]}),
+    )
+    connector.stop_when(lambda: bool(lister.asked))
+
+    fields = {"organization_id": "123456789"}
+    assert list(connector.scan(config, 24, CREDS, fields, LOG)) == []
+    assert len(connector.denied_scopes()) == 1
+
+
 def test_a_project_named_by_number_is_resolved_where_an_id_could_meet_it(
     config: DiscoverySourceConfigSpec,
     stub_key_loader: list[dict[str, Any]],

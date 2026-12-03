@@ -14,6 +14,7 @@ from google.auth.exceptions import RefreshError
 from discovery import gcp_projects
 from discovery.gcp_projects import (
     RESOURCE_MANAGER_API,
+    RESOURCE_MANAGER_V1_API,
     ProjectScope,
     ResourceManagerError,
     WalkStopped,
@@ -48,8 +49,21 @@ TREE: dict[str, dict[str, list[tuple[str, str]]]] = {
     },
     "folders/777": {"projects": [("acme-old-000", "ACTIVE")], "folders": []},
 }
-# Each folder's parent, as `folders.get` answers it.
+# Each folder's parent, for the ancestry `projects.getAncestry` answers.
 PARENTS = {"folders/555": "organizations/1", "folders/777": "folders/555"}
+
+
+def ancestry(project: str) -> list[dict[str, Any]]:
+    """`getAncestry`'s answer: the project, then every parent up to the organization."""
+    parent = next(
+        p for p, kids in TREE.items() if any(n == project for n, _ in kids["projects"])
+    )
+    chain = [{"resourceId": {"type": "project", "id": project}}]
+    while parent:
+        kind, number = parent.split("/")
+        chain.append({"resourceId": {"type": kind.removesuffix("s"), "id": number}})
+        parent = PARENTS.get(parent, "")
+    return chain
 
 
 class Tree:
@@ -58,11 +72,19 @@ class Tree:
     def __init__(self) -> None:
         self.asked: list[tuple[str, str]] = []
 
-    def get(self, url: str, params: Mapping[str, Any]) -> Optional[dict[str, Any]]:
+    def get(
+        self,
+        url: str,
+        params: Mapping[str, Any],
+        *,
+        method: str = "GET",
+    ) -> Optional[dict[str, Any]]:
+        if method == "POST":
+            project = url.removeprefix(f"{RESOURCE_MANAGER_V1_API}/projects/")
+            project = project.removesuffix(":getAncestry")
+            self.asked.append(("ancestry", project))
+            return {"ancestor": ancestry(project)}
         key = url.removeprefix(RESOURCE_MANAGER_API + "/")
-        if key.startswith("folders/"):
-            self.asked.append(("get", key))
-            return {"name": key, "parent": PARENTS[key]}
         parent = str(params["parent"])
         index = int(params.get("pageToken") or 0)
         if not index:
@@ -149,7 +171,8 @@ def test_a_folder_both_named_and_excluded_is_not_a_parent() -> None:
 
 
 def test_a_named_folder_below_an_excluded_one_is_not_walked() -> None:
-    """Its ancestry is read first, and only when there are folder exclusions."""
+    """Its ancestry comes from the first project under it, which needs no grant above
+    the folder, and is read only when there are folder exclusions."""
     scope = project_scope_from(
         {
             "folder_ids": "777",
@@ -165,15 +188,33 @@ def test_a_named_folder_below_an_excluded_one_is_not_walked() -> None:
     )
     # A project the source names is still read: the folder exclusion is the walk's.
     assert roster.projects == {"acme-solo-222": False}
-    assert tree.asked == [("get", "folders/777")]
+    assert tree.asked == [("projects", "folders/777"), ("ancestry", "acme-old-000")]
 
+    # An unrelated exclusion: one ancestry read, and no folder above 777 is asked for.
     tree = Tree()
-    assert list(projects_under(tree.get, "folders/777", ("999",))) == ["acme-old-000"]
-    assert ("get", "folders/555") in tree.asked, "read up to the organization"
+    assert list(projects_under(tree.get, "folders/555", ("999",))) == [
+        "acme-ml-789",
+        "acme-old-000",
+    ]
+    assert [a for a in tree.asked if a[0] == "ancestry"] == [
+        ("ancestry", "acme-ml-789")
+    ]
 
     tree = Tree()
     assert list(projects_under(tree.get, "folders/777")) == ["acme-old-000"]
-    assert all(kind != "get" for kind, _ in tree.asked), "no exclusions, no reads"
+    assert all(kind != "ancestry" for kind, _ in tree.asked), "no exclusions, no reads"
+
+    # A folder with no project has nothing to read, so nothing to check.
+    asked: list[str] = []
+
+    def empty(
+        url: str, params: Mapping[str, Any], *, method: str = "GET"
+    ) -> Optional[dict[str, Any]]:
+        asked.append(method)
+        return {}
+
+    assert list(projects_under(empty, "folders/888", ("999",))) == []
+    assert asked == ["GET", "GET"]
 
 
 def test_scope_fields_are_trimmed_and_several_fields_may_name_projects() -> None:
@@ -292,6 +333,10 @@ class Session:
         self.answers = list(answers)
         self.calls = 0
 
+    def post(self, url: str, params: Any, json: Any, timeout: float) -> Any:
+        self.posted = (url, json)
+        return self.get(url, params, timeout)
+
     def get(self, url: str, params: Any, timeout: float) -> Any:
         self.calls += 1
         answer = self.answers.pop(0)
@@ -362,3 +407,14 @@ def test_a_stop_check_ends_the_walk_before_the_next_call() -> None:
     with pytest.raises(WalkStopped):
         get(URL, {})
     assert session.calls == 1
+
+
+def test_the_ancestry_read_is_a_post_with_an_empty_body() -> None:
+    session = Session(Response(403, {"error": {"message": "denied"}}))
+    url = f"{RESOURCE_MANAGER_V1_API}/projects/acme-prod-123:getAncestry"
+    with pytest.raises(ResourceManagerError) as e:
+        getter(session)(url, {}, method="POST")
+    assert session.posted == (url, {})
+    assert "Resource Manager POST /v1/projects/acme-prod-123:getAncestry failed" in str(
+        e.value
+    )
