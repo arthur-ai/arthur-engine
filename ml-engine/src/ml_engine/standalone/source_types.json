@@ -474,7 +474,7 @@
           "is_sensitive": false,
           "is_optional": true,
           "d_type": "string",
-          "description": "Comma-separated IDs of projects never to read. Wins over every other scope field: a project listed here is left out whether it was named or found under the organization or a folder. Example: sandbox-123456, scratch-654321",
+          "description": "Comma-separated IDs of projects never to read. Wins over every other scope field: a project listed here is left out whether it was named or found under the organization or a folder. Use project IDs, not numbers. Example: sandbox-123456, scratch-654321",
           "allowed_values": null,
           "priority": 16
         },
@@ -555,7 +555,7 @@
           "is_sensitive": false,
           "is_optional": true,
           "d_type": "string",
-          "description": "Comma-separated IDs of projects never to read. Wins over every other scope field: a project listed here is left out whether it was named or found under the organization or a folder. Example: sandbox-123456, scratch-654321",
+          "description": "Comma-separated IDs of projects never to read. Wins over every other scope field: a project listed here is left out whether it was named or found under the organization or a folder. Use project IDs, not numbers. Example: sandbox-123456, scratch-654321",
           "allowed_values": null,
           "priority": 16
         },
@@ -675,7 +675,7 @@
           "is_sensitive": false,
           "is_optional": true,
           "d_type": "string",
-          "description": "Comma-separated IDs of projects never to read. Wins over every other scope field: a project listed here is left out whether it was named or found under the organization or a folder. Example: sandbox-123456, scratch-654321",
+          "description": "Comma-separated IDs of projects never to read. Wins over every other scope field: a project listed here is left out whether it was named or found under the organization or a folder. Use project IDs, not numbers. Example: sandbox-123456, scratch-654321",
           "allowed_values": null,
           "priority": 16
         },
