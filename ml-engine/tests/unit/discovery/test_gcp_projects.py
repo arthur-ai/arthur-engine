@@ -378,6 +378,28 @@ def test_a_refused_listing_carries_the_status_and_googles_reason() -> None:
     assert session.calls == 1, "a refusal is not retried"
 
 
+THROTTLED = {
+    "error": {
+        "code": 403,
+        "message": "Quota exceeded",
+        "errors": [{"reason": "rateLimitExceeded"}],
+    },
+}
+
+
+def test_a_throttle_sent_as_403_is_retried_and_ends_as_a_rate_limit() -> None:
+    session = Session(Response(403, THROTTLED), Response(200, {"projects": []}))
+    assert getter(session)(URL, {}) == {"projects": []}
+    assert session.calls == 2
+
+    session = Session(*[Response(403, THROTTLED)] * gcp_projects.MAX_ATTEMPTS)
+    with pytest.raises(ResourceManagerError) as e:
+        getter(session)(URL, {})
+    assert e.value.status_code == 429
+    assert failure_code(e.value) is DiscoveryErrorCode.PROVIDER_ERROR
+    assert session.calls == gcp_projects.MAX_ATTEMPTS
+
+
 def test_a_listing_that_never_answers_is_the_providers_error() -> None:
     session = Session(*[Response(503)] * gcp_projects.MAX_ATTEMPTS)
     with pytest.raises(ResourceManagerError) as e:

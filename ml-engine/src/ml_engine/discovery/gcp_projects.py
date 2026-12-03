@@ -84,6 +84,11 @@ EXCLUDE_FOLDER_IDS_FIELD = "exclude_folder_ids"
 # API serves can exist in such a project, so under a parent it is not a refusal.
 API_NOT_ENABLED_REASONS = frozenset({"accessNotConfigured", "SERVICE_DISABLED"})
 
+# Google's reasons on a 403 that is a throttle, not a refusal: retried, as a 429 is.
+RATE_LIMIT_REASONS = frozenset(
+    {"rateLimitExceeded", "userRateLimitExceeded", "RATE_LIMIT_EXCEEDED"},
+)
+
 # A Resource Manager organization or folder number, as it appears after the prefix.
 _RESOURCE_NUMBER = re.compile(r"^[0-9]{1,30}$")
 
@@ -414,7 +419,11 @@ def session_getter(
                     ) from exc
                 return body
 
-            if resp.status_code in RETRY_STATUSES and attempt < MAX_ATTEMPTS:
+            rate_limited = resp.status_code == 403 and bool(
+                _google_reasons(resp) & RATE_LIMIT_REASONS
+            )
+            retryable = resp.status_code in RETRY_STATUSES or rate_limited
+            if retryable and attempt < MAX_ATTEMPTS:
                 sleep(backoff_seconds(attempt, resp.headers.get("Retry-After")))
                 last = f"HTTP {resp.status_code}"
                 continue
@@ -422,7 +431,9 @@ def session_getter(
             raise ResourceManagerError(
                 f"Resource Manager {method} {path} failed with HTTP {resp.status_code}"
                 f"{_google_message(resp)}",
-                status_code=resp.status_code,
+                # A throttle Google sent as 403 still says 429 once retries run out:
+                # read as a 403, it would end the scan as permission denied.
+                status_code=429 if rate_limited else resp.status_code,
             )
 
         raise ResourceManagerError(
@@ -439,6 +450,23 @@ def resource_manager_path(url: str) -> str:
     if url.startswith(RESOURCE_MANAGER_API):
         return url.removeprefix(RESOURCE_MANAGER_API)
     return url.removeprefix(RESOURCE_MANAGER_HOST)
+
+
+def _google_reasons(resp: requests.Response) -> set[str]:
+    """Google's reasons on an error, from its `errors` and its `details`."""
+    try:
+        body = resp.json()
+    except ValueError:
+        return set()
+    error = body.get("error") if isinstance(body, dict) else None
+    if not isinstance(error, dict):
+        return set()
+    entries = [*(error.get("errors") or []), *(error.get("details") or [])]
+    return {
+        str(entry["reason"])
+        for entry in entries
+        if isinstance(entry, dict) and entry.get("reason")
+    }
 
 
 def _google_message(resp: requests.Response) -> str:
