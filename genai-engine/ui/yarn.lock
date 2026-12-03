@@ -2015,9 +2015,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@rollup/rollup-linux-x64-gnu@npm:4.69.0":
-  version: 4.69.0
-  resolution: "@rollup/rollup-linux-x64-gnu@npm:4.69.0"
+"@rollup/rollup-linux-x64-gnu@npm:4.69.1":
+  version: 4.69.1
+  resolution: "@rollup/rollup-linux-x64-gnu@npm:4.69.1"
   conditions: os=linux & cpu=x64 & libc=glibc
   languageName: node
   linkType: hard
@@ -8784,7 +8784,7 @@ __metadata:
     "@mui/system": "npm:9.6.0"
     "@mui/x-charts": "npm:9.18.1"
     "@mui/x-date-pickers": "npm:9.18.0"
-    "@rollup/rollup-linux-x64-gnu": "npm:4.69.0"
+    "@rollup/rollup-linux-x64-gnu": "npm:4.69.1"
     "@tailwindcss/vite": "npm:4.3.5"
     "@tanstack/eslint-plugin-query": "npm:5.108.4"
     "@tanstack/react-form": "npm:1.33.6"
