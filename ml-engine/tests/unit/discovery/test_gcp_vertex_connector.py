@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 from typing import Any, Callable, Iterable, Iterator, Optional, Sequence
 
+import httpx
 import pytest
 from arthur_client.api_bindings import DiscoverySourceConfigSpec
 from arthur_common.models.agent_governance_schemas import (
@@ -49,6 +50,7 @@ from job_executors.discovery_scan import (
     DENIED_UNREACHABLE,
     AcceptsStopCheck,
     DeniedScope,
+    DiscoveryConfigurationError,
     DiscoveryErrorCode,
     DiscoveryPublishResult,
     DiscoveryScanOutcome,
@@ -837,6 +839,47 @@ def test_a_listed_project_region_that_refuses_is_a_denied_scope_and_the_rest_are
     assert "projects/acme-dev-456/locations/us-central1: not read" in caplog.text
 
 
+def test_a_listed_project_region_that_does_not_answer_is_a_denied_scope(
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The SDK raises httpx's own error for a timeout or a refused connection, not an
+    `APIError`. Under a parent it is one denied scope; a named project still fails."""
+    answers: dict[tuple[str, str], Any] = {
+        ("acme-dev-456", "us-central1"): httpx.ReadTimeout("timed out"),
+        ("acme-old-000", "us-central1"): httpx.ConnectError("no route to host"),
+        ("acme-prod-123", "us-central1"): [engine_in("us-central1", "1")],
+    }
+    lister = OrgLister(answers)
+    with caplog.at_level(logging.WARNING):
+        records, connector = scan_org(
+            lister,
+            Projects({ORG: ["acme-dev-456", "acme-old-000", "acme-prod-123"]}),
+            config,
+        )
+
+    assert [r.creation_source.address.instance for r in records] == ["acme-prod-123"]
+    assert connector.denied_scopes() == (
+        DeniedScope("projects/acme-dev-456/locations/us-central1", DENIED_UNREACHABLE),
+        DeniedScope("projects/acme-old-000/locations/us-central1", DENIED_UNREACHABLE),
+    )
+    assert (
+        "projects/acme-dev-456/locations/us-central1: not read (unreachable): "
+        "ReadTimeout" in caplog.text
+    )
+
+    named = OrgLister(answers)
+    with pytest.raises(httpx.ReadTimeout):
+        scan_org(
+            named,
+            Projects({ORG: ["acme-prod-123"]}),
+            config,
+            {"organization_id": "123456789", "project_ids": "acme-dev-456"},
+        )
+    assert named.asked == [("acme-dev-456", "us-central1")]
+
+
 @pytest.mark.parametrize(
     ("errors", "expected"),
     [
@@ -1092,6 +1135,30 @@ def test_settings_read_several_projects_and_regions_from_the_fields_a_source_has
     )
     assert settings.locations == ("us-central1", "europe-west1")
     assert settings_from({"folder_ids": "555"}).projects.parents == ("folders/555",)
+
+
+@pytest.mark.parametrize(
+    "location",
+    [
+        "evil.example.com/",
+        "us-central1.evil.example.com",
+        "us-central1@evil.example.com",
+        "US-CENTRAL1",
+        "us-central1, evil.example.com#",
+        "us_central1",
+    ],
+)
+def test_a_location_that_is_not_a_region_name_is_refused_before_any_call(
+    location: str,
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+) -> None:
+    """Each location becomes part of the host the credential's token is sent to."""
+    lister = FakeLister([])
+    with pytest.raises(DiscoveryConfigurationError, match="region names"):
+        scan(lister, config, fields={"project_id": PROJECT_ID, "location": location})
+    assert lister.calls == []
+    assert stub_key_loader == []
 
 
 # --- registration -------------------------------------------------------------------

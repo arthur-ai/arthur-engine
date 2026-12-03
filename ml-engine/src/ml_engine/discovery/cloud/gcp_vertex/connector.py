@@ -61,6 +61,7 @@ log names for one that says less.
 """
 
 import logging
+import re
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from typing import (
@@ -76,6 +77,7 @@ from typing import (
 
 import agentplatform
 import google.auth
+import httpx
 from arthur_client.api_bindings import DiscoverySourceConfigSpec
 from arthur_common.models.agent_discovery_schemas import DiscoveredAgentRecord
 from arthur_common.models.agent_governance_schemas import (
@@ -132,6 +134,9 @@ READ_AUDIT_LOGS_FIELD = "read_audit_logs"
 # The legacy Vertex poller's default, kept so a source that leaves the region blank
 # scans what that poller scanned.
 DEFAULT_LOCATION = "us-central1"
+# A region's name. Each one becomes part of the host the SDK sends the credential's
+# token to (`https://{location}-aiplatform.googleapis.com/`), so nothing else is taken.
+_LOCATION = re.compile(r"^[a-z][a-z0-9-]{0,62}$")
 
 # Opt-in for Application Default Credentials when a source has no key. Off unless set to
 # a true value; see the module docstring.
@@ -427,6 +432,20 @@ class VertexAgentEngineConnector:
                         e.message,
                     )
                     continue
+                except httpx.TransportError as e:
+                    # A regional endpoint that timed out or could not be reached. The
+                    # SDK raises httpx's own error for it, not an `APIError`.
+                    if not listed:
+                        raise
+                    scope = f"projects/{project}/locations/{location}"
+                    self._denied.append(DeniedScope(scope, DENIED_UNREACHABLE))
+                    logger.warning(
+                        "%s: not read (%s): %s",
+                        scope,
+                        DENIED_UNREACHABLE,
+                        type(e).__name__,
+                    )
+                    continue
                 read += 1
                 listings += 1
                 logger.info(
@@ -542,6 +561,7 @@ def settings_from(source_fields: Mapping[str, str]) -> VertexSourceSettings:
 
     A project may be named by its number here, as it always could: Vertex AI takes
     either, and a source saved with one keeps scanning. An exclusion is always an ID.
+    A location that is not a region's name is refused before anything is asked.
     """
     projects = project_scope_from(
         source_fields,
@@ -550,6 +570,12 @@ def settings_from(source_fields: Mapping[str, str]) -> VertexSourceSettings:
         allow_project_numbers=True,
     )
     locations = parse_group_names(source_fields.get(LOCATION_FIELD))
+    not_regions = [name for name in locations if not _LOCATION.match(name)]
+    if not_regions:
+        raise DiscoveryConfigurationError(
+            f"Vertex AI source '{LOCATION_FIELD}' takes region names such as "
+            f"{DEFAULT_LOCATION}, comma-separated; not {', '.join(map(repr, not_regions))}",
+        )
     read_audit_logs = (source_fields.get(READ_AUDIT_LOGS_FIELD) or "").strip().lower()
     return VertexSourceSettings(
         projects=projects,

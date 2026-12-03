@@ -120,7 +120,7 @@ Lists the Agent Engines in each of the source's projects, in each region.
 | `folder_ids` | no | one of three | Comma-separated folder numbers: every active project under each |
 | `exclude_project_ids` | no | no | Comma-separated project IDs (not numbers) to leave out, named or listed; exclude wins |
 | `exclude_folder_ids` | no | no | Comma-separated folder numbers to leave out, with everything under them, named subfolders included. A project the source names is still read |
-| `location` | no | no | Comma-separated regions; defaults to `us-central1`. Agent Engines are regional and there is no all-regions listing, so a scan makes one call per project per region |
+| `location` | no | no | Comma-separated region names; defaults to `us-central1`. A value that is not a region name is refused. Agent Engines are regional and there is no all-regions listing, so a scan makes one call per project per region |
 | `service_account_key` | yes | no | A service account JSON key. Without one, the engine uses Application Default Credentials only if `ARTHUR_ENGINE_GCP_VERTEX_ALLOW_ADC=true` is set |
 
 The service account needs permission to list Agent Engines
