@@ -16,7 +16,7 @@ import json
 import logging
 from datetime import datetime, timezone
 from types import SimpleNamespace
-from typing import Any, Iterable, Iterator, Optional, Sequence
+from typing import Any, Callable, Iterable, Iterator, Optional, Sequence
 
 import pytest
 from arthur_client.api_bindings import DiscoverySourceConfigSpec
@@ -42,6 +42,7 @@ from discovery.cloud.gcp_vertex.connector import (
     parse_resource_name,
     settings_from,
 )
+from discovery.gcp_projects import WalkStopped
 from job_executors.discovery_output_contract import check_batch
 from job_executors.discovery_scan import (
     DENIED_PERMISSION,
@@ -682,9 +683,29 @@ class Projects:
         parent: str,
         exclude_folders: Sequence[str],
         credentials: Optional[Credentials],
+        should_stop: Callable[[], bool],
     ) -> list[str]:
         self.asked.append((parent, tuple(exclude_folders)))
+        if should_stop():
+            raise WalkStopped()
         return self.under[parent]
+
+
+class Resolver:
+    """Stands in for Resource Manager's `projects.get`: a number's project ID."""
+
+    def __init__(self, ids: dict[str, str]) -> None:
+        self.ids = ids
+        self.asked: list[str] = []
+
+    def __call__(
+        self,
+        project: str,
+        credentials: Optional[Credentials],
+        should_stop: Callable[[], bool],
+    ) -> str:
+        self.asked.append(project)
+        return self.ids.get(project, project)
 
 
 def scan_org(
@@ -926,6 +947,111 @@ def test_a_stop_check_ends_the_scan_before_the_next_listing(
         f"projects/{PROJECT_NUMBER}/locations/us-central1/reasoningEngines/1",
     ]
     assert lister.asked == [("acme-prod-123", "us-central1")]
+
+
+def test_a_stop_before_the_scan_reads_no_roster_and_reports_nothing(
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    lister = OrgLister({})
+    projects = Projects({ORG: ["acme-prod-123"]})
+    connector = VertexAgentEngineConnector(lister=lister, project_lister=projects)
+    connector.stop_when(lambda: True)
+    with caplog.at_level(logging.INFO):
+        batches = list(
+            connector.scan(config, 24, CREDS, {"organization_id": "123456789"}, LOG)
+        )
+
+    assert batches == []
+    assert projects.asked == [] and lister.asked == []
+    assert "stopped early on request" in caplog.text
+    assert "found no active project" not in caplog.text
+
+
+def test_a_stop_during_the_walk_ends_the_scan_without_failing_it(
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+) -> None:
+    lister = OrgLister({})
+    projects = Projects({ORG: ["acme-prod-123"]})
+    connector = VertexAgentEngineConnector(lister=lister, project_lister=projects)
+    # False for the check before the roster, true by the walk's first call.
+    checks = iter([False])
+    connector.stop_when(lambda: next(checks, True))
+
+    assert (
+        list(connector.scan(config, 24, CREDS, {"organization_id": "123456789"}, LOG))
+        == []
+    )
+    assert projects.asked == [(ORG, ())]
+    assert lister.asked == []
+
+
+def test_a_stop_after_a_refusal_is_not_reported_as_refused_everywhere(
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+) -> None:
+    lister = OrgLister(
+        {("acme-prod-123", "us-central1"): google_error(403, "PERMISSION_DENIED")},
+    )
+    connector = VertexAgentEngineConnector(
+        lister=lister,
+        project_lister=Projects({ORG: ["acme-prod-123", "acme-dev-456"]}),
+    )
+    connector.stop_when(lambda: bool(lister.asked))
+
+    assert (
+        list(connector.scan(config, 24, CREDS, {"organization_id": "123456789"}, LOG))
+        == []
+    )
+    assert len(connector.denied_scopes()) == 1
+
+
+def test_a_project_named_by_number_is_resolved_where_an_id_could_meet_it(
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+) -> None:
+    """Under a parent it is read once, not once per spelling; beside an exclusion by ID
+    it is excluded; with neither, it is listed by its number as it always was."""
+    resolver = Resolver({PROJECT_NUMBER: "acme-prod-123"})
+    lister = OrgLister({})
+    scan_org(
+        lister,
+        Projects({ORG: ["acme-prod-123", "acme-dev-456"]}),
+        config,
+        {"organization_id": "123456789", "project_id": PROJECT_NUMBER},
+        project_resolver=resolver,
+    )
+    assert lister.asked == [
+        ("acme-prod-123", "us-central1"),
+        ("acme-dev-456", "us-central1"),
+    ]
+
+    lister = OrgLister({})
+    scan_org(
+        lister,
+        Projects({}),
+        config,
+        {
+            "project_id": f"{PROJECT_NUMBER}, acme-dev-456",
+            "exclude_project_ids": "acme-prod-123",
+        },
+        project_resolver=resolver,
+    )
+    assert lister.asked == [("acme-dev-456", "us-central1")]
+
+    resolver = Resolver({PROJECT_NUMBER: "acme-prod-123"})
+    lister = OrgLister({})
+    scan_org(
+        lister,
+        Projects({}),
+        config,
+        {"project_id": PROJECT_NUMBER},
+        project_resolver=resolver,
+    )
+    assert resolver.asked == []
+    assert lister.asked == [(PROJECT_NUMBER, "us-central1")]
 
 
 def test_settings_read_several_projects_and_regions_from_the_fields_a_source_has() -> (

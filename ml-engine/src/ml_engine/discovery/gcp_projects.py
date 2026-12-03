@@ -13,9 +13,17 @@ wider.
 
 EXCLUDE WINS. `exclude_project_ids` leaves a project out however it came to be in scope,
 named or listed; `exclude_folder_ids` leaves out a folder and everything under it, and
-the folder is never walked, so nothing in it is even listed. A source that names a
-project and excludes it too reads nothing from it, as a label that is both included and
-excluded scans no VM.
+the folder is never walked, so nothing in it is even listed -- nor is a folder the source
+names that sits below it, which is why a named folder's ancestry is read first when
+there are folder exclusions (`resourcemanager.folders.get`, also in `roles/browser`). A
+source that names a project and excludes it too reads nothing from it, as a label that
+is both included and excluded scans no VM. A project the source names stays named even
+when it sits in an excluded folder: the folder exclusion is about what a walk finds.
+
+AN EXCLUSION IS A PROJECT ID. Resource Manager lists projects by ID, so an exclusion
+given as a number would match nothing and is refused. A source that may name a project
+by its number resolves it to its ID (`project_id_of`) before the roster is built,
+whenever the scope has a parent or an exclusion it could collide with.
 
 NAMED AND LISTED ARE KEPT APART. A named project is the source's own choice, and a
 connector fails the scan when it is refused one. A listed project is whatever the parent
@@ -24,7 +32,8 @@ held that day, and one refusal among a hundred is reported and passed over.
 
 THE HTTP IS THE CALLER'S. `projects_under` takes the connector's own GET, so its retries,
 its stop check and the exception type its scan already handles apply to the walk too.
-`session_getter` is that GET for a connector with no REST client of its own.
+`session_getter` is that GET for a connector with no REST client of its own; it raises
+`WalkStopped` when the scan's stop check fires before a call.
 """
 
 import re
@@ -81,7 +90,8 @@ class ProjectScope:
     @property
     def parents(self) -> tuple[str, ...]:
         """The Resource Manager parents whose active projects the scan enumerates. An
-        excluded folder is not one, even when the source also names it."""
+        excluded folder is not one, even when the source also names it; a named folder
+        below an excluded one is left to `projects_under`, which reads its ancestry."""
         organization = (
             (f"organizations/{self.organization_id}",) if self.organization_id else ()
         )
@@ -131,7 +141,7 @@ def project_scope_from(
     `project_ids_fields` is where named projects are read from, every field given: a
     source that once took a single `project_id` passes both names and keeps working.
     `allow_project_numbers` lets a named project be its number, for a source whose API
-    takes either and that has never refused one.
+    takes either and that has never refused one. Exclusions are always project IDs.
     """
     named: list[str] = []
     for name in project_ids_fields:
@@ -157,7 +167,11 @@ def project_scope_from(
             p
             for p in values
             if not GCP_PROJECT_ID.match(p)
-            and not (allow_project_numbers and _RESOURCE_NUMBER.match(p))
+            and not (
+                allow_project_numbers
+                and field_name == first
+                and _RESOURCE_NUMBER.match(p)
+            )
         ]
         if bad:
             raise DiscoveryConfigurationError(
@@ -205,7 +219,29 @@ def projects_under(
     direct children only, so each folder found is walked in turn -- unless its number
     is in `exclude_folders`, which leaves it and everything under it unlisted. A
     project being deleted is left out: nothing in it can be read.
+
+    A folder `parent` below an excluded folder yields nothing. Its ancestry is read
+    only when there are folder exclusions, one `folders.get` per level.
     """
+    if exclude_folders and parent.startswith("folders/"):
+        if _below_excluded(get, parent, exclude_folders):
+            return
+    yield from _walk(get, parent, exclude_folders)
+
+
+def _below_excluded(get: Getter, folder: str, exclude_folders: Collection[str]) -> bool:
+    """Whether a folder or any folder above it is excluded."""
+    seen: set[str] = set()
+    while folder.startswith("folders/") and folder not in seen:
+        if folder.removeprefix("folders/") in exclude_folders:
+            return True
+        seen.add(folder)
+        body = get(f"{RESOURCE_MANAGER_API}/{folder}", {}) or {}
+        folder = str(body.get("parent") or "")
+    return False
+
+
+def _walk(get: Getter, parent: str, exclude_folders: Collection[str]) -> Iterator[str]:
     for project in _listed(get, f"{RESOURCE_MANAGER_API}/projects", parent, "projects"):
         if project.get("state") == "ACTIVE" and project.get("projectId"):
             yield str(project["projectId"])
@@ -215,7 +251,20 @@ def projects_under(
             continue
         if name.removeprefix("folders/") in exclude_folders:
             continue
-        yield from projects_under(get, name, exclude_folders)
+        yield from _walk(get, name, exclude_folders)
+
+
+def project_id_of(get: Getter, project: str) -> str:
+    """A project's ID, given its ID or its number. An ID is returned as given."""
+    if not _RESOURCE_NUMBER.match(project):
+        return project
+    body = get(f"{RESOURCE_MANAGER_API}/projects/{project}", {}) or {}
+    project_id = body.get("projectId")
+    if not project_id:
+        raise ResourceManagerError(
+            f"Resource Manager returned no project ID for project number {project}",
+        )
+    return str(project_id)
 
 
 def _listed(
@@ -262,6 +311,10 @@ def project_roster(
     return roster
 
 
+class WalkStopped(Exception):
+    """The scan's stop check fired before a Resource Manager call. Not a failure."""
+
+
 class ResourceManagerError(RuntimeError):
     """A Resource Manager call failed in a way retrying will not fix."""
 
@@ -274,18 +327,22 @@ def session_getter(
     session: requests.Session,
     sleep: Callable[[float], None] = time.sleep,
     timeout_seconds: float = 30.0,
+    should_stop: Callable[[], bool] = lambda: False,
 ) -> Getter:
     """A GET for `projects_under`, for a connector that has no REST client of its own.
 
     Retries what passes, and raises `ResourceManagerError` with the status
     `discovery_scan.failure_code` reads. A token that could not be minted is marked as
     a refused credential and re-raised as google-auth raised it; see `gcp_credentials`.
+    Raises `WalkStopped` when `should_stop` is true before a call.
     """
 
     def get(url: str, params: Mapping[str, Any]) -> Optional[dict[str, Any]]:
         path = url.removeprefix(RESOURCE_MANAGER_API)
         last: Optional[str] = None
         for attempt in range(1, MAX_ATTEMPTS + 1):
+            if should_stop():
+                raise WalkStopped()
             try:
                 resp = session.get(url, params=params, timeout=timeout_seconds)
             except RefreshError as e:

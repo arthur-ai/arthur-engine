@@ -23,6 +23,12 @@ A NAMED project keeps failing the scan on any refusal, as it always has: the sou
 asked for that project by name. So does a refused credential, and a refused Resource
 Manager listing, which is the roster itself.
 
+A PROJECT NAMED BY ITS NUMBER is resolved to its ID when the scope also has a parent or
+an exclusion, since a parent lists projects by ID and exclusions are IDs: otherwise one
+project could be read twice, or escape an exclusion by its spelling. The parent's
+`roles/browser` already allows `resourcemanager.projects.get`; a source naming numbers
+and excluding projects with no parent needs it on those projects.
+
 `project_id` AND `location` EACH TAKE SEVERAL. Both fields predate a source reading more
 than one project and region and keep their names, so no saved source has to change;
 each is now a comma-separated list. `project_ids` is read too, as the other Google
@@ -55,7 +61,7 @@ log names for one that says less.
 """
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from typing import (
     Any,
@@ -94,8 +100,12 @@ from discovery.gcp_credentials import (
 from discovery.gcp_projects import (
     API_NOT_ENABLED_REASONS,
     PROJECT_IDS_FIELD,
+    Getter,
+    ProjectRoster,
     ProjectScope,
+    WalkStopped,
     named,
+    project_id_of,
     project_roster,
     project_scope_from,
     projects_under,
@@ -163,20 +173,22 @@ class VertexScanError(RuntimeError):
 # can hand in fakes without patching the SDK.
 AgentEngineLister = Callable[[VertexSettings, Optional[Credentials]], Iterable[Any]]
 
-# (parent, excluded folder numbers, credentials or None for ADC) -> the IDs of the
-# active projects under an organization or folder. A seam, as the lister is.
+# (parent, excluded folder numbers, credentials or None for ADC, stop check) -> the IDs
+# of the active projects under an organization or folder. A seam, as the lister is.
 ProjectLister = Callable[
-    [str, Sequence[str], Optional[Credentials]],
+    [str, Sequence[str], Optional[Credentials], Callable[[], bool]],
     Iterable[str],
 ]
 
+# (project ID or number, credentials or None for ADC, stop check) -> its project ID.
+ProjectResolver = Callable[[str, Optional[Credentials], Callable[[], bool]], str]
 
-def list_projects_under(
-    parent: str,
-    exclude_folders: Sequence[str],
+
+def resource_manager(
     credentials: Optional[Credentials],
-) -> Iterable[str]:
-    """Resource Manager's walk of one parent; see `discovery.gcp_projects`."""
+    should_stop: Callable[[], bool],
+) -> Getter:
+    """A Resource Manager GET with the source's credentials; see `gcp_projects`."""
     if credentials is None:
         try:
             credentials, _ = google.auth.default(scopes=[CLOUD_PLATFORM_SCOPE])
@@ -186,7 +198,32 @@ def list_projects_under(
                 f"engine has no Application Default Credentials to use instead: {e}",
             ) from None
     session = AuthorizedSession(credentials)  # type: ignore[no-untyped-call]
-    return projects_under(session_getter(session), parent, exclude_folders)
+    return session_getter(session, should_stop=should_stop)
+
+
+def list_projects_under(
+    parent: str,
+    exclude_folders: Sequence[str],
+    credentials: Optional[Credentials],
+    should_stop: Callable[[], bool],
+) -> Iterable[str]:
+    """Resource Manager's walk of one parent; see `discovery.gcp_projects`."""
+    return projects_under(
+        resource_manager(credentials, should_stop),
+        parent,
+        exclude_folders,
+    )
+
+
+def resolve_project_id(
+    project: str,
+    credentials: Optional[Credentials],
+    should_stop: Callable[[], bool],
+) -> str:
+    """A project's ID from its ID or number; see `discovery.gcp_projects`."""
+    if not project.isdigit():
+        return project
+    return project_id_of(resource_manager(credentials, should_stop), project)
 
 
 def list_agent_engines(
@@ -228,11 +265,13 @@ class VertexAgentEngineConnector:
         audit_reader: EntryReader = read_entries,
         clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
         project_lister: ProjectLister = list_projects_under,
+        project_resolver: ProjectResolver = resolve_project_id,
     ) -> None:
         self._lister = lister
         self._audit_reader = audit_reader
         self._clock = clock
         self._project_lister = project_lister
+        self._project_resolver = project_resolver
         self._denied: list[DeniedScope] = []
         self._should_stop: Callable[[], bool] = lambda: False
 
@@ -241,8 +280,24 @@ class VertexAgentEngineConnector:
         return tuple(self._denied)
 
     def stop_when(self, should_stop: Callable[[], bool]) -> None:
-        """Asked before every listing and after every engine."""
+        """Asked before the roster, before every Resource Manager call and listing, and
+        after every engine."""
         self._should_stop = should_stop
+
+    def _resolved(
+        self,
+        scope: ProjectScope,
+        credentials: Optional[Credentials],
+    ) -> ProjectScope:
+        """The scope with each project named by number as its ID, when a parent or an
+        exclusion could otherwise meet it under another spelling."""
+        if not (scope.parents or scope.exclude_project_ids):
+            return scope
+        resolved = (
+            self._project_resolver(project, credentials, self._should_stop)
+            for project in scope.project_ids
+        )
+        return replace(scope, project_ids=tuple(dict.fromkeys(resolved)))
 
     def scan(
         self,
@@ -261,15 +316,22 @@ class VertexAgentEngineConnector:
         settings = settings_from(source_fields)
         google_credentials = credentials_from(credentials, logger)
 
+        stopped = self._should_stop()
+        roster = ProjectRoster()
         try:
-            roster = project_roster(
-                settings.projects,
-                lambda parent: self._project_lister(
-                    parent,
-                    settings.projects.exclude_folder_ids,
-                    google_credentials,
-                ),
-            )
+            if not stopped:
+                roster = project_roster(
+                    self._resolved(settings.projects, google_credentials),
+                    lambda parent: self._project_lister(
+                        parent,
+                        settings.projects.exclude_folder_ids,
+                        google_credentials,
+                        self._should_stop,
+                    ),
+                )
+        except WalkStopped:
+            stopped = True
+            roster = ProjectRoster()
         except RefreshError as e:
             mark_refused_credential(e)
             raise
@@ -295,7 +357,7 @@ class VertexAgentEngineConnector:
                 else "Application Default Credentials"
             ),
         )
-        if not projects:
+        if not projects and not stopped:
             logger.warning(
                 "Vertex AI Agent Engine scan found no active project under %s%s. "
                 "Nothing can be read, so this is the parent, or the credential's view "
@@ -311,7 +373,6 @@ class VertexAgentEngineConnector:
         batch: list[DiscoveredAgentRecord] = []
         without_api: list[str] = []
         listings = 0
-        stopped = False
 
         for project, listed in projects.items():
             api_off = False
@@ -416,7 +477,7 @@ class VertexAgentEngineConnector:
                 len(self._denied),
                 named([denied.scope for denied in self._denied]),
             )
-        if self._denied and not listings:
+        if self._denied and not listings and not stopped:
             # Refused everywhere it could have read. Not an organization without
             # agents: the credential has no view of the scope it was given.
             raise VertexScanError(
@@ -477,7 +538,7 @@ def settings_from(source_fields: Mapping[str, str]) -> VertexSourceSettings:
     """The projects and regions from the source's non-sensitive fields.
 
     A project may be named by its number here, as it always could: Vertex AI takes
-    either, and a source saved with one keeps scanning.
+    either, and a source saved with one keeps scanning. An exclusion is always an ID.
     """
     projects = project_scope_from(
         source_fields,

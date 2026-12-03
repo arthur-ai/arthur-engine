@@ -483,7 +483,7 @@
           "is_sensitive": false,
           "is_optional": true,
           "d_type": "string",
-          "description": "Comma-separated numbers of folders never to read: every project under each is left out, its subfolders included. A project the source names by ID is still read. Example: 333333333333",
+          "description": "Comma-separated numbers of folders never to read: every project under each is left out, its subfolders included, and so is a folder named in folder_ids that sits below it. A project the source names is still read. Example: 333333333333",
           "allowed_values": null,
           "priority": 18
         },
@@ -564,7 +564,7 @@
           "is_sensitive": false,
           "is_optional": true,
           "d_type": "string",
-          "description": "Comma-separated numbers of folders never to read: every project under each is left out, its subfolders included. A project the source names by ID is still read. Example: 333333333333",
+          "description": "Comma-separated numbers of folders never to read: every project under each is left out, its subfolders included, and so is a folder named in folder_ids that sits below it. A project the source names is still read. Example: 333333333333",
           "allowed_values": null,
           "priority": 18
         },
@@ -684,7 +684,7 @@
           "is_sensitive": false,
           "is_optional": true,
           "d_type": "string",
-          "description": "Comma-separated numbers of folders never to read: every project under each is left out, its subfolders included. A project the source names by ID is still read. Example: 333333333333",
+          "description": "Comma-separated numbers of folders never to read: every project under each is left out, its subfolders included, and so is a folder named in folder_ids that sits below it. A project the source names is still read. Example: 333333333333",
           "allowed_values": null,
           "priority": 18
         },

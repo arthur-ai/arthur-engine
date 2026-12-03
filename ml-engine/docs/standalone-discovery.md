@@ -118,8 +118,8 @@ Lists the Agent Engines in each of the source's projects, in each region.
 | `project_id` | no | one of three | Comma-separated project IDs. `project_ids` is read as well |
 | `organization_id` | no | one of three | The organization's number: every active project under it, folders walked |
 | `folder_ids` | no | one of three | Comma-separated folder numbers: every active project under each |
-| `exclude_project_ids` | no | no | Comma-separated project IDs to leave out, named or listed; exclude wins |
-| `exclude_folder_ids` | no | no | Comma-separated folder numbers to leave out, with everything under them |
+| `exclude_project_ids` | no | no | Comma-separated project IDs (not numbers) to leave out, named or listed; exclude wins |
+| `exclude_folder_ids` | no | no | Comma-separated folder numbers to leave out, with everything under them, named subfolders included. A project the source names is still read |
 | `location` | no | no | Comma-separated regions; defaults to `us-central1`. Agent Engines are regional and there is no all-regions listing, so a scan makes one call per project per region |
 | `service_account_key` | yes | no | A service account JSON key. Without one, the engine uses Application Default Credentials only if `ARTHUR_ENGINE_GCP_VERTEX_ALLOW_ADC=true` is set |
 
@@ -154,8 +154,8 @@ account cannot tell them apart), and lists the models that account called as
 | `project_ids` | no | one of three | Comma-separated project **IDs**, not numbers |
 | `organization_id` | no | one of three | The organization's number: every active project under it, folders walked |
 | `folder_ids` | no | one of three | Comma-separated folder numbers: every active project under each |
-| `exclude_project_ids` | no | no | Comma-separated project IDs to leave out, named or listed; exclude wins |
-| `exclude_folder_ids` | no | no | Comma-separated folder numbers to leave out, with everything under them |
+| `exclude_project_ids` | no | no | Comma-separated project IDs (not numbers) to leave out, named or listed; exclude wins |
+| `exclude_folder_ids` | no | no | Comma-separated folder numbers to leave out, with everything under them, named subfolders included. A project the source names is still read |
 | `regions` | no | no | Comma-separated regions to list Cloud Run jobs in. Empty asks Cloud Run for every region it serves, one call each, which takes most of a scan's time |
 | `report_all_workloads` | no | no | `true` to report every workload, not only catalog matches. Defaults to `false` |
 | `service_account_key` | yes | no | A service account JSON key. Without one, the engine uses Application Default Credentials only if `ARTHUR_ENGINE_GCP_CONTAINERS_ALLOW_ADC=true` is set |
@@ -629,8 +629,8 @@ attributes. Deploying the collector is
 | `project_ids` | no | one of three | Comma-separated project **IDs**, not numbers |
 | `organization_id` | no | one of three | The organization's number: every active project under it, folders walked |
 | `folder_ids` | no | one of three | Comma-separated folder numbers: every active project under each |
-| `exclude_project_ids` | no | no | Comma-separated project IDs to leave out, named or listed; exclude wins |
-| `exclude_folder_ids` | no | no | Comma-separated folder numbers to leave out, with everything under them |
+| `exclude_project_ids` | no | no | Comma-separated project IDs (not numbers) to leave out, named or listed; exclude wins |
+| `exclude_folder_ids` | no | no | Comma-separated folder numbers to leave out, with everything under them, named subfolders included. A project the source names is still read |
 | `include_labels` | no | no | Comma-separated `key=value` labels to limit the scan to |
 | `exclude_labels` | no | no | Comma-separated `key=value` labels to leave out; exclude wins |
 | `service_account_key` | yes | no | A service account JSON key. Without one, the engine uses Application Default Credentials only if `ARTHUR_ENGINE_GCP_COMPUTE_ENGINE_ALLOW_ADC=true` is set |

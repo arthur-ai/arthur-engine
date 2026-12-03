@@ -16,6 +16,8 @@ from discovery.gcp_projects import (
     RESOURCE_MANAGER_API,
     ProjectScope,
     ResourceManagerError,
+    WalkStopped,
+    project_id_of,
     project_roster,
     project_scope_from,
     projects_under,
@@ -46,6 +48,8 @@ TREE: dict[str, dict[str, list[tuple[str, str]]]] = {
     },
     "folders/777": {"projects": [("acme-old-000", "ACTIVE")], "folders": []},
 }
+# Each folder's parent, as `folders.get` answers it.
+PARENTS = {"folders/555": "organizations/1", "folders/777": "folders/555"}
 
 
 class Tree:
@@ -56,6 +60,9 @@ class Tree:
 
     def get(self, url: str, params: Mapping[str, Any]) -> Optional[dict[str, Any]]:
         key = url.removeprefix(RESOURCE_MANAGER_API + "/")
+        if key.startswith("folders/"):
+            self.asked.append(("get", key))
+            return {"name": key, "parent": PARENTS[key]}
         parent = str(params["parent"])
         index = int(params.get("pageToken") or 0)
         if not index:
@@ -141,6 +148,34 @@ def test_a_folder_both_named_and_excluded_is_not_a_parent() -> None:
     assert list(roster.projects) == ["acme-ml-789"]
 
 
+def test_a_named_folder_below_an_excluded_one_is_not_walked() -> None:
+    """Its ancestry is read first, and only when there are folder exclusions."""
+    scope = project_scope_from(
+        {
+            "folder_ids": "777",
+            "project_ids": "acme-solo-222",
+            "exclude_folder_ids": "555",
+        },
+        source=SOURCE,
+    )
+    tree = Tree()
+    roster = project_roster(
+        scope,
+        lambda parent: projects_under(tree.get, parent, scope.exclude_folder_ids),
+    )
+    # A project the source names is still read: the folder exclusion is the walk's.
+    assert roster.projects == {"acme-solo-222": False}
+    assert tree.asked == [("get", "folders/777")]
+
+    tree = Tree()
+    assert list(projects_under(tree.get, "folders/777", ("999",))) == ["acme-old-000"]
+    assert ("get", "folders/555") in tree.asked, "read up to the organization"
+
+    tree = Tree()
+    assert list(projects_under(tree.get, "folders/777")) == ["acme-old-000"]
+    assert all(kind != "get" for kind, _ in tree.asked), "no exclusions, no reads"
+
+
 def test_scope_fields_are_trimmed_and_several_fields_may_name_projects() -> None:
     scope = project_scope_from(
         {
@@ -205,6 +240,14 @@ def test_a_project_number_names_a_project_only_where_the_source_allows_it() -> N
         allow_project_numbers=True,
     )
     assert scope.project_ids == ("123456789012",)
+    # A walk lists projects by ID, so an exclusion by number could match nothing.
+    with pytest.raises(DiscoveryConfigurationError, match="'exclude_project_ids'"):
+        project_scope_from(
+            {"organization_id": "1", "exclude_project_ids": "123456789012"},
+            source=SOURCE,
+            project_ids_fields=("project_id",),
+            allow_project_numbers=True,
+        )
     with pytest.raises(DiscoveryConfigurationError, match="'project_id' has value"):
         project_scope_from(
             {"project_id": "Not Valid"},
@@ -212,6 +255,21 @@ def test_a_project_number_names_a_project_only_where_the_source_allows_it() -> N
             project_ids_fields=("project_id",),
             allow_project_numbers=True,
         )
+
+
+def test_a_project_number_is_resolved_to_its_id_and_an_id_is_left_alone() -> None:
+    asked: list[str] = []
+
+    def get(url: str, params: Mapping[str, Any]) -> Optional[dict[str, Any]]:
+        asked.append(url)
+        return {"projectId": "acme-prod-123", "projectNumber": "123456789012"}
+
+    assert project_id_of(get, "123456789012") == "acme-prod-123"
+    assert project_id_of(get, "acme-dev-456") == "acme-dev-456"
+    assert asked == [f"{RESOURCE_MANAGER_API}/projects/123456789012"]
+
+    with pytest.raises(ResourceManagerError, match="no project ID"):
+        project_id_of(lambda url, params: {}, "123456789012")
 
 
 # --- session_getter: the GET for a connector with no REST client ------------------------
@@ -289,3 +347,18 @@ def test_a_key_google_refuses_is_an_authentication_failure() -> None:
         getter(Session(error))(URL, {})
     assert e.value is error
     assert failure_code(e.value) is DiscoveryErrorCode.AUTHENTICATION_FAILED
+
+
+def test_a_stop_check_ends_the_walk_before_the_next_call() -> None:
+    session = Session(Response(200, {"projects": []}))
+    stop = [False]
+    get = session_getter(
+        session,  # type: ignore[arg-type]
+        sleep=lambda _: None,
+        should_stop=lambda: stop[0],
+    )
+    assert get(URL, {}) == {"projects": []}
+    stop[0] = True
+    with pytest.raises(WalkStopped):
+        get(URL, {})
+    assert session.calls == 1
