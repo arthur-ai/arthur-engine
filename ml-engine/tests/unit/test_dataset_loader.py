@@ -9,10 +9,12 @@ from arthur_client.api_bindings import (
     Dataset,
     DatasetColumn,
     DatasetConnector,
+    DatasetKind,
     DatasetLocator,
     DatasetScalarType,
     DatasetSchema,
     Definition,
+    MLTaskType,
 )
 from arthur_common.models.enums import ModelProblemType
 from arthur_common.models.schema_definitions import STATIC_DATASET_TIMESTAMP_COL
@@ -45,6 +47,8 @@ def _make_static_dataset_dict() -> dict:
         "dataset_locator": DatasetLocator(fields=[]),
         "is_static": True,
         "model_problem_type": ModelProblemType.REGRESSION.value,
+        "kind": DatasetKind.TABULAR.value,
+        "ml_task_type": MLTaskType.REGRESSION.value,
         "dataset_schema": DatasetSchema(
             alias_mask={},
             columns=[

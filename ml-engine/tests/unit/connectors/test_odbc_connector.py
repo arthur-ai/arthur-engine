@@ -14,11 +14,13 @@ from arthur_client.api_bindings import (
     DataResultFilter,
     Dataset,
     DatasetColumn,
+    DatasetKind,
     DatasetLocator,
     DatasetLocatorField,
     DatasetScalarType,
     DatasetSchema,
     Definition,
+    MLTaskType,
     ScopeSchemaTag,
 )
 from arthur_common.models.connectors import (
@@ -100,6 +102,8 @@ BASE_DATASET = {
         ],
     ),
     "model_problem_type": ModelProblemType.BINARY_CLASSIFICATION.value,
+    "kind": DatasetKind.TABULAR.value,
+    "ml_task_type": MLTaskType.BINARY_CLASSIFICATION.value,
     "dataset_schema": DatasetSchema(
         alias_mask={},
         columns=[
