@@ -53,12 +53,12 @@ from utils.trace import timestamp_ns_to_datetime
 
 logger = logging.getLogger(__name__)
 
-# Derives one trace id per session id, so a session's runs share a trace.
+# A fixed salt for hashing session ids into trace ids; it is not itself a trace id.
 _SESSION_TRACE_NAMESPACE = uuid.UUID("5f0e5d3a-2b8a-4f63-9a51-6c8d0e7f4b21")
 
 
-def session_trace_id(session_id: str) -> bytes:
-    """The trace that a session's system-task prompt runs are recorded in."""
+def trace_id_from_session_id(session_id: str) -> bytes:
+    # Hashes the session id: runs with the same session id share a trace, others do not.
     return uuid.uuid5(_SESSION_TRACE_NAMESPACE, session_id).bytes
 
 
@@ -201,10 +201,9 @@ class AgenticPromptRepository(
         org_id: uuid.UUID,
         session_id: Optional[str] = None,
     ) -> AgenticPromptRunResponse | StreamingResponse:
-        """Run a saved prompt. A non-streaming run of a prompt in the Arthur system
-        task, which Arthur's own features call, is recorded there as an LLM span, as
-        the chatbot's calls are; `session_id` puts a caller's runs in one session and
-        one trace."""
+        """Run a saved prompt of any task, on the default model if it was saved with
+        'empty'. A non-streamed run in the Arthur system task is also recorded as an
+        LLM span; runs with the same `session_id` share one trace."""
         prompt = self._with_resolved_model(
             self.get_llm_item(
                 task_id,
@@ -253,7 +252,7 @@ class AgenticPromptRepository(
             self.db_session,
             task_id=ARTHUR_SYSTEM_TASK_ID,
             service_name="system task prompt",
-            trace_id=session_trace_id(session_id) if session_id else None,
+            trace_id=trace_id_from_session_id(session_id) if session_id else None,
         )
         root_span_id: Optional[bytes] = None
         if session_id:

@@ -23,7 +23,7 @@ from db_models.telemetry_models import DatabaseSpan, DatabaseTraceMetadata
 from repositories.agentic_prompts_repository import (
     AgenticPromptRepository,
     session_root_span_id,
-    session_trace_id,
+    trace_id_from_session_id,
 )
 from repositories.system_task_repository import SystemTaskRepository
 from schemas.request_schemas import CreateAgenticPromptRequest, PromptCompletionRequest
@@ -64,8 +64,9 @@ def prompt_name(db_session: Session) -> Generator[str, None, None]:
             model_provider=ModelProvider.OPENAI,
             messages=[
                 OpenAIMessage(
-                    role=MessageRole.USER, content="PROMPT-TEXT-MARKER {{ x }}"
-                )
+                    role=MessageRole.USER,
+                    content="PROMPT-TEXT-MARKER {{ x }}",
+                ),
             ],
         ),
     )
@@ -114,7 +115,7 @@ async def _run(
             name,
             "latest",
             PromptCompletionRequest(
-                variables=[{"name": "x", "value": "VARIABLE-MARKER"}]
+                variables=[{"name": "x", "value": "VARIABLE-MARKER"}],
             ),
             org_id=DEFAULT_ORG_ID,
             session_id=session_id,
@@ -283,7 +284,7 @@ async def test_runs_with_one_session_id_share_a_session_and_a_trace(
     assert len(spans) == 2
     assert {s.session_id for s in spans} == {"onboarding_analysis:job-1"}
     assert {s.trace_id for s in spans} == {
-        session_trace_id("onboarding_analysis:job-1").hex(),
+        trace_id_from_session_id("onboarding_analysis:job-1").hex(),
     }
 
 
@@ -301,7 +302,7 @@ async def test_a_sessions_runs_sit_under_one_root_span_that_ends_with_the_last(
     [root] = (
         db_session.query(DatabaseSpan)
         .filter(
-            DatabaseSpan.trace_id == session_trace_id(session_id).hex(),
+            DatabaseSpan.trace_id == trace_id_from_session_id(session_id).hex(),
             DatabaseSpan.parent_span_id.is_(None),
         )
         .all()

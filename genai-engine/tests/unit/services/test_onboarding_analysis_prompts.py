@@ -15,7 +15,6 @@ from repositories.agentic_prompts_repository import AgenticPromptRepository
 from repositories.system_task_repository import (
     SystemTaskRepository,
     onboarding_analysis_prompts,
-    seed_tag,
 )
 from schemas.agentic_prompt_schemas import AgenticPrompt
 from services.onboarding.analysis_prompts import (
@@ -84,7 +83,7 @@ def test_every_analysis_prompt_is_seeded_production_on_the_default_model(
         ONBOARDING_TOOL_READER_PROMPT_NAME: ["calls"],
     }
     assert sorted(onboarding_analysis_prompts()) == sorted(variables)
-    for name, prompt in onboarding_analysis_prompts().items():
+    for name in onboarding_analysis_prompts():
         saved = cast(
             AgenticPrompt,
             AgenticPromptRepository(db_session).get_llm_item(
@@ -97,7 +96,7 @@ def test_every_analysis_prompt_is_seeded_production_on_the_default_model(
         assert saved.model_provider == EMPTY_MODEL_PROVIDER
         assert saved.model_name == EMPTY_MODEL_NAME
         assert sorted(saved.variables) == variables[name]
-        assert seed_tag(prompt) in saved.tags
+        assert saved.tags == [PRODUCTION_TAG]
         assert saved.config is not None
         assert isinstance(saved.config.response_format, LLMResponseFormat)
 

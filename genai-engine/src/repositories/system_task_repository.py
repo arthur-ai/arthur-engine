@@ -1,5 +1,3 @@
-import hashlib
-import json
 import logging
 from datetime import datetime, timezone
 from typing import Literal, Union, cast
@@ -64,16 +62,6 @@ logger = logging.getLogger(__name__)
 # Arbitrary fixed ID used as a PostgreSQL advisory lock key to serialize
 # system task initialization across concurrent workers/replicas.
 _SYSTEM_TASK_INIT_LOCK_ID = 8675309
-
-# Marks a prompt version the seeder wrote, with a hash of its content. A version without
-# such a tag was made by someone else, and the seeder never replaces it.
-SEED_TAG_PREFIX = "arthur-seed-"
-
-
-def seed_tag(prompt: CreateAgenticPromptRequest) -> str:
-    """The tag of a seeded version: the same content always gets the same tag."""
-    content = json.dumps(prompt.model_dump(mode="json"), sort_keys=True)
-    return SEED_TAG_PREFIX + hashlib.sha256(content.encode()).hexdigest()[:12]
 
 
 class SeededPromptRequest(CreateAgenticPromptRequest):
@@ -262,60 +250,40 @@ class SystemTaskRepository:
         logger.info("Chatbot summarizer prompt created.")
 
     def _seed_prompt(self, name: str, prompt: CreateAgenticPromptRequest) -> None:
-        """Make Arthur's version of a prompt the `production` one, unless someone else's is.
-
-        The decision is made on the version tagged `production`, which is the one that runs.
-        Unlike the chatbot's prompts, these are never deleted and recreated:
-        - no version is `production` (none yet, or saved by hand): save this content;
-        - `production` is this content already: nothing to do;
-        - `production` is an older seeded version: save this content as a new version;
-        - `production` is a version someone else made (no seed tag): leave it.
-        The new version is tagged with its seed tag and `production`, so `production` only
-        moves off a version the seeder wrote. Versions saved since then keep their content.
-        Both tags are written in one transaction: a stop part-way leaves `production`
-        where it was, with its seed tag, and the next startup seeds again. Committed one
-        at a time, a stop could leave a `production` version with no seed tag, which is
-        never updated again, or no `production` version at all.
+        """Save Arthur's version of a prompt and tag it `production`, unless a version is
+        already `production`. That version is left as it is, whatever its number, so a
+        user's choice is never replaced; unlike the chatbot's prompts, these are never
+        deleted and recreated.
         """
-        tag = seed_tag(prompt)
         try:
-            production = self.agentic_prompt_repo.get_llm_item(
-                ARTHUR_SYSTEM_TASK_ID,
-                name,
-                PRODUCTION_TAG,
+            production = cast(
+                AgenticPrompt,
+                self.agentic_prompt_repo.get_llm_item_by_tag(
+                    task_id=ARTHUR_SYSTEM_TASK_ID,
+                    item_name=name,
+                    tag=PRODUCTION_TAG,
+                ),
             )
         except ValueError:
-            production = None
-
-        if production is not None:
-            if tag in production.tags:
-                return
-            if not any(t.startswith(SEED_TAG_PREFIX) for t in production.tags):
-                logger.info(
-                    f"Prompt {name} version {production.version} was made `production` "
-                    "by someone other than Arthur; leaving it.",
-                )
-                return
+            pass
+        else:
+            logger.info(
+                f"Prompt {name} version {production.version} is production; leaving it.",
+            )
+            return
 
         saved = self.agentic_prompt_repo.save_llm_item(
             task_id=ARTHUR_SYSTEM_TASK_ID,
             item_name=name,
             item=prompt,
         )
-        try:
-            for version_tag in (tag, PRODUCTION_TAG):
-                self.agentic_prompt_repo.add_tag_to_llm_item_version(
-                    task_id=ARTHUR_SYSTEM_TASK_ID,
-                    item_name=name,
-                    item_version=str(saved.version),
-                    tag=version_tag,
-                    commit=False,
-                )
-            self.db_session.commit()
-        except Exception:
-            self.db_session.rollback()
-            raise
-        logger.info(f"Prompt {name} version {saved.version} seeded.")
+        self.agentic_prompt_repo.add_tag_to_llm_item_version(
+            task_id=ARTHUR_SYSTEM_TASK_ID,
+            item_name=name,
+            item_version=str(saved.version),
+            tag=PRODUCTION_TAG,
+        )
+        logger.info(f"Prompt {name} version {saved.version} created.")
 
     def _seed_onboarding_prompts(self) -> None:
         for name, prompt in onboarding_analysis_prompts().items():
