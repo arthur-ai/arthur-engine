@@ -34,6 +34,7 @@ from utils.constants import (
     PRODUCTION_TAG,
 )
 
+
 @pytest.fixture
 def db_session() -> Generator[Session, None, None]:
     session = override_get_db_session()
@@ -216,7 +217,10 @@ def test_the_recommendation_decides_from_the_agent_and_consider_names_a_question
         "A check that answers are true to their sources follows how the agent answers"
         in prompt
     )
-    assert "pass on values from records it looked up, or come from the model alone, it is not needed" in prompt
+    assert (
+        "pass on values from records it looked up, or come from the model alone, it is not needed"
+        in prompt
+    )
     assert "A check already in place is not recommended again as new" in prompt
     assert "content filters its model's provider records on its model calls" in prompt
     assert "judged by what it says it checks, not by a word its name shares" in prompt
@@ -230,9 +234,10 @@ def test_the_recommendation_decides_from_the_agent_and_consider_names_a_question
     for named in ("customer support", "chatbot", "kubectl", "search_web"):
         assert named not in prompt.lower()
     item = _schema(ONBOARDING_RECOMMENDATION_PROMPT_NAME).schema.properties["items"]
-    assert "for consider, the open question" in item.items["properties"]["reason"][
-        "description"
-    ]
+    assert (
+        "for consider, the open question"
+        in item.items["properties"]["reason"]["description"]
+    )
 
 
 @pytest.mark.unit_tests
