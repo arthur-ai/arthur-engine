@@ -23,10 +23,7 @@ from repositories.system_task_repository import (
 from schemas.agentic_prompt_schemas import AgenticPrompt
 from schemas.request_schemas import CreateAgenticPromptRequest
 from tests.clients.base_test_client import override_get_db_session
-from utils.constants import (
-    ARTHUR_SYSTEM_TASK_ID,
-    PRODUCTION_TAG,
-)
+from utils.constants import ARTHUR_SYSTEM_TASK_ID, PRODUCTION_TAG
 
 
 @pytest.fixture
@@ -98,6 +95,15 @@ def test_a_fresh_engine_saves_each_prompt_and_tags_it_production(
 
         assert production.messages == prompt.messages
         assert production.tags == [PRODUCTION_TAG]
+
+
+@pytest.mark.unit_tests
+def test_the_onboarding_prompts_seeded_are_the_three_step_analysis_alone() -> None:
+    assert sorted(onboarding_analysis_prompts()) == [
+        "onboarding_recommendation",
+        "onboarding_understand",
+        "onboarding_understand_more",
+    ]
 
 
 @pytest.mark.unit_tests

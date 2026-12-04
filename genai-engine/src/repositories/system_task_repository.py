@@ -26,25 +26,17 @@ from services.chatbot.chatbot_prompts import (
     SYSTEM_PROMPT,
 )
 from services.onboarding.analysis_prompts import (
-    ONBOARDING_PROFILE_PROMPT_NAME,
-    ONBOARDING_PROFILE_SYSTEM_PROMPT,
-    ONBOARDING_PROFILE_USER_MESSAGE,
-    ONBOARDING_READER_PROMPT_NAME,
-    ONBOARDING_READER_SYSTEM_PROMPT,
-    ONBOARDING_READER_USER_MESSAGE,
-    ONBOARDING_RECOMMEND_PROMPT_NAME,
-    ONBOARDING_RECOMMEND_SYSTEM_PROMPT,
-    ONBOARDING_RECOMMEND_USER_MESSAGE,
-    ONBOARDING_TOOL_FAMILIES_PROMPT_NAME,
-    ONBOARDING_TOOL_FAMILIES_SYSTEM_PROMPT,
-    ONBOARDING_TOOL_FAMILIES_USER_MESSAGE,
-    ONBOARDING_TOOL_READER_PROMPT_NAME,
-    ONBOARDING_TOOL_READER_SYSTEM_PROMPT,
-    ONBOARDING_TOOL_READER_USER_MESSAGE,
-    onboarding_card_response_format,
-    onboarding_recommend_response_format,
-    onboarding_tool_families_response_format,
-    onboarding_tool_reader_response_format,
+    ONBOARDING_RECOMMENDATION_PROMPT_NAME,
+    ONBOARDING_RECOMMENDATION_SYSTEM_PROMPT,
+    ONBOARDING_RECOMMENDATION_USER_MESSAGE,
+    ONBOARDING_UNDERSTAND_MORE_PROMPT_NAME,
+    ONBOARDING_UNDERSTAND_MORE_SYSTEM_PROMPT,
+    ONBOARDING_UNDERSTAND_MORE_USER_MESSAGE,
+    ONBOARDING_UNDERSTAND_PROMPT_NAME,
+    ONBOARDING_UNDERSTAND_SYSTEM_PROMPT,
+    ONBOARDING_UNDERSTAND_USER_MESSAGE,
+    onboarding_recommendation_response_format,
+    onboarding_understanding_response_format,
 )
 from utils.constants import (
     ARTHUR_SYSTEM_TASK_ID,
@@ -99,30 +91,20 @@ def _default_model_prompt(
 def onboarding_analysis_prompts() -> dict[str, SeededPromptRequest]:
     """The onboarding analysis prompts as Arthur ships them, by name, on the default model."""
     return {
-        ONBOARDING_TOOL_FAMILIES_PROMPT_NAME: _default_model_prompt(
-            ONBOARDING_TOOL_FAMILIES_SYSTEM_PROMPT,
-            ONBOARDING_TOOL_FAMILIES_USER_MESSAGE,
-            onboarding_tool_families_response_format(),
+        ONBOARDING_UNDERSTAND_PROMPT_NAME: _default_model_prompt(
+            ONBOARDING_UNDERSTAND_SYSTEM_PROMPT,
+            ONBOARDING_UNDERSTAND_USER_MESSAGE,
+            onboarding_understanding_response_format(),
         ),
-        ONBOARDING_PROFILE_PROMPT_NAME: _default_model_prompt(
-            ONBOARDING_PROFILE_SYSTEM_PROMPT,
-            ONBOARDING_PROFILE_USER_MESSAGE,
-            onboarding_card_response_format(),
+        ONBOARDING_UNDERSTAND_MORE_PROMPT_NAME: _default_model_prompt(
+            ONBOARDING_UNDERSTAND_MORE_SYSTEM_PROMPT,
+            ONBOARDING_UNDERSTAND_MORE_USER_MESSAGE,
+            onboarding_understanding_response_format(),
         ),
-        ONBOARDING_READER_PROMPT_NAME: _default_model_prompt(
-            ONBOARDING_READER_SYSTEM_PROMPT,
-            ONBOARDING_READER_USER_MESSAGE,
-            onboarding_card_response_format(),
-        ),
-        ONBOARDING_TOOL_READER_PROMPT_NAME: _default_model_prompt(
-            ONBOARDING_TOOL_READER_SYSTEM_PROMPT,
-            ONBOARDING_TOOL_READER_USER_MESSAGE,
-            onboarding_tool_reader_response_format(),
-        ),
-        ONBOARDING_RECOMMEND_PROMPT_NAME: _default_model_prompt(
-            ONBOARDING_RECOMMEND_SYSTEM_PROMPT,
-            ONBOARDING_RECOMMEND_USER_MESSAGE,
-            onboarding_recommend_response_format(),
+        ONBOARDING_RECOMMENDATION_PROMPT_NAME: _default_model_prompt(
+            ONBOARDING_RECOMMENDATION_SYSTEM_PROMPT,
+            ONBOARDING_RECOMMENDATION_USER_MESSAGE,
+            onboarding_recommendation_response_format(),
         ),
     }
 

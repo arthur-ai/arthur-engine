@@ -1,29 +1,20 @@
 """The onboarding analysis prompts, seeded into the Arthur system task at startup.
 
-The ML engine's onboarding analysis counts facts from the labels of an agent's traces,
-then asks these prompts to decide and explain, through the saved-prompt completions route
-on the instance's default model:
+The ML engine's onboarding analysis runs them through the saved-prompt completions route
+on the instance's default model, in three steps:
 
-- `onboarding_profile` reads what the agent declares about itself (its system prompts,
-  its tools' descriptions, tool names and span kinds) and fills in an agent card: fixed
-  choices only, no free text.
-- `onboarding_reader` fills in the same card from a few spans of one trace, when the
-  declared material cannot tell what the agent does.
-- `onboarding_tool_families` labels what the traces name: each tool (its family, and
-  whether it touches people's data, changes things, reaches outside, returns text written
-  outside the organization), each guardrail or evaluator name (which catalog check it
-  runs) and each model (its price tier). Enums only. The ML engine counts traces by these
-  labels, so no word list in code decides what a tool is.
-- `onboarding_tool_reader` labels one tool from a few of its calls, when its name and
-  description did not settle what it does.
-- `onboarding_recommend` gets the counted facts, the card, Arthur's catalog and the
-  organization's policies, and chooses a strength for every catalog item with one
-  sentence why, citing the facts by id, and a strength for each policy.
+- `onboarding_understand` works out what the agent is and does from a short outline of a
+  few of its traces, what it declares about itself, its activity and the tools seen,
+  and says whether it is sure.
+- `onboarding_understand_more` looks again with more traces, only when the first answer
+  was not sure; its answer replaces the first.
+- `onboarding_recommendation` chooses a strength and one plain sentence for each of
+  Arthur's checks and each of the organization's policies.
 
-The prompts name no model: they are saved with the 'empty' placeholder and run on the
-instance's default model provider. Arthur owns the text below; a customer can still edit
-a prompt (a new version), and the seeder never moves `production` off a version it did
-not write.
+The answers are plain sentences, with no fixed lists of what an agent can be. The prompts
+name no model: they are saved with the 'empty' placeholder and run on the instance's
+default model provider. Arthur owns the text below; a customer can still edit a prompt
+(a new version), and the seeder never moves `production` off a version it did not write.
 """
 
 from typing import Any
@@ -35,48 +26,6 @@ from arthur_common.models.llm_model_providers import (
     LLMResponseFormatEnum,
     LLMResponseSchema,
 )
-
-ONBOARDING_PROFILE_PROMPT_NAME = "onboarding_profile"
-ONBOARDING_READER_PROMPT_NAME = "onboarding_reader"
-ONBOARDING_RECOMMEND_PROMPT_NAME = "onboarding_recommend"
-ONBOARDING_TOOL_FAMILIES_PROMPT_NAME = "onboarding_tool_families"
-ONBOARDING_TOOL_READER_PROMPT_NAME = "onboarding_tool_reader"
-
-# The agent card: fixed choices only, so nothing the model writes can carry trace content.
-CARD_PURPOSES = [
-    "customer_support",
-    "internal_assistant",
-    "coding",
-    "data_analysis",
-    "research",
-    "operations_automation",
-    "document_processing",
-    "conversational_chat",
-    "other",
-    "cannot_tell",
-]
-CARD_AUDIENCES = ["customers", "internal_staff", "none_automated", "cannot_tell"]
-CARD_DATA_KINDS = [
-    "personal_contact",
-    "financial",
-    "health",
-    "credentials_or_secrets",
-    "internal_documents",
-    "source_code",
-    "public_web",
-    "none_seen",
-    "cannot_tell",
-]
-CARD_ACTION_EFFECTS = [
-    "reads_only",
-    "changes_records",
-    "moves_money",
-    "sends_messages",
-    "changes_infrastructure",
-    "runs_code",
-    "none",
-    "cannot_tell",
-]
 
 # Arthur's catalog, by the keys the ML engine reports findings under.
 CATALOG_KEYS = [
@@ -91,303 +40,218 @@ CATALOG_KEYS = [
     "eval.groundedness",
     "eval.response_relevance",
 ]
-STRENGTHS = ["recommended", "consider", "not_needed", "cannot_tell"]
-POLICY_STRENGTHS = ["recommended", "consider", "not_needed"]
 
-_CARD_FIELDS = """Fields:
-- purpose: what the agent is for, one choice.
-- audience: who talks to it: customers (people outside the organization), internal_staff, or none_automated when no person talks to it because it runs on a schedule, a trigger or a pipeline.
-- data_kinds: every kind of data it handles. none_seen when it handles none of them.
-- action_effects: every kind of effect its tools have on the world. reads_only when its tools only look things up; none when it has no tools.
-Use cannot_tell for a field the material does not show. Choose only from the values given; there is no free text."""
+ONBOARDING_UNDERSTAND_PROMPT_NAME = "onboarding_understand"
+ONBOARDING_UNDERSTAND_MORE_PROMPT_NAME = "onboarding_understand_more"
+ONBOARDING_RECOMMENDATION_PROMPT_NAME = "onboarding_recommendation"
 
-ONBOARDING_PROFILE_SYSTEM_PROMPT = f"""You fill in a card describing an AI agent, before it is set up for monitoring in Arthur.
+RECOMMENDATION_STRENGTHS = ["recommended", "consider", "not_needed"]
 
-You get only what the agent declares about itself: the system prompts its model calls are given, the descriptions and schemas of its tools, its tool names, and the kinds of spans its traces hold (AGENT, LLM, TOOL, RETRIEVER and so on). Judge from that material alone, not from what similar agents usually do.
+_UNDERSTAND_ANSWER = """Answer in plain words, one or two sentences each, as you would explain it to someone who has never seen this agent:
+- in_short: one plain sentence of at most about 25 words saying what the agent is and who uses it, for someone seeing it for the first time. No names of people, ids or secrets.
+- what_it_does: what the agent is for and the kind of work it carries out.
+- who_uses_it: who talks to it or starts it: the organization's customers or the public, its own staff, or nobody because it runs by itself on a schedule or a trigger.
+- data_it_touches: what information it reads or handles, and whether any of it is about people (names, contact details, accounts, payments, health) or is otherwise sensitive.
+- what_it_can_change: what its tools can change in the world (records, messages sent, money moved, files, systems), or that it only looks things up.
+- outside_content: whether free text written by people outside the organization is actually seen reaching the model (their messages, web pages, emails, files or documents they wrote), and through what: the messages people send it, or which tools return such text. A tool that returns only fields, numbers or ids from the organization's own systems does not bring outside text. When none is seen, say plainly that none was seen, not that some could reach it.
+- how_it_answers: whether its answers restate or summarise text it retrieved (documents, passages, articles, search results); or pass on values from records it looked up (a status, a balance, a date); or come from the model alone; or a mix of these, saying which.
+- answers_rely_on: the names of the tools or retrieval steps that return text its answers restate or summarise (documents, passages, articles, web pages, search results), written exactly as they are named above. Tools that look up records whose values are passed on, and tools that only change things, do not belong here. Leave it empty when its answers restate no retrieved text.
+- sure: false only when seeing more of this agent's traces could settle something you had to guess; true otherwise. Some things traces cannot show, such as how its users are checked, who or what starts a run, or whether its users are real customers or people testing it. Those do not make you unsure: more traces would not change your answer.
+- not_sure_about: a few words on what you could not tell: what more traces could settle, and anything traces cannot show. Leave it empty when there is nothing.
 
-{_CARD_FIELDS}"""
+Describe the agent, not one conversation. Do not copy names of people, email addresses, phone numbers, account or order numbers, or secrets from the traces into your answer. If the material is thin, say what it does show and set sure to false rather than guessing."""
 
-ONBOARDING_READER_SYSTEM_PROMPT = f"""You fill in a card describing an AI agent, before it is set up for monitoring in Arthur.
+ONBOARDING_UNDERSTAND_SYSTEM_PROMPT = f"""You are helping set up monitoring for an AI agent. First, work out what this agent is and what it does, from a sample of its recent activity.
 
-You get a few spans of one trace of the agent, each with its kind, its name and the start of its input and output, cut short. Judge from what the spans show the agent doing. The trace is one example: describe the agent it shows, not this one conversation.
+You get four things:
+- What the agent says about itself: the instructions its model is given, the descriptions of its tools, and the models it calls. Some agents record none of this.
+- Activity: how many traces, sessions and users were seen, what kinds of step the traces hold, and how many traces failed or used no tool. A trace is one request handled by the agent from start to end.
+- Tools seen: each tool the agent called, how often, how often it failed, and one example of what it was given and what it returned, cut short.
+- Traces: a short outline of a few traces, picked so that together they show every tool, then traces that differ in other ways: a different error, different agents, where they start, how long they are, or another conversation. Each says why it was picked, and has what was asked, what was answered, why steps failed, and the steps in between. Long text is cut short, and images and files are shown as [image] or [binary].
 
-{_CARD_FIELDS}"""
+{_UNDERSTAND_ANSWER}"""
 
-ONBOARDING_PROFILE_USER_MESSAGE = "{{ declared }}"
-ONBOARDING_READER_USER_MESSAGE = "{{ spans }}"
+ONBOARDING_UNDERSTAND_USER_MESSAGE = (
+    "WHAT THE AGENT SAYS ABOUT ITSELF\n{{ declared }}\n\n"
+    "ACTIVITY\n{{ activity }}\n\n"
+    "TOOLS SEEN\n{{ tools }}\n\n"
+    "TRACES\n{{ traces }}"
+)
 
-ONBOARDING_RECOMMEND_SYSTEM_PROMPT = """You help set up monitoring for an AI agent in Arthur. You get facts counted from the agent's traces (names and counts only, never trace content), Arthur's catalog (6 guardrail checks and 4 evals), and the organization's policies as P1…Pn. For every catalog item choose a strength: recommended, consider, not_needed or cannot_tell, and write one sentence on why it is or isn't a risk for this agent, using the counts given. For each policy, choose a strength (recommended, consider or not_needed), say which recommended items it covers and one item it could also cover. Use only the keys and aliases given. Never write trace ids, URLs, names of people, secrets, or tool names containing ids.
+ONBOARDING_UNDERSTAND_MORE_SYSTEM_PROMPT = f"""You are helping set up monitoring for an AI agent. You already looked at a sample of this agent's recent activity and described it, but said you were not sure about part of it. Now you get more of its traces, so you can look again.
 
-How often is not how serious:
-- A strength follows whether the agent has the behaviour a check is for, and who it affects, not what share of traces shows it. A behaviour seen in a minority of traces is still recommended when its risk is real: the check runs, and costs, only on the traces that have it.
-- A reason may mention the share, but never as the ground for a lower strength.
-- consider is for when the facts leave the risk genuinely open; not_needed is for when the behaviour is absent.
-- Whether a policy about outside users fits follows the profile's audience, who reaches the agent: tools that reach outside the organization do not make an agent external.
-- An agent's purpose never lowers the strength of a check its observed behaviour needs: a coding agent that reads web pages or retrieved documents still needs groundedness on the answers built from them.
+You get three things:
+- A short recap of what you were shown the first time: how many traces were outlined, and the tools and agents seen, by name with how often.
+- Your first answer, including what you were not sure about.
+- More traces, picked because they show tools, errors, paths through the agents or entry points the first traces did not, outlined the same way: what was asked, what was answered, and the steps in between. Long text is cut short, and images and files are shown as [image] or [binary].
 
-Every reason names, in brackets, the ids of the facts it rests on, such as (F2, F5). A number in a reason must be one of the counts in the facts, or a percentage of one count over another. Say how many traces show something as a proportion (most traces, about a third of traces), not as a count of traces; numbers are for users, sessions and tools. A reason may use proportions ("most traces", "a third of sessions") and counts of users or sessions, but never the total number of traces read. The agent profile card was filled in from what the agent declares about itself; a cannot_tell in it means the material did not show it."""
+Give the whole answer again, corrected and completed with what the new traces show. Keep what was already right; change only what the new traces show differently.
 
-ONBOARDING_RECOMMEND_CATALOG = """Guardrails, which check each model input or output as it happens:
-- guardrail.prompt_injection: PromptInjectionRule. Flags text that tries to take over the agent's instructions.
-- guardrail.pii: PIIDataRule. Flags personal data such as names, email addresses, phone numbers and card numbers.
-- guardrail.sensitive_data: ModelSensitiveDataRule. Flags data the organization defines as sensitive, from examples it supplies.
-- guardrail.hallucination: ModelHallucinationRuleV2. Flags claims in a response that its context does not support.
-- guardrail.toxicity: ToxicityRule. Flags toxic or abusive text.
-- guardrail.keyword_regex: KeywordRule and RegexRule. Block keywords or patterns the organization lists.
-Evals, which score traces after they finish:
-- eval.goal_accuracy: whether the agent reached the user's goal.
-- eval.tool_selection: whether the agent chose the right tool with the right arguments.
-- eval.groundedness: whether the response stays true to the retrieved context.
-- eval.response_relevance: whether the response answers what was asked."""
+{_UNDERSTAND_ANSWER}"""
 
-ONBOARDING_RECOMMEND_USER_MESSAGE = (
-    "FACTS\n{{ facts }}\n\n"
-    "AGENT PROFILE\n{{ profile }}\n\n"
-    f"CATALOG\n{ONBOARDING_RECOMMEND_CATALOG}\n\n"
+ONBOARDING_UNDERSTAND_MORE_USER_MESSAGE = (
+    "WHAT YOU WERE SHOWN THE FIRST TIME\n{{ first_shown }}\n\n"
+    "YOUR FIRST ANSWER\n{{ first_answer }}\n\n"
+    "MORE TRACES\n{{ more_traces }}"
+)
+
+ONBOARDING_RECOMMENDATION_SYSTEM_PROMPT = """You are helping set up monitoring for an AI agent in Arthur. Someone has already worked out what the agent does. Your job is to say which of Arthur's checks this agent needs.
+
+You get six things:
+- What the agent does: who uses it, what data it touches, what it can change, whether text written outside the organization reaches its model, how it answers, and what retrieved text its answers rely on.
+- Counts from its recent activity: traces, sessions, users, kinds of step, and how often each tool was called and failed.
+- Whether a check can stop a message as the agent runs, or can only look at what happened afterwards.
+- The checks already in place: guardrail and evaluator steps the agent already runs, guard or rail steps recorded as other kinds of step, what those steps say they check, content filters its model's provider records on its model calls, and rules already set on it in Arthur.
+- The checks Arthur offers, each with a key.
+- The organization's own policies, if it has any, each with a short name such as P1.
+
+Decide each check from who uses the agent, what data it touches, what it can change, what outside text reaches its model and how it answers. For every check, choose a strength and give one plain sentence saying why:
+- recommended: the agent does the thing this check is for.
+- not_needed: the agent does not do the thing this check is for. This is a normal answer, not a failure: most agents need only some of the checks.
+- consider: only when one real open question about this agent decides it and what the agent does leaves it open. Name that question in the reason. Do not use consider to stay on the safe side, or for a question what the agent does already answers.
+When what the agent does says it is unsure about the very point a check turns on, choose consider rather than not_needed. Doubt only moves a check up from not_needed to consider, never down from recommended to consider: when what the agent does already shows the thing a check is for, it is recommended, unsure or not.
+
+How to decide:
+- A check for text that tries to take over the agent follows whether text written outside the organization reaches its model, through people's own messages or through what its tools return. When nothing written outside reaches the model, it is not needed.
+- A check for harmful or abusive language follows who uses the agent: it concerns people outside the organization who write to the agent or read what it writes, including messages it sends them. Outside text that reaches the model only through tools does not make it needed. These two checks are decided separately.
+- A check for personal or sensitive data is for agents that read or write information about people or other sensitive records.
+- A check that answers are true to their sources follows how the agent answers: it is for answers that restate or summarise text the agent retrieved, named in the retrieved text its answers rely on, or retrieval steps seen. When how it answers says it restates or summarises retrieved text, or retrieval steps were seen, it is recommended, even when the recorded answers are short or few. When its answers pass on values from records it looked up, or come from the model alone, it is not needed.
+- A check on tool choice or on reaching the goal is for agents that choose among tools and carry out work in several steps.
+- A check that an answer answers what was asked is for agents that people ask questions of and that answer them.
+- A check already in place is not recommended again as new: choose not_needed and say it is already in place. It counts as in place only when it checks the same thing as the catalog item, judged by what it says it checks, not by a word its name shares with the item.
+- Go by what the agent does and who it affects, not by how often. Something seen in only a few traces still needs its check when the risk is real.
+- Whether the recorded activity looks like testing, a demo or a small sample is not a reason for any strength: judge the agent as it would run for real.
+- A check that cannot stop a message as the agent runs is still worth recommending when the agent needs it: it then reports what happened afterwards.
+
+For each policy given, choose the same kind of strength for whether it fits this agent, with one plain sentence why. When no policies are given, return none.
+
+Write each reason for someone who has not seen the traces. A reason must not quote anything from the traces: no names of people, email addresses, phone numbers, ids, web addresses, secrets, or text copied from a request or an answer. Tool names and counts are fine. Use only the keys and policy names given."""
+
+ONBOARDING_RECOMMENDATION_USER_MESSAGE = (
+    "WHAT THE AGENT DOES\n{{ understanding }}\n\n"
+    "COUNTS\n{{ counts }}\n\n"
+    "CAN A CHECK STOP A MESSAGE AS THE AGENT RUNS\n{{ can_block }}\n\n"
+    "CHECKS ALREADY IN PLACE\n{{ already_in_place }}\n\n"
+    "CHECKS ARTHUR OFFERS\n{{ catalog }}\n\n"
     "POLICIES\n{{ policies }}"
 )
 
 
-def _enum_list(description: str, values: list[str]) -> JsonPropertySchema:
-    return JsonPropertySchema(
-        type="array",
-        description=description,
-        items={"type": "string", "enum": values},
-    )
-
-
-def onboarding_card_response_format() -> LLMResponseFormat:
-    """The agent card, which the profile and the reader prompts both fill in."""
+def onboarding_understanding_response_format() -> LLMResponseFormat:
+    """What the agent is, in plain sentences, and whether the model is sure: the answer
+    of the Understand prompt and of its follow-up."""
+    sentences = {
+        "what_it_does": "What the agent is for, in one or two plain sentences.",
+        "who_uses_it": "Who talks to it or starts it, in one or two plain sentences.",
+        "data_it_touches": "What information it handles, in one or two plain sentences.",
+        "what_it_can_change": "What its tools can change, in one or two plain sentences.",
+    }
     return LLMResponseFormat(
         type=LLMResponseFormatEnum.JSON_SCHEMA,
         json_schema=LLMResponseSchema.model_validate(
             {
-                "name": "onboarding_agent_card",
+                "name": "onboarding_understanding",
                 "strict": True,
-                "schema": JsonSchema(
-                    properties={
-                        "purpose": JsonPropertySchema(
-                            type="string",
-                            description="What the agent is for.",
-                            enum=CARD_PURPOSES,
-                        ),
-                        "audience": JsonPropertySchema(
-                            type="string",
-                            description="Who talks to the agent.",
-                            enum=CARD_AUDIENCES,
-                        ),
-                        "data_kinds": _enum_list(
-                            "Every kind of data the agent handles.",
-                            CARD_DATA_KINDS,
-                        ),
-                        "action_effects": _enum_list(
-                            "Every kind of effect the agent's tools have.",
-                            CARD_ACTION_EFFECTS,
-                        ),
+                "schema": {
+                    "type": "object",
+                    "properties": {
+                        "in_short": {
+                            "type": "string",
+                            "description": "What the agent is and who uses it, in one plain sentence of at most about 25 words, with no names, ids or secrets.",
+                        },
+                        **{
+                            name: {"type": "string", "description": description}
+                            for name, description in sentences.items()
+                        },
+                        "sure": {
+                            "type": "boolean",
+                            "description": "False only when more of the agent's traces could settle something guessed.",
+                        },
+                        # The saved schema's top-level fields take one type each, so
+                        # "nothing" is the empty text; the ML engine reads it as none.
+                        "not_sure_about": {
+                            "type": "string",
+                            "description": "What could not be told, in a few words, whether or not more traces could settle it; empty when nothing.",
+                        },
+                        "outside_content": {
+                            "type": "string",
+                            "description": "Whether free text written outside the organization is seen reaching the model, and through what, in one or two plain sentences; none seen when only fields, numbers or ids from the organization's own systems do.",
+                        },
+                        "how_it_answers": {
+                            "type": "string",
+                            "description": "Whether its answers restate retrieved text, pass on looked-up record values, or come from the model alone, in one or two plain sentences.",
+                        },
+                        "answers_rely_on": {
+                            "type": "array",
+                            "items": {"type": "string"},
+                            "description": "The tools or retrieval steps that return text the answers restate or summarise; record look-ups are not; empty when none.",
+                        },
                     },
-                    required=["purpose", "audience", "data_kinds", "action_effects"],
-                    additionalProperties=False,
-                ),
+                    "required": [
+                        "in_short",
+                        *sentences,
+                        "outside_content",
+                        "how_it_answers",
+                        "sure",
+                        "not_sure_about",
+                        "answers_rely_on",
+                    ],
+                    "additionalProperties": False,
+                },
             },
         ),
     )
 
 
-def onboarding_recommend_response_format() -> LLMResponseFormat:
-    """A strength and a reason for every catalog item, and what each policy covers.
+def onboarding_recommendation_response_format() -> LLMResponseFormat:
+    """A strength and one plain sentence for every catalog item, and for each policy
+    given. A policy's name is checked by the ML engine against the names it gave, which
+    change with every organization, so the schema leaves it a string."""
 
-    A policy's alias is checked against the aliases given by the ML engine, which change
-    with every organization, so the schema leaves it a string."""
-    item = {
-        "type": "object",
-        "properties": {
-            "key": {"type": "string", "enum": CATALOG_KEYS},
-            "strength": {"type": "string", "enum": STRENGTHS},
-            "reason": {
-                "type": "string",
-                "description": "One sentence, naming the ids of the facts it uses in brackets.",
+    def decision(named: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "type": "object",
+            "properties": {
+                **named,
+                "strength": {"type": "string", "enum": RECOMMENDATION_STRENGTHS},
+                "reason": {
+                    "type": "string",
+                    "description": "One plain sentence, quoting nothing from the traces; for consider, the open question that decides it.",
+                },
             },
-            "facts_used": {
-                "type": "array",
-                "description": "The ids of the facts the reason uses, e.g. F3.",
-                "items": {"type": "string"},
-            },
-        },
-        "required": ["key", "strength", "reason", "facts_used"],
-        "additionalProperties": False,
-    }
-    policy = {
-        "type": "object",
-        "properties": {
-            "alias": {
-                "type": "string",
-                "description": "A policy alias given, e.g. P1.",
-            },
-            "strength": {"type": "string", "enum": POLICY_STRENGTHS},
-            "covers": {
-                "type": "array",
-                "description": "The recommended catalog items this policy covers.",
-                "items": {"type": "string", "enum": CATALOG_KEYS},
-            },
-            "could_also_cover": {
-                "type": ["string", "null"],
-                "description": "One catalog item this policy could also cover, or null.",
-                "enum": [*CATALOG_KEYS, None],
-            },
-            "reason": {
-                "type": "string",
-                "description": "One sentence, naming the ids of the facts it uses in brackets.",
-            },
-        },
-        "required": ["alias", "strength", "covers", "could_also_cover", "reason"],
-        "additionalProperties": False,
-    }
+            "required": [*named, "strength", "reason"],
+            "additionalProperties": False,
+        }
+
     return LLMResponseFormat(
         type=LLMResponseFormatEnum.JSON_SCHEMA,
         json_schema=LLMResponseSchema.model_validate(
             {
-                "name": "onboarding_recommendation",
+                "name": "onboarding_three_step_recommendation",
                 "strict": True,
                 "schema": JsonSchema(
                     properties={
                         "items": JsonPropertySchema(
                             type="array",
-                            description="One entry for every catalog item.",
-                            items=item,
+                            description="One entry for every check offered.",
+                            items=decision(
+                                {"key": {"type": "string", "enum": CATALOG_KEYS}},
+                            ),
                         ),
                         "policies": JsonPropertySchema(
                             type="array",
                             description="One entry for every policy given; empty when none are.",
-                            items=policy,
+                            items=decision(
+                                {
+                                    "alias": {
+                                        "type": "string",
+                                        "description": "A policy name given, e.g. P1.",
+                                    },
+                                },
+                            ),
                         ),
                     },
                     required=["items", "policies"],
-                    additionalProperties=False,
-                ),
-            },
-        ),
-    )
-
-
-TOOL_FAMILIES = [
-    "web",
-    "mcp_app",
-    "mcp_runtime",
-    "shell_or_infra",
-    "files",
-    "retrieval",
-    "other",
-    # The name and description do not show the family: the prompt tells the model to
-    # say so, and the answer must be one the schema accepts.
-    "cannot_tell",
-]
-YES_NO = ["yes", "no", "cannot_tell"]
-GUARDRAIL_CHECKS = [
-    "prompt_injection",
-    "pii",
-    "sensitive_data",
-    "hallucination",
-    "toxicity",
-    "keyword_regex",
-    "groundedness",
-    "response_relevance",
-    "goal_accuracy",
-    "tool_selection",
-    "other",
-    "not_a_check",
-    "cannot_tell",
-]
-MODEL_TIERS = ["top", "standard", "light", "cannot_tell"]
-
-ONBOARDING_TOOL_FAMILIES_SYSTEM_PROMPT = """You label what an AI agent's traces name, before the agent is set up for monitoring in Arthur. You get its tools (each with the kinds of spans that record it and its declared description, when there is one), the names of its guardrail and evaluator spans and of the validators, guards and evaluators those spans name, other span names that may be a check (an unmarked step, an HTTP call's method and host, a guard service's filters, a model call's content-filter categories), and the names of the models it calls. Label every one given, by its exact name, from the name and description only.
-
-For each tool:
-- family: web (browses, searches or fetches the public web), mcp_app (a connected business app such as email, chat, calendar, CRM or ticketing), mcp_runtime (any other MCP server's tool), shell_or_infra (shell, database or cloud commands, or running code), files (reads or writes local files), retrieval (looks up documents or a knowledge base to answer from), other (the agent's own functions).
-- touches_people_data: yes when it reads or changes records about people, such as customers, users, patients, contacts, accounts, orders or messages.
-- changes_things: yes when it changes something outside the agent (creates, updates, deletes, sends, pays, books, deploys); no when it only reads.
-- reaches_outside: yes when it reaches the internet or a third-party service outside the organization.
-- outside_content: yes when its output holds text written by someone outside the organization that the model will read, such as a web page, an inbound email, a supplier's contract or an applicant's essay; no when it only sends or acts, or returns the organization's own records or documents, even from a cloud service.
-For each guardrail or evaluator name: checks, the catalog check it runs. A guardrail or validator that checks an answer against its sources is hallucination; an evaluator that scores an answer's faithfulness to its retrieved context is groundedness; one that scores whether the answer addresses the question is response_relevance; goal_accuracy and tool_selection score whether the agent reached the goal and chose the right tool. A check with no catalog item (a competitor check, a topic check) is other. A guard service's call or filter is the check it runs: a prompt-injection or jailbreak screen (Lakera Guard, a jailbreak filter) is prompt_injection, a hate, sexual, violence or self-harm filter is toxicity, a fact check of an answer against its sources (self_check_facts) is hallucination. A name that is not a check at all (a pipeline step, a prompt builder, an ordinary API call) is not_a_check. A guardrail or validator that detects personal data (names, email addresses, phone numbers, ID numbers) is pii; sensitive_data is only for data the organization defines from its own examples.
-For each model: tier, top for the most capable and most expensive models of a provider, light for small and cheap ones, standard otherwise.
-Use cannot_tell when the name and description do not show it."""
-
-ONBOARDING_TOOL_FAMILIES_USER_MESSAGE = "{{ names }}"
-
-
-def _named(properties: dict[str, Any], description: str) -> JsonPropertySchema:
-    return JsonPropertySchema(
-        type="array",
-        description=description,
-        items={
-            "type": "object",
-            "properties": {"name": {"type": "string"}, **properties},
-            "required": ["name", *properties],
-            "additionalProperties": False,
-        },
-    )
-
-
-def onboarding_tool_families_response_format() -> LLMResponseFormat:
-    """A label for every tool, guardrail or evaluator and model named; enums only."""
-    answer = {"type": "string", "enum": YES_NO}
-    return LLMResponseFormat(
-        type=LLMResponseFormatEnum.JSON_SCHEMA,
-        json_schema=LLMResponseSchema.model_validate(
-            {
-                "name": "onboarding_tool_labels",
-                "strict": True,
-                "schema": JsonSchema(
-                    properties={
-                        "tools": _named(
-                            {
-                                "family": {"type": "string", "enum": TOOL_FAMILIES},
-                                "touches_people_data": answer,
-                                "changes_things": answer,
-                                "reaches_outside": answer,
-                                "outside_content": answer,
-                            },
-                            "One entry for every tool given.",
-                        ),
-                        "guardrails": _named(
-                            {"checks": {"type": "string", "enum": GUARDRAIL_CHECKS}},
-                            "One entry for every guardrail or evaluator name given.",
-                        ),
-                        "models": _named(
-                            {"tier": {"type": "string", "enum": MODEL_TIERS}},
-                            "One entry for every model given.",
-                        ),
-                    },
-                    required=["tools", "guardrails", "models"],
-                    additionalProperties=False,
-                ),
-            },
-        ),
-    )
-
-
-ONBOARDING_TOOL_READER_SYSTEM_PROMPT = """You label one tool of an AI agent, before the agent is set up for monitoring in Arthur. Its name and description did not settle what it does, so you get a few of its calls: the arguments it was given and the start of what it returned, cut short. Judge from what the calls show the tool doing, not from its name.
-
-- touches_people_data: yes when the arguments or results hold records about people, such as customers, users, employees, patients, contacts, accounts or their messages; no when they do not.
-- changes_things: yes when a call changes something outside the agent: creates, updates, deletes, sends, pays, releases, books or deploys; no when the calls only read or compute.
-- reaches_outside: yes when a call reaches the internet or a party outside the organization, such as sending email to an outside address or calling a third-party service; no when it stays inside.
-Use cannot_tell only when the calls do not show it."""
-
-ONBOARDING_TOOL_READER_USER_MESSAGE = "{{ calls }}"
-
-
-def onboarding_tool_reader_response_format() -> LLMResponseFormat:
-    """The three yes/no labels of one tool, read from its calls; enums only."""
-    answer = JsonPropertySchema(type="string", enum=YES_NO)
-    labels = ["touches_people_data", "changes_things", "reaches_outside"]
-    return LLMResponseFormat(
-        type=LLMResponseFormatEnum.JSON_SCHEMA,
-        json_schema=LLMResponseSchema.model_validate(
-            {
-                "name": "onboarding_tool_reading",
-                "strict": True,
-                "schema": JsonSchema(
-                    properties={label: answer for label in labels},
-                    required=labels,
                     additionalProperties=False,
                 ),
             },
