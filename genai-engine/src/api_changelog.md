@@ -2,6 +2,8 @@ The intention of this changelog is to document API changes as they happen to eff
 
 ---
 
+# 12/03/2026
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/prompt_sessions/{session_id}/summary  endpoint added
 # 12/04/2026
 - **CHANGE** for **URL**: /api/v1/traces/spans  added the optional property `spans/items/status_message` to the response with the `200` status
 - **CHANGE** for **URL**: /api/v1/traces/spans  added the optional property `spans/items/tool_name` to the response with the `200` status
