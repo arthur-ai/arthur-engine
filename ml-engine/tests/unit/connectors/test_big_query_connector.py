@@ -9,11 +9,13 @@ from arthur_client.api_bindings import (
     ConnectorSpec,
     Dataset,
     DatasetColumn,
+    DatasetKind,
     DatasetLocator,
     DatasetLocatorField,
     DatasetScalarType,
     DatasetSchema,
     Definition,
+    MLTaskType,
 )
 from arthur_common.models.connectors import (
     BIG_QUERY_DATASET_DATASET_ID_FIELD,
@@ -47,6 +49,8 @@ MOCK_BQ_DATASET_NO_TIMESTAMP_TAG = {
         ],
     ),
     "model_problem_type": ModelProblemType.BINARY_CLASSIFICATION.value,
+    "kind": DatasetKind.TABULAR.value,
+    "ml_task_type": MLTaskType.BINARY_CLASSIFICATION.value,
     "dataset_schema": DatasetSchema(
         alias_mask={},
         columns=[
