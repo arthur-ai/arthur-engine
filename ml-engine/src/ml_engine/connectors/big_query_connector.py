@@ -1,4 +1,3 @@
-import json
 from datetime import datetime
 from logging import Logger
 from typing import Any, List, Tuple
@@ -20,32 +19,25 @@ from arthur_client.api_bindings import (
 from arthur_common.models.connectors import (
     BIG_QUERY_DATASET_DATASET_ID_FIELD,
     BIG_QUERY_DATASET_TABLE_NAME_FIELD,
-    GOOGLE_CONNECTOR_CREDENTIALS_FIELD,
     GOOGLE_CONNECTOR_LOCATION_FIELD,
     GOOGLE_CONNECTOR_PROJECT_ID_FIELD,
     ConnectorPaginationOptions,
 )
-from google.auth import load_credentials_from_dict
 from google.cloud import bigquery
 from google.cloud.bigquery import SchemaField
 
 from connectors.connector import Connector
+from connectors.google_credentials import load_google_credentials
 from tools.schema_interpreters import primary_timestamp_col_name
 
 
 class BigQueryConnector(Connector):
     def __init__(self, connector_config: ConnectorSpec, logger: Logger):
         connector_fields = {f.key: f.value for f in connector_config.fields}
-        creds_json = connector_fields.get(GOOGLE_CONNECTOR_CREDENTIALS_FIELD)
-        if creds_json:
-            bq_creds = load_credentials_from_dict(json.loads(creds_json))[0]  # type: ignore
-        else:
-            bq_creds = None
-
         location = connector_fields.get(GOOGLE_CONNECTOR_LOCATION_FIELD)
         self.project_id = connector_fields[GOOGLE_CONNECTOR_PROJECT_ID_FIELD]
         self.client = bigquery.Client(
-            credentials=bq_creds,
+            credentials=load_google_credentials(connector_fields),
             project=self.project_id,
             location=location,
         )

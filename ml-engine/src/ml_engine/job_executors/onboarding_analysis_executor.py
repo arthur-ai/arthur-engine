@@ -844,7 +844,7 @@ class OnboardingAnalysisExecutor:
             span_tally = SpanTally()
             calls_validate = False
             traces_table = ""
-            dataset = trace_dataset(job_id, spec)
+            dataset = self._trace_dataset(job_id, spec)
             # Page N+1 is read while page N is loaded and counted: the read is mostly
             # waiting on the GenAI Engine, the counting is local.
             with (
@@ -1258,6 +1258,23 @@ class OnboardingAnalysisExecutor:
             raise CallFailed(f"{PROFILE_PROMPT} reply was not a card")
         return parsed
 
+    def _trace_dataset(
+        self,
+        job_id: str,
+        spec: OnboardingAnalysisJobSpec,
+        include_spans: bool = True,
+    ) -> AvailableDataset:
+        """The traces to read, located by the task, or for traces in another tool by
+        the provider's project in the field the job's connector names."""
+        provider_project_field = None
+        if spec.address.task_id is None:
+            provider_project_field = (
+                self.dataset_loader.connector_constructor.get_connector_from_spec(
+                    spec.connector_id,
+                ).provider_project_field
+            )
+        return trace_dataset(job_id, spec, include_spans, provider_project_field)
+
     def _read_page(
         self,
         dataset: AvailableDataset,
@@ -1304,7 +1321,7 @@ class OnboardingAnalysisExecutor:
         max_traces: int | None = None,
         page: int = 1,
     ) -> str:
-        dataset = trace_dataset(job_id, spec, include_spans=include_spans)
+        dataset = self._trace_dataset(job_id, spec, include_spans=include_spans)
         pagination = (
             ConnectorPaginationOptions(page=page, page_size=max_traces)
             if max_traces
@@ -1481,6 +1498,7 @@ def trace_dataset(
     job_id: str,
     spec: OnboardingAnalysisJobSpec,
     include_spans: bool = True,
+    provider_project_field: str | None = None,
 ) -> AvailableDataset:
     """The traces to read, as the loader takes them.
 
@@ -1488,10 +1506,28 @@ def trace_dataset(
     memory from the job spec. The job id names the DuckDB table. The read path uses no
     project or data plane, and the job has neither, so they are left empty.
     """
-    if spec.address.task_id is None:
-        # TODO: read a provider's project through its connector.
+    if spec.address.task_id is not None:
+        locator_fields = [
+            DatasetLocatorField(
+                key=SHIELD_DATASET_TASK_ID_FIELD,
+                value=spec.address.task_id,
+            ),
+        ] + (
+            []
+            if include_spans
+            else [DatasetLocatorField(key="include_spans", value="false")]
+        )
+    elif spec.address.provider_project is not None and provider_project_field:
+        # A provider's connector locates the agent's traces by the provider's project
+        locator_fields = [
+            DatasetLocatorField(
+                key=provider_project_field,
+                value=spec.address.provider_project,
+            ),
+        ]
+    else:
         raise NotImplementedError(
-            "Onboarding analysis reads only traces in a GenAI Engine task so far.",
+            "The job's connector cannot read a trace provider's project.",
         )
     now = datetime.now(timezone.utc)
     return AvailableDataset(
@@ -1502,21 +1538,7 @@ def trace_dataset(
         project_id="",
         data_plane_id="",
         name="onboarding traces",
-        # TODO: a provider connector's address (its project, not a task id) once one is
-        # wired up; the locator key here is the GenAI Engine's.
-        dataset_locator=DatasetLocator(
-            fields=[
-                DatasetLocatorField(
-                    key=SHIELD_DATASET_TASK_ID_FIELD,
-                    value=spec.address.task_id,
-                ),
-            ]
-            + (
-                []
-                if include_spans
-                else [DatasetLocatorField(key="include_spans", value="false")]
-            ),
-        ),
+        dataset_locator=DatasetLocator(fields=locator_fields),
         dataset_schema=ClientDatasetSchema.from_dict(
             AGENTIC_TRACE_SCHEMA().model_dump(mode="json"),
         ),

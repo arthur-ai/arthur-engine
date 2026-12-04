@@ -24,6 +24,10 @@ class ConnectorReadResult:
 
 
 class Connector(ABC):
+    # For a trace provider's connector: the dataset locator field naming the
+    # provider's project, where an agent's traces are
+    provider_project_field: str | None = None
+
     @abstractmethod
     def __init__(self, connector_config: ConnectorSpec, logger: Logger):
         raise NotImplementedError
