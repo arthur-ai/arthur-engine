@@ -107,6 +107,28 @@ def test_the_onboarding_prompts_seeded_are_the_three_step_analysis_alone() -> No
 
 
 @pytest.mark.unit_tests
+def test_start_up_makes_the_task_then_the_chatbots_prompts_then_onboardings(
+    db_session: Session,
+) -> None:
+    repo = SystemTaskRepository(db_session)
+    steps: list[str] = []
+    for step in (
+        "_ensure_system_task",
+        "_create_chatbot_prompts",
+        "_seed_onboarding_prompts",
+    ):
+        setattr(repo, step, lambda step=step: steps.append(step))
+
+    repo.initialize_system_tasks()
+
+    assert steps == [
+        "_ensure_system_task",
+        "_create_chatbot_prompts",
+        "_seed_onboarding_prompts",
+    ]
+
+
+@pytest.mark.unit_tests
 def test_seeding_again_adds_no_version(db_session: Session) -> None:
     before = {
         name: _version(db_session, name).version

@@ -271,7 +271,9 @@ class SystemTaskRepository:
         for name, prompt in onboarding_analysis_prompts().items():
             self._seed_prompt(name, prompt)
 
-    def _create_chatbot_task(self) -> None:
+    def _ensure_system_task(self) -> None:
+        """Create the Arthur system task, which holds Arthur's own prompts, unless it
+        exists."""
         existing = self.db_session.get(DatabaseTask, ARTHUR_SYSTEM_TASK_ID)
         if existing is None:
             now = datetime.now(timezone.utc)
@@ -288,11 +290,11 @@ class SystemTaskRepository:
                 ),
             )
             self.db_session.commit()
-            logger.info("Chatbot system task created.")
+            logger.info("Arthur system task created.")
 
+    def _create_chatbot_prompts(self) -> None:
         self._create_chatbot_prompt()
         self._create_chatbot_summarizer_prompt()
-        self._seed_onboarding_prompts()
 
     def _is_postgresql(self) -> bool:
         return (
@@ -320,7 +322,10 @@ class SystemTaskRepository:
                 return
 
         try:
-            self._create_chatbot_task()
+            # The system task first: both sets of prompts are saved in it.
+            self._ensure_system_task()
+            self._create_chatbot_prompts()
+            self._seed_onboarding_prompts()
         finally:
             if self._is_postgresql():
                 self.db_session.execute(
