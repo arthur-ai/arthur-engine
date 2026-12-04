@@ -1,10 +1,9 @@
-"""The onboarding analysis prompts: an agent card of fixed choices, labels for what the
-traces name, and a recommendation whose every reason cites the counted facts it rests on.
-
-The card is enums only, so nothing the model writes there can carry trace content. The
-recommendation's keys come from Arthur's catalog; the ML engine checks the rest.
+"""The onboarding analysis prompts: understand the agent from an outline of its traces,
+look again only when not sure, then recommend a strength and a plain sentence for each
+of Arthur's checks and the organization's policies.
 """
 
+import re
 from typing import Generator, cast
 
 import pytest
@@ -18,23 +17,14 @@ from repositories.system_task_repository import (
 )
 from schemas.agentic_prompt_schemas import AgenticPrompt
 from services.onboarding.analysis_prompts import (
-    CARD_ACTION_EFFECTS,
-    CARD_AUDIENCES,
-    CARD_DATA_KINDS,
-    CARD_PURPOSES,
     CATALOG_KEYS,
-    GUARDRAIL_CHECKS,
-    ONBOARDING_PROFILE_PROMPT_NAME,
-    ONBOARDING_READER_PROMPT_NAME,
-    ONBOARDING_RECOMMEND_CATALOG,
-    ONBOARDING_RECOMMEND_PROMPT_NAME,
-    ONBOARDING_RECOMMEND_SYSTEM_PROMPT,
-    ONBOARDING_TOOL_FAMILIES_PROMPT_NAME,
-    ONBOARDING_TOOL_FAMILIES_SYSTEM_PROMPT,
-    ONBOARDING_TOOL_READER_PROMPT_NAME,
-    POLICY_STRENGTHS,
-    STRENGTHS,
-    TOOL_FAMILIES,
+    ONBOARDING_RECOMMENDATION_PROMPT_NAME,
+    ONBOARDING_RECOMMENDATION_SYSTEM_PROMPT,
+    ONBOARDING_UNDERSTAND_MORE_PROMPT_NAME,
+    ONBOARDING_UNDERSTAND_MORE_SYSTEM_PROMPT,
+    ONBOARDING_UNDERSTAND_PROMPT_NAME,
+    ONBOARDING_UNDERSTAND_SYSTEM_PROMPT,
+    RECOMMENDATION_STRENGTHS,
 )
 from tests.clients.base_test_client import override_get_db_session
 from utils.constants import (
@@ -43,16 +33,6 @@ from utils.constants import (
     EMPTY_MODEL_PROVIDER,
     PRODUCTION_TAG,
 )
-
-GUARDRAIL_TYPES = [
-    "KeywordRule",
-    "ModelHallucinationRuleV2",
-    "ModelSensitiveDataRule",
-    "PIIDataRule",
-    "PromptInjectionRule",
-    "RegexRule",
-    "ToxicityRule",
-]
 
 
 @pytest.fixture
@@ -76,11 +56,20 @@ def test_every_analysis_prompt_is_seeded_production_on_the_default_model(
     db_session: Session,
 ) -> None:
     variables = {
-        ONBOARDING_PROFILE_PROMPT_NAME: ["declared"],
-        ONBOARDING_READER_PROMPT_NAME: ["spans"],
-        ONBOARDING_RECOMMEND_PROMPT_NAME: ["facts", "policies", "profile"],
-        ONBOARDING_TOOL_FAMILIES_PROMPT_NAME: ["names"],
-        ONBOARDING_TOOL_READER_PROMPT_NAME: ["calls"],
+        ONBOARDING_UNDERSTAND_PROMPT_NAME: ["activity", "declared", "tools", "traces"],
+        ONBOARDING_UNDERSTAND_MORE_PROMPT_NAME: [
+            "first_answer",
+            "first_shown",
+            "more_traces",
+        ],
+        ONBOARDING_RECOMMENDATION_PROMPT_NAME: [
+            "already_in_place",
+            "can_block",
+            "catalog",
+            "counts",
+            "policies",
+            "understanding",
+        ],
     }
     assert sorted(onboarding_analysis_prompts()) == sorted(variables)
     for name in onboarding_analysis_prompts():
@@ -102,147 +91,6 @@ def test_every_analysis_prompt_is_seeded_production_on_the_default_model(
 
 
 @pytest.mark.unit_tests
-def test_the_profile_and_the_reader_fill_in_the_same_card_of_enums_only() -> None:
-    profile = _schema(ONBOARDING_PROFILE_PROMPT_NAME)
-    reader = _schema(ONBOARDING_READER_PROMPT_NAME)
-
-    assert profile == reader
-    assert profile.strict
-    properties = profile.schema.properties
-    assert list(properties) == ["purpose", "audience", "data_kinds", "action_effects"]
-    assert properties["purpose"].enum == CARD_PURPOSES
-    assert properties["audience"].enum == CARD_AUDIENCES
-    assert properties["data_kinds"].items == {"type": "string", "enum": CARD_DATA_KINDS}
-    assert properties["action_effects"].items == {
-        "type": "string",
-        "enum": CARD_ACTION_EFFECTS,
-    }
-    for values in (CARD_PURPOSES, CARD_AUDIENCES, CARD_DATA_KINDS, CARD_ACTION_EFFECTS):
-        assert "cannot_tell" in values
-    # An agent no person talks to (a scheduled job, a pipeline) has an audience of its own.
-    assert "none_automated" in CARD_AUDIENCES
-    assert profile.schema.additionalProperties is False
-
-
-@pytest.mark.unit_tests
-def test_the_recommendation_chooses_from_the_catalog_and_cites_its_facts() -> None:
-    schema = _schema(ONBOARDING_RECOMMEND_PROMPT_NAME)
-
-    assert schema.strict
-    assert schema.schema.required == ["items", "policies"]
-    item = schema.schema.properties["items"].items
-    assert item["required"] == ["key", "strength", "reason", "facts_used"]
-    assert item["properties"]["key"]["enum"] == CATALOG_KEYS
-    assert item["properties"]["strength"]["enum"] == STRENGTHS
-    assert item["additionalProperties"] is False
-    policy = schema.schema.properties["policies"].items
-    assert policy["required"] == [
-        "alias",
-        "strength",
-        "covers",
-        "could_also_cover",
-        "reason",
-    ]
-    assert (
-        policy["properties"]["strength"]["enum"]
-        == POLICY_STRENGTHS
-        == [
-            "recommended",
-            "consider",
-            "not_needed",
-        ]
-    )
-    assert policy["properties"]["covers"]["items"]["enum"] == CATALOG_KEYS
-    assert policy["properties"]["could_also_cover"]["enum"] == [*CATALOG_KEYS, None]
-    assert policy["additionalProperties"] is False
-
-
-@pytest.mark.unit_tests
-def test_the_catalog_names_every_key_and_every_guardrail_type() -> None:
-    for key in CATALOG_KEYS:
-        assert f"- {key}:" in ONBOARDING_RECOMMEND_CATALOG
-    for rule_type in GUARDRAIL_TYPES:
-        assert rule_type in ONBOARDING_RECOMMEND_CATALOG
-
-
-@pytest.mark.unit_tests
-def test_the_recommendation_never_writes_identifying_text() -> None:
-    assert (
-        "Never write trace ids, URLs, names of people, secrets, or tool names "
-        "containing ids." in ONBOARDING_RECOMMEND_SYSTEM_PROMPT
-    )
-    assert (
-        "A number in a reason must be one of the counts in the facts, or a percentage "
-        "of one count over another." in (ONBOARDING_RECOMMEND_SYSTEM_PROMPT)
-    )
-
-
-@pytest.mark.unit_tests
-def test_the_recommendation_never_quotes_the_traces_read_and_takes_no_rule_hints() -> (
-    None
-):
-    assert "never the total number of traces read" in ONBOARDING_RECOMMEND_SYSTEM_PROMPT
-    assert "hint" not in ONBOARDING_RECOMMEND_SYSTEM_PROMPT.lower()
-    user = onboarding_analysis_prompts()[ONBOARDING_RECOMMEND_PROMPT_NAME].messages[1]
-    assert "rule_hints" not in str(user.content)
-
-
-@pytest.mark.unit_tests
-def test_tool_labels_are_enums_for_every_tool_guardrail_and_model() -> None:
-    schema = _schema(ONBOARDING_TOOL_FAMILIES_PROMPT_NAME)
-
-    assert schema.strict
-    assert schema.schema.required == ["tools", "guardrails", "models"]
-    tool = schema.schema.properties["tools"].items
-    assert tool["required"] == [
-        "name",
-        "family",
-        "touches_people_data",
-        "changes_things",
-        "reaches_outside",
-        "outside_content",
-    ]
-    assert tool["properties"]["family"]["enum"] == TOOL_FAMILIES
-    for question in (
-        "touches_people_data",
-        "changes_things",
-        "reaches_outside",
-        "outside_content",
-    ):
-        assert tool["properties"][question]["enum"] == ["yes", "no", "cannot_tell"]
-    assert schema.schema.properties["guardrails"].items["required"] == [
-        "name",
-        "checks",
-    ]
-    assert schema.schema.properties["models"].items["required"] == ["name", "tier"]
-    guardrail = schema.schema.properties["guardrails"].items
-    assert guardrail["properties"]["checks"]["enum"] == GUARDRAIL_CHECKS
-
-
-@pytest.mark.unit_tests
-def test_a_guardrail_or_evaluator_maps_to_a_catalog_check_or_to_none() -> None:
-    # Every guardrail and eval in the catalog, by the name after its prefix.
-    catalog_checks = {
-        key.split(".", 1)[1] for key in CATALOG_KEYS if not key.startswith("policy.")
-    }
-    assert catalog_checks <= set(GUARDRAIL_CHECKS)
-    assert {"other", "not_a_check", "cannot_tell"} <= set(GUARDRAIL_CHECKS)
-
-
-@pytest.mark.unit_tests
-def test_the_tool_reader_answers_three_questions_with_enums_only() -> None:
-    schema = _schema(ONBOARDING_TOOL_READER_PROMPT_NAME)
-
-    assert schema.strict
-    questions = ["touches_people_data", "changes_things", "reaches_outside"]
-    assert schema.schema.required == questions
-    assert list(schema.schema.properties) == questions
-    for question in questions:
-        assert schema.schema.properties[question].enum == ["yes", "no", "cannot_tell"]
-    assert schema.schema.additionalProperties is False
-
-
-@pytest.mark.unit_tests
 def test_no_analysis_prompt_sets_an_answer_limit(db_session: Session) -> None:
     # The model that runs a prompt is the instance's default, unknown when the prompt is
     # written: a fixed limit cut off a model that reasons before it answers.
@@ -261,26 +109,218 @@ def test_no_analysis_prompt_sets_an_answer_limit(db_session: Session) -> None:
         assert saved.config.max_tokens is None, name
 
 
-@pytest.mark.unit_tests
-def test_an_unknown_tool_family_has_an_answer_the_schema_accepts() -> None:
-    # The prompt tells the model to use cannot_tell when the name and description do not
-    # show something; a tool's family must then accept it, or strict output forces a guess.
-    assert "Use cannot_tell when the name and description do not show it." in (
-        ONBOARDING_TOOL_FAMILIES_SYSTEM_PROMPT
-    )
-    assert "cannot_tell" in TOOL_FAMILIES
-    schema = _schema(ONBOARDING_TOOL_FAMILIES_PROMPT_NAME)
-    tool = schema.schema.properties["tools"].items
-    assert "cannot_tell" in tool["properties"]["family"]["enum"]
+THREE_STEP_PROMPTS = {
+    ONBOARDING_UNDERSTAND_PROMPT_NAME: ONBOARDING_UNDERSTAND_SYSTEM_PROMPT,
+    ONBOARDING_UNDERSTAND_MORE_PROMPT_NAME: ONBOARDING_UNDERSTAND_MORE_SYSTEM_PROMPT,
+    ONBOARDING_RECOMMENDATION_PROMPT_NAME: ONBOARDING_RECOMMENDATION_SYSTEM_PROMPT,
+}
 
 
 @pytest.mark.unit_tests
-def test_the_catalog_holds_checks_only_and_policies_come_from_the_organization() -> (
+def test_understand_and_its_follow_up_answer_in_plain_sentences_and_say_if_sure() -> (
     None
 ):
-    # A policy template is not a policy anyone can attach: the organization's own
-    # policies, given as P1…Pn, are the only policies the recommendation decides on.
-    assert not [key for key in CATALOG_KEYS if key.startswith("policy.")]
-    assert "policy." not in ONBOARDING_RECOMMEND_CATALOG
-    assert "policy template" not in ONBOARDING_RECOMMEND_SYSTEM_PROMPT.lower()
-    assert "the organization's policies as P1…Pn" in ONBOARDING_RECOMMEND_SYSTEM_PROMPT
+    sentences = ["what_it_does", "who_uses_it", "data_it_touches", "what_it_can_change"]
+    for name in (
+        ONBOARDING_UNDERSTAND_PROMPT_NAME,
+        ONBOARDING_UNDERSTAND_MORE_PROMPT_NAME,
+    ):
+        schema = _schema(name)
+
+        assert schema.strict
+        assert schema.schema.required == [
+            "in_short",
+            *sentences,
+            "outside_content",
+            "how_it_answers",
+            "sure",
+            "not_sure_about",
+            "answers_rely_on",
+        ]
+        for decided in ("outside_content", "how_it_answers"):
+            assert schema.schema.properties[decided].type == "string"
+            assert schema.schema.properties[decided].enum is None
+        assert "none seen when only fields, numbers or ids" in str(
+            schema.schema.properties["outside_content"].description,
+        )
+        assert schema.schema.additionalProperties is False
+        for sentence in sentences:
+            # Free text: no fixed list of what an agent can be.
+            assert schema.schema.properties[sentence].type == "string"
+            assert schema.schema.properties[sentence].enum is None
+        # The line the wizard shows first: one short sentence.
+        assert schema.schema.properties["in_short"].type == "string"
+        assert "at most about 25 words" in str(
+            schema.schema.properties["in_short"].description,
+        )
+        assert schema.schema.properties["sure"].type == "boolean"
+        # One type a field: empty text stands for nothing to say.
+        assert schema.schema.properties["not_sure_about"].type == "string"
+        assert "empty when nothing" in str(
+            schema.schema.properties["not_sure_about"].description,
+        )
+        # The tools or retrieval steps the answers rest on, by name; none is empty.
+        relied_on = schema.schema.properties["answers_rely_on"]
+        assert relied_on.type == "array"
+        assert relied_on.items == {"type": "string"}
+    assert _schema(ONBOARDING_UNDERSTAND_PROMPT_NAME) == _schema(
+        ONBOARDING_UNDERSTAND_MORE_PROMPT_NAME,
+    )
+    for system in (
+        ONBOARDING_UNDERSTAND_SYSTEM_PROMPT,
+        ONBOARDING_UNDERSTAND_MORE_SYSTEM_PROMPT,
+    ):
+        assert "- in_short: one plain sentence of at most about 25 words" in system
+
+
+@pytest.mark.unit_tests
+def test_the_recommendation_decides_from_the_agent_and_consider_names_a_question() -> (
+    None
+):
+    prompt = ONBOARDING_RECOMMENDATION_SYSTEM_PROMPT
+    assert (
+        "Decide each check from who uses the agent, what data it touches, what it can "
+        "change, what outside text reaches its model and how it answers." in prompt
+    )
+    assert "consider: only when one real open question" in prompt
+    assert "Name that question in the reason" in prompt
+    assert "or for a question what the agent does already answers" in prompt
+    assert "choose consider rather than not_needed" in prompt
+    # Doubt raises not_needed to consider; it never lowers recommended.
+    assert (
+        "Doubt only moves a check up from not_needed to consider, never down from "
+        "recommended to consider" in prompt
+    )
+    # Retrieval seen settles the checks on sources, whatever the recorded answers show.
+    assert (
+        "When how it answers says it restates or summarises retrieved text, or "
+        "retrieval steps were seen, it is recommended, even when the recorded answers "
+        "are short or few." in prompt
+    )
+    assert "This is a normal answer, not a failure" in prompt
+    # Takeover text and abusive language are two rules, from two different facts.
+    assert (
+        "A check for text that tries to take over the agent follows whether text "
+        "written outside the organization reaches its model" in prompt
+    )
+    assert (
+        "A check for harmful or abusive language follows who uses the agent" in prompt
+    )
+    assert "These two checks are decided separately." in prompt
+    # Abusive language concerns outsiders who write to it or read what it writes.
+    assert (
+        "it concerns people outside the organization who write to the agent or read "
+        "what it writes, including messages it sends them" in prompt
+    )
+    # Grounding follows how it answers: not for record values passed on.
+    assert (
+        "A check that answers are true to their sources follows how the agent answers"
+        in prompt
+    )
+    assert (
+        "pass on values from records it looked up, or come from the model alone, it is not needed"
+        in prompt
+    )
+    assert "A check already in place is not recommended again as new" in prompt
+    assert "content filters its model's provider records on its model calls" in prompt
+    assert "judged by what it says it checks, not by a word its name shares" in prompt
+    # The kind of traffic recorded never decides a strength.
+    assert (
+        "Whether the recorded activity looks like testing, a demo or a small sample "
+        "is not a reason for any strength: judge the agent as it would run for real."
+        in prompt
+    )
+    # General rules only: no kinds of agent and no tool named.
+    for named in ("customer support", "chatbot", "kubectl", "search_web"):
+        assert named not in prompt.lower()
+    item = _schema(ONBOARDING_RECOMMENDATION_PROMPT_NAME).schema.properties["items"]
+    assert (
+        "for consider, the open question"
+        in item.items["properties"]["reason"]["description"]
+    )
+
+
+@pytest.mark.unit_tests
+def test_sure_means_more_traces_would_not_change_the_answer() -> None:
+    for prompt in (
+        ONBOARDING_UNDERSTAND_SYSTEM_PROMPT,
+        ONBOARDING_UNDERSTAND_MORE_SYSTEM_PROMPT,
+    ):
+        assert (
+            "- sure: false only when seeing more of this agent's traces could settle "
+            "something you had to guess" in prompt
+        )
+        # What traces cannot show is said, without being unsure about it.
+        assert "Those do not make you unsure" in prompt
+        assert "anything traces cannot show" in prompt
+
+
+@pytest.mark.unit_tests
+def test_understand_asks_in_plain_words_what_the_answers_rely_on() -> None:
+    for prompt in (
+        ONBOARDING_UNDERSTAND_SYSTEM_PROMPT,
+        ONBOARDING_UNDERSTAND_MORE_SYSTEM_PROMPT,
+    ):
+        assert "- answers_rely_on: the names of the tools or retrieval steps" in prompt
+        assert "return text its answers restate or summarise" in prompt
+        # Record look-ups whose values are passed on are not retrieved text.
+        assert "Tools that look up records whose values are passed on" in prompt
+        assert "Leave it empty when its answers restate no retrieved text" in prompt
+        assert (
+            "- outside_content: whether free text written by people outside the "
+            "organization is actually seen reaching the model" in prompt
+        )
+        # Fields, numbers or ids from the organization's own systems are not outside
+        # text, and nothing seen is said plainly rather than as a possibility.
+        assert (
+            "A tool that returns only fields, numbers or ids from the organization's "
+            "own systems does not bring outside text." in prompt
+        )
+        assert "say plainly that none was seen, not that some could reach it" in prompt
+        assert "- how_it_answers: whether its answers restate or summarise" in prompt
+
+
+@pytest.mark.unit_tests
+def test_the_three_step_recommendation_gives_a_strength_and_a_sentence_per_item() -> (
+    None
+):
+    schema = _schema(ONBOARDING_RECOMMENDATION_PROMPT_NAME)
+
+    assert schema.strict
+    assert schema.schema.required == ["items", "policies"]
+    item = schema.schema.properties["items"].items
+    assert item["required"] == ["key", "strength", "reason"]
+    assert item["properties"]["key"]["enum"] == CATALOG_KEYS
+    assert (
+        item["properties"]["strength"]["enum"]
+        == RECOMMENDATION_STRENGTHS
+        == ["recommended", "consider", "not_needed"]
+    )
+    assert item["additionalProperties"] is False
+    policy = schema.schema.properties["policies"].items
+    assert policy["required"] == ["alias", "strength", "reason"]
+    assert policy["properties"]["strength"]["enum"] == RECOMMENDATION_STRENGTHS
+    assert "A reason must not quote anything from the traces" in (
+        ONBOARDING_RECOMMENDATION_SYSTEM_PROMPT
+    )
+
+
+@pytest.mark.unit_tests
+def test_the_three_step_prompts_use_plain_words() -> None:
+    for name, system in THREE_STEP_PROMPTS.items():
+        # No ids to cite, no fixed lists of choices, no tracing jargon.
+        assert not re.search(r"\bF\d+\b", system), name
+        for word in ("cannot_tell", "enum", "span", "(F"):
+            assert word not in system, (name, word)
+        user = str(onboarding_analysis_prompts()[name].messages[1].content)
+        assert "{{" in user
+
+
+@pytest.mark.unit_tests
+def test_the_follow_up_gets_a_recap_and_new_traces_not_the_first_input_again() -> None:
+    prompt = ONBOARDING_UNDERSTAND_MORE_SYSTEM_PROMPT
+    assert "A short recap of what you were shown the first time" in prompt
+    assert "picked because they show tools, errors, paths through the agents" in prompt
+    message = onboarding_analysis_prompts()[ONBOARDING_UNDERSTAND_MORE_PROMPT_NAME]
+    assert "first_input" not in str(message.messages)
+    assert "{{ first_shown }}" in str(message.messages)

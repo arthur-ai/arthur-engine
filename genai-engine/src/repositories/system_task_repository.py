@@ -26,25 +26,17 @@ from services.chatbot.chatbot_prompts import (
     SYSTEM_PROMPT,
 )
 from services.onboarding.analysis_prompts import (
-    ONBOARDING_PROFILE_PROMPT_NAME,
-    ONBOARDING_PROFILE_SYSTEM_PROMPT,
-    ONBOARDING_PROFILE_USER_MESSAGE,
-    ONBOARDING_READER_PROMPT_NAME,
-    ONBOARDING_READER_SYSTEM_PROMPT,
-    ONBOARDING_READER_USER_MESSAGE,
-    ONBOARDING_RECOMMEND_PROMPT_NAME,
-    ONBOARDING_RECOMMEND_SYSTEM_PROMPT,
-    ONBOARDING_RECOMMEND_USER_MESSAGE,
-    ONBOARDING_TOOL_FAMILIES_PROMPT_NAME,
-    ONBOARDING_TOOL_FAMILIES_SYSTEM_PROMPT,
-    ONBOARDING_TOOL_FAMILIES_USER_MESSAGE,
-    ONBOARDING_TOOL_READER_PROMPT_NAME,
-    ONBOARDING_TOOL_READER_SYSTEM_PROMPT,
-    ONBOARDING_TOOL_READER_USER_MESSAGE,
-    onboarding_card_response_format,
-    onboarding_recommend_response_format,
-    onboarding_tool_families_response_format,
-    onboarding_tool_reader_response_format,
+    ONBOARDING_RECOMMENDATION_PROMPT_NAME,
+    ONBOARDING_RECOMMENDATION_SYSTEM_PROMPT,
+    ONBOARDING_RECOMMENDATION_USER_MESSAGE,
+    ONBOARDING_UNDERSTAND_MORE_PROMPT_NAME,
+    ONBOARDING_UNDERSTAND_MORE_SYSTEM_PROMPT,
+    ONBOARDING_UNDERSTAND_MORE_USER_MESSAGE,
+    ONBOARDING_UNDERSTAND_PROMPT_NAME,
+    ONBOARDING_UNDERSTAND_SYSTEM_PROMPT,
+    ONBOARDING_UNDERSTAND_USER_MESSAGE,
+    onboarding_recommendation_response_format,
+    onboarding_understanding_response_format,
 )
 from utils.constants import (
     ARTHUR_SYSTEM_TASK_ID,
@@ -99,30 +91,20 @@ def _default_model_prompt(
 def onboarding_analysis_prompts() -> dict[str, SeededPromptRequest]:
     """The onboarding analysis prompts as Arthur ships them, by name, on the default model."""
     return {
-        ONBOARDING_TOOL_FAMILIES_PROMPT_NAME: _default_model_prompt(
-            ONBOARDING_TOOL_FAMILIES_SYSTEM_PROMPT,
-            ONBOARDING_TOOL_FAMILIES_USER_MESSAGE,
-            onboarding_tool_families_response_format(),
+        ONBOARDING_UNDERSTAND_PROMPT_NAME: _default_model_prompt(
+            ONBOARDING_UNDERSTAND_SYSTEM_PROMPT,
+            ONBOARDING_UNDERSTAND_USER_MESSAGE,
+            onboarding_understanding_response_format(),
         ),
-        ONBOARDING_PROFILE_PROMPT_NAME: _default_model_prompt(
-            ONBOARDING_PROFILE_SYSTEM_PROMPT,
-            ONBOARDING_PROFILE_USER_MESSAGE,
-            onboarding_card_response_format(),
+        ONBOARDING_UNDERSTAND_MORE_PROMPT_NAME: _default_model_prompt(
+            ONBOARDING_UNDERSTAND_MORE_SYSTEM_PROMPT,
+            ONBOARDING_UNDERSTAND_MORE_USER_MESSAGE,
+            onboarding_understanding_response_format(),
         ),
-        ONBOARDING_READER_PROMPT_NAME: _default_model_prompt(
-            ONBOARDING_READER_SYSTEM_PROMPT,
-            ONBOARDING_READER_USER_MESSAGE,
-            onboarding_card_response_format(),
-        ),
-        ONBOARDING_TOOL_READER_PROMPT_NAME: _default_model_prompt(
-            ONBOARDING_TOOL_READER_SYSTEM_PROMPT,
-            ONBOARDING_TOOL_READER_USER_MESSAGE,
-            onboarding_tool_reader_response_format(),
-        ),
-        ONBOARDING_RECOMMEND_PROMPT_NAME: _default_model_prompt(
-            ONBOARDING_RECOMMEND_SYSTEM_PROMPT,
-            ONBOARDING_RECOMMEND_USER_MESSAGE,
-            onboarding_recommend_response_format(),
+        ONBOARDING_RECOMMENDATION_PROMPT_NAME: _default_model_prompt(
+            ONBOARDING_RECOMMENDATION_SYSTEM_PROMPT,
+            ONBOARDING_RECOMMENDATION_USER_MESSAGE,
+            onboarding_recommendation_response_format(),
         ),
     }
 
@@ -289,7 +271,9 @@ class SystemTaskRepository:
         for name, prompt in onboarding_analysis_prompts().items():
             self._seed_prompt(name, prompt)
 
-    def _create_chatbot_task(self) -> None:
+    def _ensure_system_task(self) -> None:
+        """Create the Arthur system task, which holds Arthur's own prompts, unless it
+        exists."""
         existing = self.db_session.get(DatabaseTask, ARTHUR_SYSTEM_TASK_ID)
         if existing is None:
             now = datetime.now(timezone.utc)
@@ -306,11 +290,11 @@ class SystemTaskRepository:
                 ),
             )
             self.db_session.commit()
-            logger.info("Chatbot system task created.")
+            logger.info("Arthur system task created.")
 
+    def _create_chatbot_prompts(self) -> None:
         self._create_chatbot_prompt()
         self._create_chatbot_summarizer_prompt()
-        self._seed_onboarding_prompts()
 
     def _is_postgresql(self) -> bool:
         return (
@@ -338,7 +322,10 @@ class SystemTaskRepository:
                 return
 
         try:
-            self._create_chatbot_task()
+            # The system task first: both sets of prompts are saved in it.
+            self._ensure_system_task()
+            self._create_chatbot_prompts()
+            self._seed_onboarding_prompts()
         finally:
             if self._is_postgresql():
                 self.db_session.execute(

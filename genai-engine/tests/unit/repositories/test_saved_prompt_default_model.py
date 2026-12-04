@@ -33,7 +33,7 @@ from schemas.response_schemas import (
     AgenticPromptRunResponse,
     ModelProviderEvalDefaults,
 )
-from services.onboarding.analysis_prompts import ONBOARDING_TOOL_READER_PROMPT_NAME
+from services.onboarding.analysis_prompts import ONBOARDING_UNDERSTAND_MORE_PROMPT_NAME
 from tests.clients.base_test_client import override_get_db_session
 from utils.constants import DEFAULT_ORG_ID, EMPTY_MODEL_NAME, EMPTY_MODEL_PROVIDER
 
@@ -50,9 +50,17 @@ EVAL_DEFAULTS = (
 )
 
 
+# What the seeded prompt below takes.
+VARIABLES = [
+    {"name": "first_shown", "value": "20 of 60 traces outlined"},
+    {"name": "first_answer", "value": "{}"},
+    {"name": "more_traces", "value": "TRACE 21"},
+]
+
+
 def _seeded() -> SeededPromptRequest:
     """A prompt as Arthur seeds it into the system task: a JSON schema, no model."""
-    return onboarding_analysis_prompts()[ONBOARDING_TOOL_READER_PROMPT_NAME]
+    return onboarding_analysis_prompts()[ONBOARDING_UNDERSTAND_MORE_PROMPT_NAME]
 
 
 @pytest.fixture
@@ -208,7 +216,7 @@ async def test_a_default_with_structured_output_gets_the_schema(
             prompt_name,
             "1",
             PromptCompletionRequest(
-                variables=[{"name": "calls", "value": "CALL v1"}],
+                variables=VARIABLES,
             ),
             org_id=DEFAULT_ORG_ID,
         )
@@ -252,7 +260,7 @@ async def test_the_default_model_gets_its_providers_reasoning_default(
             prompt_name,
             "1",
             PromptCompletionRequest(
-                variables=[{"name": "calls", "value": "CALL v1"}],
+                variables=VARIABLES,
             ),
             org_id=DEFAULT_ORG_ID,
         )
