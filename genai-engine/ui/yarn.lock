@@ -2015,9 +2015,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@rollup/rollup-linux-x64-gnu@npm:4.68.9":
-  version: 4.68.9
-  resolution: "@rollup/rollup-linux-x64-gnu@npm:4.68.9"
+"@rollup/rollup-linux-x64-gnu@npm:4.69.1":
+  version: 4.69.1
+  resolution: "@rollup/rollup-linux-x64-gnu@npm:4.69.1"
   conditions: os=linux & cpu=x64 & libc=glibc
   languageName: node
   linkType: hard
@@ -8538,6 +8538,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"tailwind-merge@npm:3.7.2":
+  version: 3.7.2
+  resolution: "tailwind-merge@npm:3.7.2"
+  checksum: 10c0/a949aea0767e6e13f2854d947c41f8a6085989d718b7e798b70029cfd9593b0223460a66489786ab93b91e6e6d69547c158ac74f08954b1d4193603d057eee2a
+  languageName: node
+  linkType: hard
+
 "tailwind-merge@npm:^3.6.0":
   version: 3.7.0
   resolution: "tailwind-merge@npm:3.7.0"
@@ -8784,7 +8791,7 @@ __metadata:
     "@mui/system": "npm:9.6.0"
     "@mui/x-charts": "npm:9.18.1"
     "@mui/x-date-pickers": "npm:9.18.0"
-    "@rollup/rollup-linux-x64-gnu": "npm:4.68.9"
+    "@rollup/rollup-linux-x64-gnu": "npm:4.69.1"
     "@tailwindcss/vite": "npm:4.3.5"
     "@tanstack/eslint-plugin-query": "npm:5.108.4"
     "@tanstack/react-form": "npm:1.33.6"
@@ -8827,7 +8834,7 @@ __metadata:
     rehype-sanitize: "npm:^6.0.0"
     remark-gfm: "npm:4.0.1"
     swagger-typescript-api: "npm:^13.12.6"
-    tailwind-merge: "npm:3.7.1"
+    tailwind-merge: "npm:3.7.2"
     tailwindcss: "npm:4.3.5"
     typescript: "npm:6.0.3"
     typescript-eslint: "npm:8.74.0"

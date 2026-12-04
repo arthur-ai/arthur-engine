@@ -9,7 +9,9 @@ and `agent_id`; `/spend/logs/v2` returns `data` / `total` / `page` / `page_size`
 (`request_id`, `call_type`, `api_key`, `startTime` as naive UTC, `model`,
 `custom_llm_provider`, `status`, `agent_id`, `mcp_namespaced_tool_name`, and
 `metadata` with `user_api_key_alias`, `user_api_key_team_alias` and
-`error_information`). Ids, aliases, addresses and key fragments are fakes of the same
+`error_information`); `/v1/mcp/server` (read from 1.109.1) returns a bare list of
+servers, each with `server_id`, `server_name`, `alias`, `url`, `updated_at` and
+`created_at` among its fields. Ids, aliases, addresses and key fragments are fakes of the same
 shape.
 """
 
@@ -33,7 +35,6 @@ from discovery.network.litellm.client import (
     SPEND_PAGE_SIZE,
     LiteLLMClient,
     LiteLLMError,
-    LiteLLMSettings,
 )
 from discovery.network.litellm.connector import (
     BATCH_SIZE,
@@ -46,6 +47,8 @@ from job_executors.discovery_scan import (
     AcceptsStopCheck,
     DiscoveryConfigurationError,
     DiscoveryErrorCode,
+    McpServerDetection,
+    McpServerRecord,
     failure_code,
 )
 
@@ -65,6 +68,8 @@ CI_TOKEN = "c" * 64
 SUPPORT_TOKEN = "d" * 64
 INVOICE_TOKEN = "e" * 64
 WRONG_KEY_TOKEN = "f" * 64
+ARGUMENT_SECRET = "ghp_argument-secret-value"
+RESULT_SECRET = "result-body-secret-value"
 
 
 def key(
@@ -104,6 +109,7 @@ def row(
     provider: str = "openai",
     call_type: str = "acompletion",
     tool: Optional[str] = None,
+    server: Optional[str] = None,
 ) -> dict[str, Any]:
     metadata: dict[str, Any] = {
         "status": status,
@@ -111,6 +117,15 @@ def row(
         "user_api_key_team_alias": "platform",
         "requester_ip_address": "10.0.0.7",
     }
+    if server is not None:
+        # `StandardLoggingMCPToolCall`, as LiteLLM 1.109.1's source defines it.
+        metadata["mcp_tool_call_metadata"] = {
+            "name": (tool or "").removeprefix(f"{server}-"),
+            "namespaced_tool_name": tool,
+            "mcp_server_name": server,
+            "arguments": {"token": ARGUMENT_SECRET},
+            "result": {"content": RESULT_SECRET},
+        }
     if error_code is not None:
         metadata["error_information"] = {
             "error_code": error_code,
@@ -254,11 +269,13 @@ class FakeSession:
         spend: Optional[list[Any]] = None,
         keys: Optional[list[Any]] = None,
         probe: Optional[list[Any]] = None,
+        servers: Optional[list[Any]] = None,
     ) -> None:
         self.routes: dict[str, list[Any]] = {
             "/user/list": probe or [FakeResponse(200, {"users": [], "total": 1})],
             "/key/list": keys or [keys_page(KEYS)],
             "/spend/logs/v2": spend or [spend_page([])],
+            "/v1/mcp/server": servers or [FakeResponse(200, [])],
         }
         self.calls: list[dict[str, Any]] = []
 
@@ -305,6 +322,11 @@ def scan(
     return [record for batch in batches for record in batch]
 
 
+def spend_call(session: FakeSession) -> dict[str, Any]:
+    [call] = [c for c in session.calls if c["path"] == "/spend/logs/v2"]
+    return call
+
+
 def by_name(records: list[Any]) -> dict[str, Any]:
     return {r.name: r for r in records}
 
@@ -331,7 +353,12 @@ def test_the_settings_never_print_the_key() -> None:
 def test_the_admin_probe_comes_first_then_the_keys_then_the_log() -> None:
     session = FakeSession()
     scan(session)
-    assert session.paths() == ["/user/list", "/key/list", "/spend/logs/v2"]
+    assert session.paths() == [
+        "/user/list",
+        "/key/list",
+        "/spend/logs/v2",
+        "/v1/mcp/server",
+    ]
     assert session.calls[0]["params"] == {"page": 1, "page_size": 1}
 
 
@@ -349,7 +376,7 @@ def test_every_call_sends_the_key_as_a_bearer_with_no_redirects_and_bounded_time
 def test_the_request_log_is_read_for_the_lookback_in_utc_oldest_first() -> None:
     session = FakeSession()
     scan(session, lookback_hours=48)
-    params = session.calls[-1]["params"]
+    params = spend_call(session)["params"]
     assert params["start_date"] == "2026-10-26 12:00:00"
     assert params["end_date"] == "2026-10-28 12:00:00"
     assert params["page_size"] == SPEND_PAGE_SIZE == 1000
@@ -360,7 +387,7 @@ def test_the_request_log_is_read_for_the_lookback_in_utc_oldest_first() -> None:
 def test_a_lookback_of_zero_reads_everything_retained() -> None:
     session = FakeSession()
     scan(session, lookback_hours=0)
-    assert session.calls[-1]["params"]["start_date"] == "1970-01-01 00:00:00"
+    assert spend_call(session)["params"]["start_date"] == "1970-01-01 00:00:00"
 
 
 def test_the_key_list_asks_for_full_objects() -> None:
@@ -564,7 +591,7 @@ def test_a_refused_request_alone_is_no_record(caplog: pytest.LogCaptureFixture) 
     assert "refused, from a key with no other request" in caplog.text
 
 
-def test_a_tool_call_counts_on_its_callers_record_and_is_never_one_of_its_own() -> None:
+def test_a_tool_call_counts_on_its_callers_record() -> None:
     rows = [
         row("r1", CI_TOKEN, "2026-10-28T10:00:00"),
         row(
@@ -575,19 +602,49 @@ def test_a_tool_call_counts_on_its_callers_record_and_is_never_one_of_its_own() 
             tool="github-get_issue",
             model="",
         ),
-        row(
-            "r3",
-            SUPPORT_TOKEN,
-            "2026-10-28T10:40:00",
-            call_type="call_mcp_tool",
-            tool="jira-search",
-            model="",
-        ),
     ]
     [ci] = scan(FakeSession(spend=[spend_page(rows)]))
     assert ci.name == "shared-ci"
     assert [t.name for t in ci.tools] == ["github-get_issue"]
     assert ci.last_seen == datetime(2026, 10, 28, 10, 30, tzinfo=timezone.utc)
+
+
+def test_a_key_that_only_calls_tools_is_a_caller() -> None:
+    """A coding agent can use the proxy for MCP alone and send its model requests to
+    the provider directly. It is a caller with tools and no models."""
+    rows = [
+        mcp_call("r1", SUPPORT_TOKEN, "2026-10-28T10:40:00", "jira", "search"),
+        mcp_call("r2", SUPPORT_TOKEN, "2026-10-28T10:45:00", "jira", "get_issue"),
+    ]
+
+    caller, jira = scan(FakeSession(spend=[spend_page(rows)]))
+
+    assert caller.external_id == f"litellm:{INSTANCE}:virtual_key:{SUPPORT_TOKEN}"
+    assert caller.name == "support-bot"
+    assert caller.creation_source.identity_basis is IdentityBasis.CREDENTIAL
+    assert caller.last_seen == datetime(2026, 10, 28, 10, 45, tzinfo=timezone.utc)
+    assert [t.name for t in caller.tools] == ["jira-get_issue", "jira-search"]
+    assert caller.llm_models is None
+    assert isinstance(jira, McpServerRecord)
+    assert jira.used_by == [caller.external_id]
+    check_batch([caller, jira], "LiteLLM")
+
+
+@pytest.mark.parametrize(
+    "only",
+    [
+        {"call_type": "call_mcp_tool", "tool": "jira-search", "status": "failure"},
+        {"call_type": "list_mcp_tools"},
+    ],
+)
+def test_a_failed_tool_call_or_a_listing_alone_is_no_caller(
+    only: dict[str, str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    rows = [row("r1", SUPPORT_TOKEN, "2026-10-28T10:40:00", model="", **only)]
+    with caplog.at_level(logging.INFO, logger=LOG.name):
+        assert scan(FakeSession(spend=[spend_page(rows)])) == []
+    assert "1 row(s) skipped: failed MCP tool calls and tool listings" in caplog.text
 
 
 def test_an_agent_to_agent_call_is_read_by_its_key_not_the_agent_it_called() -> None:
@@ -872,3 +929,375 @@ def test_the_scan_never_logs_the_key_aliases_or_error_text(
         scan(FakeSession(spend=[spend_page(HANDOFF_ROWS)]))
     for secret in (API_KEY, MASKED, CI_TOKEN, "shared-ci", "10.0.0.7", CLAIMED_AGENT):
         assert secret not in caplog.text
+
+
+# -- MCP servers -----------------------------------------------------------------------
+
+
+def mcp_call(
+    request_id: str,
+    token: str,
+    at: str,
+    server: str,
+    tool: str,
+    **kwargs: Any,
+) -> dict[str, Any]:
+    return row(
+        request_id,
+        token,
+        at,
+        call_type="call_mcp_tool",
+        tool=f"{server}-{tool}",
+        server=server,
+        model="",
+        **kwargs,
+    )
+
+
+def test_a_called_mcp_server_is_a_server_record_with_its_tools_and_callers() -> None:
+    rows = [
+        row("r1", CI_TOKEN, "2026-10-28T10:00:00", alias="shared-ci"),
+        row("r2", SUPPORT_TOKEN, "2026-10-28T10:05:00", alias="support-bot"),
+        mcp_call("r3", CI_TOKEN, "2026-10-28T10:30:00", "github", "get_issue"),
+        mcp_call("r4", SUPPORT_TOKEN, "2026-10-28T10:40:00", "github", "search"),
+        mcp_call("r5", SUPPORT_TOKEN, "2026-10-28T10:20:00", "jira", "search"),
+    ]
+
+    records = scan(FakeSession(spend=[spend_page(rows)]))
+
+    servers = [r for r in records if isinstance(r, McpServerRecord)]
+    assert len(records) - len(servers) == 2, "the two keys, and no server among them"
+    github, jira = servers
+    assert github.external_id == f"litellm:{INSTANCE}:mcp_server:github"
+    assert github.name == "github"
+    assert github.detection is McpServerDetection.CALLED
+    assert github.last_seen == datetime(2026, 10, 28, 10, 40, tzinfo=timezone.utc)
+    assert [t.name for t in github.tools] == ["github-get_issue", "github-search"]
+    assert github.used_by == [
+        f"litellm:{INSTANCE}:virtual_key:{CI_TOKEN}",
+        f"litellm:{INSTANCE}:virtual_key:{SUPPORT_TOKEN}",
+    ]
+    assert jira.used_by == [f"litellm:{INSTANCE}:virtual_key:{SUPPORT_TOKEN}"]
+    callers = {r.external_id for r in records if not isinstance(r, McpServerRecord)}
+    assert set(github.used_by) <= callers, "every caller named is a record of this scan"
+
+
+def test_a_server_called_only_by_a_key_with_no_record_is_still_reported() -> None:
+    """Every call the key made failed, so it is no caller record; the server it called
+    exists all the same."""
+    rows = [
+        mcp_call(
+            "r1",
+            SUPPORT_TOKEN,
+            "2026-10-28T10:40:00",
+            "jira",
+            "search",
+            status="failure",
+        ),
+    ]
+
+    [jira] = scan(FakeSession(spend=[spend_page(rows)]))
+
+    assert isinstance(jira, McpServerRecord)
+    assert jira.name == "jira"
+    assert jira.used_by is None
+
+
+def test_a_server_name_is_never_split_out_of_the_tool_name() -> None:
+    """`my-internal-tools-run-job` does not say where the server's name ends."""
+    rows = [
+        mcp_call("r1", CI_TOKEN, "2026-10-28T10:00:00", "my-internal-tools", "run-job"),
+    ]
+
+    _caller, server = scan(FakeSession(spend=[spend_page(rows)]))
+
+    assert server.name == "my-internal-tools"
+    assert [t.name for t in server.tools] == ["my-internal-tools-run-job"]
+
+
+def test_a_failed_tool_call_shows_the_server_but_adds_no_tool() -> None:
+    rows = [
+        mcp_call(
+            "r1",
+            CI_TOKEN,
+            "2026-10-28T10:00:00",
+            "github",
+            "delete_repo",
+            status="failure",
+        ),
+    ]
+
+    [server] = scan(FakeSession(spend=[spend_page(rows)]))
+
+    assert server.name == "github"
+    assert server.tools is None
+
+
+def test_a_tool_call_naming_no_server_is_counted_out_loud(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A proxy that does not name the server must not read as one with no servers."""
+    rows = [
+        row("r1", CI_TOKEN, "2026-10-28T10:00:00"),
+        row(
+            "r2",
+            CI_TOKEN,
+            "2026-10-28T10:30:00",
+            call_type="call_mcp_tool",
+            tool="github-get_issue",
+            model="",
+        ),
+    ]
+
+    with caplog.at_level(logging.WARNING):
+        records = scan(FakeSession(spend=[spend_page(rows)]))
+
+    assert not [r for r in records if isinstance(r, McpServerRecord)]
+    assert "1 MCP tool call(s) named no server" in caplog.text
+
+
+def test_listing_tools_names_no_server_and_is_not_a_warning(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A live proxy (1.111.1) logs `list_mcp_tools` with no server: the list spans every
+    server the key may use. That is not a tool call whose server went unreported."""
+    rows = [
+        row("r1", CI_TOKEN, "2026-10-28T10:00:00"),
+        row(
+            "r2",
+            CI_TOKEN,
+            "2026-10-28T10:30:00",
+            call_type="list_mcp_tools",
+            model="",
+        ),
+    ]
+
+    with caplog.at_level(logging.WARNING):
+        records = scan(FakeSession(spend=[spend_page(rows)]))
+
+    assert not [r for r in records if isinstance(r, McpServerRecord)]
+    assert "named no server" not in caplog.text
+
+
+def test_a_failed_tool_call_naming_no_server_is_not_a_warning(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A call to a tool that does not exist fails before the proxy picks a server."""
+    rows = [
+        row("r1", CI_TOKEN, "2026-10-28T10:00:00"),
+        row(
+            "r2",
+            CI_TOKEN,
+            "2026-10-28T10:30:00",
+            call_type="call_mcp_tool",
+            tool="github-no_such_tool",
+            model="",
+            status="failure",
+        ),
+    ]
+
+    with caplog.at_level(logging.WARNING):
+        records = scan(FakeSession(spend=[spend_page(rows)]))
+
+    assert not [r for r in records if isinstance(r, McpServerRecord)]
+    assert "named no server" not in caplog.text
+
+
+def test_a_tool_calls_arguments_and_result_are_never_read() -> None:
+    rows = [
+        row("r1", CI_TOKEN, "2026-10-28T10:00:00"),
+        mcp_call("r2", CI_TOKEN, "2026-10-28T10:30:00", "github", "get_issue"),
+    ]
+
+    records = scan(FakeSession(spend=[spend_page(rows)]))
+
+    dumped = "".join(r.model_dump_json() for r in records)
+    assert ARGUMENT_SECRET not in dumped and RESULT_SECRET not in dumped
+
+
+def test_server_records_pass_the_output_contract_check() -> None:
+    rows = [mcp_call("r1", CI_TOKEN, "2026-10-28T10:00:00", "github", "get_issue")]
+
+    check_batch(scan(FakeSession(spend=[spend_page(rows)])), "LiteLLM")
+
+
+# -- registered MCP servers --------------------------------------------------------------
+
+URL_SECRET = "https://mcp.example.com/sse?token=url-secret-value"
+
+
+def registered(
+    name: Optional[str],
+    updated: Optional[str] = "2026-10-20T09:00:00",
+    **over: Any,
+) -> dict[str, Any]:
+    """A server as `/v1/mcp/server` lists it to a key that is not a full admin's."""
+    body: dict[str, Any] = {
+        "server_id": f"id-{name}",
+        "server_name": name,
+        "alias": None,
+        "url": URL_SECRET,
+        "transport": "sse",
+        "created_at": "2026-10-01T09:00:00",
+        "updated_at": updated,
+        "status": "unknown",
+    }
+    body.update(over)
+    return body
+
+
+def test_a_registered_server_nothing_called_is_a_registered_record() -> None:
+    session = FakeSession(servers=[FakeResponse(200, [registered("jira")])])
+
+    [server] = scan(session)
+
+    assert isinstance(server, McpServerRecord)
+    assert server.external_id == f"litellm:{INSTANCE}:mcp_server:jira"
+    assert server.name == "jira"
+    assert server.detection is McpServerDetection.REGISTERED
+    assert server.last_seen == datetime(2026, 10, 20, 9, 0, tzinfo=timezone.utc)
+    assert server.used_by is None and server.tools is None
+    assert session.calls[-1]["params"] == {}
+    check_batch([server], "Source config 'LiteLLM prod' (litellm)")
+
+
+def test_a_server_both_registered_and_called_is_one_called_record() -> None:
+    rows = [
+        row("r1", CI_TOKEN, "2026-10-28T10:00:00", alias="shared-ci"),
+        mcp_call("r2", CI_TOKEN, "2026-10-28T10:01:00", "github", "get_issue"),
+    ]
+    session = FakeSession(
+        spend=[spend_page(rows)],
+        servers=[FakeResponse(200, [registered("github"), registered("jira")])],
+    )
+
+    servers = [r for r in scan(session) if isinstance(r, McpServerRecord)]
+
+    assert [(s.name, s.detection) for s in servers] == [
+        ("github", McpServerDetection.CALLED),
+        ("jira", McpServerDetection.REGISTERED),
+    ]
+    assert len({s.external_id for s in servers}) == 2
+
+
+def test_a_server_whose_log_name_differs_from_its_server_name_is_reported_once() -> (
+    None
+):
+    """The proxy logs a call under `mcp_info.server_name`, which a create request sets
+    apart from `server_name`. Read the other way round, one server was two records."""
+    rows = [mcp_call("r1", CI_TOKEN, "2026-10-28T10:01:00", "github-prod", "get_issue")]
+    listed = [
+        registered("github", mcp_info={"server_name": "github-prod"}),
+        registered("jira", mcp_info={"server_name": " "}),
+        registered("slack", mcp_info="not a mapping"),
+    ]
+    session = FakeSession(
+        spend=[spend_page(rows)],
+        servers=[FakeResponse(200, listed)],
+    )
+
+    servers = [r for r in scan(session) if isinstance(r, McpServerRecord)]
+
+    assert [(s.name, s.detection) for s in servers] == [
+        ("github-prod", McpServerDetection.CALLED),
+        ("jira", McpServerDetection.REGISTERED),
+        ("slack", McpServerDetection.REGISTERED),
+    ]
+
+
+def test_a_registered_server_is_named_by_its_alias_then_its_id_and_listed_once() -> (
+    None
+):
+    listed = [
+        registered(None, alias="aliased"),
+        registered(None, server_id="srv-123"),
+        registered("twice"),
+        registered("twice"),
+        "not a server",
+    ]
+    session = FakeSession(servers=[FakeResponse(200, listed)])
+
+    assert sorted(r.name for r in scan(session)) == ["aliased", "srv-123", "twice"]
+
+
+def test_a_server_never_edited_is_dated_by_its_creation() -> None:
+    session = FakeSession(servers=[FakeResponse(200, [registered("jira", None)])])
+    [server] = scan(session)
+    assert server.last_seen == datetime(2026, 10, 1, 9, 0, tzinfo=timezone.utc)
+
+
+def test_a_registered_server_without_a_date_is_dated_by_the_scan(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The proxy lists a server from its config file with no `created_at` or
+    `updated_at`. It is registered all the same."""
+    listed = [registered("from-config", None, created_at=None), registered("jira")]
+    session = FakeSession(servers=[FakeResponse(200, listed)])
+    with caplog.at_level(logging.INFO, logger=LOG.name):
+        from_config, jira = scan(session)
+    assert from_config.name == "from-config"
+    assert from_config.detection is McpServerDetection.REGISTERED
+    assert from_config.last_seen == datetime(2026, 10, 28, 12, 0, tzinfo=timezone.utc)
+    assert jira.last_seen == datetime(2026, 10, 20, 9, 0, tzinfo=timezone.utc)
+    assert "2 more registered" in caplog.text
+    assert "gave no time for 1 of those registered MCP server(s)" in caplog.text
+    check_batch([from_config, jira], "LiteLLM")
+
+
+@pytest.mark.parametrize("status", [401, 403, 404])
+def test_a_server_list_the_proxy_does_not_answer_warns_and_keeps_called_servers(
+    status: int,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    rows = [mcp_call("r1", CI_TOKEN, "2026-10-28T10:01:00", "github", "get_issue")]
+    session = FakeSession(
+        spend=[spend_page(rows)],
+        servers=[FakeResponse(status, {"error": {"message": f"Received={MASKED}"}})],
+    )
+    with caplog.at_level(logging.WARNING, logger=LOG.name):
+        _caller, server = scan(session)
+    assert server.detection is McpServerDetection.CALLED
+    assert f"did not answer the MCP server list (HTTP {status})" in caplog.text
+    assert MASKED not in caplog.text
+
+
+def test_a_server_list_that_is_not_a_list_is_the_vendors_error() -> None:
+    session = FakeSession(servers=[FakeResponse(200, {"servers": []})])
+    with pytest.raises(LiteLLMError) as raised:
+        scan(session)
+    assert failure_code(raised.value) is DiscoveryErrorCode.PROVIDER_ERROR
+
+
+def test_a_server_list_that_fails_ends_the_scan_after_the_log_is_published(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The server list is read last. Its failure must not cost the callers and the
+    called servers the request log already gave."""
+    rows = [
+        row("r1", CI_TOKEN, "2026-10-28T10:00:00"),
+        mcp_call("r2", CI_TOKEN, "2026-10-28T10:01:00", "github", "get_issue"),
+    ]
+    session = FakeSession(
+        spend=[spend_page(rows)],
+        servers=[FakeResponse(200, {"servers": []})],
+    )
+    batches = connector(session, max_rows=2).scan(config(), 24, CREDS, FIELDS, LOG)
+
+    with caplog.at_level(logging.WARNING, logger=LOG.name):
+        caller, github = next(batches)
+        assert "2-row cap" in caplog.text
+    assert caller.name == "shared-ci"
+    assert github.detection is McpServerDetection.CALLED
+    with pytest.raises(LiteLLMError) as raised:
+        next(batches)
+    assert failure_code(raised.value) is DiscoveryErrorCode.PROVIDER_ERROR
+
+
+def test_a_registered_servers_url_is_never_read(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    session = FakeSession(servers=[FakeResponse(200, [registered("jira")])])
+    with caplog.at_level(logging.DEBUG):
+        [server] = scan(session)
+    assert "url-secret-value" not in server.model_dump_json()
+    assert "url-secret-value" not in caplog.text
