@@ -473,8 +473,25 @@ def test_a_run_that_fails_uploads_a_failed_result_and_fails() -> None:
     assert result.error.message == "The analysis failed (RuntimeError)."
 
 
-def test_a_provider_project_is_not_read_yet() -> None:
+def test_a_provider_project_is_read_by_the_field_its_connector_names() -> None:
     run = _Run([])
+    run.connector.provider_project_field = "agent_name"
+    spec = OnboardingAnalysisJobSpec(
+        connector_id="connector-1",
+        address=OnboardingAddress(provider_project="order_helper"),
+    )
+
+    run.executor.execute(run.job_id, "run-1", spec)
+
+    dataset, *_ = run.connector.read_with_total_count.call_args.args
+    assert {f.key: f.value for f in dataset.dataset_locator.fields} == {
+        "agent_name": "order_helper",
+    }
+
+
+def test_a_provider_project_is_not_read_through_a_connector_without_one() -> None:
+    run = _Run([])
+    run.connector.provider_project_field = None
     spec = OnboardingAnalysisJobSpec(
         connector_id="connector-1",
         address=OnboardingAddress(provider_project="phoenix-project"),
