@@ -17,7 +17,7 @@ from dotenv import load_dotenv
 from fastapi import Depends, HTTPException, Query, Request
 from psycopg2 import OperationalError as Psycopg2OperationalError
 from sqlalchemy import create_engine
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import URL, Engine
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -72,6 +72,7 @@ from utils.model_load import (
     TOXICITY_TOKENIZER,
     USE_PII_MODEL_V2,
 )
+from utils.rds_iam_auth import use_rds_iam_auth
 from utils.utils import (
     get_auth_metadata_uri,
     get_env_var,
@@ -119,6 +120,9 @@ def get_db_engine(db_config: DatabaseConfig | None = None) -> Engine:
         engine = create_engine(
             **db_config.get_connection_params(),
         )
+        # under IAM auth the URL has no password; each connection signs in with a fresh token
+        if db_config.POSTGRES_IAM_AUTH_ENABLED and not db_config.TEST_DATABASE:
+            use_rds_iam_auth(engine)
         SINGLETON_DB_ENGINE = engine
         if db_config.TEST_DATABASE:
             logger.info("Using in memory DB..")
@@ -139,11 +143,20 @@ def get_db_session() -> Generator[Session, None, None]:
     try:
         session = session_maker()
         yield session
-    except (OperationalError, Psycopg2OperationalError) as e:
-        logger.error(f"Error connecting to database: {db_config.url}")
+    except (OperationalError, Psycopg2OperationalError):
+        # Name the database by driver, host, port and name only. The connection URL carries
+        # the credentials, so it must never reach a log line or a response.
+        url = db_config.url
+        target = URL.create(
+            url.drivername,
+            host=url.host,
+            port=url.port,
+            database=url.database,
+        )
+        logger.error(f"Error connecting to database: {target}")
         raise HTTPException(
             status_code=500,
-            detail=f"Error connecting to database: {db_config.url}",
+            detail="Error connecting to database",
         ) from None
     finally:
         if session:

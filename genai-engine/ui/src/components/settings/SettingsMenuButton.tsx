@@ -2,7 +2,7 @@ import AppsOutlined from "@mui/icons-material/AppsOutlined";
 import KeyOutlined from "@mui/icons-material/KeyOutlined";
 import LogoutOutlined from "@mui/icons-material/LogoutOutlined";
 import SettingsIcon from "@mui/icons-material/Settings";
-import { Box, Divider, IconButton, ListItemIcon, ListItemText, Menu, MenuItem } from "@mui/material";
+import { Badge, Box, Divider, IconButton, ListItemIcon, ListItemText, Menu, MenuItem } from "@mui/material";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
 import { useSnackbar } from "notistack";
@@ -12,12 +12,15 @@ import { useNavigate } from "react-router";
 import { ThemeToggle } from "../common/ThemeToggle";
 
 import { useDefaultModelProvider } from "@/components/model-providers/hooks/useDefaultModelProvider";
+import { useCanChangeCostCurrency, useCurrencyRateNeedsAttention } from "@/components/settings/costCurrency";
 import { UserSettingsModal } from "@/components/UserSettingsModal";
 import type { UserSettings } from "@/components/UserSettingsModal/types";
 import { useAuth } from "@/contexts/AuthContext";
-import { useDisplaySettings } from "@/contexts/DisplaySettingsContext";
+import { DISPLAY_SETTINGS_QUERY_KEY, useDisplaySettings } from "@/contexts/DisplaySettingsContext";
 import { useApi } from "@/hooks/useApi";
 import { useApplicationConfiguration } from "@/hooks/useApplicationConfiguration";
+import type { ApplicationConfigurationUpdateRequest } from "@/lib/api-client/api-client";
+import { track } from "@/services/analytics";
 
 const CHATBOT_CONFIG_QUERY_KEY = ["getChatbotConfigApiV1ChatbotConfigGet"] as const;
 
@@ -26,7 +29,20 @@ export const SettingsMenuButton: React.FC = () => {
   const api = useApi();
   const queryClient = useQueryClient();
   const { logout, isTenant } = useAuth();
-  const { timezone, use24Hour, setTimezone, setUse24Hour, serverChatbotEnabled, enableChatbot, setEnableChatbot } = useDisplaySettings();
+  const {
+    timezone,
+    use24Hour,
+    setTimezone,
+    setUse24Hour,
+    serverChatbotEnabled,
+    enableChatbot,
+    setEnableChatbot,
+    defaultCurrency,
+    rateStatus,
+    rateUpdatedAt,
+  } = useDisplaySettings();
+  const canChangeCostCurrency = useCanChangeCostCurrency();
+  const rateNeedsAttention = useCurrencyRateNeedsAttention();
   const {
     data: appConfig,
     isLoading: isLoadingAppConfig,
@@ -39,6 +55,16 @@ export const SettingsMenuButton: React.FC = () => {
   const [isSavingSettings, setIsSavingSettings] = useState(false);
 
   const isMenuOpen = Boolean(menuAnchorEl);
+  const hasAppConfig = !appConfigError && !!appConfig;
+  const costCurrency = hasAppConfig
+    ? {
+        savedCurrency: defaultCurrency,
+        currencies: appConfig.supported_currencies,
+        canChange: canChangeCostCurrency,
+        rateStatus,
+        rateUpdatedAt,
+      }
+    : undefined;
 
   // eslint-disable-next-line @tanstack/query/exhaustive-deps
   const chatbotConfigQuery = useQuery({
@@ -87,12 +113,19 @@ export const SettingsMenuButton: React.FC = () => {
         }
       }
 
-      if (settings.traceRetentionDays !== undefined || settings.insightsGenerationEnabled !== undefined) {
+      const configUpdate: ApplicationConfigurationUpdateRequest = {
+        ...(settings.traceRetentionDays !== undefined && { trace_retention_days: settings.traceRetentionDays }),
+        ...(settings.defaultCurrency !== undefined && { default_currency: settings.defaultCurrency }),
+      };
+      const hasConfigUpdate = Object.keys(configUpdate).length > 0;
+
+      if (hasConfigUpdate) {
         try {
-          await updateConfiguration({
-            trace_retention_days: settings.traceRetentionDays,
-            insights_generation_enabled: settings.insightsGenerationEnabled,
-          });
+          await updateConfiguration(configUpdate);
+          if (settings.defaultCurrency !== undefined) {
+            track("settings/cost_currency_changed", { currency: settings.defaultCurrency });
+            await queryClient.invalidateQueries({ queryKey: DISPLAY_SETTINGS_QUERY_KEY });
+          }
           enqueueSnackbar("Application configuration updated", { variant: "success" });
         } catch (err) {
           const message = err instanceof Error ? err.message : "Failed to update configuration";
@@ -121,7 +154,9 @@ export const SettingsMenuButton: React.FC = () => {
           height: "40px",
         }}
       >
-        <SettingsIcon />
+        <Badge variant="dot" color="warning" invisible={!rateNeedsAttention} data-testid="settings-rate-warning">
+          <SettingsIcon />
+        </Badge>
       </IconButton>
       <Menu
         anchorEl={menuAnchorEl}
@@ -137,7 +172,9 @@ export const SettingsMenuButton: React.FC = () => {
           }}
         >
           <ListItemIcon>
-            <SettingsIcon />
+            <Badge variant="dot" color="warning" invisible={!rateNeedsAttention}>
+              <SettingsIcon />
+            </Badge>
           </ListItemIcon>
           <ListItemText>Settings</ListItemText>
         </MenuItem>
@@ -196,12 +233,11 @@ export const SettingsMenuButton: React.FC = () => {
           navigate("/settings/model-providers");
         }}
         availableEndpoints={availableEndpoints}
-        traceRetentionEnabled={!appConfigError && !!appConfig}
+        traceRetentionEnabled={hasAppConfig}
+        costCurrency={costCurrency}
         initialTraceRetentionDays={appConfig?.trace_retention_days}
         allowedTraceRetentionDays={appConfig?.allowed_trace_retention_days}
         isLoadingTraceRetention={isLoadingAppConfig}
-        insightsGenerationAvailable={!appConfigError && !!appConfig}
-        initialInsightsGenerationEnabled={appConfig?.insights_generation_enabled ?? false}
         isSaving={isSavingSettings}
         onSave={handleSettingsSave}
       />

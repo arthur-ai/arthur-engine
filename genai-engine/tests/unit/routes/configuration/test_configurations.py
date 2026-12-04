@@ -4,10 +4,14 @@ from unittest.mock import patch
 
 import pytest
 
+from db_models.configuration_models import DatabaseApplicationConfiguration
+from schemas.enums import ApplicationConfigurations
 from tests.clients.base_test_client import (
     MASTER_KEY_AUTHORIZED_HEADERS,
     GenaiEngineTestClientBase,
+    override_get_db_session,
 )
+from tests.unit.currency_settings import make_currency_config
 from utils import utils
 
 
@@ -117,48 +121,6 @@ def test_trace_retention_days_config(client: GenaiEngineTestClientBase):
 
 
 @pytest.mark.unit_tests
-def test_insights_generation_enabled_config(client: GenaiEngineTestClientBase):
-    """Insights generation is off until an admin turns it on, and other updates leave it alone."""
-    headers = {"Authorization": "Bearer admin_0"}
-    configs = client.get_configs(headers=headers).json()
-    assert configs["insights_generation_enabled"] is False
-    prior_retention = configs["trace_retention_days"]
-    other_retention = 30 if prior_retention != 30 else 14
-
-    try:
-        update_resp = client.update_configs(
-            {"insights_generation_enabled": True},
-            headers=headers,
-        )
-        assert update_resp.status_code == 200
-        assert update_resp.json()["insights_generation_enabled"] is True
-
-        retention_resp = client.update_configs(
-            {"trace_retention_days": other_retention},
-            headers=headers,
-        )
-        assert retention_resp.status_code == 200
-        assert (
-            client.get_configs(headers=headers).json()["insights_generation_enabled"]
-            is True
-        )
-
-        update_resp = client.update_configs(
-            {"insights_generation_enabled": False},
-            headers=headers,
-        )
-        assert update_resp.json()["insights_generation_enabled"] is False
-    finally:
-        client.update_configs(
-            {
-                "insights_generation_enabled": False,
-                "trace_retention_days": prior_retention,
-            },
-            headers=headers,
-        )
-
-
-@pytest.mark.unit_tests
 def test_version_read_env_var_not_present():
     version = utils.get_genai_engine_version()
     semver_regex = r"^\d+\.\d+\.\d+$"
@@ -210,3 +172,78 @@ def test_display_settings_scope_url_non_https_rejected(
         response = client.base_client.get("/api/v2/display-settings")
     assert response.status_code == 200
     assert response.json()["scope_url"] is None
+
+
+@pytest.mark.unit_tests
+def test_display_settings_usd_needs_no_rate(client: GenaiEngineTestClientBase):
+    """USD costs are shown as they are, so the rate is 1 with no fetch time."""
+    with patch(
+        "routers.v2.system_management_routes.get_display_currency",
+        return_value="USD",
+    ):
+        response = client.base_client.get("/api/v2/display-settings")
+    assert response.status_code == 200
+    assert response.json()["default_currency"] == "USD"
+    assert response.json()["usd_exchange_rate"] == 1.0
+    assert response.json()["exchange_rate_updated_at"] is None
+    assert response.json()["rate_status"] == "not_needed"
+
+
+def _forget_default_currency() -> None:
+    """Remove the saved currency, so the engine falls back to its env default again."""
+    db_session = override_get_db_session()
+    db_session.query(DatabaseApplicationConfiguration).filter(
+        DatabaseApplicationConfiguration.name
+        == ApplicationConfigurations.DEFAULT_CURRENCY
+    ).delete()
+    db_session.commit()
+
+
+@pytest.mark.unit_tests
+def test_default_currency_accepts_only_supported_currencies(
+    client: GenaiEngineTestClientBase,
+):
+    headers = {"Authorization": "Bearer admin_0"}
+    unconfigured = make_currency_config()
+    try:
+        with (
+            patch("routers.v2.system_management_routes.currency_config", unconfigured),
+            patch("schemas.internal_schemas.currency_config", unconfigured),
+        ):
+            rejected = client.update_configs(
+                {"default_currency": "XYZ"}, headers=headers
+            )
+            saved = client.update_configs({"default_currency": "EUR"}, headers=headers)
+            config = client.get_configs(headers=headers).json()
+
+        assert rejected.status_code == 400
+        assert saved.status_code == 200
+        assert config["default_currency"] == "EUR"
+        assert "EUR" in config["supported_currencies"]
+    finally:
+        _forget_default_currency()
+
+
+@pytest.mark.unit_tests
+def test_default_currency_follows_the_currencies_the_engine_offers(
+    client: GenaiEngineTestClientBase,
+):
+    """CURRENCY_SUPPORTED_CURRENCIES limits what admins can pick, not only what is fetched."""
+    headers = {"Authorization": "Bearer admin_0"}
+    config = make_currency_config(SUPPORTED_CURRENCIES=["EUR"])
+    try:
+        with (
+            patch("routers.v2.system_management_routes.currency_config", config),
+            patch("schemas.internal_schemas.currency_config", config),
+        ):
+            offered = client.get_configs(headers=headers).json()["supported_currencies"]
+            rejected = client.update_configs(
+                {"default_currency": "JPY"}, headers=headers
+            )
+            saved = client.update_configs({"default_currency": "EUR"}, headers=headers)
+
+        assert offered == ["USD", "EUR"]
+        assert rejected.status_code == 400
+        assert saved.status_code == 200
+    finally:
+        _forget_default_currency()

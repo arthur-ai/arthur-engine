@@ -22,7 +22,10 @@ import Typography from "@mui/material/Typography";
 import React, { useEffect, useState } from "react";
 
 import { DEFAULT_TIMEZONE_OPTIONS } from "./constants";
+import { CostCurrencyField } from "./CostCurrencyField";
 import type { UserSettingsModalProps } from "./types";
+
+import type { SupportedCurrency } from "@/lib/api-client/api-client";
 
 const METHOD_COLORS: Record<string, string> = {
   GET: "info.main",
@@ -73,8 +76,7 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
   initialTraceRetentionDays,
   allowedTraceRetentionDays = NO_RETENTION_DAYS,
   isLoadingTraceRetention = false,
-  insightsGenerationAvailable = false,
-  initialInsightsGenerationEnabled = false,
+  costCurrency,
   isTenant = false,
   title = "Settings",
   saveLabel = "Save",
@@ -93,7 +95,8 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
   const [blacklistSearch, setBlacklistSearch] = useState("");
   const retentionDefault = initialTraceRetentionDays ?? allowedTraceRetentionDays[0];
   const [traceRetentionDays, setTraceRetentionDays] = useState<number | undefined>(retentionDefault);
-  const [insightsGenerationEnabled, setInsightsGenerationEnabled] = useState<boolean>(initialInsightsGenerationEnabled);
+  // Only what the user picked in this session; the field shows the saved currency until then.
+  const [pickedCurrency, setPickedCurrency] = useState<SupportedCurrency>();
 
   useEffect(() => {
     if (open) {
@@ -103,7 +106,6 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
       setBlacklistEndpoints(initialSettings?.blacklistEndpoints ?? []);
       setBlacklistSearch("");
       setTraceRetentionDays(initialTraceRetentionDays ?? allowedTraceRetentionDays[0]);
-      setInsightsGenerationEnabled(initialInsightsGenerationEnabled);
     }
   }, [
     open,
@@ -113,7 +115,6 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
     initialSettings?.blacklistEndpoints,
     initialTraceRetentionDays,
     allowedTraceRetentionDays,
-    initialInsightsGenerationEnabled,
   ]);
 
   const options = timezoneOptions.length > 0 ? timezoneOptions : DEFAULT_TIMEZONE_OPTIONS;
@@ -132,9 +133,9 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
       timezone: value,
       use24Hour,
       traceRetentionDays: traceRetentionDays !== initialTraceRetentionDays ? traceRetentionDays : undefined,
+      defaultCurrency: pickedCurrency !== costCurrency?.savedCurrency ? pickedCurrency : undefined,
       enableChatbot,
       blacklistEndpoints,
-      insightsGenerationEnabled: insightsGenerationEnabled !== initialInsightsGenerationEnabled ? insightsGenerationEnabled : undefined,
     });
   };
 
@@ -146,7 +147,15 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
   const cancelDisabled = isSaving;
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth aria-labelledby={TITLE_ID} aria-describedby={DESCRIPTION_ID}>
+    <Dialog
+      open={open}
+      onClose={onClose}
+      maxWidth="sm"
+      fullWidth
+      aria-labelledby={TITLE_ID}
+      aria-describedby={DESCRIPTION_ID}
+      slotProps={{ transition: { onEnter: () => setPickedCurrency(undefined) } }}
+    >
       <DialogTitle id={TITLE_ID}>{title}</DialogTitle>
       <DialogContent id={DESCRIPTION_ID}>
         {isLoading && (
@@ -202,10 +211,18 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
                 Traces older than this many days are automatically deleted.
               </Typography>
             </FormControl>
+            {costCurrency && (
+              <CostCurrencyField
+                {...costCurrency}
+                value={pickedCurrency ?? costCurrency.savedCurrency}
+                onChange={setPickedCurrency}
+                disabled={isLoading || isLoadingTraceRetention || isSaving}
+              />
+            )}
           </>
         )}
 
-        {!isTenant && (chatbotEnabled || insightsGenerationAvailable) && (
+        {!isTenant && (
           <>
             <Divider sx={{ my: 2 }} />
             <Typography
@@ -252,23 +269,6 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
                 control={<Switch checked={enableChatbot} onChange={(e) => setEnableChatbot(e.target.checked)} disabled={isLoading} />}
                 label="Enable AI Assistant"
               />
-            )}
-            {insightsGenerationAvailable && (
-              <Box sx={{ mt: 1 }}>
-                <FormControlLabel
-                  control={
-                    <Switch
-                      checked={insightsGenerationEnabled}
-                      onChange={(e) => setInsightsGenerationEnabled(e.target.checked)}
-                      disabled={isLoading || isLoadingTraceRetention}
-                    />
-                  }
-                  label="Generate insights"
-                />
-                <Typography variant="caption" sx={{ display: "block", color: "text.secondary" }}>
-                  For everyone on this instance, using the default model. Used by onboarding insights (coming soon).
-                </Typography>
-              </Box>
             )}
             {chatbotEnabled && availableEndpoints.length > 0 && (
               <Box sx={{ mt: 2 }}>

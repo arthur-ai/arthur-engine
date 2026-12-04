@@ -106,7 +106,7 @@ export interface AgenticAnnotationResponse {
   continuous_eval_name?: string | null;
   /**
    * Cost
-   * Cost of the continuous eval run
+   * Estimated cost of the continuous eval run, in USD
    */
   cost?: number | null;
   /**
@@ -804,8 +804,11 @@ export interface AgenticPromptVersionResponse {
    * Model name chosen for this version of the llm eval. None for ML evals.
    */
   model_name?: string | null;
-  /** Model provider chosen for this version of the llm eval. None for ML evals. */
-  model_provider?: ModelProvider | null;
+  /**
+   * Agentic Prompt Version Model Provider
+   * Model provider chosen for this version of the prompt. 'empty' means no model was chosen and the default model is used.
+   */
+  model_provider?: ModelProvider | "empty" | null;
   /**
    * Num Messages
    * Number of messages in the prompt
@@ -1104,14 +1107,13 @@ export interface ApplicationConfigurationResponse {
   /** Default Currency */
   default_currency?: string | null;
   document_storage_configuration?: DocumentStorageConfigurationResponse | null;
-  /**
-   * Insights Generation Enabled
-   * Whether insights are generated for this instance. Off by default. Insights run on the default model provider.
-   * @default false
-   */
-  insights_generation_enabled?: boolean;
   /** Max Llm Rules Per Task Count */
   max_llm_rules_per_task_count: number;
+  /**
+   * Supported Currencies
+   * The codes default_currency accepts on this engine.
+   */
+  supported_currencies: SupportedCurrency[];
   /** Trace Retention Days */
   trace_retention_days: number;
 }
@@ -1120,14 +1122,8 @@ export interface ApplicationConfigurationResponse {
 export interface ApplicationConfigurationUpdateRequest {
   /** Chat Task Id */
   chat_task_id?: string | null;
-  /** Default Currency */
-  default_currency?: string | null;
+  default_currency?: SupportedCurrency | null;
   document_storage_configuration?: DocumentStorageConfigurationUpdateRequest | null;
-  /**
-   * Insights Generation Enabled
-   * Turns insights generation on or off for the whole instance. Insights run on the default model provider.
-   */
-  insights_generation_enabled?: boolean | null;
   /** Max Llm Rules Per Task Count */
   max_llm_rules_per_task_count?: number | null;
   /** Trace Retention Days */
@@ -2744,8 +2740,23 @@ export interface DisplaySettingsResponse {
    * @default "USD"
    */
   default_currency?: string;
+  /**
+   * Exchange Rate Updated At
+   * When usd_exchange_rate was fetched. None for USD, which needs no rate, and for a rate the deployment sets.
+   */
+  exchange_rate_updated_at?: string | null;
+  /**
+   * Where usd_exchange_rate came from: not_needed for USD, configured when the deployment sets it, current or stale when fetched (stale while fetches fail or once it is a day old), unavailable when there is none.
+   * @default "not_needed"
+   */
+  rate_status?: RateStatus;
   /** Scope Url */
   scope_url?: string | null;
+  /**
+   * Usd Exchange Rate
+   * Units of default_currency one USD buys. Multiply the USD costs in API responses by it to show them in default_currency. None when no rate is available; show costs in USD then.
+   */
+  usd_exchange_rate?: number | null;
 }
 
 /** DocumentStorageConfigurationResponse */
@@ -7141,7 +7152,7 @@ export interface NestedSpanWithMetricsResponse {
   children?: NestedSpanWithMetricsResponse[];
   /**
    * Completion Token Cost
-   * Cost of completion tokens in USD
+   * Estimated cost of completion tokens, in USD
    */
   completion_token_cost?: number | null;
   /**
@@ -7181,7 +7192,7 @@ export interface NestedSpanWithMetricsResponse {
   parent_span_id?: string | null;
   /**
    * Prompt Token Cost
-   * Cost of prompt tokens in USD
+   * Estimated cost of prompt tokens, in USD
    */
   prompt_token_cost?: number | null;
   /**
@@ -7213,7 +7224,7 @@ export interface NestedSpanWithMetricsResponse {
   task_id?: string | null;
   /**
    * Total Token Cost
-   * Total cost in USD
+   * Estimated total cost, in USD
    */
   total_token_cost?: number | null;
   /**
@@ -7223,6 +7234,11 @@ export interface NestedSpanWithMetricsResponse {
   total_token_count?: number | null;
   /** Trace Id */
   trace_id: string;
+  /**
+   * Unpriced Span Count
+   * Number of LLM spans whose cost couldn't be estimated because their model's pricing is unknown. Their cost is left out of the cost fields. None when not reported.
+   */
+  unpriced_span_count?: number | null;
   /**
    * Updated At
    * @format date-time
@@ -10328,6 +10344,12 @@ export interface RagVectorSimilarityTextSearchSettingRequest {
   settings: WeaviateVectorSimilarityTextSearchSettingsRequest;
 }
 
+/**
+ * RateStatus
+ * Where the exchange rate for a display currency came from, and whether it is current.
+ */
+export type RateStatus = "not_needed" | "configured" | "current" | "stale" | "unavailable";
+
 /** ReasoningEffortEnum */
 export type ReasoningEffortEnum = "none" | "minimal" | "low" | "medium" | "high" | "default";
 
@@ -10883,7 +10905,9 @@ export interface SessionListResponse {
   count: number;
   /**
    * Display Currency
-   * Currency code for cost fields
+   * Always USD: cost fields are in USD. To show costs in the configured currency, convert them with the rate from /api/v2/display-settings.
+   * @deprecated
+   * @default "USD"
    */
   display_currency?: string | null;
   /**
@@ -10900,7 +10924,7 @@ export interface SessionListResponse {
 export interface SessionMetadataResponse {
   /**
    * Completion Token Cost
-   * Cost of completion tokens in USD
+   * Estimated cost of completion tokens, in USD
    */
   completion_token_cost?: number | null;
   /**
@@ -10927,7 +10951,7 @@ export interface SessionMetadataResponse {
   latest_end_time: string;
   /**
    * Prompt Token Cost
-   * Cost of prompt tokens in USD
+   * Estimated cost of prompt tokens, in USD
    */
   prompt_token_cost?: number | null;
   /**
@@ -10952,7 +10976,7 @@ export interface SessionMetadataResponse {
   task_id: string;
   /**
    * Total Token Cost
-   * Total cost in USD
+   * Estimated total cost, in USD
    */
   total_token_cost?: number | null;
   /**
@@ -10970,6 +10994,11 @@ export interface SessionMetadataResponse {
    * List of trace IDs in this session
    */
   trace_ids: string[];
+  /**
+   * Unpriced Span Count
+   * Number of LLM spans whose cost couldn't be estimated because their model's pricing is unknown. Their cost is left out of the cost fields. None when not reported.
+   */
+  unpriced_span_count?: number | null;
   /**
    * User Id
    * User ID if available
@@ -10989,7 +11018,9 @@ export interface SessionTracesResponse {
   count: number;
   /**
    * Display Currency
-   * Currency code for cost fields
+   * Always USD: cost fields are in USD. To show costs in the configured currency, convert them with the rate from /api/v2/display-settings.
+   * @deprecated
+   * @default "USD"
    */
   display_currency?: string | null;
   /**
@@ -11071,7 +11102,9 @@ export interface SpanListResponse {
   count: number;
   /**
    * Display Currency
-   * Currency code for cost fields
+   * Always USD: cost fields are in USD. To show costs in the configured currency, convert them with the rate from /api/v2/display-settings.
+   * @deprecated
+   * @default "USD"
    */
   display_currency?: string | null;
   /**
@@ -11088,7 +11121,7 @@ export interface SpanListResponse {
 export interface SpanMetadataResponse {
   /**
    * Completion Token Cost
-   * Cost of completion tokens in USD
+   * Estimated cost of completion tokens, in USD
    */
   completion_token_cost?: number | null;
   /**
@@ -11135,7 +11168,7 @@ export interface SpanMetadataResponse {
   parent_span_id?: string | null;
   /**
    * Prompt Token Cost
-   * Cost of prompt tokens in USD
+   * Estimated cost of prompt tokens, in USD
    */
   prompt_token_cost?: number | null;
   /**
@@ -11181,7 +11214,7 @@ export interface SpanMetadataResponse {
   task_id?: string | null;
   /**
    * Total Token Cost
-   * Total cost in USD
+   * Estimated total cost, in USD
    */
   total_token_cost?: number | null;
   /**
@@ -11194,6 +11227,11 @@ export interface SpanMetadataResponse {
    * ID of the parent trace
    */
   trace_id: string;
+  /**
+   * Unpriced Span Count
+   * Number of LLM spans whose cost couldn't be estimated because their model's pricing is unknown. Their cost is left out of the cost fields. None when not reported.
+   */
+  unpriced_span_count?: number | null;
   /**
    * Updated At
    * When the span was updated
@@ -11211,7 +11249,7 @@ export interface SpanMetadataResponse {
 export interface SpanWithMetricsResponse {
   /**
    * Completion Token Cost
-   * Cost of completion tokens in USD
+   * Estimated cost of completion tokens, in USD
    */
   completion_token_cost?: number | null;
   /**
@@ -11251,7 +11289,7 @@ export interface SpanWithMetricsResponse {
   parent_span_id?: string | null;
   /**
    * Prompt Token Cost
-   * Cost of prompt tokens in USD
+   * Estimated cost of prompt tokens, in USD
    */
   prompt_token_cost?: number | null;
   /**
@@ -11283,7 +11321,7 @@ export interface SpanWithMetricsResponse {
   task_id?: string | null;
   /**
    * Total Token Cost
-   * Total cost in USD
+   * Estimated total cost, in USD
    */
   total_token_cost?: number | null;
   /**
@@ -11293,6 +11331,11 @@ export interface SpanWithMetricsResponse {
   total_token_count?: number | null;
   /** Trace Id */
   trace_id: string;
+  /**
+   * Unpriced Span Count
+   * Number of LLM spans whose cost couldn't be estimated because their model's pricing is unknown. Their cost is left out of the cost fields. None when not reported.
+   */
+  unpriced_span_count?: number | null;
   /**
    * Updated At
    * @format date-time
@@ -11355,6 +11398,43 @@ export interface SummaryResults {
    */
   prompt_eval_summaries: PromptEvalResultSummaries[];
 }
+
+/**
+ * SupportedCurrency
+ * Currencies costs can be shown in. Costs are stored in USD; every other currency
+ * needs an exchange rate from USD, fetched or set by the deployment.
+ */
+export type SupportedCurrency =
+  | "USD"
+  | "AUD"
+  | "BRL"
+  | "CAD"
+  | "CHF"
+  | "CNY"
+  | "CZK"
+  | "DKK"
+  | "EUR"
+  | "GBP"
+  | "HKD"
+  | "HUF"
+  | "IDR"
+  | "ILS"
+  | "INR"
+  | "ISK"
+  | "JPY"
+  | "KRW"
+  | "MXN"
+  | "MYR"
+  | "NOK"
+  | "NZD"
+  | "PHP"
+  | "PLN"
+  | "RON"
+  | "SEK"
+  | "SGD"
+  | "THB"
+  | "TRY"
+  | "ZAR";
 
 /**
  * SyntheticDataColumnDescription
@@ -11955,7 +12035,9 @@ export interface TraceListResponse {
   count: number;
   /**
    * Display Currency
-   * Currency code for cost fields
+   * Always USD: cost fields are in USD. To show costs in the configured currency, convert them with the rate from /api/v2/display-settings.
+   * @deprecated
+   * @default "USD"
    */
   display_currency?: string | null;
   /**
@@ -11977,7 +12059,7 @@ export interface TraceMetadataResponse {
   annotations?: AgenticAnnotationResponse[] | null;
   /**
    * Completion Token Cost
-   * Cost of completion tokens in USD
+   * Estimated cost of completion tokens, in USD
    */
   completion_token_cost?: number | null;
   /**
@@ -12014,7 +12096,7 @@ export interface TraceMetadataResponse {
   output_content?: string | null;
   /**
    * Prompt Token Cost
-   * Cost of prompt tokens in USD
+   * Estimated cost of prompt tokens, in USD
    */
   prompt_token_cost?: number | null;
   /**
@@ -12050,7 +12132,7 @@ export interface TraceMetadataResponse {
   task_id: string;
   /**
    * Total Token Cost
-   * Total cost in USD
+   * Estimated total cost, in USD
    */
   total_token_cost?: number | null;
   /**
@@ -12063,6 +12145,11 @@ export interface TraceMetadataResponse {
    * ID of the trace
    */
   trace_id: string;
+  /**
+   * Unpriced Span Count
+   * Number of LLM spans whose cost couldn't be estimated because their model's pricing is unknown. Their cost is left out of the cost fields. None when not reported.
+   */
+  unpriced_span_count?: number | null;
   /**
    * Updated At
    * When the trace was last updated
@@ -12171,7 +12258,7 @@ export interface TraceResponse {
   annotations?: AgenticAnnotationResponse[] | null;
   /**
    * Completion Token Cost
-   * Cost of completion tokens in USD
+   * Estimated cost of completion tokens, in USD
    */
   completion_token_cost?: number | null;
   /**
@@ -12197,7 +12284,7 @@ export interface TraceResponse {
   output_content?: string | null;
   /**
    * Prompt Token Cost
-   * Cost of prompt tokens in USD
+   * Estimated cost of prompt tokens, in USD
    */
   prompt_token_cost?: number | null;
   /**
@@ -12219,7 +12306,7 @@ export interface TraceResponse {
   start_time: string;
   /**
    * Total Token Cost
-   * Total cost in USD
+   * Estimated total cost, in USD
    */
   total_token_cost?: number | null;
   /**
@@ -12232,6 +12319,11 @@ export interface TraceResponse {
    * ID of the trace
    */
   trace_id: string;
+  /**
+   * Unpriced Span Count
+   * Number of LLM spans whose cost couldn't be estimated because their model's pricing is unknown. Their cost is left out of the cost fields. None when not reported.
+   */
+  unpriced_span_count?: number | null;
 }
 
 /** TraceSortBy */
@@ -12446,7 +12538,9 @@ export interface TraceUserListResponse {
   count: number;
   /**
    * Display Currency
-   * Currency code for cost fields
+   * Always USD: cost fields are in USD. To show costs in the configured currency, convert them with the rate from /api/v2/display-settings.
+   * @deprecated
+   * @default "USD"
    */
   display_currency?: string | null;
   /**
@@ -12463,7 +12557,7 @@ export interface TraceUserListResponse {
 export interface TraceUserMetadataResponse {
   /**
    * Completion Token Cost
-   * Cost of completion tokens in USD
+   * Estimated cost of completion tokens, in USD
    */
   completion_token_cost?: number | null;
   /**
@@ -12485,7 +12579,7 @@ export interface TraceUserMetadataResponse {
   latest_end_time: string;
   /**
    * Prompt Token Cost
-   * Cost of prompt tokens in USD
+   * Estimated cost of prompt tokens, in USD
    */
   prompt_token_cost?: number | null;
   /**
@@ -12515,7 +12609,7 @@ export interface TraceUserMetadataResponse {
   task_id: string;
   /**
    * Total Token Cost
-   * Total cost in USD
+   * Estimated total cost, in USD
    */
   total_token_cost?: number | null;
   /**
@@ -12533,6 +12627,11 @@ export interface TraceUserMetadataResponse {
    * List of trace IDs for this user
    */
   trace_ids: string[];
+  /**
+   * Unpriced Span Count
+   * Number of LLM spans whose cost couldn't be estimated because their model's pricing is unknown. Their cost is left out of the cost fields. None when not reported.
+   */
+  unpriced_span_count?: number | null;
   /**
    * User Id
    * User identifier

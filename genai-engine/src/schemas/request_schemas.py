@@ -3,7 +3,11 @@ from typing import Annotated, Any, Dict, List, Literal, Optional, Union
 from uuid import UUID
 
 from arthur_common.models.common_schemas import VariableTemplateValue
-from arthur_common.models.enums import AgenticAnnotationType, ContinuousEvalRunStatus
+from arthur_common.models.enums import (
+    AgenticAnnotationType,
+    ContinuousEvalRunStatus,
+    SupportedCurrency,
+)
 from arthur_common.models.llm_model_providers import (
     LLMResponseFormat,
     LLMTool,
@@ -88,17 +92,12 @@ class DocumentStorageConfigurationUpdateRequest(BaseModel):
 
 class ApplicationConfigurationUpdateRequest(BaseModel):
     chat_task_id: Optional[str] = None
-    default_currency: Optional[str] = None
+    default_currency: Optional[SupportedCurrency] = None
     document_storage_configuration: Optional[
         DocumentStorageConfigurationUpdateRequest
     ] = None
     max_llm_rules_per_task_count: Optional[int] = None
     trace_retention_days: Optional[int] = None
-    insights_generation_enabled: Optional[bool] = Field(
-        default=None,
-        description="Turns insights generation on or off for the whole instance. "
-        "Insights run on the default model provider.",
-    )
 
     @model_validator(mode="after")
     def validate_trace_retention_days(self) -> "ApplicationConfigurationUpdateRequest":

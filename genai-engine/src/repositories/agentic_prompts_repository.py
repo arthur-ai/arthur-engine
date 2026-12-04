@@ -1,17 +1,19 @@
 import copy
 import json
 import logging
-import re
 import uuid
 from datetime import datetime, timezone
 from typing import List, Optional, Type, cast
 
+import litellm
 from arthur_common.models.common_schemas import VariableTemplateValue
 from arthur_common.models.llm_model_providers import (
     LLMConfigSettings,
     LLMResponseFormat,
     LLMResponseFormatEnum,
     OpenAIMessage,
+    ToolCall,
+    ToolCallFunction,
 )
 from fastapi import HTTPException
 from litellm import supports_response_schema
@@ -54,63 +56,41 @@ from utils.trace import timestamp_ns_to_datetime
 
 logger = logging.getLogger(__name__)
 
-# Derives one trace id per session id, so a session's runs share a trace.
+# A fixed salt for hashing session ids into trace ids; it is not itself a trace id.
 _SESSION_TRACE_NAMESPACE = uuid.UUID("5f0e5d3a-2b8a-4f63-9a51-6c8d0e7f4b21")
 
 
-def session_trace_id(session_id: str) -> bytes:
-    """The trace that a session's system-task prompt runs are recorded in."""
+def trace_id_from_session_id(session_id: str) -> bytes:
+    # Hashes the session id: runs with the same session id share a trace, others do not.
     return uuid.uuid5(_SESSION_TRACE_NAMESPACE, session_id).bytes
 
 
-# A variable longer than this is recorded as a pointer, not copied: a feature passes the
-# traces it analyses, which are already stored in this engine.
-RECORDED_VARIABLE_MAX_CHARS = 2_000
-_TRACE_ID = re.compile(r"<trace id=([^>\s]+)>")
-
-
-def recorded_variable(value: str) -> str:
-    """What a span records for one variable: the value, or a pointer to the traces."""
-    if len(value) <= RECORDED_VARIABLE_MAX_CHARS:
-        return value
-    trace_ids = _TRACE_ID.findall(value)
-    if trace_ids:
-        return (
-            f"[{len(trace_ids)} traces stored in this engine, {len(value):,} characters: "
-            f"{', '.join(trace_ids)}]"
-        )
-    return f"[{len(value):,} characters, not recorded]"
-
-
 def recorded_input_messages(
+    renderer: ChatCompletionService,
     messages: List[OpenAIMessage],
     variables: Optional[List[VariableTemplateValue]],
 ) -> List[OpenAIMessage]:
-    """The prompt's messages as a span records them: each variable filled in, a long
-    one (the traces) as a pointer to what the engine already stores."""
-    values = {v.name: recorded_variable(v.value) for v in variables or []}
-
-    def fill(text: str) -> str:
-        return re.sub(
-            r"\{\{\s*(\w+)\s*\}\}",
-            lambda m: values.get(m.group(1), m.group(0)),
-            text,
+    """The prompt's messages as a span records them: rendered by the renderer the run
+    itself uses, on a copy, so the span shows what the provider is sent, each variable
+    in full. A template that does not render is recorded as it is written: recording
+    never fails the run."""
+    if not variables:
+        return copy.deepcopy(messages)
+    try:
+        return renderer.replace_variables(
+            {v.name: v.value for v in variables},
+            copy.deepcopy(messages),
         )
-
-    return [
-        (
-            m.model_copy(update={"content": fill(m.content)})
-            if isinstance(m.content, str)
-            else m.model_copy()
-        )
-        for m in messages
-    ]
+    except Exception:
+        logger.exception("Failed to render the prompt's messages for its span")
+        return copy.deepcopy(messages)
 
 
 def session_step_span_id(session_id: str, index: int, name: str) -> bytes:
     """The span of one step a session's caller reports in its summary."""
     return uuid.uuid5(
-        _SESSION_TRACE_NAMESPACE, f"step:{session_id}:{index}:{name}"
+        _SESSION_TRACE_NAMESPACE,
+        f"step:{session_id}:{index}:{name}",
     ).bytes[:8]
 
 
@@ -236,10 +216,9 @@ class AgenticPromptRepository(
         org_id: uuid.UUID,
         session_id: Optional[str] = None,
     ) -> AgenticPromptRunResponse | StreamingResponse:
-        """Run a saved prompt. A non-streaming run of a prompt in the Arthur system
-        task, which Arthur's own features call, is recorded there as an LLM span, as
-        the chatbot's calls are; `session_id` puts a caller's runs in one session and
-        one trace."""
+        """Run a saved prompt of any task, on the default model if it was saved with
+        'empty'. A non-streamed run in the Arthur system task is also recorded as an
+        LLM span; runs with the same `session_id` share one trace."""
         prompt = self._with_resolved_model(
             self.get_llm_item(
                 task_id,
@@ -281,19 +260,23 @@ class AgenticPromptRepository(
 
         The span holds the prompt's name and version, the model, the messages sent, the
         reply, the tokens, the cost, the latency (its start and end) and, for a failed
-        call, the error's type. A long variable is recorded as a pointer, not copied:
-        what a feature sends is traces this engine already stores
+        call, the error's type. Every variable is recorded in full
         (`recorded_input_messages`). Recording never fails the run.
         """
         tracer = InternalTraceService(
             self.db_session,
             task_id=ARTHUR_SYSTEM_TASK_ID,
             service_name="system task prompt",
-            trace_id=session_trace_id(session_id) if session_id else None,
+            trace_id=trace_id_from_session_id(session_id) if session_id else None,
         )
-        root_span_id = (
-            self._open_session_root(tracer, session_id) if session_id else None
-        )
+        root_span_id: Optional[bytes] = None
+        if session_id:
+            try:
+                root_span_id = self._open_session_root(tracer, session_id)
+            except Exception:
+                # Recording never fails the run: the run is recorded without its root.
+                logger.exception("Failed to open the session's root span")
+                self.db_session.rollback()
         span = tracer.start_llm_span(
             None,
             model_name=prompt.model_name,
@@ -311,7 +294,11 @@ class AgenticPromptRepository(
             span.set_attribute(SpanAttributes.SESSION_ID, session_id)
         tracer.set_llm_input_messages(
             span,
-            recorded_input_messages(prompt.messages, completion_request.variables),
+            recorded_input_messages(
+                self.chat_completion_service,
+                prompt.messages,
+                completion_request.variables,
+            ),
         )
         try:
             response = self.chat_completion_service.run_chat_completion(
@@ -337,6 +324,17 @@ class AgenticPromptRepository(
         tracer.set_llm_response(
             span,
             content=content,
+            tool_calls=[
+                ToolCall(
+                    id=call.id,
+                    type="function",
+                    function=ToolCallFunction(
+                        name=call.function.name or "",
+                        arguments=call.function.arguments or "{}",
+                    ),
+                )
+                for call in response.tool_calls or []
+            ],
             output_envelope="raw" if content.lstrip().startswith("{") else "text",
         )
         try:
@@ -352,16 +350,19 @@ class AgenticPromptRepository(
         self,
         tracer: InternalTraceService,
         root_span_id: bytes,
+        lock: bool = False,
     ) -> Optional[DatabaseSpan]:
-        return (
-            self.db_session.query(DatabaseSpan)
-            .filter(
-                DatabaseSpan.task_id == ARTHUR_SYSTEM_TASK_ID,
-                DatabaseSpan.trace_id == tracer.trace_id.hex(),
-                DatabaseSpan.span_id == root_span_id.hex(),
-            )
-            .first()
+        query = self.db_session.query(DatabaseSpan).filter(
+            DatabaseSpan.task_id == ARTHUR_SYSTEM_TASK_ID,
+            DatabaseSpan.trace_id == tracer.trace_id.hex(),
+            DatabaseSpan.span_id == root_span_id.hex(),
         )
+        if lock:
+            # A session's runs can end in parallel requests. The lock makes them take
+            # turns, and populate_existing re-reads what the last one committed, so a
+            # run that ended earlier cannot move the end back.
+            query = query.with_for_update().populate_existing()
+        return query.first()
 
     def _open_session_root(
         self,
@@ -399,8 +400,9 @@ class AgenticPromptRepository(
         try:
             end_ns = int(span.end_time.timestamp() * 1e9)
             end_time = timestamp_ns_to_datetime(end_ns)
-            root = self._session_root(tracer, root_span_id)
+            root = self._session_root(tracer, root_span_id, lock=True)
             if root is None or root.end_time >= end_time:
+                self.db_session.rollback()
                 return
             root.end_time = end_time
             root.raw_data = {**root.raw_data, "endTimeUnixNano": str(end_ns)}
@@ -408,6 +410,22 @@ class AgenticPromptRepository(
         except Exception:
             logger.exception("Failed to extend the session's root span")
             self.db_session.rollback()
+
+    @staticmethod
+    def _known_not_to_support_schema(provider: str, model_name: str) -> bool:
+        """Whether litellm knows the model and says it cannot answer in a JSON schema.
+
+        A model litellm has no entry for (a self-hosted deployment, a new release) is not
+        refused: litellm reports no support for it only because it knows nothing about
+        it, and the provider is left to answer."""
+        try:
+            litellm.get_model_info(model=model_name, custom_llm_provider=provider)
+        except Exception:
+            return False
+        return not supports_response_schema(
+            model=model_name,
+            custom_llm_provider=provider,
+        )
 
     def record_session_summary(
         self,
@@ -425,7 +443,7 @@ class AgenticPromptRepository(
             self.db_session,
             task_id=ARTHUR_SYSTEM_TASK_ID,
             service_name="system task prompt",
-            trace_id=session_trace_id(session_id),
+            trace_id=trace_id_from_session_id(session_id),
         )
         root_span_id = session_root_span_id(session_id)
         start_ns = int(summary.started_at.timestamp() * 1e9)
@@ -487,10 +505,7 @@ class AgenticPromptRepository(
         if (
             isinstance(response_format, LLMResponseFormat)
             and response_format.type == LLMResponseFormatEnum.JSON_SCHEMA
-            and not supports_response_schema(
-                model=model_name,
-                custom_llm_provider=provider.value,
-            )
+            and self._known_not_to_support_schema(provider.value, model_name)
         ):
             raise HTTPException(
                 status_code=HTTP_400_BAD_REQUEST,

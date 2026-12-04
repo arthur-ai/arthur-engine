@@ -2,7 +2,7 @@
     "openapi": "3.1.0",
     "info": {
         "title": "Arthur GenAI Engine",
-        "version": "2.1.1125"
+        "version": "2.1.1162"
     },
     "paths": {
         "/api/v2/engine-config": {
@@ -7730,10 +7730,10 @@
                                     "type": "null"
                                 }
                             ],
-                            "description": "Groups runs of Arthur system task prompts: each run is recorded as an LLM span in the system task, and runs sent with the same value share one session and one trace. Ignored for other tasks.",
+                            "description": "Groups non-streaming runs of Arthur system task prompts: each such run is recorded as an LLM span in the system task, and runs sent with the same value share one session and one trace. Ignored for other tasks and for streamed runs, which are not recorded.",
                             "title": "X-Arthur-Session-Id"
                         },
-                        "description": "Groups runs of Arthur system task prompts: each run is recorded as an LLM span in the system task, and runs sent with the same value share one session and one trace. Ignored for other tasks."
+                        "description": "Groups non-streaming runs of Arthur system task prompts: each such run is recorded as an LLM span in the system task, and runs sent with the same value share one session and one trace. Ignored for other tasks and for streamed runs, which are not recorded."
                     }
                 ],
                 "requestBody": {
@@ -18619,7 +18619,7 @@
                             }
                         ],
                         "title": "Cost",
-                        "description": "Cost of the continuous eval run"
+                        "description": "Estimated cost of the continuous eval run, in USD"
                     },
                     "created_at": {
                         "type": "string",
@@ -19705,10 +19705,15 @@
                                 "$ref": "#/components/schemas/ModelProvider"
                             },
                             {
+                                "type": "string",
+                                "const": "empty"
+                            },
+                            {
                                 "type": "null"
                             }
                         ],
-                        "description": "Model provider chosen for this version of the llm eval. None for ML evals."
+                        "title": "Agentic Prompt Version Model Provider",
+                        "description": "Model provider chosen for this version of the prompt. 'empty' means no model was chosen and the default model is used."
                     },
                     "model_name": {
                         "anyOf": [
@@ -20247,17 +20252,20 @@
                         "title": "Allowed Trace Retention Days",
                         "default": []
                     },
-                    "insights_generation_enabled": {
-                        "type": "boolean",
-                        "title": "Insights Generation Enabled",
-                        "description": "Whether insights are generated for this instance. Off by default. Insights run on the default model provider.",
-                        "default": false
+                    "supported_currencies": {
+                        "items": {
+                            "$ref": "#/components/schemas/SupportedCurrency"
+                        },
+                        "type": "array",
+                        "title": "Supported Currencies",
+                        "description": "The codes default_currency accepts on this engine."
                     }
                 },
                 "type": "object",
                 "required": [
                     "max_llm_rules_per_task_count",
-                    "trace_retention_days"
+                    "trace_retention_days",
+                    "supported_currencies"
                 ],
                 "title": "ApplicationConfigurationResponse"
             },
@@ -20277,13 +20285,12 @@
                     "default_currency": {
                         "anyOf": [
                             {
-                                "type": "string"
+                                "$ref": "#/components/schemas/SupportedCurrency"
                             },
                             {
                                 "type": "null"
                             }
-                        ],
-                        "title": "Default Currency"
+                        ]
                     },
                     "document_storage_configuration": {
                         "anyOf": [
@@ -20316,18 +20323,6 @@
                             }
                         ],
                         "title": "Trace Retention Days"
-                    },
-                    "insights_generation_enabled": {
-                        "anyOf": [
-                            {
-                                "type": "boolean"
-                            },
-                            {
-                                "type": "null"
-                            }
-                        ],
-                        "title": "Insights Generation Enabled",
-                        "description": "Turns insights generation on or off for the whole instance. Insights run on the default model provider."
                     }
                 },
                 "type": "object",
@@ -22822,6 +22817,36 @@
                         "type": "string",
                         "title": "Default Currency",
                         "default": "USD"
+                    },
+                    "usd_exchange_rate": {
+                        "anyOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Usd Exchange Rate",
+                        "description": "Units of default_currency one USD buys. Multiply the USD costs in API responses by it to show them in default_currency. None when no rate is available; show costs in USD then."
+                    },
+                    "exchange_rate_updated_at": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "date-time"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Exchange Rate Updated At",
+                        "description": "When usd_exchange_rate was fetched. None for USD, which needs no rate, and for a rate the deployment sets."
+                    },
+                    "rate_status": {
+                        "$ref": "#/components/schemas/RateStatus",
+                        "description": "Where usd_exchange_rate came from: not_needed for USD, configured when the deployment sets it, current or stale when fetched (stale while fetches fail or once it is a day old), unavailable when there is none.",
+                        "default": "not_needed"
                     },
                     "chatbot_enabled": {
                         "type": "boolean",
@@ -26758,7 +26783,7 @@
                             }
                         ],
                         "title": "Prompt Token Cost",
-                        "description": "Cost of prompt tokens in USD"
+                        "description": "Estimated cost of prompt tokens, in USD"
                     },
                     "completion_token_cost": {
                         "anyOf": [
@@ -26770,7 +26795,7 @@
                             }
                         ],
                         "title": "Completion Token Cost",
-                        "description": "Cost of completion tokens in USD"
+                        "description": "Estimated cost of completion tokens, in USD"
                     },
                     "total_token_cost": {
                         "anyOf": [
@@ -26782,7 +26807,19 @@
                             }
                         ],
                         "title": "Total Token Cost",
-                        "description": "Total cost in USD"
+                        "description": "Estimated total cost, in USD"
+                    },
+                    "unpriced_span_count": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Unpriced Span Count",
+                        "description": "Number of LLM spans whose cost couldn't be estimated because their model's pricing is unknown. Their cost is left out of the cost fields. None when not reported."
                     },
                     "id": {
                         "type": "string",
@@ -31299,6 +31336,18 @@
                 ],
                 "title": "RagVectorSimilarityTextSearchSettingRequest"
             },
+            "RateStatus": {
+                "type": "string",
+                "enum": [
+                    "not_needed",
+                    "configured",
+                    "current",
+                    "stale",
+                    "unavailable"
+                ],
+                "title": "RateStatus",
+                "description": "Where the exchange rate for a display currency came from, and whether it is current."
+            },
             "ReasoningEffortEnum": {
                 "type": "string",
                 "enum": [
@@ -32121,7 +32170,9 @@
                             }
                         ],
                         "title": "Display Currency",
-                        "description": "Currency code for cost fields"
+                        "description": "Always USD: cost fields are in USD. To show costs in the configured currency, convert them with the rate from /api/v2/display-settings.",
+                        "default": "USD",
+                        "deprecated": true
                     },
                     "sessions": {
                         "items": {
@@ -32188,7 +32239,7 @@
                             }
                         ],
                         "title": "Prompt Token Cost",
-                        "description": "Cost of prompt tokens in USD"
+                        "description": "Estimated cost of prompt tokens, in USD"
                     },
                     "completion_token_cost": {
                         "anyOf": [
@@ -32200,7 +32251,7 @@
                             }
                         ],
                         "title": "Completion Token Cost",
-                        "description": "Cost of completion tokens in USD"
+                        "description": "Estimated cost of completion tokens, in USD"
                     },
                     "total_token_cost": {
                         "anyOf": [
@@ -32212,7 +32263,19 @@
                             }
                         ],
                         "title": "Total Token Cost",
-                        "description": "Total cost in USD"
+                        "description": "Estimated total cost, in USD"
+                    },
+                    "unpriced_span_count": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Unpriced Span Count",
+                        "description": "Number of LLM spans whose cost couldn't be estimated because their model's pricing is unknown. Their cost is left out of the cost fields. None when not reported."
                     },
                     "session_id": {
                         "type": "string",
@@ -32308,7 +32371,9 @@
                             }
                         ],
                         "title": "Display Currency",
-                        "description": "Currency code for cost fields"
+                        "description": "Always USD: cost fields are in USD. To show costs in the configured currency, convert them with the rate from /api/v2/display-settings.",
+                        "default": "USD",
+                        "deprecated": true
                     },
                     "traces": {
                         "items": {
@@ -32459,7 +32524,9 @@
                             }
                         ],
                         "title": "Display Currency",
-                        "description": "Currency code for cost fields"
+                        "description": "Always USD: cost fields are in USD. To show costs in the configured currency, convert them with the rate from /api/v2/display-settings.",
+                        "default": "USD",
+                        "deprecated": true
                     },
                     "spans": {
                         "items": {
@@ -32526,7 +32593,7 @@
                             }
                         ],
                         "title": "Prompt Token Cost",
-                        "description": "Cost of prompt tokens in USD"
+                        "description": "Estimated cost of prompt tokens, in USD"
                     },
                     "completion_token_cost": {
                         "anyOf": [
@@ -32538,7 +32605,7 @@
                             }
                         ],
                         "title": "Completion Token Cost",
-                        "description": "Cost of completion tokens in USD"
+                        "description": "Estimated cost of completion tokens, in USD"
                     },
                     "total_token_cost": {
                         "anyOf": [
@@ -32550,7 +32617,19 @@
                             }
                         ],
                         "title": "Total Token Cost",
-                        "description": "Total cost in USD"
+                        "description": "Estimated total cost, in USD"
+                    },
+                    "unpriced_span_count": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Unpriced Span Count",
+                        "description": "Number of LLM spans whose cost couldn't be estimated because their model's pricing is unknown. Their cost is left out of the cost fields. None when not reported."
                     },
                     "id": {
                         "type": "string",
@@ -32761,7 +32840,7 @@
                             }
                         ],
                         "title": "Prompt Token Cost",
-                        "description": "Cost of prompt tokens in USD"
+                        "description": "Estimated cost of prompt tokens, in USD"
                     },
                     "completion_token_cost": {
                         "anyOf": [
@@ -32773,7 +32852,7 @@
                             }
                         ],
                         "title": "Completion Token Cost",
-                        "description": "Cost of completion tokens in USD"
+                        "description": "Estimated cost of completion tokens, in USD"
                     },
                     "total_token_cost": {
                         "anyOf": [
@@ -32785,7 +32864,19 @@
                             }
                         ],
                         "title": "Total Token Cost",
-                        "description": "Total cost in USD"
+                        "description": "Estimated total cost, in USD"
+                    },
+                    "unpriced_span_count": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Unpriced Span Count",
+                        "description": "Number of LLM spans whose cost couldn't be estimated because their model's pricing is unknown. Their cost is left out of the cost fields. None when not reported."
                     },
                     "id": {
                         "type": "string",
@@ -33011,6 +33102,43 @@
                 ],
                 "title": "SummaryResults",
                 "description": "Summary results across all prompt versions and evaluations"
+            },
+            "SupportedCurrency": {
+                "type": "string",
+                "enum": [
+                    "USD",
+                    "AUD",
+                    "BRL",
+                    "CAD",
+                    "CHF",
+                    "CNY",
+                    "CZK",
+                    "DKK",
+                    "EUR",
+                    "GBP",
+                    "HKD",
+                    "HUF",
+                    "IDR",
+                    "ILS",
+                    "INR",
+                    "ISK",
+                    "JPY",
+                    "KRW",
+                    "MXN",
+                    "MYR",
+                    "NOK",
+                    "NZD",
+                    "PHP",
+                    "PLN",
+                    "RON",
+                    "SEK",
+                    "SGD",
+                    "THB",
+                    "TRY",
+                    "ZAR"
+                ],
+                "title": "SupportedCurrency",
+                "description": "Currencies costs can be shown in. Costs are stored in USD; every other currency\nneeds an exchange rate from USD, fetched or set by the deployment."
             },
             "SyntheticDataColumnDescription": {
                 "properties": {
@@ -34090,7 +34218,9 @@
                             }
                         ],
                         "title": "Display Currency",
-                        "description": "Currency code for cost fields"
+                        "description": "Always USD: cost fields are in USD. To show costs in the configured currency, convert them with the rate from /api/v2/display-settings.",
+                        "default": "USD",
+                        "deprecated": true
                     },
                     "traces": {
                         "items": {
@@ -34157,7 +34287,7 @@
                             }
                         ],
                         "title": "Prompt Token Cost",
-                        "description": "Cost of prompt tokens in USD"
+                        "description": "Estimated cost of prompt tokens, in USD"
                     },
                     "completion_token_cost": {
                         "anyOf": [
@@ -34169,7 +34299,7 @@
                             }
                         ],
                         "title": "Completion Token Cost",
-                        "description": "Cost of completion tokens in USD"
+                        "description": "Estimated cost of completion tokens, in USD"
                     },
                     "total_token_cost": {
                         "anyOf": [
@@ -34181,7 +34311,19 @@
                             }
                         ],
                         "title": "Total Token Cost",
-                        "description": "Total cost in USD"
+                        "description": "Estimated total cost, in USD"
+                    },
+                    "unpriced_span_count": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Unpriced Span Count",
+                        "description": "Number of LLM spans whose cost couldn't be estimated because their model's pricing is unknown. Their cost is left out of the cost fields. None when not reported."
                     },
                     "trace_id": {
                         "type": "string",
@@ -34500,7 +34642,7 @@
                             }
                         ],
                         "title": "Prompt Token Cost",
-                        "description": "Cost of prompt tokens in USD"
+                        "description": "Estimated cost of prompt tokens, in USD"
                     },
                     "completion_token_cost": {
                         "anyOf": [
@@ -34512,7 +34654,7 @@
                             }
                         ],
                         "title": "Completion Token Cost",
-                        "description": "Cost of completion tokens in USD"
+                        "description": "Estimated cost of completion tokens, in USD"
                     },
                     "total_token_cost": {
                         "anyOf": [
@@ -34524,7 +34666,19 @@
                             }
                         ],
                         "title": "Total Token Cost",
-                        "description": "Total cost in USD"
+                        "description": "Estimated total cost, in USD"
+                    },
+                    "unpriced_span_count": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Unpriced Span Count",
+                        "description": "Number of LLM spans whose cost couldn't be estimated because their model's pricing is unknown. Their cost is left out of the cost fields. None when not reported."
                     },
                     "trace_id": {
                         "type": "string",
@@ -34920,7 +35074,9 @@
                             }
                         ],
                         "title": "Display Currency",
-                        "description": "Currency code for cost fields"
+                        "description": "Always USD: cost fields are in USD. To show costs in the configured currency, convert them with the rate from /api/v2/display-settings.",
+                        "default": "USD",
+                        "deprecated": true
                     },
                     "users": {
                         "items": {
@@ -34987,7 +35143,7 @@
                             }
                         ],
                         "title": "Prompt Token Cost",
-                        "description": "Cost of prompt tokens in USD"
+                        "description": "Estimated cost of prompt tokens, in USD"
                     },
                     "completion_token_cost": {
                         "anyOf": [
@@ -34999,7 +35155,7 @@
                             }
                         ],
                         "title": "Completion Token Cost",
-                        "description": "Cost of completion tokens in USD"
+                        "description": "Estimated cost of completion tokens, in USD"
                     },
                     "total_token_cost": {
                         "anyOf": [
@@ -35011,7 +35167,19 @@
                             }
                         ],
                         "title": "Total Token Cost",
-                        "description": "Total cost in USD"
+                        "description": "Estimated total cost, in USD"
+                    },
+                    "unpriced_span_count": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Unpriced Span Count",
+                        "description": "Number of LLM spans whose cost couldn't be estimated because their model's pricing is unknown. Their cost is left out of the cost fields. None when not reported."
                     },
                     "user_id": {
                         "type": "string",

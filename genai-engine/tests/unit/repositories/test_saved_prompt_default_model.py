@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
+from arthur_common.models.common_schemas import PaginationParameters
 from arthur_common.models.llm_model_providers import (
     LLMResponseFormat,
     LLMResponseFormatEnum,
@@ -20,7 +21,7 @@ from clients.llm.llm_client import LLMClient
 from repositories.agentic_prompts_repository import AgenticPromptRepository
 from repositories.system_task_repository import (
     SeededPromptRequest,
-    onboarding_insight_prompt,
+    onboarding_analysis_prompts,
 )
 from schemas.custom_exceptions import DefaultModelProviderNotSetException
 from schemas.request_schemas import (
@@ -32,6 +33,7 @@ from schemas.response_schemas import (
     AgenticPromptRunResponse,
     ModelProviderEvalDefaults,
 )
+from services.onboarding.analysis_prompts import ONBOARDING_TOOL_READER_PROMPT_NAME
 from tests.clients.base_test_client import override_get_db_session
 from utils.constants import DEFAULT_ORG_ID, EMPTY_MODEL_NAME, EMPTY_MODEL_PROVIDER
 
@@ -48,9 +50,18 @@ EVAL_DEFAULTS = (
 )
 
 
+def _seeded() -> SeededPromptRequest:
+    """A prompt as Arthur seeds it into the system task: a JSON schema, no model."""
+    return onboarding_analysis_prompts()[ONBOARDING_TOOL_READER_PROMPT_NAME]
+
+
 @pytest.fixture
-def repo() -> AgenticPromptRepository:
-    return AgenticPromptRepository(override_get_db_session())
+def repo() -> Generator[AgenticPromptRepository, None, None]:
+    session = override_get_db_session()
+    try:
+        yield AgenticPromptRepository(session)
+    finally:
+        session.close()
 
 
 @pytest.fixture
@@ -163,8 +174,8 @@ async def test_a_default_without_structured_output_is_refused(
     repo: AgenticPromptRepository,
     prompt_name: str,
 ) -> None:
-    # As the onboarding insight prompts are seeded: a JSON schema, no model.
-    repo.save_llm_item(TASK_ID, prompt_name, onboarding_insight_prompt("tool_failures"))
+    # As the onboarding analysis prompts are seeded: a JSON schema, no model.
+    repo.save_llm_item(TASK_ID, prompt_name, _seeded())
 
     with (
         patch(RESOLVE, return_value=(ModelProvider.OPENAI, "gpt-3.5-turbo")),
@@ -184,7 +195,7 @@ async def test_a_default_with_structured_output_gets_the_schema(
     repo: AgenticPromptRepository,
     prompt_name: str,
 ) -> None:
-    repo.save_llm_item(TASK_ID, prompt_name, onboarding_insight_prompt("tool_failures"))
+    repo.save_llm_item(TASK_ID, prompt_name, _seeded())
     client = LLMClient(provider=ModelProvider.OPENAI, api_key="key")
     client.completion = MagicMock(return_value=_completion())  # type: ignore[method-assign]
 
@@ -197,7 +208,7 @@ async def test_a_default_with_structured_output_gets_the_schema(
             prompt_name,
             "1",
             PromptCompletionRequest(
-                variables=[{"name": "traces", "value": "TRACE v1"}],
+                variables=[{"name": "calls", "value": "CALL v1"}],
             ),
             org_id=DEFAULT_ORG_ID,
         )
@@ -223,7 +234,7 @@ async def test_the_default_model_gets_its_providers_reasoning_default(
     model_name: str,
     sent_effort: str | None,
 ) -> None:
-    repo.save_llm_item(TASK_ID, prompt_name, onboarding_insight_prompt("tool_failures"))
+    repo.save_llm_item(TASK_ID, prompt_name, _seeded())
     client = LLMClient(provider=ModelProvider.OPENAI, api_key="key")
     client.completion = MagicMock(return_value=_completion())  # type: ignore[method-assign]
     defaults = ModelProviderEvalDefaults(
@@ -241,15 +252,16 @@ async def test_the_default_model_gets_its_providers_reasoning_default(
             prompt_name,
             "1",
             PromptCompletionRequest(
-                variables=[{"name": "traces", "value": "TRACE v1"}],
+                variables=[{"name": "calls", "value": "CALL v1"}],
             ),
             org_id=DEFAULT_ORG_ID,
         )
 
     kwargs = client.completion.call_args.kwargs
     assert kwargs.get("reasoning_effort") == sent_effort
-    # The prompt's own settings are kept alongside.
-    assert kwargs["max_tokens"] == 4_000
+    # The prompt's own settings are kept alongside, and no answer limit is sent: the
+    # model's own maximum applies.
+    assert "max_tokens" not in kwargs
     assert kwargs["response_format"]["type"] == "json_schema"
 
 
@@ -276,3 +288,42 @@ async def test_a_prompt_that_names_its_model_gets_no_provider_default(
 
     defaults.assert_not_called()
     assert "reasoning_effort" not in client.completion.call_args.kwargs
+
+
+@pytest.mark.unit_tests
+@pytest.mark.asyncio
+async def test_a_default_model_litellm_does_not_know_is_not_refused(
+    repo: AgenticPromptRepository,
+    prompt_name: str,
+) -> None:
+    # A self-hosted model has no entry in litellm's model table, so litellm reports no
+    # schema support for it. That is not knowledge that it lacks it: the run goes on.
+    repo.save_llm_item(TASK_ID, prompt_name, _seeded())
+    client = LLMClient(provider=ModelProvider.VLLM, api_key="key")
+    client.completion = MagicMock(return_value=_completion())  # type: ignore[method-assign]
+
+    with (
+        patch(RESOLVE, return_value=(ModelProvider.VLLM, "a-model-of-our-own")),
+        patch(GET_CLIENT, return_value=client),
+    ):
+        await _run(repo, prompt_name)
+
+    kwargs = client.completion.call_args.kwargs
+    assert kwargs["response_format"]["type"] == "json_schema"
+
+
+@pytest.mark.unit_tests
+def test_the_versions_of_a_prompt_without_a_model_can_be_listed(
+    repo: AgenticPromptRepository,
+    prompt_name: str,
+) -> None:
+    repo.save_llm_item(TASK_ID, prompt_name, _seeded())
+
+    listed = repo.get_llm_item_versions(
+        TASK_ID,
+        prompt_name,
+        PaginationParameters(page=0, page_size=10),
+    )
+
+    [version] = listed.versions  # type: ignore[attr-defined]
+    assert version.model_provider == "empty"

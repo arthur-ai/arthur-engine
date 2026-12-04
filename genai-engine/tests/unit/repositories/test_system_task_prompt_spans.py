@@ -2,8 +2,8 @@
 
 import json
 import random
-from datetime import datetime, timedelta, timezone
 import threading
+from datetime import datetime, timedelta, timezone
 from typing import Any, Generator
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
@@ -23,7 +23,7 @@ from db_models.telemetry_models import DatabaseSpan, DatabaseTraceMetadata
 from repositories.agentic_prompts_repository import (
     AgenticPromptRepository,
     session_root_span_id,
-    session_trace_id,
+    trace_id_from_session_id,
 )
 from repositories.system_task_repository import SystemTaskRepository
 from schemas.request_schemas import (
@@ -68,8 +68,9 @@ def prompt_name(db_session: Session) -> Generator[str, None, None]:
             model_provider=ModelProvider.OPENAI,
             messages=[
                 OpenAIMessage(
-                    role=MessageRole.USER, content="PROMPT-TEXT-MARKER {{ x }}"
-                )
+                    role=MessageRole.USER,
+                    content="PROMPT-TEXT-MARKER {{ x }}",
+                ),
             ],
         ),
     )
@@ -118,7 +119,7 @@ async def _run(
             name,
             "latest",
             PromptCompletionRequest(
-                variables=[{"name": "x", "value": "VARIABLE-MARKER"}]
+                variables=[{"name": "x", "value": "VARIABLE-MARKER"}],
             ),
             org_id=DEFAULT_ORG_ID,
             session_id=session_id,
@@ -171,30 +172,107 @@ async def test_a_run_is_recorded_as_an_llm_span_with_its_messages_and_reply(
 
 @pytest.mark.unit_tests
 @pytest.mark.asyncio
-async def test_traces_passed_as_a_variable_are_recorded_as_a_pointer(
+async def test_a_long_variable_is_recorded_in_full(
     db_session: Session,
     prompt_name: str,
 ) -> None:
-    """The traces a feature sends are already stored in this engine: the span names
-    them instead of copying them."""
-    ids = [uuid4().hex, uuid4().hex]
-    traces = "".join(f"<trace id={i}>{'TRACE-TEXT-MARKER ' * 200}</trace>" for i in ids)
+    """A variable of any length is recorded whole, so a prompt's input can be read back
+    exactly as the model got it."""
+    value = "".join(f"LONG-VARIABLE-{i:05d} " for i in range(1_500))
+    assert len(value) == 30_000
 
     with patch(GET_CLIENT, return_value=_client()):
         await AgenticPromptRepository(db_session).run_saved_prompt(
             ARTHUR_SYSTEM_TASK_ID,
             prompt_name,
             "latest",
-            PromptCompletionRequest(variables=[{"name": "x", "value": traces}]),
+            PromptCompletionRequest(variables=[{"name": "x", "value": value}]),
             org_id=DEFAULT_ORG_ID,
         )
 
     [span] = _spans(db_session, prompt_name)
-    recorded = json.dumps(span.raw_data["attributes"]["input"]["value"])
-    assert "TRACE-TEXT-MARKER" not in recorded
-    assert f"2 traces stored in this engine, {len(traces):,} characters" in recorded
-    assert all(i in recorded for i in ids)
-    assert "PROMPT-TEXT-MARKER" in recorded
+    assert span.raw_data["attributes"]["input"]["value"] == {
+        "messages": [{"role": "user", "content": f"PROMPT-TEXT-MARKER {value}"}],
+    }
+
+
+@pytest.mark.unit_tests
+@pytest.mark.asyncio
+async def test_the_recorded_input_is_what_the_provider_was_sent(
+    db_session: Session,
+    prompt_name: str,
+) -> None:
+    """The span renders the template as the run does, a filter included."""
+    AgenticPromptRepository(db_session).save_llm_item(
+        ARTHUR_SYSTEM_TASK_ID,
+        prompt_name,
+        CreateAgenticPromptRequest(
+            model_name="gpt-4o",
+            model_provider=ModelProvider.OPENAI,
+            messages=[OpenAIMessage(role=MessageRole.USER, content="{{ x | upper }}")],
+        ),
+    )
+    client = _client()
+    with patch(GET_CLIENT, return_value=client):
+        await AgenticPromptRepository(db_session).run_saved_prompt(
+            ARTHUR_SYSTEM_TASK_ID,
+            prompt_name,
+            "latest",
+            PromptCompletionRequest(variables=[{"name": "x", "value": "hello"}]),
+            org_id=DEFAULT_ORG_ID,
+        )
+
+    sent = client.completion.call_args.kwargs["messages"]  # type: ignore[attr-defined]
+    assert sent == [{"role": "user", "content": "HELLO"}]
+    [span] = _spans(db_session, prompt_name)
+    assert span.raw_data["attributes"]["input"]["value"] == {"messages": sent}
+
+
+@pytest.mark.unit_tests
+@pytest.mark.asyncio
+async def test_a_reply_of_tool_calls_is_recorded(
+    db_session: Session,
+    prompt_name: str,
+) -> None:
+    client = LLMClient(provider=ModelProvider.OPENAI, api_key="key")
+    response = litellm.ModelResponse(
+        choices=[
+            {
+                "message": {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [
+                        {
+                            "id": "call_1",
+                            "type": "function",
+                            "function": {
+                                "name": "TOOL-NAME-MARKER",
+                                "arguments": '{"city": "ARGUMENT-MARKER"}',
+                            },
+                        },
+                    ],
+                },
+            },
+        ],
+        usage={"prompt_tokens": 100, "completion_tokens": 20, "total_tokens": 120},
+    )
+    client.completion = MagicMock(  # type: ignore[method-assign]
+        return_value=LLMModelResponse(response=response, cost="0.0125"),
+    )
+    with patch(GET_CLIENT, return_value=client):
+        run = await AgenticPromptRepository(db_session).run_saved_prompt(
+            ARTHUR_SYSTEM_TASK_ID,
+            prompt_name,
+            "latest",
+            PromptCompletionRequest(variables=[{"name": "x", "value": "v"}]),
+            org_id=DEFAULT_ORG_ID,
+        )
+
+    assert run.tool_calls
+    [span] = _spans(db_session, prompt_name)
+    recorded = json.dumps(span.raw_data)
+    assert "TOOL-NAME-MARKER" in recorded
+    assert "ARGUMENT-MARKER" in recorded
 
 
 @pytest.mark.unit_tests
@@ -210,7 +288,7 @@ async def test_runs_with_one_session_id_share_a_session_and_a_trace(
     assert len(spans) == 2
     assert {s.session_id for s in spans} == {"onboarding_analysis:job-1"}
     assert {s.trace_id for s in spans} == {
-        session_trace_id("onboarding_analysis:job-1").hex(),
+        trace_id_from_session_id("onboarding_analysis:job-1").hex(),
     }
 
 
@@ -228,7 +306,7 @@ async def test_a_sessions_runs_sit_under_one_root_span_that_ends_with_the_last(
     [root] = (
         db_session.query(DatabaseSpan)
         .filter(
-            DatabaseSpan.trace_id == session_trace_id(session_id).hex(),
+            DatabaseSpan.trace_id == trace_id_from_session_id(session_id).hex(),
             DatabaseSpan.parent_span_id.is_(None),
         )
         .all()
@@ -242,6 +320,53 @@ async def test_a_sessions_runs_sit_under_one_root_span_that_ends_with_the_last(
     assert root.raw_data["endTimeUnixNano"] == max(
         s.raw_data["endTimeUnixNano"] for s in runs
     )
+
+
+@pytest.mark.unit_tests
+@pytest.mark.asyncio
+async def test_a_failure_opening_the_session_root_does_not_fail_the_run(
+    db_session: Session,
+    prompt_name: str,
+) -> None:
+    with patch.object(
+        AgenticPromptRepository,
+        "_open_session_root",
+        side_effect=RuntimeError("the database is away"),
+    ):
+        response = await _run(
+            db_session,
+            prompt_name,
+            session_id=f"onboarding_analysis:{uuid4()}",
+        )
+
+    # The run answers, and is recorded without a root.
+    assert response.content == "the reply"
+    [run] = _spans(db_session, prompt_name)
+    assert run.parent_span_id is None
+
+
+@pytest.mark.unit_tests
+@pytest.mark.asyncio
+async def test_a_run_that_ended_earlier_does_not_move_the_roots_end_back(
+    db_session: Session,
+    prompt_name: str,
+) -> None:
+    session_id = f"onboarding_analysis:{uuid4()}"
+    await _run(db_session, prompt_name, session_id=session_id)
+    root = (
+        db_session.query(DatabaseSpan)
+        .filter(DatabaseSpan.span_id == session_root_span_id(session_id).hex())
+        .one()
+    )
+    # Another request's run of this session ended later and committed that.
+    later = root.end_time + timedelta(hours=1)
+    root.end_time = later
+    db_session.commit()
+
+    await _run(db_session, prompt_name, session_id=session_id)
+
+    db_session.refresh(root)
+    assert root.end_time == later
 
 
 @pytest.mark.unit_tests
@@ -326,20 +451,23 @@ def test_the_route_passes_the_session_header_on(
     assert status_code == 200
     run = AsyncMock(return_value=AgenticPromptRunResponse(content="ok", cost="0"))
 
-    with patch(
-        "routers.v1.agentic_prompt_routes.AgenticPromptRepository.run_saved_prompt",
-        run,
-    ):
-        response = client.base_client.post(
-            f"/api/v1/tasks/{task.id}/prompts/any/versions/production/completions",
-            headers={
-                **client.authorized_user_api_key_headers,
-                "X-Arthur-Session-Id": "onboarding_analysis:job-1",
-            },
-        )
+    try:
+        with patch(
+            "routers.v1.agentic_prompt_routes.AgenticPromptRepository.run_saved_prompt",
+            run,
+        ):
+            response = client.base_client.post(
+                f"/api/v1/tasks/{task.id}/prompts/any/versions/production/completions",
+                headers={
+                    **client.authorized_user_api_key_headers,
+                    "X-Arthur-Session-Id": "onboarding_analysis:job-1",
+                },
+            )
 
-    assert response.status_code == 200
-    assert run.call_args.kwargs["session_id"] == "onboarding_analysis:job-1"
+        assert response.status_code == 200
+        assert run.call_args.kwargs["session_id"] == "onboarding_analysis:job-1"
+    finally:
+        client.delete_task(task.id)
 
 
 @pytest.mark.unit_tests
@@ -375,7 +503,7 @@ async def test_a_session_summary_makes_the_root_cover_the_whole_job(
 
     in_trace = (
         db_session.query(DatabaseSpan)
-        .filter(DatabaseSpan.trace_id == session_trace_id(session_id).hex())
+        .filter(DatabaseSpan.trace_id == trace_id_from_session_id(session_id).hex())
         .all()
     )
     [root] = [s for s in in_trace if s.parent_span_id is None]

@@ -26,7 +26,7 @@ class ConfigurationRepository:
         if request.default_currency is not None:
             default_currency_row = update_or_create_config(
                 ApplicationConfigurations.DEFAULT_CURRENCY,
-                request.default_currency.strip().upper(),
+                request.default_currency.value,
                 existing_configurations,
             )
             self.db_session.add(default_currency_row)
@@ -91,14 +91,6 @@ class ConfigurationRepository:
                 existing_configurations,
             )
             self.db_session.add(trace_retention)
-
-        if request.insights_generation_enabled is not None:
-            insights = update_or_create_config(
-                ApplicationConfigurations.INSIGHTS_GENERATION_ENABLED,
-                str(request.insights_generation_enabled).lower(),
-                existing_configurations,
-            )
-            self.db_session.add(insights)
 
         self.db_session.commit()
         return self.get_configurations()

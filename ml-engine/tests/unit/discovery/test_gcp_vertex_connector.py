@@ -16,8 +16,9 @@ import json
 import logging
 from datetime import datetime, timezone
 from types import SimpleNamespace
-from typing import Any, Iterable, Iterator, Optional, Sequence
+from typing import Any, Callable, Iterable, Iterator, Optional, Sequence
 
+import httpx
 import pytest
 from arthur_client.api_bindings import DiscoverySourceConfigSpec
 from arthur_common.models.agent_governance_schemas import (
@@ -36,16 +37,24 @@ from discovery.cloud.gcp_vertex.connector import (
     VENDOR,
     AgentEngineLister,
     VertexAgentEngineConnector,
+    VertexScanError,
     VertexSettings,
     credentials_from,
     parse_resource_name,
     settings_from,
 )
+from discovery.gcp_projects import WalkStopped
 from job_executors.discovery_output_contract import check_batch
 from job_executors.discovery_scan import (
+    DENIED_PERMISSION,
+    DENIED_UNREACHABLE,
+    AcceptsStopCheck,
+    DeniedScope,
+    DiscoveryConfigurationError,
     DiscoveryErrorCode,
     DiscoveryPublishResult,
     DiscoveryScanOutcome,
+    ReportsDeniedScopes,
     failure_code,
     run_source_scan,
 )
@@ -324,10 +333,10 @@ def test_project_and_location_reach_the_lister(
 
 @pytest.mark.parametrize("location", [None, "", "  "])
 def test_a_blank_location_defaults_to_us_central1(location: Optional[str]) -> None:
-    fields = {"project_id": "p"}
+    fields = {"project_id": "my-proj"}
     if location is not None:
         fields["location"] = location
-    assert settings_from(fields).location == DEFAULT_LOCATION == "us-central1"
+    assert settings_from(fields).locations == (DEFAULT_LOCATION,) == ("us-central1",)
 
 
 def test_a_missing_project_id_is_named() -> None:
@@ -613,6 +622,545 @@ def test_an_unreachable_metadata_server_is_not_blamed_on_the_key(
     assert failure_code(exc.value) is DiscoveryErrorCode.PROVIDER_ERROR
 
 
+# --- an organization or folders as the scope ------------------------------------------
+
+ORG = "organizations/123456789"
+NO_VERTEX_API = ClientError(
+    403,
+    {
+        "error": {
+            "code": 403,
+            "message": "Vertex AI API has not been used in project 1 or it is disabled",
+            "status": "PERMISSION_DENIED",
+            "details": [
+                {
+                    "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+                    "reason": "SERVICE_DISABLED",
+                    "domain": "googleapis.com",
+                },
+            ],
+        },
+    },
+    None,
+)
+
+
+def engine_in(location: str, ident: str) -> SimpleNamespace:
+    return engine(
+        f"projects/{PROJECT_NUMBER}/locations/{location}/reasoningEngines/{ident}",
+        f"agent-{ident}",
+    )
+
+
+class OrgLister:
+    """One answer per (project, region): engines to list, or an error to raise. A pair
+    with no answer has no engines."""
+
+    def __init__(self, answers: dict[tuple[str, str], Any]) -> None:
+        self.answers = answers
+        self.asked: list[tuple[str, str]] = []
+
+    def __call__(
+        self,
+        settings: VertexSettings,
+        credentials: Optional[Credentials],
+    ) -> Iterator[Any]:
+        key = (settings.project_id, settings.location)
+        self.asked.append(key)
+        answer = self.answers.get(key, [])
+        if isinstance(answer, BaseException):
+            raise answer
+        yield from answer
+
+
+class Projects:
+    """Stands in for Resource Manager's walk: the projects under each parent."""
+
+    def __init__(self, under: dict[str, list[str]]) -> None:
+        self.under = under
+        self.asked: list[tuple[str, tuple[str, ...]]] = []
+
+    def __call__(
+        self,
+        parent: str,
+        exclude_folders: Sequence[str],
+        credentials: Optional[Credentials],
+        should_stop: Callable[[], bool],
+    ) -> list[str]:
+        self.asked.append((parent, tuple(exclude_folders)))
+        if should_stop():
+            raise WalkStopped()
+        return self.under[parent]
+
+
+class Resolver:
+    """Stands in for Resource Manager's `projects.get`: a number's project ID."""
+
+    def __init__(self, ids: dict[str, str]) -> None:
+        self.ids = ids
+        self.asked: list[str] = []
+
+    def __call__(
+        self,
+        project: str,
+        credentials: Optional[Credentials],
+        should_stop: Callable[[], bool],
+    ) -> str:
+        self.asked.append(project)
+        return self.ids.get(project, project)
+
+
+def scan_org(
+    lister: OrgLister,
+    projects: Projects,
+    config: DiscoverySourceConfigSpec,
+    fields: Optional[dict[str, str]] = None,
+    **connector_args: Any,
+) -> tuple[list[Any], VertexAgentEngineConnector]:
+    connector = VertexAgentEngineConnector(
+        lister=lister,
+        project_lister=projects,
+        **connector_args,
+    )
+    batches = connector.scan(
+        config,
+        24,
+        CREDS,
+        fields or {"organization_id": "123456789"},
+        LOG,
+    )
+    return [record for batch in batches for record in batch], connector
+
+
+def test_every_project_under_the_organization_is_listed_in_every_region(
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """One listing per project per region, each record addressed to the project it was
+    found in, and a project the source names as well is read once."""
+    lister = OrgLister(
+        {
+            ("acme-prod-123", "us-central1"): [engine_in("us-central1", "1")],
+            ("acme-ml-789", "europe-west1"): [engine_in("europe-west1", "2")],
+        },
+    )
+    projects = Projects({ORG: ["acme-prod-123", "acme-ml-789"]})
+    with caplog.at_level(logging.INFO):
+        records, connector = scan_org(
+            lister,
+            projects,
+            config,
+            {
+                "organization_id": "123456789",
+                "project_id": "acme-ml-789",
+                "location": "us-central1, europe-west1",
+            },
+        )
+
+    assert lister.asked == [
+        ("acme-ml-789", "us-central1"),
+        ("acme-ml-789", "europe-west1"),
+        ("acme-prod-123", "us-central1"),
+        ("acme-prod-123", "europe-west1"),
+    ]
+    assert [
+        (r.creation_source.address.instance, r.creation_source.address.scope)
+        for r in records
+    ] == [("acme-ml-789", "europe-west1"), ("acme-prod-123", "us-central1")]
+    assert connector.denied_scopes() == ()
+    assert f"2 project(s) (acme-ml-789, acme-prod-123), 1 under {ORG}" in caplog.text
+    assert f"1 project(s) under {ORG}; 0 without the Vertex AI API" in caplog.text
+
+
+def test_a_listed_project_without_the_vertex_api_is_counted_and_is_not_a_refusal(
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """No engine can be deployed there, in any region: its other regions are not asked,
+    its audit log is not read, and the run reports no denied scope."""
+    lister = OrgLister(
+        {
+            ("acme-docs-222", "us-central1"): NO_VERTEX_API,
+            ("acme-prod-123", "us-central1"): [engine_in("us-central1", "1")],
+        },
+    )
+    audited: list[str] = []
+
+    def audit(project: str, log_filter: str, credentials: Any) -> list[Any]:
+        audited.append(project)
+        return []
+
+    with caplog.at_level(logging.INFO):
+        records, connector = scan_org(
+            lister,
+            Projects({ORG: ["acme-docs-222", "acme-prod-123"]}),
+            config,
+            {
+                "organization_id": "123456789",
+                "location": "us-central1, europe-west1",
+                "read_audit_logs": "true",
+            },
+            audit_reader=audit,
+        )
+
+    assert ("acme-docs-222", "europe-west1") not in lister.asked
+    assert [r.creation_source.address.instance for r in records] == ["acme-prod-123"]
+    assert audited == ["acme-prod-123"]
+    assert connector.denied_scopes() == ()
+    assert "1 without the Vertex AI API (acme-docs-222); 0 project" in caplog.text
+
+
+def test_a_listed_project_region_that_refuses_is_a_denied_scope_and_the_rest_are_read(
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    lister = OrgLister(
+        {
+            ("acme-dev-456", "us-central1"): google_error(403, "PERMISSION_DENIED"),
+            ("acme-old-000", "us-central1"): google_error(503, "UNAVAILABLE"),
+            ("acme-prod-123", "us-central1"): [engine_in("us-central1", "1")],
+        },
+    )
+    with caplog.at_level(logging.WARNING):
+        records, connector = scan_org(
+            lister,
+            Projects({ORG: ["acme-dev-456", "acme-old-000", "acme-prod-123"]}),
+            config,
+        )
+
+    assert [r.creation_source.address.instance for r in records] == ["acme-prod-123"]
+    assert connector.denied_scopes() == (
+        DeniedScope("projects/acme-dev-456/locations/us-central1", DENIED_PERMISSION),
+        DeniedScope("projects/acme-old-000/locations/us-central1", DENIED_UNREACHABLE),
+    )
+    assert "projects/acme-dev-456/locations/us-central1: not read" in caplog.text
+
+
+def test_a_listed_project_region_that_does_not_answer_is_a_denied_scope(
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The SDK raises httpx's own error for a timeout or a refused connection, not an
+    `APIError`. Under a parent it is one denied scope; a named project still fails."""
+    answers: dict[tuple[str, str], Any] = {
+        ("acme-dev-456", "us-central1"): httpx.ReadTimeout("timed out"),
+        ("acme-old-000", "us-central1"): httpx.ConnectError("no route to host"),
+        ("acme-prod-123", "us-central1"): [engine_in("us-central1", "1")],
+    }
+    lister = OrgLister(answers)
+    with caplog.at_level(logging.WARNING):
+        records, connector = scan_org(
+            lister,
+            Projects({ORG: ["acme-dev-456", "acme-old-000", "acme-prod-123"]}),
+            config,
+        )
+
+    assert [r.creation_source.address.instance for r in records] == ["acme-prod-123"]
+    assert connector.denied_scopes() == (
+        DeniedScope("projects/acme-dev-456/locations/us-central1", DENIED_UNREACHABLE),
+        DeniedScope("projects/acme-old-000/locations/us-central1", DENIED_UNREACHABLE),
+    )
+    assert (
+        "projects/acme-dev-456/locations/us-central1: not read (unreachable): "
+        "ReadTimeout" in caplog.text
+    )
+
+    named = OrgLister(answers)
+    with pytest.raises(httpx.ReadTimeout):
+        scan_org(
+            named,
+            Projects({ORG: ["acme-prod-123"]}),
+            config,
+            {"organization_id": "123456789", "project_ids": "acme-dev-456"},
+        )
+    assert named.asked == [("acme-dev-456", "us-central1")]
+
+
+@pytest.mark.parametrize(
+    ("errors", "expected"),
+    [
+        ((403, 403), DiscoveryErrorCode.PERMISSION_DENIED),
+        ((403, 503), DiscoveryErrorCode.PROVIDER_ERROR),
+    ],
+    ids=["all-forbidden", "forbidden-and-unreachable"],
+)
+def test_refused_every_listing_fails_the_run(
+    errors: tuple[int, int],
+    expected: DiscoveryErrorCode,
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+) -> None:
+    """A scan allowed to read nothing is not an organization without agents. A project
+    without the Vertex AI API does not count as readable."""
+    names = ["acme-dev-456", "acme-old-000"]
+    answers: dict[tuple[str, str], Any] = {
+        (name, "us-central1"): google_error(code, "X")
+        for name, code in zip(names, errors)
+    }
+    answers[("acme-docs-222", "us-central1")] = NO_VERTEX_API
+    connector = VertexAgentEngineConnector(
+        lister=OrgLister(answers),
+        project_lister=Projects({ORG: [*names, "acme-docs-222"]}),
+    )
+    with pytest.raises(VertexScanError, match="refused every listing") as exc:
+        list(connector.scan(config, 24, CREDS, {"organization_id": "123456789"}, LOG))
+
+    assert failure_code(exc.value) is expected
+    assert len(connector.denied_scopes()) == 2
+
+
+def test_a_named_project_or_a_refused_credential_still_ends_the_scan(
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+) -> None:
+    """A named project keeps failing the scan when it is refused, even beside an
+    organization; so does a credential Google refuses, wherever it is met."""
+    named = OrgLister(
+        {("acme-dev-456", "us-central1"): google_error(403, "PERMISSION_DENIED")},
+    )
+    with pytest.raises(ClientError):
+        scan_org(
+            named,
+            Projects({ORG: ["acme-prod-123"]}),
+            config,
+            {"organization_id": "123456789", "project_ids": "acme-dev-456"},
+        )
+    assert named.asked == [("acme-dev-456", "us-central1")]
+
+    refused = OrgLister(
+        {("acme-prod-123", "us-central1"): google_error(401, "UNAUTHENTICATED")},
+    )
+    with pytest.raises(ClientError) as exc:
+        scan_org(refused, Projects({ORG: ["acme-prod-123", "acme-dev-456"]}), config)
+    assert failure_code(exc.value) is DiscoveryErrorCode.AUTHENTICATION_FAILED
+    assert refused.asked == [("acme-prod-123", "us-central1")]
+
+
+def test_excluded_projects_are_never_listed_and_excluded_folders_reach_the_walk(
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+) -> None:
+    lister = OrgLister({})
+    projects = Projects({ORG: ["acme-prod-123", "acme-dev-456"]})
+    scan_org(
+        lister,
+        projects,
+        config,
+        {
+            "organization_id": "123456789",
+            "exclude_project_ids": "acme-dev-456",
+            "exclude_folder_ids": "555, 777",
+        },
+    )
+
+    assert projects.asked == [(ORG, ("555", "777"))]
+    assert lister.asked == [("acme-prod-123", "us-central1")]
+
+
+def test_an_organization_with_no_active_project_is_reported_not_called_clean(
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.WARNING):
+        records, _ = scan_org(OrgLister({}), Projects({ORG: []}), config)
+    assert records == []
+    assert f"found no active project under {ORG}" in caplog.text
+
+
+def test_a_stop_check_ends_the_scan_before_the_next_listing(
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+) -> None:
+    lister = OrgLister(
+        {("acme-prod-123", "us-central1"): [engine_in("us-central1", "1")]},
+    )
+    connector = VertexAgentEngineConnector(
+        lister=lister,
+        project_lister=Projects({ORG: ["acme-prod-123", "acme-dev-456"]}),
+    )
+    connector.stop_when(lambda: bool(lister.asked))
+    batches = connector.scan(config, 24, CREDS, {"organization_id": "123456789"}, LOG)
+
+    assert [r.external_id for batch in batches for r in batch] == [
+        f"projects/{PROJECT_NUMBER}/locations/us-central1/reasoningEngines/1",
+    ]
+    assert lister.asked == [("acme-prod-123", "us-central1")]
+
+
+def test_a_stop_before_the_scan_reads_no_roster_and_reports_nothing(
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    lister = OrgLister({})
+    projects = Projects({ORG: ["acme-prod-123"]})
+    connector = VertexAgentEngineConnector(lister=lister, project_lister=projects)
+    connector.stop_when(lambda: True)
+    with caplog.at_level(logging.INFO):
+        batches = list(
+            connector.scan(config, 24, CREDS, {"organization_id": "123456789"}, LOG)
+        )
+
+    assert batches == []
+    assert projects.asked == [] and lister.asked == []
+    assert "stopped early on request" in caplog.text
+    assert "found no active project" not in caplog.text
+
+
+def test_a_stop_during_the_walk_ends_the_scan_without_failing_it(
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+) -> None:
+    lister = OrgLister({})
+    projects = Projects({ORG: ["acme-prod-123"]})
+    connector = VertexAgentEngineConnector(lister=lister, project_lister=projects)
+    # False for the check before the roster, true by the walk's first call.
+    checks = iter([False])
+    connector.stop_when(lambda: next(checks, True))
+
+    assert (
+        list(connector.scan(config, 24, CREDS, {"organization_id": "123456789"}, LOG))
+        == []
+    )
+    assert projects.asked == [(ORG, ())]
+    assert lister.asked == []
+
+
+def test_a_stop_after_a_refusal_is_not_reported_as_refused_everywhere(
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+) -> None:
+    lister = OrgLister(
+        {("acme-prod-123", "us-central1"): google_error(403, "PERMISSION_DENIED")},
+    )
+    connector = VertexAgentEngineConnector(
+        lister=lister,
+        project_lister=Projects({ORG: ["acme-prod-123", "acme-dev-456"]}),
+    )
+    connector.stop_when(lambda: bool(lister.asked))
+
+    assert (
+        list(connector.scan(config, 24, CREDS, {"organization_id": "123456789"}, LOG))
+        == []
+    )
+    assert len(connector.denied_scopes()) == 1
+
+
+def test_a_stop_during_the_only_refused_listing_is_not_a_refusal_everywhere(
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+) -> None:
+    """One project, one region: no later check would see the stop."""
+    lister = OrgLister(
+        {("acme-prod-123", "us-central1"): google_error(403, "PERMISSION_DENIED")},
+    )
+    connector = VertexAgentEngineConnector(
+        lister=lister,
+        project_lister=Projects({ORG: ["acme-prod-123"]}),
+    )
+    connector.stop_when(lambda: bool(lister.asked))
+
+    fields = {"organization_id": "123456789"}
+    assert list(connector.scan(config, 24, CREDS, fields, LOG)) == []
+    assert len(connector.denied_scopes()) == 1
+
+
+def test_a_project_named_by_number_is_resolved_where_an_id_could_meet_it(
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+) -> None:
+    """Under a parent it is read once, not once per spelling; beside an exclusion by ID
+    it is excluded; with neither, it is listed by its number as it always was."""
+    resolver = Resolver({PROJECT_NUMBER: "acme-prod-123"})
+    lister = OrgLister({})
+    scan_org(
+        lister,
+        Projects({ORG: ["acme-prod-123", "acme-dev-456"]}),
+        config,
+        {"organization_id": "123456789", "project_id": PROJECT_NUMBER},
+        project_resolver=resolver,
+    )
+    assert lister.asked == [
+        ("acme-prod-123", "us-central1"),
+        ("acme-dev-456", "us-central1"),
+    ]
+
+    lister = OrgLister({})
+    scan_org(
+        lister,
+        Projects({}),
+        config,
+        {
+            "project_id": f"{PROJECT_NUMBER}, acme-dev-456",
+            "exclude_project_ids": "acme-prod-123",
+        },
+        project_resolver=resolver,
+    )
+    assert lister.asked == [("acme-dev-456", "us-central1")]
+
+    resolver = Resolver({PROJECT_NUMBER: "acme-prod-123"})
+    lister = OrgLister({})
+    scan_org(
+        lister,
+        Projects({}),
+        config,
+        {"project_id": PROJECT_NUMBER},
+        project_resolver=resolver,
+    )
+    assert resolver.asked == []
+    assert lister.asked == [(PROJECT_NUMBER, "us-central1")]
+
+
+def test_settings_read_several_projects_and_regions_from_the_fields_a_source_has() -> (
+    None
+):
+    """`project_id` and `location` keep their names and each takes a list; a project
+    may still be its number, as Vertex AI has always accepted."""
+    settings = settings_from(
+        {
+            "project_id": "acme-prod-123, 123456789012",
+            "project_ids": "acme-dev-456",
+            "location": "us-central1, europe-west1",
+        },
+    )
+    assert settings.projects.project_ids == (
+        "acme-prod-123",
+        "123456789012",
+        "acme-dev-456",
+    )
+    assert settings.locations == ("us-central1", "europe-west1")
+    assert settings_from({"folder_ids": "555"}).projects.parents == ("folders/555",)
+
+
+@pytest.mark.parametrize(
+    "location",
+    [
+        "evil.example.com/",
+        "us-central1.evil.example.com",
+        "us-central1@evil.example.com",
+        "US-CENTRAL1",
+        "us-central1, evil.example.com#",
+        "us_central1",
+    ],
+)
+def test_a_location_that_is_not_a_region_name_is_refused_before_any_call(
+    location: str,
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+) -> None:
+    """Each location becomes part of the host the credential's token is sent to."""
+    lister = FakeLister([])
+    with pytest.raises(DiscoveryConfigurationError, match="region names"):
+        scan(lister, config, fields={"project_id": PROJECT_ID, "location": location})
+    assert lister.calls == []
+    assert stub_key_loader == []
+
+
 # --- registration -------------------------------------------------------------------
 
 
@@ -621,3 +1169,6 @@ def test_the_connector_is_registered() -> None:
     connector = source_connectors()["gcp_vertex"]()
     assert isinstance(connector, VertexAgentEngineConnector)
     assert callable(getattr(connector, "scan", None))
+    assert isinstance(connector, ReportsDeniedScopes)
+    assert isinstance(connector, AcceptsStopCheck)
+    assert connector.denied_scopes() == ()

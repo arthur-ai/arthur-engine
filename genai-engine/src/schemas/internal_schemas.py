@@ -957,6 +957,7 @@ class TraceMetadata(TokenCountCostSchema):
             prompt_token_cost=x.prompt_token_cost,
             completion_token_cost=x.completion_token_cost,
             total_token_cost=x.total_token_cost,
+            unpriced_span_count=x.unpriced_span_count,
             created_at=x.created_at,
             updated_at=x.updated_at,
             input_content=x.input_content,
@@ -981,6 +982,7 @@ class TraceMetadata(TokenCountCostSchema):
             prompt_token_cost=self.prompt_token_cost,
             completion_token_cost=self.completion_token_cost,
             total_token_cost=self.total_token_cost,
+            unpriced_span_count=self.unpriced_span_count,
             created_at=self.created_at,
             updated_at=self.updated_at,
             input_content=self.input_content,
@@ -1019,6 +1021,7 @@ class TraceMetadata(TokenCountCostSchema):
             prompt_token_cost=self.prompt_token_cost,
             completion_token_cost=self.completion_token_cost,
             total_token_cost=self.total_token_cost,
+            unpriced_span_count=self.unpriced_span_count,
             input_content=self.input_content,
             output_content=self.output_content,
             annotations=annotation_response,
@@ -1921,7 +1924,6 @@ class ApplicationConfiguration(BaseModel):
     document_storage_configuration: Optional[DocumentStorageConfiguration] = None
     max_llm_rules_per_task_count: int
     trace_retention_days: int
-    insights_generation_enabled: bool = False
 
     @staticmethod
     def _from_database_model(
@@ -1991,15 +1993,8 @@ class ApplicationConfiguration(BaseModel):
             configs,
         )
         if not default_currency or not default_currency.strip():
-            default_currency = currency_config.DEFAULT_CURRENCY or "USD"
+            default_currency = currency_config.DEFAULT_CURRENCY.value
         default_currency = default_currency.strip().upper()
-        insights_generation_enabled = (
-            config_if_exists(
-                ApplicationConfigurations.INSIGHTS_GENERATION_ENABLED,
-                configs,
-            )
-            == "true"
-        )
 
         return ApplicationConfiguration(
             chat_task_id=config_if_exists(
@@ -2010,7 +2005,6 @@ class ApplicationConfiguration(BaseModel):
             document_storage_configuration=doc_storage,
             max_llm_rules_per_task_count=max_llm_rules_per_task_count,
             trace_retention_days=trace_retention_days,
-            insights_generation_enabled=insights_generation_enabled,
         )
 
     def _to_response_model(self) -> ApplicationConfigurationResponse:
@@ -2025,7 +2019,7 @@ class ApplicationConfiguration(BaseModel):
             max_llm_rules_per_task_count=self.max_llm_rules_per_task_count,
             trace_retention_days=self.trace_retention_days,
             allowed_trace_retention_days=constants.ALLOWED_TRACE_RETENTION_DAYS,
-            insights_generation_enabled=self.insights_generation_enabled,
+            supported_currencies=currency_config.offered_currencies(),
         )
 
 
@@ -2165,6 +2159,7 @@ class Span(TokenCountCostSchema):
             prompt_token_cost=db_span.prompt_token_cost,
             completion_token_cost=db_span.completion_token_cost,
             total_token_cost=db_span.total_token_cost,
+            unpriced_span_count=db_span.unpriced_span_count,
             created_at=db_span.created_at,
             updated_at=db_span.updated_at,
             metric_results=[
@@ -2195,6 +2190,7 @@ class Span(TokenCountCostSchema):
             prompt_token_cost=self.prompt_token_cost,
             completion_token_cost=self.completion_token_cost,
             total_token_cost=self.total_token_cost,
+            unpriced_span_count=self.unpriced_span_count,
             created_at=self.created_at,
             updated_at=self.updated_at,
         )
@@ -2224,6 +2220,7 @@ class Span(TokenCountCostSchema):
             prompt_token_cost=self.prompt_token_cost,
             completion_token_cost=self.completion_token_cost,
             total_token_cost=self.total_token_cost,
+            unpriced_span_count=self.unpriced_span_count,
             metric_results=[
                 result._to_response_model() for result in (self.metric_results or [])
             ],
@@ -2257,6 +2254,7 @@ class Span(TokenCountCostSchema):
             prompt_token_cost=self.prompt_token_cost,
             completion_token_cost=self.completion_token_cost,
             total_token_cost=self.total_token_cost,
+            unpriced_span_count=self.unpriced_span_count,
             metric_results=[
                 result._to_response_model() for result in (self.metric_results or [])
             ],
@@ -2290,6 +2288,7 @@ class Span(TokenCountCostSchema):
             prompt_token_cost=self.prompt_token_cost,
             completion_token_cost=self.completion_token_cost,
             total_token_cost=self.total_token_cost,
+            unpriced_span_count=self.unpriced_span_count,
         )
 
     @staticmethod
@@ -2315,6 +2314,7 @@ class Span(TokenCountCostSchema):
             prompt_token_cost=span_data.get("prompt_token_cost"),
             completion_token_cost=span_data.get("completion_token_cost"),
             total_token_cost=span_data.get("total_token_cost"),
+            unpriced_span_count=span_data.get("unpriced_span_count"),
             created_at=datetime.now(),
             updated_at=datetime.now(),
             metric_results=[
@@ -2362,6 +2362,7 @@ class SessionMetadata(TokenCountCostSchema):
             prompt_token_cost=self.prompt_token_cost,
             completion_token_cost=self.completion_token_cost,
             total_token_cost=self.total_token_cost,
+            unpriced_span_count=self.unpriced_span_count,
         )
 
 
@@ -2394,6 +2395,7 @@ class TraceUserMetadata(TokenCountCostSchema):
             prompt_token_cost=self.prompt_token_cost,
             completion_token_cost=self.completion_token_cost,
             total_token_cost=self.total_token_cost,
+            unpriced_span_count=self.unpriced_span_count,
         )
 
 

@@ -1,7 +1,7 @@
-"""Seeding the onboarding insight prompts into the Arthur system task.
+"""Seeding Arthur's own prompts into the Arthur system task.
 
-Arthur's text becomes the `production` version only while `production` is a version the
-seeder wrote; a version someone else made `production` is never replaced.
+A prompt with no `production` version gets Arthur's text, tagged `production`. Once a
+version is `production`, seeding leaves the prompt alone, whatever that version's number.
 """
 
 from typing import Generator, cast
@@ -9,7 +9,6 @@ from uuid import uuid4
 
 import pytest
 from arthur_common.models.llm_model_providers import (
-    LLMResponseFormat,
     MessageRole,
     ModelProvider,
     OpenAIMessage,
@@ -19,21 +18,13 @@ from sqlalchemy.orm import Session
 from repositories.agentic_prompts_repository import AgenticPromptRepository
 from repositories.system_task_repository import (
     SystemTaskRepository,
-    onboarding_insight_prompt,
-    seed_tag,
+    onboarding_analysis_prompts,
 )
 from schemas.agentic_prompt_schemas import AgenticPrompt
 from schemas.request_schemas import CreateAgenticPromptRequest
-from services.onboarding.insight_prompts import (
-    ONBOARDING_INSIGHT_PROMPT_PREFIX,
-    ONBOARDING_INSIGHT_QUESTIONS,
-    ONBOARDING_INSIGHT_SYSTEM_PROMPT,
-)
 from tests.clients.base_test_client import override_get_db_session
 from utils.constants import (
     ARTHUR_SYSTEM_TASK_ID,
-    EMPTY_MODEL_NAME,
-    EMPTY_MODEL_PROVIDER,
     PRODUCTION_TAG,
 )
 
@@ -69,11 +60,20 @@ def _version(session: Session, name: str, version: str = "latest") -> AgenticPro
 
 
 def _save_by_hand(session: Session, name: str, text: str) -> None:
-    """A version saved through the API, as a user's edit is: no seed tag."""
+    """A version saved through the API, as a user's edit is: no tag."""
     AgenticPromptRepository(session).save_llm_item(
         task_id=ARTHUR_SYSTEM_TASK_ID,
         item_name=name,
         item=_prompt(text),
+    )
+
+
+def _tag_production(session: Session, name: str, version: str) -> None:
+    AgenticPromptRepository(session).add_tag_to_llm_item_version(
+        task_id=ARTHUR_SYSTEM_TASK_ID,
+        item_name=name,
+        item_version=version,
+        tag=PRODUCTION_TAG,
     )
 
 
@@ -90,112 +90,88 @@ def _prompt(text: str) -> CreateAgenticPromptRequest:
 
 
 @pytest.mark.unit_tests
-def test_every_insight_prompt_is_seeded_on_the_default_model(
+def test_a_fresh_engine_saves_each_prompt_and_tags_it_production(
     db_session: Session,
 ) -> None:
-    for kind, question in ONBOARDING_INSIGHT_QUESTIONS.items():
-        prompt = _version(db_session, ONBOARDING_INSIGHT_PROMPT_PREFIX + kind)
+    for name, prompt in onboarding_analysis_prompts().items():
+        production = _version(db_session, name, PRODUCTION_TAG)
 
-        assert prompt.model_provider == EMPTY_MODEL_PROVIDER
-        assert prompt.model_name == EMPTY_MODEL_NAME
-        assert prompt.config is not None
-        assert prompt.config.max_tokens == 4_000
-        assert prompt.config.reasoning_effort is None
-        assert isinstance(prompt.config.response_format, LLMResponseFormat)
-        schema = prompt.config.response_format.json_schema
-        assert schema is not None and schema.strict
-        assert schema.schema.properties["kind"].enum == [kind]
-        assert schema.schema.properties["fired"].enum == ["yes", "no", "cannot_tell"]
-        assert prompt.variables == ["traces"]
-        assert prompt.messages[0].content == ONBOARDING_INSIGHT_SYSTEM_PROMPT
-        assert "JSON only" not in ONBOARDING_INSIGHT_SYSTEM_PROMPT
-        assert prompt.messages[1].content == (
-            f"{{{{ traces }}}}\n\nInsight kind: {kind}\nQuestion: {question}"
-        )
-        assert PRODUCTION_TAG in prompt.tags
-        assert seed_tag(onboarding_insight_prompt(kind)) in prompt.tags
+        assert production.messages == prompt.messages
+        assert production.tags == [PRODUCTION_TAG]
 
 
 @pytest.mark.unit_tests
 def test_seeding_again_adds_no_version(db_session: Session) -> None:
-    name = ONBOARDING_INSIGHT_PROMPT_PREFIX + "tool_failures"
-    before = _version(db_session, name).version
+    before = {
+        name: _version(db_session, name).version
+        for name in onboarding_analysis_prompts()
+    }
 
     SystemTaskRepository(db_session).initialize_system_tasks()
     SystemTaskRepository(db_session).initialize_system_tasks()
 
-    assert _version(db_session, name).version == before
+    for name, version in before.items():
+        assert _version(db_session, name).version == version
 
 
 @pytest.mark.unit_tests
-def test_new_text_becomes_production_over_a_seeded_version(
+def test_a_prompt_with_no_versions_is_saved_and_tagged_production(
     db_session: Session,
     prompt_name: str,
 ) -> None:
-    repo = SystemTaskRepository(db_session)
-    repo._seed_prompt(prompt_name, _prompt("first text"))
-
-    repo._seed_prompt(prompt_name, _prompt("second text"))
+    SystemTaskRepository(db_session)._seed_prompt(prompt_name, _prompt("arthur text"))
 
     production = _version(db_session, prompt_name, PRODUCTION_TAG)
-    assert production.version == 2
-    assert production.messages[0].content == "second text"
-    assert seed_tag(_prompt("second text")) in production.tags
-    # The earlier version is kept; only the production tag moved.
-    first = _version(db_session, prompt_name, "1")
-    assert first.messages[0].content == "first text"
-    assert PRODUCTION_TAG not in first.tags
+    assert production.version == 1
+    assert production.messages[0].content == "arthur text"
+    assert production.tags == [PRODUCTION_TAG]
 
 
 @pytest.mark.unit_tests
-def test_an_edit_left_untagged_does_not_stop_arthurs_updates(
+@pytest.mark.parametrize("production_version", ["1", "2", "3"])
+def test_an_existing_production_version_is_left_alone_whatever_its_number(
+    db_session: Session,
+    prompt_name: str,
+    production_version: str,
+) -> None:
+    for text in ("first text", "second text", "third text"):
+        _save_by_hand(db_session, prompt_name, text)
+    _tag_production(db_session, prompt_name, production_version)
+
+    SystemTaskRepository(db_session)._seed_prompt(prompt_name, _prompt("arthur text"))
+
+    production = _version(db_session, prompt_name, PRODUCTION_TAG)
+    assert production.version == int(production_version)
+    assert production.tags == [PRODUCTION_TAG]
+    assert _version(db_session, prompt_name).version == 3  # no version added
+
+
+@pytest.mark.unit_tests
+def test_versions_saved_after_production_are_untouched(
     db_session: Session,
     prompt_name: str,
 ) -> None:
     repo = SystemTaskRepository(db_session)
-    repo._seed_prompt(prompt_name, _prompt("arthur text"))
-    _save_by_hand(db_session, prompt_name, "the user's text")  # v2, not production
+    repo._seed_prompt(prompt_name, _prompt("arthur text"))  # v1, production
+    _save_by_hand(db_session, prompt_name, "the user's text")  # v2
+    _save_by_hand(db_session, prompt_name, "the user's newer text")  # v3
 
     repo._seed_prompt(prompt_name, _prompt("newer arthur text"))
 
-    production = _version(db_session, prompt_name, PRODUCTION_TAG)
-    assert production.version == 3
-    assert production.messages[0].content == "newer arthur text"
-    # The user's version is kept as it was.
-    edit = _version(db_session, prompt_name, "2")
-    assert edit.messages[0].content == "the user's text"
-    assert edit.tags == []
+    assert _version(db_session, prompt_name, PRODUCTION_TAG).version == 1
+    assert _version(db_session, prompt_name).version == 3  # no version added
+    for version, text in (("2", "the user's text"), ("3", "the user's newer text")):
+        later = _version(db_session, prompt_name, version)
+        assert later.messages[0].content == text
+        assert later.tags == []
 
 
 @pytest.mark.unit_tests
-def test_a_version_someone_else_made_production_is_never_replaced(
+def test_a_prompt_saved_by_hand_without_production_gets_arthurs_version(
     db_session: Session,
     prompt_name: str,
 ) -> None:
-    repo = SystemTaskRepository(db_session)
-    repo._seed_prompt(prompt_name, _prompt("arthur text"))
-    _save_by_hand(db_session, prompt_name, "the user's text")
-    AgenticPromptRepository(db_session).add_tag_to_llm_item_version(
-        task_id=ARTHUR_SYSTEM_TASK_ID,
-        item_name=prompt_name,
-        item_version="2",
-        tag=PRODUCTION_TAG,
-    )
-
-    repo._seed_prompt(prompt_name, _prompt("newer arthur text"))
-
-    production = _version(db_session, prompt_name, PRODUCTION_TAG)
-    assert production.version == 2
-    assert production.messages[0].content == "the user's text"
-    assert _version(db_session, prompt_name).version == 2  # no version added
-
-
-@pytest.mark.unit_tests
-def test_a_prompt_with_no_production_version_gets_one(
-    db_session: Session,
-    prompt_name: str,
-) -> None:
-    # As on an engine where the prompts were saved through the API before seeding.
+    # As on an engine where the prompt was saved through the API before seeding.
     _save_by_hand(db_session, prompt_name, "saved by hand")
 
     SystemTaskRepository(db_session)._seed_prompt(prompt_name, _prompt("arthur text"))
@@ -203,4 +179,7 @@ def test_a_prompt_with_no_production_version_gets_one(
     production = _version(db_session, prompt_name, PRODUCTION_TAG)
     assert production.version == 2
     assert production.messages[0].content == "arthur text"
-    assert _version(db_session, prompt_name, "1").messages[0].content == "saved by hand"
+    assert production.tags == [PRODUCTION_TAG]
+    first = _version(db_session, prompt_name, "1")
+    assert first.messages[0].content == "saved by hand"
+    assert first.tags == []
