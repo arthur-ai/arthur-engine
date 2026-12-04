@@ -12,7 +12,6 @@ evaluation raises, an ERROR span is flushed immediately (no save will follow) an
 exception propagates unchanged.
 """
 
-import hashlib
 import logging
 import re
 from contextlib import contextmanager
@@ -26,23 +25,17 @@ from schemas.internal_schemas import (
     ResponseRuleResult,
     RuleEngineResult,
 )
+from services.trace.derived_ids import (
+    SPAN_ID_LEN_BYTES,
+    TRACE_ID_LEN_BYTES,
+    derive_span_id,
+    derive_trace_id,
+)
 from services.trace.internal_trace_service import InternalTraceService
 
 logger = logging.getLogger(__name__)
 
-_TRACE_ID_LEN_BYTES = 16
-_SPAN_ID_LEN_BYTES = 8
 _SERVICE_NAME = "guardrail_validate"
-
-
-def _derive_trace_id(inference_id: str) -> bytes:
-    return hashlib.sha256(inference_id.encode()).digest()[:_TRACE_ID_LEN_BYTES]
-
-
-def _derive_span_id(inference_id: str, stage: str) -> bytes:
-    return hashlib.sha256(f"{stage}:{inference_id}".encode()).digest()[
-        :_SPAN_ID_LEN_BYTES
-    ]
 
 
 def _hex_to_bytes(hex_str: str, expected_len: int) -> bytes:
@@ -133,7 +126,7 @@ class _GuardrailSpanRecorder:
             self._span = self._tracing.start_guardrail_span(
                 name=f"guardrail.validate_{stage}",
                 parent_span_id=parent_span_id_bytes,
-                span_id=_derive_span_id(inference_id, stage),
+                span_id=derive_span_id(inference_id, stage),
                 user_id=self._user_id,
                 session_id=self._session_id,
             )
@@ -215,7 +208,7 @@ class _GuardrailSpanRecorder:
         resolved_parent: Optional[bytes] = None
         if self._trace_id:
             try:
-                resolved_trace = _hex_to_bytes(self._trace_id, _TRACE_ID_LEN_BYTES)
+                resolved_trace = _hex_to_bytes(self._trace_id, TRACE_ID_LEN_BYTES)
             except ValueError:
                 logger.warning(
                     "Invalid caller trace_id for inference %s; deriving a trace.",
@@ -226,7 +219,7 @@ class _GuardrailSpanRecorder:
                 try:
                     resolved_parent = _hex_to_bytes(
                         self._parent_span_id,
-                        _SPAN_ID_LEN_BYTES,
+                        SPAN_ID_LEN_BYTES,
                     )
                 except ValueError:
                     logger.warning(
@@ -238,9 +231,9 @@ class _GuardrailSpanRecorder:
         if resolved_trace is not None:
             return resolved_trace, resolved_parent
         derived_parent = (
-            _derive_span_id(inference_id, "prompt") if self._is_response else None
+            derive_span_id(inference_id, "prompt") if self._is_response else None
         )
-        return _derive_trace_id(inference_id), derived_parent
+        return derive_trace_id(inference_id), derived_parent
 
 
 @contextmanager

@@ -44,6 +44,7 @@ from schemas.response_schemas import (
     AgenticPromptVersionResponse,
 )
 from services.prompt.chat_completion_service import ChatCompletionService
+from services.trace.derived_ids import derive_span_id, derive_trace_id
 from services.trace.internal_trace_service import (
     InternalTraceService,
     TraceSpanBuilder,
@@ -53,13 +54,10 @@ from utils.trace import timestamp_ns_to_datetime
 
 logger = logging.getLogger(__name__)
 
-# A fixed salt for hashing session ids into trace ids; it is not itself a trace id.
-_SESSION_TRACE_NAMESPACE = uuid.UUID("5f0e5d3a-2b8a-4f63-9a51-6c8d0e7f4b21")
-
 
 def trace_id_from_session_id(session_id: str) -> bytes:
-    # Hashes the session id: runs with the same session id share a trace, others do not.
-    return uuid.uuid5(_SESSION_TRACE_NAMESPACE, session_id).bytes
+    # Runs with the same session id share a trace.
+    return derive_trace_id(session_id)
 
 
 def recorded_input_messages(
@@ -86,7 +84,7 @@ def recorded_input_messages(
 def session_root_span_id(session_id: str) -> bytes:
     """The span a session's system-task prompt runs are recorded under, as the
     chatbot's calls are under its agent span."""
-    return uuid.uuid5(_SESSION_TRACE_NAMESPACE, f"root:{session_id}").bytes[:8]
+    return derive_span_id(session_id, "root")
 
 
 class AgenticPromptRepository(
