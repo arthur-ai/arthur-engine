@@ -1057,3 +1057,306 @@ def test_a_stop_before_the_first_call_sends_nothing() -> None:
 
     assert scan(fake, connector=connector) == []
     assert fake.calls == []
+
+
+# --- an organization or folders as the scope --------------------------------------------
+
+ORG = "organizations/123456789"
+RESOURCE_MANAGER_V3 = "https://cloudresourcemanager.googleapis.com/v3"
+REFUSED = FakeResponse(403, {"error": {"code": 403, "message": "run.services.list"}})
+
+
+def api_off(api: str) -> FakeResponse:
+    """Google's 403 for a project where `api` is not enabled."""
+    return FakeResponse(
+        403,
+        {
+            "error": {
+                "code": 403,
+                "message": f"{api} has not been used in project 1 or it is disabled",
+                "status": "PERMISSION_DENIED",
+                "details": [
+                    {
+                        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+                        "reason": "SERVICE_DISABLED",
+                        "domain": "googleapis.com",
+                    },
+                ],
+            },
+        },
+    )
+
+
+def service_in(project: str, name: str) -> Any:
+    raw = service(name)
+    raw["name"] = f"projects/{project}/locations/{REGION}/services/{name}"
+    return raw
+
+
+class FakeOrg:
+    """Resource Manager's walk of one organization, and each project's listings.
+
+    `projects[id]` holds `services` (pages) and `clusters`, each a FakeResponse to
+    answer the listing with instead; a project with neither runs nothing. `children`
+    is what Resource Manager lists under each parent.
+    """
+
+    def __init__(
+        self,
+        projects: dict[str, dict[str, Any]],
+        children: Optional[dict[str, dict[str, list[str]]]] = None,
+        resource_manager: Optional[FakeResponse] = None,
+    ) -> None:
+        self.projects = projects
+        self.children = children or {ORG: {"projects": list(projects), "folders": []}}
+        self.resource_manager = resource_manager
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+
+    def get(
+        self,
+        url: str,
+        params: dict[str, Any],
+        timeout: float,
+        allow_redirects: bool,
+        verify: Optional[str] = None,
+    ) -> FakeResponse:
+        self.calls.append((url, dict(params)))
+        if url.startswith(RESOURCE_MANAGER_V3):
+            if self.resource_manager is not None:
+                return self.resource_manager
+            key = url.removeprefix(RESOURCE_MANAGER_V3 + "/")
+            names = self.children.get(params["parent"], {}).get(key, [])
+            if key == "projects":
+                return FakeResponse(
+                    200,
+                    {"projects": [{"projectId": n, "state": "ACTIVE"} for n in names]},
+                )
+            return FakeResponse(
+                200,
+                {"folders": [{"name": n, "state": "ACTIVE"} for n in names]},
+            )
+        project = url.split("/projects/", 1)[1].split("/", 1)[0]
+        spec = self.projects[project]
+        if url.startswith(RUN_V2_API) and url.endswith("/locations/-/services"):
+            return FakeGoogle._paged(spec.get("services", [[]]), params, "services")
+        if url == f"{RUN_V1_API}/projects/{project}/locations":
+            return FakeResponse(200, {"locations": [{"locationId": REGION}]})
+        if url.startswith(RUN_V2_API) and url.endswith("/jobs"):
+            return FakeGoogle._paged(spec.get("jobs", [[]]), params, "jobs")
+        if url == f"{CONTAINER_API}/projects/{project}/locations/-/clusters":
+            clusters = spec.get("clusters", [])
+            if isinstance(clusters, FakeResponse):
+                return clusters
+            return FakeResponse(200, {"clusters": clusters})
+        if url == f"{RESOURCE_MANAGER_API}/projects/{project}":
+            return FakeResponse(200, {"projectNumber": NUMBER})
+        raise AssertionError(f"unexpected call {url}")
+
+    def read(self) -> list[str]:
+        """The projects whose Cloud Run services were asked for, in order."""
+        return [
+            url.split("/projects/", 1)[1].split("/", 1)[0]
+            for url, _ in self.calls
+            if url.endswith("/locations/-/services")
+        ]
+
+
+def scan_org(
+    fake: FakeOrg,
+    fields: Optional[dict[str, str]] = None,
+) -> tuple[list[Any], GcpContainersConnector]:
+    connector = GcpContainersConnector(session_for=lambda creds: fake)  # type: ignore[arg-type,return-value]
+    batches = connector.scan(
+        FakeConfig(),  # type: ignore[arg-type]
+        24,
+        {},
+        {
+            "report_all_workloads": "true",
+            **(fields or {"organization_id": "123456789"}),
+        },
+        LOG,
+    )
+    return [record for batch in batches for record in batch], connector
+
+
+def instances(records: list[Any]) -> list[str]:
+    return [r.creation_source.address.instance for r in records]
+
+
+def test_every_project_under_the_organization_is_read_folders_walked(
+    audit_log: dict[str, Any],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    fake = FakeOrg(
+        {
+            "acme-prod-123": {"services": [[service_in("acme-prod-123", "web")]]},
+            "acme-ml-789": {"services": [[service_in("acme-ml-789", "trainer")]]},
+        },
+        children={
+            ORG: {"projects": ["acme-prod-123"], "folders": ["folders/555"]},
+            "folders/555": {"projects": ["acme-ml-789"], "folders": []},
+        },
+    )
+    with caplog.at_level(logging.INFO):
+        records, connector = scan_org(fake)
+
+    assert instances(records) == ["acme-prod-123", "acme-ml-789"]
+    assert connector.denied_scopes() == ()
+    # The audit log that names AI callers is read in every project of the roster.
+    assert [project for project, _ in audit_log["asked"]] == [
+        "acme-prod-123",
+        "acme-ml-789",
+    ]
+    assert "2 project(s) (acme-prod-123, acme-ml-789), 2 under" in caplog.text
+    assert f"2 project(s) under {ORG}; 0 without the Cloud Run API" in caplog.text
+
+
+def test_a_listed_project_without_an_api_is_counted_and_is_not_a_denied_scope(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Most projects under an organization run no containers. One where an API is off
+    is passed over, its Cloud Run jobs never asked for, and the run reports no refusal.
+    """
+    fake = FakeOrg(
+        {
+            "acme-prod-123": {"services": [[service_in("acme-prod-123", "web")]]},
+            "acme-docs-222": {
+                "services": api_off("Cloud Run Admin API"),
+                "clusters": api_off("Kubernetes Engine API"),
+            },
+            "acme-dev-456": {"clusters": api_off("Kubernetes Engine API")},
+        },
+    )
+    with caplog.at_level(logging.INFO):
+        records, connector = scan_org(fake)
+
+    assert instances(records) == ["acme-prod-123"]
+    assert connector.denied_scopes() == ()
+    assert not any(
+        "acme-docs-222" in url and (url.endswith("/jobs") or url.endswith("/locations"))
+        for url, _ in fake.calls
+    )
+    assert (
+        "1 without the Cloud Run API (acme-docs-222); 2 without the GKE API "
+        "(acme-docs-222, acme-dev-456); 0 part(s) refused" in caplog.text
+    )
+    assert "not listed" not in caplog.text
+
+
+def test_a_named_project_without_an_api_is_still_a_denied_scope() -> None:
+    """The source asked for that project by name, so an API that is off there is
+    reported as it always was."""
+    fake = FakeOrg(
+        {
+            "acme-prod-123": {
+                "services": [[service_in("acme-prod-123", "web")]],
+                "clusters": api_off("Kubernetes Engine API"),
+            },
+        },
+    )
+    records, connector = scan_org(fake, {"project_ids": "acme-prod-123"})
+
+    assert instances(records) == ["acme-prod-123"]
+    assert connector.denied_scopes() == (
+        DeniedScope("projects/acme-prod-123/gke-clusters", DENIED_PERMISSION),
+    )
+    assert not any(url.startswith(RESOURCE_MANAGER_V3) for url, _ in fake.calls)
+
+
+def test_a_listed_project_that_refuses_is_a_denied_scope_and_the_rest_are_read() -> (
+    None
+):
+    fake = FakeOrg(
+        {
+            "acme-prod-123": {"services": [[service_in("acme-prod-123", "web")]]},
+            "acme-dev-456": {"services": REFUSED},
+        },
+    )
+    records, connector = scan_org(fake)
+
+    assert instances(records) == ["acme-prod-123"]
+    assert connector.denied_scopes() == (
+        DeniedScope("projects/acme-dev-456/cloud-run-services", DENIED_PERMISSION),
+    )
+
+
+def test_excluded_projects_and_folders_are_never_read() -> None:
+    fake = FakeOrg(
+        {
+            name: {"services": [[service_in(name, "web")]]}
+            for name in ("acme-prod-123", "acme-dev-456", "acme-ml-789", "acme-solo-1")
+        },
+        children={
+            ORG: {
+                "projects": ["acme-prod-123", "acme-dev-456"],
+                "folders": ["folders/555"],
+            },
+            "folders/555": {"projects": ["acme-ml-789"], "folders": []},
+        },
+    )
+    records, _ = scan_org(
+        fake,
+        {
+            "organization_id": "123456789",
+            "project_ids": "acme-solo-1, acme-dev-456",
+            "exclude_project_ids": "acme-dev-456",
+            "exclude_folder_ids": "555",
+        },
+    )
+
+    assert instances(records) == ["acme-solo-1", "acme-prod-123"]
+    assert fake.read() == ["acme-solo-1", "acme-prod-123"]
+    assert not any(params.get("parent") == "folders/555" for _, params in fake.calls)
+
+
+def test_a_refused_resource_manager_listing_ends_the_scan() -> None:
+    """The roster itself, not one project of it."""
+    fake = FakeOrg(
+        {},
+        resource_manager=FakeResponse(
+            403,
+            {"error": {"message": "Permission 'resourcemanager.projects.list' denied"}},
+        ),
+    )
+    with pytest.raises(GcpContainersError, match="resourcemanager.projects.list") as e:
+        scan_org(fake)
+    assert failure_code(e.value) is DiscoveryErrorCode.PERMISSION_DENIED
+    assert fake.read() == []
+
+
+def test_an_organization_with_no_active_project_is_reported_not_called_clean(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.WARNING):
+        records, connector = scan_org(FakeOrg({}))
+
+    assert records == []
+    assert f"found no active project under {ORG}" in caplog.text
+    assert connector.denied_scopes() == ()
+
+
+def test_settings_take_an_organization_or_folders_without_projects() -> None:
+    settings = settings_from(
+        {"organization_id": "123", "folder_ids": "555", "exclude_folder_ids": "777"},
+    )
+    assert settings.project_ids == ()
+    assert settings.projects.parents == ("organizations/123", "folders/555")
+    assert settings.projects.exclude_folder_ids == ("777",)
+
+
+def test_the_ancestry_read_is_posted_with_an_empty_body() -> None:
+    """The walk's one non-GET read; see `discovery.gcp_projects`."""
+
+    class Posting:
+        def __init__(self) -> None:
+            self.posted: list[tuple[str, Any]] = []
+
+        def post(self, url: str, **kwargs: Any) -> Any:
+            self.posted.append((url, kwargs["json"]))
+            return FakeResponse(200, {"ancestor": []})
+
+    session = Posting()
+    client = containers_client.GcpContainersClient(session)  # type: ignore[arg-type]
+    url = "https://cloudresourcemanager.googleapis.com/v1/projects/p:getAncestry"
+    assert client._get(url, {}, method="POST") == {"ancestor": []}
+    assert session.posted == [(url, {})]

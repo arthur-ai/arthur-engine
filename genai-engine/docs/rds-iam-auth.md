@@ -78,7 +78,7 @@ CREATE ROLE genai_engine_iam LOGIN;
 
 BEGIN;
 GRANT genai_engine_iam TO CURRENT_USER;
-CREATE TEMP TABLE other_databases AS
+CREATE TEMP TABLE other_databases ON COMMIT DROP AS
     SELECT datname FROM pg_database
     WHERE datdba = current_user::regrole AND datname <> current_database();
 ALTER DATABASE arthur_genai_engine OWNER TO genai_engine_iam;

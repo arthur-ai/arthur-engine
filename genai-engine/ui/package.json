@@ -25,7 +25,7 @@
     "generate-api:clean": "rm -rf src/lib/api-client && yarn generate-api"
   },
   "dependencies": {
-    "@amplitude/analytics-browser": "2.50.1",
+    "@amplitude/analytics-browser": "2.51.0",
     "@amplitude/experiment-js-client": "^1.21.1",
     "@amplitude/plugin-session-replay-browser": "^1.33.6",
     "@arizeai/openinference-semantic-conventions": "2.18.0",
@@ -67,7 +67,7 @@
     "react-router": "^8.3.0",
     "rehype-sanitize": "^6.0.0",
     "remark-gfm": "4.0.1",
-    "tailwind-merge": "3.7.1",
+    "tailwind-merge": "3.7.2",
     "tailwindcss": "4.3.5",
     "usehooks-ts": "3.1.1",
     "uuid": "14.0.3",
@@ -92,7 +92,7 @@
     "eslint-plugin-import-x": "4.18.1",
     "eslint-plugin-react-hooks": "7.1.1",
     "eslint-plugin-react-refresh": "0.5.8",
-    "globals": "17.14.0",
+    "globals": "17.15.0",
     "jsdom": "^30.0.0",
     "prettier": "3.10.1",
     "swagger-typescript-api": "^13.12.6",
@@ -103,6 +103,6 @@
     "vitest": "5.1.2"
   },
   "optionalDependencies": {
-    "@rollup/rollup-linux-x64-gnu": "4.69.0"
+    "@rollup/rollup-linux-x64-gnu": "4.69.2"
   }
 }

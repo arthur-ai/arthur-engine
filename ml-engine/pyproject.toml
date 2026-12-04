@@ -1,6 +1,6 @@
 [project]
 name = "ml-engine"
-version = "2.1.1158"
+version = "2.1.1163"
 description = ""
 authors = [{ name = "Arthur", email = "engineering@arthur.ai" }]
 license = "MIT"
@@ -51,7 +51,7 @@ dependencies = [
   "snowflake-sqlalchemy==2.1.0",
   "databricks-sqlalchemy>=2.0,<3",
   "databricks-sdk>=0.84.0,<1",
-  "arthur-client==1.4.3105",
+  "arthur-client==1.4.3127",
 ]
 
 [dependency-groups]

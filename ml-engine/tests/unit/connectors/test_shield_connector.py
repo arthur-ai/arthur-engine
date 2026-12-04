@@ -18,6 +18,7 @@ from arthur_client.api_bindings import (
     ConnectorType,
     DataResultFilter,
     DataResultFilterOp,
+    DatasetKind,
     DatasetLocator,
     DatasetLocatorField,
 )
@@ -670,6 +671,7 @@ def test_agentic_dataset_validation_error_handling(urllib3_mock: Urllib3Mock):
         {
             **MOCK_SHIELD_AVAILABLE_DATASET,
             "model_problem_type": ModelProblemType.AGENTIC_TRACE.value,
+            "kind": DatasetKind.TRACES.value,
         },
     )
 
@@ -717,6 +719,7 @@ def test_agentic_dataset_invalid_status_code_raises(
         {
             **MOCK_SHIELD_AVAILABLE_DATASET,
             "model_problem_type": ModelProblemType.AGENTIC_TRACE.value,
+            "kind": DatasetKind.TRACES.value,
         },
     )
 
@@ -804,6 +807,7 @@ def test_agentic_dataset_filter_parameter_mapping(
         {
             **MOCK_SHIELD_AVAILABLE_DATASET,
             "model_problem_type": ModelProblemType.AGENTIC_TRACE.value,
+            "kind": DatasetKind.TRACES.value,
         },
     )
 
@@ -860,6 +864,7 @@ def test_agentic_read_reports_engine_trace_count(urllib3_mock: Urllib3Mock) -> N
         {
             **MOCK_SHIELD_AVAILABLE_DATASET,
             "model_problem_type": ModelProblemType.AGENTIC_TRACE.value,
+            "kind": DatasetKind.TRACES.value,
         },
     )
     spec = ConnectorSpec.model_validate(mock_shield_connector_spec(MOCK_SHIELD_HOST))
@@ -1036,9 +1041,9 @@ def test_list_datasets_emits_both_datasets_per_task():
 
     available = result.available_datasets
     assert len(available) == 2
-    assert {(d.name, d.model_problem_type) for d in available} == {
-        ("my task - traces", ModelProblemType.AGENTIC_TRACE),
-        ("my task - guardrails", ModelProblemType.ARTHUR_SHIELD),
+    assert {(d.name, d.kind) for d in available} == {
+        ("my task - traces", DatasetKind.TRACES),
+        ("my task - guardrails", DatasetKind.GUARDRAILS),
     }
     for dataset in available:
         assert dataset.dataset_locator.fields[0].value == task.id
