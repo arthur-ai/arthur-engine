@@ -2,6 +2,10 @@ The intention of this changelog is to document API changes as they happen to eff
 
 ---
 
+# 12/04/2026
+- **CHANGE** for **URL**: /api/v1/traces/spans  added the optional property `spans/items/status_message` to the response with the `200` status
+- **CHANGE** for **URL**: /api/v1/traces/spans  added the optional property `spans/items/tool_name` to the response with the `200` status
+
 # 12/01/2026
 - **BREAKING CHANGE** for **URL**: /api/v1/tasks/{task_id}/prompts/{prompt_name}/versions  added `subschema #2` to the `versions/items/model_provider` response property `anyOf` list for the response status `200`
 - **CHANGE**  a breaking change was detected but the version is still `2.1.1154`

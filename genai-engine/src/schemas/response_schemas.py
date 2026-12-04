@@ -276,6 +276,16 @@ class SpanMetadataResponse(TokenCountCostSchema):
         None,
         description="Span output value from raw_data.attributes.output.value",
     )
+    tool_name: Optional[str] = Field(
+        None,
+        description="The tool the span ran, from raw_data.attributes tool.name, else "
+        "gen_ai.tool.name; null when neither names one",
+    )
+    status_message: Optional[str] = Field(
+        None,
+        description="Why the span failed: raw_data.status.message, else the message of "
+        "its first exception event; null when it recorded neither",
+    )
     # Note: Excludes raw_data, computed features, and metrics for performance
 
 

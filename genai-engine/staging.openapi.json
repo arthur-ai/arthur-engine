@@ -32713,6 +32713,30 @@
                         ],
                         "title": "Output Content",
                         "description": "Span output value from raw_data.attributes.output.value"
+                    },
+                    "tool_name": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Tool Name",
+                        "description": "The tool the span ran, from raw_data.attributes tool.name, else gen_ai.tool.name; null when neither names one"
+                    },
+                    "status_message": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Status Message",
+                        "description": "Why the span failed: raw_data.status.message, else the message of its first exception event; null when it recorded neither"
                     }
                 },
                 "type": "object",
