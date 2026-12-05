@@ -60,7 +60,7 @@ dependencies = [
   "torch==2.13.0+cpu ; sys_platform == 'linux' or sys_platform == 'win32'",
   "commonmark==0.9.2",
   "gunicorn>=27,<28",
-  "fastapi-pagination==0.16.3",
+  "fastapi-pagination==0.16.4",
   "pydantic-settings>=2.3.4,<3",
   "spacy>=3.8.3",
   "date-spacy>=0.0.1,<0.1",
