@@ -276,6 +276,16 @@ class SpanMetadataResponse(TokenCountCostSchema):
         None,
         description="Span output value from raw_data.attributes.output.value",
     )
+    tool_name: Optional[str] = Field(
+        None,
+        description="The tool the span ran, from raw_data.attributes tool.name, else "
+        "gen_ai.tool.name; null when neither names one",
+    )
+    status_message: Optional[str] = Field(
+        None,
+        description="Why the span failed: raw_data.status.message, else the message of "
+        "its first exception event; null when it recorded neither",
+    )
     # Note: Excludes raw_data, computed features, and metrics for performance
 
 
@@ -902,6 +912,15 @@ class LLMVersionResponse(BaseModel):
 
 
 class AgenticPromptVersionResponse(LLMVersionResponse):
+    # A prompt may be saved without a model, as the 'empty' placeholder, so the list
+    # of its versions has to be able to say so. The title keeps generated clients
+    # from naming this inline anyOf "ModelProvider".
+    model_provider: Optional[Union[ModelProvider, Literal["empty"]]] = Field(  # type: ignore[assignment]
+        default=None,
+        title="Agentic Prompt Version Model Provider",
+        description="Model provider chosen for this version of the prompt. "
+        "'empty' means no model was chosen and the default model is used.",
+    )
     num_messages: int = Field(description="Number of messages in the prompt")
     num_tools: int = Field(description="Number of tools in the prompt")
 
