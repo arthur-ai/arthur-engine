@@ -20,6 +20,10 @@ from schemas.agentic_prompt_schemas import AgenticPrompt
 from schemas.enums import SSEEventType
 from schemas.request_schemas import PromptCompletionRequest
 from schemas.response_schemas import AgenticPromptRunResponse
+from services.chatbot.tool_result_budget import (
+    DEFAULT_TOOL_RESULT_BUDGET,
+    ToolResultBudget,
+)
 from services.prompt.chat_completion_service import ChatCompletionService
 from services.trace.internal_trace_service import InternalTraceService, TraceSpanBuilder
 from utils import constants
@@ -32,6 +36,34 @@ logger = logging.getLogger(__name__)
 MAX_ITERATIONS = int(
     get_env_var(constants.GENAI_ENGINE_CHATBOT_MAX_ITERATIONS_ENV_VAR, True) or 30,
 )
+
+# History is summarized once it passes 150,000 tokens (the default trigger of
+# Anthropic's server-side compaction), or 85% of a smaller model's input window, so
+# the next turn still has room.
+SUMMARIZE_AT_TOKENS = 150_000
+SUMMARIZE_AT_WINDOW_SHARE = 0.85
+
+
+def model_input_window(model_name: str) -> Optional[int]:
+    """The model's input window in tokens; None when it is unknown."""
+    try:
+        # get_max_tokens would return the output limit, not the input window
+        window = litellm.get_model_info(model_name).get("max_input_tokens")
+    except litellm.ModelNotMappedError:
+        return None
+    except Exception as e:
+        logger.warning("Could not read the input window for %s: %s", model_name, e)
+        return None
+    return window or None
+
+
+def summarize_threshold(model_name: str) -> Optional[int]:
+    """Token count above which the history is summarized; None when the model's
+    input window is unknown."""
+    window = model_input_window(model_name)
+    if window is None:
+        return None
+    return min(SUMMARIZE_AT_TOKENS, int(window * SUMMARIZE_AT_WINDOW_SHARE))
 
 
 class BaseChatbotService(ABC):
@@ -71,6 +103,7 @@ class BaseChatbotService(ABC):
         self,
         tool_call: ToolCall,
         agent_span: TraceSpanBuilder,
+        result_budget: ToolResultBudget = DEFAULT_TOOL_RESULT_BUDGET,
     ) -> AsyncGenerator[Tuple[Optional[str], Optional[OpenAIMessage]], None]:
         raise NotImplementedError
 
@@ -138,8 +171,9 @@ class BaseChatbotService(ABC):
         llm_client: LLMClient,
         model_name: str,
     ) -> AsyncGenerator[str, None]:
-        # Get the context window size for the specified model
-        max_tokens = litellm.get_max_tokens(model_name)
+        threshold = summarize_threshold(model_name)
+        if threshold is None:
+            return
 
         # Count the tokens in the messages using the provider's api
         token_response = await llm_client.acount_tokens(
@@ -147,8 +181,7 @@ class BaseChatbotService(ABC):
             messages=[m.model_dump(exclude_none=True) for m in messages],
         )
 
-        # If the total tokens are less than the context window size, don't summarize
-        if max_tokens is None or token_response.total_tokens <= max_tokens:
+        if token_response.total_tokens <= threshold:
             return
 
         # Summarize the history
@@ -319,10 +352,15 @@ class BaseChatbotService(ABC):
                 )
                 new_messages = list(current_prompt.messages) + [assistant_msg]
 
+                result_budget = ToolResultBudget.for_model(
+                    current_prompt.model_name,
+                    model_input_window(current_prompt.model_name),
+                )
                 for tool_call in tool_calls:
                     async for sse_event, tool_message in self.execute_tool(
                         tool_call,
                         agent_span,
+                        result_budget,
                     ):
                         if sse_event is not None:
                             yield sse_event
