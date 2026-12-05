@@ -12,12 +12,12 @@ dependencies = [
   # re-resolve at all. Raise this only once litellm supports openai v3.
   "openai==2.54.0",
   "fastapi==0.165.0",
-  "uvicorn==0.54.0",
+  "uvicorn==0.55.0",
   "pydantic==2.14.4",
   "sse-starlette==3.7.1",
   "fastapi-sqlalchemy==0.2.1",
   "alembic==1.20.1",
-  "boto3==1.44.12",
+  "boto3==1.44.17",
   "python-dotenv==1.2.4",
   "psycopg2-binary==2.9.13",
   # Held below 2.1: opentelemetry-instrumentation-sqlalchemy (every release through 0.66b2)
@@ -26,7 +26,7 @@ dependencies = [
   "sqlalchemy==2.0.58",
   "pgvector==0.5.1",
   "python-multipart==0.0.34",
-  "pypdf==7.1.1",
+  "pypdf==7.2.0",
   "httpx==0.28.1",
   # Held below 5.14.0: gliner 0.2.28 (the latest release) requires
   # transformers>=4.51.3,<5.14.0. See the transformers rule in /renovate.json.
@@ -52,8 +52,8 @@ dependencies = [
   "presidio-analyzer==2.2.366",
   "presidio-anonymizer==2.2.366",
   "python-keycloak==7.1.1",
-  "bcrypt==5.0.0",
-  "cachetools==8.0.3",
+  "bcrypt==5.1.0",
+  "cachetools==8.0.5",
   "sentence-transformers==6.3.0",
   "en-core-web-lg @ https://github.com/explosion/spacy-models/releases/download/en_core_web_lg-3.8.0/en_core_web_lg-3.8.0-py3-none-any.whl",
   "torch==2.13.0 ; sys_platform == 'darwin'",
@@ -80,14 +80,14 @@ dependencies = [
   # (UP-5288). Drop the extra once litellm makes that import lazy.
   "litellm[mcp]==1.111.1",
   "jinja2>=3.1.6,<4",
-  "python-benedict>=0.40,<0.41",
+  "python-benedict>=0.41,<0.42",
   "weaviate-client>=4.17.0,<5",
-  "arthur-common==2.4.117",
+  "arthur-common==2.4.118",
   "google-auth>=2.48.0,<3",
   "google-cloud-aiplatform>=1.38",
   "google-cloud-trace>=1.11.0,<2",
   "opentelemetry-semantic-conventions>=0.65b0,<0.67",
-  "arthur-client==1.4.3105",
+  "arthur-client==1.4.3138",
 ]
 
 [project.scripts]
