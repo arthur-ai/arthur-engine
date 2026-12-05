@@ -431,6 +431,33 @@
         }
       ]
     },
+    "bitdefender_gravityzone": {
+      "vendor": "bitdefender_gravityzone",
+      "display_name": "Bitdefender GravityZone",
+      "source_class": "endpoint",
+      "availability": "preview",
+      "query_language": "none",
+      "fields": [
+        {
+          "name": "access_url",
+          "is_sensitive": false,
+          "is_optional": false,
+          "d_type": "string",
+          "description": "The Control Center API access URL, shown under My Account > API keys. Must be https. Example: https://cloudgz.gravityzone.bitdefender.com/api",
+          "allowed_values": null,
+          "priority": 10
+        },
+        {
+          "name": "api_key",
+          "is_sensitive": true,
+          "is_optional": false,
+          "d_type": "string",
+          "description": "A GravityZone API key with only the Network and Investigation APIs enabled. The Investigation API lets Arthur run one fixed, read-only command on each online endpoint, which reads the file the endpoint collector wrote.",
+          "allowed_values": null,
+          "priority": 20
+        }
+      ]
+    },
     "elastic_security": {
       "vendor": "elastic_security",
       "display_name": "Elastic Security",

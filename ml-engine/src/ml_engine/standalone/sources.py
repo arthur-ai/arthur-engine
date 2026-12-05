@@ -59,6 +59,7 @@ SECRET_DESTINATION_FIELDS: dict[str, frozenset[str]] = {
     "azure_ai_foundry": frozenset({"project_endpoint", "tenant_id"}),
     # The token is acquired from the tenant's authority; Resource Manager is fixed.
     "azure_api_management": frozenset({"tenant_id"}),
+    "bitdefender_gravityzone": frozenset({"access_url"}),
     "elastic_security": frozenset(
         {"elasticsearch_url", "ca_certificate", "tls_verification"}
     ),
