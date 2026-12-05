@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = "==3.13.*"
 resolution-markers = [
     "sys_platform == 'win32'",
@@ -8,7 +8,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-12-02T13:46:50.347167873Z"
+exclude-newer = "0001-01-01T00:00:00Z" # This has no effect and is included for backwards compatibility when using relative exclude-newer values.
 exclude-newer-span = "P3D"
 
 [options.exclude-newer-package]
@@ -160,7 +160,7 @@ wheels = [
 
 [[package]]
 name = "arthur-client"
-version = "1.4.3138"
+version = "1.4.3140"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "authlib" },
@@ -173,9 +173,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "urllib3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/48/45/ee9edc23fe4de5a15a027b7a53cbfb978d73edd942157859caef32fc9153/arthur_client-1.4.3138.tar.gz", hash = "sha256:b3dd59b20511a98f69b071b3c79969058ff4d67cf644362ff57f8b66a2491bab", size = 640297, upload-time = "2026-12-05T00:10:43.187Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/25/96/361d73dbb85b231877f6402bb299eeabe3a815e960600ac60ab39b950a37/arthur_client-1.4.3140.tar.gz", hash = "sha256:e6cbf6f1c9c8dab6339ef0a5b35d9260b5f5f1696024ff17f39377d0f5afc06f", size = 640315, upload-time = "2026-12-05T12:10:30.816Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/4b/7d/13e0edb4de5aa6801cd6e5d8732d281126e101b8ccd57d0d0c9be6035474/arthur_client-1.4.3138-py3-none-any.whl", hash = "sha256:c0743dae52fcb16bea1e6abd2b149c0ec990f75ef3d4c4a5f1f1efe17cdff2f9", size = 2146969, upload-time = "2026-12-05T00:10:46.053Z" },
+    { url = "https://files.pythonhosted.org/packages/15/c6/565505723146f099912871814d18be4fc1e037af4231320f7b8761118479/arthur_client-1.4.3140-py3-none-any.whl", hash = "sha256:1fc9ca1de98ae5faca492ac5e648d3d51e0219e3e3efb830610d1712069cf6ab", size = 2146968, upload-time = "2026-12-05T12:10:33.721Z" },
 ]
 
 [[package]]
@@ -1620,7 +1620,7 @@ linters = [
 [package.metadata]
 requires-dist = [
     { name = "adlfs", specifier = "==2026.8.0" },
-    { name = "arthur-client", specifier = "==1.4.3138" },
+    { name = "arthur-client", specifier = "==1.4.3140" },
     { name = "arthur-common", specifier = "==2.4.118" },
     { name = "azure-ai-projects", specifier = "==2.4.0" },
     { name = "azure-identity", specifier = "==1.27.1" },
