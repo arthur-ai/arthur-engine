@@ -87,7 +87,7 @@ dependencies = [
   "google-cloud-aiplatform>=1.38",
   "google-cloud-trace>=1.11.0,<2",
   "opentelemetry-semantic-conventions>=0.65b0,<0.67",
-  "arthur-client==1.4.3138",
+  "arthur-client==1.4.3140",
 ]
 
 [project.scripts]
@@ -105,7 +105,7 @@ dev = [
   "types-cachetools>=6.2.0.20251022",
 ]
 performance = [
-  "locust==2.47.0",
+  "locust==2.48.0",
 ]
 linters = [
   "black==26.10.1",
