@@ -571,12 +571,13 @@
                 }
             }
         },
-        "gcpDiscoveryConfig": {
+        "gcpCredentials": {
+            "description": "Google credentials for a Vertex AI model provider saved without a key file",
             "type": "object",
             "properties": {
                 "isEnabled": {
                     "type": "boolean",
-                    "description": "Enable GCP Vertex AI discovery configuration"
+                    "description": "Mount the GCP service account key and set the GOOGLE_* environment variables"
                 },
                 "googleCloudProject": {
                     "type": "string",
@@ -588,10 +589,47 @@
                 },
                 "googleCredentialsSecretName": {
                     "type": "string",
-                    "description": "Name of the K8s secret containing the GCP service account JSON key"
+                    "description": "Name of the K8s secret containing the GCP service account JSON key. Required when isEnabled is true."
                 }
             },
-            "required": ["isEnabled"]
+            "if": {
+                "properties": {"isEnabled": {"const": true}},
+                "required": ["isEnabled"]
+            },
+            "then": {
+                "required": ["googleCredentialsSecretName"],
+                "properties": {"googleCredentialsSecretName": {"minLength": 1}}
+            }
+        },
+        "gcpDiscoveryConfig": {
+            "description": "Deprecated: use gcpCredentials. Read whenever gcpCredentials.isEnabled is not true, so set both isEnabled flags to false to turn GCP credentials off.",
+            "type": "object",
+            "properties": {
+                "isEnabled": {
+                    "type": "boolean",
+                    "description": "Deprecated alias of gcpCredentials.isEnabled"
+                },
+                "googleCloudProject": {
+                    "type": "string",
+                    "description": "Google Cloud project ID for Vertex AI integration"
+                },
+                "googleCloudLocation": {
+                    "type": "string",
+                    "description": "Google Cloud region/location"
+                },
+                "googleCredentialsSecretName": {
+                    "type": "string",
+                    "description": "Name of the K8s secret containing the GCP service account JSON key. Required when isEnabled is true."
+                }
+            },
+            "if": {
+                "properties": {"isEnabled": {"const": true}},
+                "required": ["isEnabled"]
+            },
+            "then": {
+                "required": ["googleCredentialsSecretName"],
+                "properties": {"googleCredentialsSecretName": {"minLength": 1}}
+            }
         }
     },
     "required": [
