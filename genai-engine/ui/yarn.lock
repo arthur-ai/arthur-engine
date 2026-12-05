@@ -8538,10 +8538,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tailwind-merge@npm:3.7.2":
-  version: 3.7.2
-  resolution: "tailwind-merge@npm:3.7.2"
-  checksum: 10c0/a949aea0767e6e13f2854d947c41f8a6085989d718b7e798b70029cfd9593b0223460a66489786ab93b91e6e6d69547c158ac74f08954b1d4193603d057eee2a
+"tailwind-merge@npm:3.7.3":
+  version: 3.7.3
+  resolution: "tailwind-merge@npm:3.7.3"
+  checksum: 10c0/df4416035adf670ca344a1cdb5ec2c3fa2a87800d3bf9f441a4a19fc239640f272874cf02f215d8f79937e8edc7d3e69e09d91dce1a80dc8d40840f8fa91acc0
   languageName: node
   linkType: hard
 
@@ -8834,7 +8834,7 @@ __metadata:
     rehype-sanitize: "npm:^6.0.0"
     remark-gfm: "npm:4.0.1"
     swagger-typescript-api: "npm:^13.12.6"
-    tailwind-merge: "npm:3.7.2"
+    tailwind-merge: "npm:3.7.3"
     tailwindcss: "npm:4.3.5"
     typescript: "npm:6.0.3"
     typescript-eslint: "npm:8.74.0"
