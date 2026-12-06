@@ -2,6 +2,10 @@ The intention of this changelog is to document API changes as they happen to eff
 
 ---
 
+# 12/06/2026
+- **BREAKING CHANGE** for **URL**: /api/chat/files  the 'file' request property type/format changed from 'string'/'' to 'string'/'binary'
+- **BREAKING CHANGE** for **URL**: /api/v2/demo/certificate  the 'file' request property type/format changed from 'string'/'' to 'string'/'binary'
+
 # 11/30/2026
 - **CHANGE** for **URL**: /api/v2/configuration  added the property `supported_currencies` to the response with the `200` status: the codes `default_currency` accepts on this engine, limited by `CURRENCY_SUPPORTED_CURRENCIES` when it is set
 - **BREAKING CHANGE** for **URL**: /api/v2/configuration  `default_currency` accepts only the codes in `supported_currencies`; any other code is rejected

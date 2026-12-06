@@ -11,7 +11,7 @@ dependencies = [
   # edited this pin without relocking, so uv.lock kept 2.54.0 and `uv lock` could not
   # re-resolve at all. Raise this only once litellm supports openai v3.
   "openai==2.54.0",
-  "fastapi==0.165.0",
+  "fastapi==0.165.1",
   "uvicorn==0.55.0",
   "pydantic==2.14.4",
   "sse-starlette==3.7.1",
@@ -87,7 +87,7 @@ dependencies = [
   "google-cloud-aiplatform>=1.38",
   "google-cloud-trace>=1.11.0,<2",
   "opentelemetry-semantic-conventions>=0.65b0,<0.67",
-  "arthur-client==1.4.3140",
+  "arthur-client==1.4.3142",
 ]
 
 [project.scripts]
