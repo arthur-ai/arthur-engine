@@ -9,6 +9,9 @@ The intention of this changelog is to document API changes as they happen to eff
 # 12/01/2026
 - **BREAKING CHANGE** for **URL**: /api/v1/tasks/{task_id}/prompts/{prompt_name}/versions  added `subschema #2` to the `versions/items/model_provider` response property `anyOf` list for the response status `200`
 - **CHANGE**  a breaking change was detected but the version is still `2.1.1154`
+# 12/06/2026
+- **BREAKING CHANGE** for **URL**: /api/chat/files  the 'file' request property type/format changed from 'string'/'' to 'string'/'binary'
+- **BREAKING CHANGE** for **URL**: /api/v2/demo/certificate  the 'file' request property type/format changed from 'string'/'' to 'string'/'binary'
 
 # 11/30/2026
 - **CHANGE** for **URL**: /api/v1/tasks/{task_id}/prompts/{prompt_name}/versions/{prompt_version}/completions  added the new optional `header` request parameter `x-arthur-session-id`

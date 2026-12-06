@@ -112,6 +112,12 @@
       "allowedVersions": "<3.0.0"
     },
     {
+      "description": "Cap httpx < 0.29.0: every weaviate-client release (4.25.1 latest) requires httpx<0.29.0, and pytest-httpx 0.36.2 (latest, ml-engine dev dependency) requires httpx==0.28.*, so httpx 0.29 is unsatisfiable in both genai-engine and ml-engine. Renovate proposed it in PR #2716, whose lockfile step then failed. Lift this cap once both weaviate-client and pytest-httpx accept httpx 0.29.",
+      "matchManagers": ["pep621"],
+      "matchPackageNames": ["httpx"],
+      "allowedVersions": "<0.29.0"
+    },
+    {
       "description": "Cap azure-ai-projects < 2.5.0: every azure-ai-projects from 2.5.0 on requires openai>=3, and litellm (pinned by arthur-common) caps openai<3, so ml-engine cannot resolve 2.5+. Lift this together with the openai cap once litellm accepts openai 3.x.",
       "matchManagers": ["pep621"],
       "matchPackageNames": ["azure-ai-projects"],
