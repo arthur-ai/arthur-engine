@@ -327,10 +327,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@arizeai/openinference-semantic-conventions@npm:2.18.0":
-  version: 2.18.0
-  resolution: "@arizeai/openinference-semantic-conventions@npm:2.18.0"
-  checksum: 10c0/5635439539fdf874a439967a0ff4bf6ff5ded611453dcc2c74da3a4f06bd4b653f0d4e4d2d344a9726e9bdf7bcd1ffef7e5cd2308780e3175d889c56306b236d
+"@arizeai/openinference-semantic-conventions@npm:2.18.1":
+  version: 2.18.1
+  resolution: "@arizeai/openinference-semantic-conventions@npm:2.18.1"
+  checksum: 10c0/8207d9c597eb49687992ee1556d0644d97cd83010d850c921017d4d29fa316e74394218dddc5661cf381e01eec5bec163a5111215f68ce2f9d8e6c21683e8640
   languageName: node
   linkType: hard
 
@@ -8750,7 +8750,7 @@ __metadata:
     "@amplitude/analytics-browser": "npm:2.52.0"
     "@amplitude/experiment-js-client": "npm:^1.21.1"
     "@amplitude/plugin-session-replay-browser": "npm:^1.33.6"
-    "@arizeai/openinference-semantic-conventions": "npm:2.18.0"
+    "@arizeai/openinference-semantic-conventions": "npm:2.18.1"
     "@arthur/shared-components": "npm:^5.2.0"
     "@base-ui/react": "npm:1.9.0"
     "@dnd-kit/core": "npm:6.3.1"
