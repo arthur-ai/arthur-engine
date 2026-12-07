@@ -56,6 +56,9 @@ from tools.schema_interpreters import primary_timestamp_col_name
 # alone does not reproduce that: Driver 18 still validates when the server forces
 # encryption, so a self-signed server that works on 17 would fail.
 ODBC_DRIVER_18 = "ODBC Driver 18 for SQL Server"
+
+# Oracle rejects a CAST to VARCHAR2 without a length.
+TEXT_CAST_TYPE = String().with_variant(String(4000), "oracle")
 DRIVER_17_ENCRYPTION_DEFAULTS = ("Encrypt=no", "TrustServerCertificate=yes")
 
 
@@ -298,8 +301,8 @@ class ODBCConnector(Connector):
             "not_in": lambda: col.notin_(
                 converted_val if isinstance(converted_val, list) else [converted_val],
             ),
-            "contains": lambda: self._contains_condition(col, converted_val),
-            "not_contains": lambda: ~self._contains_condition(col, converted_val),
+            "contains": lambda: self._contains_condition(col, val),
+            "not_contains": lambda: ~self._contains_condition(col, val),
         }
 
         handler = op_handlers.get(op.lower())
@@ -311,8 +314,11 @@ class ODBCConnector(Connector):
 
     @staticmethod
     def _contains_condition(col: Column[Any], val: Any) -> ColumnElement[bool]:
-        # The cast lets non-text columns such as UUID take LIKE on every dialect.
-        return cast(col, String).icontains(str(val), autoescape=True)
+        # Only non-text columns such as UUID need a cast for LIKE. Casting a text
+        # column would be lossy: SQL Server turns NVARCHAR characters outside the
+        # code page into "?" when cast to VARCHAR.
+        target = col if isinstance(col.type, String) else cast(col, TEXT_CAST_TYPE)
+        return target.icontains(str(val), autoescape=True)
 
     def _convert_filter_value(self, col: Column[Any], val: Any) -> Any:
         """Convert filter value to appropriate type based on column type."""

@@ -28,10 +28,11 @@ from arthur_common.models.connectors import (
     ConnectorPaginationOptions,
 )
 from arthur_common.models.enums import ModelProblemType
-from sqlalchemy import Column, Integer, MetaData, String
+from sqlalchemy import Column, DateTime, Integer, MetaData, String
 from sqlalchemy import Table as SQLATable
 from sqlalchemy import Uuid, create_engine, select
-from sqlalchemy.dialects import postgresql
+from sqlalchemy.dialects import mssql, oracle, postgresql
+from sqlalchemy.dialects.mssql import NVARCHAR
 
 logger = logging.getLogger("odbc_test_logger")
 
@@ -879,11 +880,49 @@ class TestODBCConnectorContainsFilter:
         with sqlite_engine.connect() as conn:
             assert sorted(conn.execute(stmt).scalars()) == expected_ids
 
-    def test_contains_casts_non_text_columns(self):
+    @pytest.mark.parametrize(
+        "column_type,dialect,expected_sql",
+        [
+            (String, postgresql.dialect(), "p ILIKE '%%' || 'ab' || '%%'"),
+            (Uuid, postgresql.dialect(), "CAST(p AS VARCHAR) ILIKE"),
+            (Uuid, oracle.dialect(), "lower(CAST(p AS VARCHAR2(4000 CHAR))) LIKE"),
+            (NVARCHAR, mssql.dialect(), "lower(p) LIKE '%' + lower(N'ab') + '%'"),
+        ],
+    )
+    def test_contains_sql_ignores_case_and_casts_only_non_text(
+        self,
+        column_type,
+        dialect,
+        expected_sql,
+    ):
         from ml_engine.connectors.odbc_connector import ODBCConnector
 
-        condition = ODBCConnector._contains_condition(Column("id", Uuid), "ab12")
+        condition = ODBCConnector._contains_condition(Column("p", column_type), "ab")
 
-        assert "CAST(id AS VARCHAR)" in str(
-            condition.compile(dialect=postgresql.dialect()),
+        assert expected_sql in str(
+            condition.compile(dialect=dialect, compile_kwargs={"literal_binds": True}),
+        )
+
+    @patch("ml_engine.connectors.odbc_connector.create_engine")
+    def test_contains_matches_the_typed_text_on_timestamp_columns(
+        self,
+        mock_create_engine,
+    ):
+        from ml_engine.connectors.odbc_connector import ODBCConnector
+
+        connector = ODBCConnector(
+            ConnectorSpec.model_validate(MOCK_ODBC_CONNECTOR_SPEC),
+            logger,
+        )
+        condition = connector._get_filter_condition(
+            Column("ts", DateTime),
+            "contains",
+            "2025-01",
+        )
+
+        assert "'%%' || '2025-01' || '%%'" in str(
+            condition.compile(
+                dialect=postgresql.dialect(),
+                compile_kwargs={"literal_binds": True},
+            ),
         )
