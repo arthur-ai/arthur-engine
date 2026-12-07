@@ -22,6 +22,13 @@ SHIELD_ALLOWED_FILTERS = {
     "page_size": int,
 }
 
+AGENTIC_COUNT_FIELDS = {
+    "total_token_count",
+    "prompt_token_count",
+    "completion_token_count",
+    "span_count",
+}
+
 # Supported agentic filter fields
 # Note: task_ids is NOT supported as a filter field because the task_id
 # is specified via the dataset locator and passed directly to the API.
@@ -45,7 +52,7 @@ AGENTIC_SUPPORTED_FIELDS = {
     "tool_selection",
     "tool_usage",
     "status_code",
-}
+} | AGENTIC_COUNT_FIELDS
 
 
 def _map_comparison_operator_to_suffix(op: DataResultFilterOp) -> Optional[str]:
@@ -110,6 +117,11 @@ def build_and_validate_agentic_filter_params(
             suffix = _map_comparison_operator_to_suffix(op)
             if suffix:
                 filter_params[f"{field_name}{suffix}"] = value
+
+        elif field_name in AGENTIC_COUNT_FIELDS:
+            suffix = _map_comparison_operator_to_suffix(op)
+            if suffix:
+                filter_params[f"{field_name}{suffix}"] = int(value)
 
         # Handle list-based fields (support both EQUALS with list value and IN operator)
         elif field_name in [

@@ -76,6 +76,30 @@ def test_comparison_operator_mapping(op, expected_suffix):
             "trace_duration_lte",
             5000,
         ),
+        # Token and span count filters - values sent as integers
+        (
+            "total_token_count",
+            DataResultFilterOp.GREATER_THAN,
+            100,
+            "total_token_count_gt",
+            100,
+        ),
+        (
+            "prompt_token_count",
+            DataResultFilterOp.GREATER_THAN_OR_EQUAL,
+            "50",
+            "prompt_token_count_gte",
+            50,
+        ),
+        (
+            "completion_token_count",
+            DataResultFilterOp.LESS_THAN,
+            200.0,
+            "completion_token_count_lt",
+            200,
+        ),
+        ("span_count", DataResultFilterOp.EQUALS, 3, "span_count_eq", 3),
+        ("span_count", DataResultFilterOp.LESS_THAN_OR_EQUAL, 10, "span_count_lte", 10),
         # Direct mapping fields
         (
             "tool_name",
@@ -181,6 +205,8 @@ def test_filter_parameter_conversion(
         ("query_relevance", DataResultFilterOp.IN, [0.5, 0.6]),
         ("response_relevance", DataResultFilterOp.IN, [0.3, 0.8]),
         ("trace_duration", DataResultFilterOp.IN, [1000, 2000]),
+        ("total_token_count", DataResultFilterOp.IN, [100, 200]),
+        ("span_count", DataResultFilterOp.NOT_IN, [1]),
         # Unsupported operators for tool fields
         ("tool_name", DataResultFilterOp.GREATER_THAN, "search"),
         ("span_types", DataResultFilterOp.GREATER_THAN, "LLM"),
@@ -354,6 +380,21 @@ def test_complex_filter_combination_parameter_conversion():
             value=500,
         ),
         DataResultFilter(
+            field_name="total_token_count",
+            op=DataResultFilterOp.GREATER_THAN_OR_EQUAL,
+            value=100,
+        ),
+        DataResultFilter(
+            field_name="total_token_count",
+            op=DataResultFilterOp.LESS_THAN_OR_EQUAL,
+            value=1000,
+        ),
+        DataResultFilter(
+            field_name="span_count",
+            op=DataResultFilterOp.GREATER_THAN,
+            value=2,
+        ),
+        DataResultFilter(
             field_name="tool_name",
             op=DataResultFilterOp.EQUALS,
             value="search",
@@ -384,6 +425,9 @@ def test_complex_filter_combination_parameter_conversion():
         "query_relevance_gt": 0.3,
         "response_relevance_lt": 0.9,
         "trace_duration_gte": 500,
+        "total_token_count_gte": 100,
+        "total_token_count_lte": 1000,
+        "span_count_gt": 2,
         "tool_name": "search",
         "span_types": ["LLM", "CHAIN"],
         "trace_ids": ["trace123"],  # String converted to list
