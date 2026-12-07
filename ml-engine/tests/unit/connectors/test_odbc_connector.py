@@ -30,9 +30,9 @@ from arthur_common.models.connectors import (
 from arthur_common.models.enums import ModelProblemType
 from sqlalchemy import Column, DateTime, Integer, MetaData, String
 from sqlalchemy import Table as SQLATable
-from sqlalchemy import Uuid, create_engine, select
+from sqlalchemy import Text, Uuid, create_engine, select
 from sqlalchemy.dialects import mssql, oracle, postgresql
-from sqlalchemy.dialects.mssql import NVARCHAR
+from sqlalchemy.dialects.mssql import NTEXT, NVARCHAR
 
 logger = logging.getLogger("odbc_test_logger")
 
@@ -887,9 +887,17 @@ class TestODBCConnectorContainsFilter:
             (Uuid, postgresql.dialect(), "CAST(p AS VARCHAR) ILIKE"),
             (Uuid, oracle.dialect(), "lower(CAST(p AS VARCHAR2(4000 CHAR))) LIKE"),
             (NVARCHAR, mssql.dialect(), "lower(p) LIKE '%' + lower(N'ab') + '%'"),
+            (
+                postgresql.ENUM("ab", name="mood"),
+                postgresql.dialect(),
+                "CAST(p AS VARCHAR) ILIKE",
+            ),
+            (NTEXT, mssql.dialect(), "lower(CAST(p AS NVARCHAR(max))) LIKE"),
+            (Text, mssql.dialect(), "lower(CAST(p AS NVARCHAR(max))) LIKE"),
+            (Text, postgresql.dialect(), "p ILIKE '%%' || 'ab' || '%%'"),
         ],
     )
-    def test_contains_sql_ignores_case_and_casts_only_non_text(
+    def test_contains_sql_ignores_case_and_casts_only_when_needed(
         self,
         column_type,
         dialect,

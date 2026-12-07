@@ -31,9 +31,12 @@ from pydantic import SecretStr
 from sqlalchemy import (
     URL,
     Column,
+    Enum,
     MetaData,
     String,
     Table,
+    Text,
+    Unicode,
     and_,
     cast,
     create_engine,
@@ -62,6 +65,19 @@ DRIVER_17_ENCRYPTION_DEFAULTS = ("Encrypt=no", "TrustServerCertificate=yes")
 TEXT_CAST_TYPE = String().with_variant(String(4000), "oracle")
 
 LIKE_ESCAPE_CHAR = "/"
+
+
+def _contains_target(col: Column[Any], dialect_name: str) -> ColumnElement[Any]:
+    """Casts only what LIKE and LOWER can't take as is. Casting a plain text column
+    would be lossy: SQL Server turns NVARCHAR characters outside the code page into
+    "?" when cast to VARCHAR."""
+    # Enum subclasses String, but Postgres has no LIKE for native enums.
+    if isinstance(col.type, Enum) or not isinstance(col.type, String):
+        return cast(col, TEXT_CAST_TYPE)
+    # SQL Server's LOWER rejects TEXT, NTEXT and XML.
+    if dialect_name == "mssql" and isinstance(col.type, Text):
+        return cast(col, Unicode())
+    return col
 
 
 def _escape_sql_server_like(text: str) -> str:
@@ -337,10 +353,7 @@ class ODBCConnector(Connector):
         val: Any,
         dialect_name: str,
     ) -> ColumnElement[bool]:
-        # Only non-text columns such as UUID need a cast for LIKE. Casting a text
-        # column would be lossy: SQL Server turns NVARCHAR characters outside the
-        # code page into "?" when cast to VARCHAR.
-        target = col if isinstance(col.type, String) else cast(col, TEXT_CAST_TYPE)
+        target = _contains_target(col, dialect_name)
         if dialect_name == "mssql":
             return target.icontains(
                 _escape_sql_server_like(str(val)),
