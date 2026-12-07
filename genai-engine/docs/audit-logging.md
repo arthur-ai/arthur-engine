@@ -236,6 +236,9 @@ Set `arthurGenaiEngineDeployment.auditLog.enabled: true`. When enabled the chart
 
 - Creates a PVC and mounts it into each pod at `auditLog.mountPath` (both the [deployment](../../deployment/helm/genai-engine/templates/arthur-genai-engine-deployment.yaml) and the GPU [daemonset](../../deployment/helm/genai-engine/templates/arthur-genai-engine-daemonset.yaml)).
 - Sets `AUDIT_LOG_ENABLED=true` and `AUDIT_LOG_OVERRIDE_PATH=<mountPath>` on the container, so the rotating file handler writes onto the mounted volume.
+- Sets `AUDIT_LOG_RETENTION_DAYS` and `AUDIT_LOG_INCLUDE_AI_ACTIVITY` from `auditLog.retentionDays` and `auditLog.includeAiActivity`.
+
+When `enabled` is `false` the chart sets none of these variables, so the engine falls back to its default of `AUDIT_LOG_ENABLED=true` and writes `audit.log` to the pod's ephemeral filesystem. Those logs are lost when the pod restarts.
 
 The PVC itself is defined in [arthur-genai-engine-audit-logs-pvc.yaml](../../deployment/helm/genai-engine/templates/arthur-genai-engine-audit-logs-pvc.yaml) with access mode `ReadWriteMany` and storage class `auditLog.storageClassName`. Its name (`arthur-genai-engine-audit-logs`, suffixed with `arthurResourceNameSuffix` when set) is computed by the chart and used automatically for the mount. The storage class must be backed by a shared-filesystem provisioner that supports `ReadWriteMany` (NFS, AWS EFS, Azure Files, CephFS, etc). The default block storage classes (EBS, GCE PD, Azure Disk) do **not** support `ReadWriteMany`, so the PVC will fail to bind with one of those.
 
@@ -252,3 +255,21 @@ The container runs as a non-root user. On platforms that mount volumes owned by 
 | `arthurGenaiEngineDeployment.auditLog.storageSize` | `10Gi` | Size requested for the audit log PVC. Enforced as a quota only on backends that support it (Azure Files; CephFS with a quota-capable kernel/client); ignored on AWS EFS and most NFS provisioners, which grow elastically. |
 | `arthurGenaiEngineDeployment.auditLog.storageClassName` | _(unset)_ | `ReadWriteMany` storage class to back the PVC |
 | `arthurGenaiEngineDeployment.auditLog.fsGroup` | _(unset)_ | Pod `fsGroup` so the non-root container can write to the volume (required on OpenShift) |
+| `arthurGenaiEngineDeployment.auditLog.retentionDays` | `365` | Number of rotated daily log files kept on the PVC |
+| `arthurGenaiEngineDeployment.auditLog.includeAiActivity` | `false` | Append model invocations to each entry (see [AI Processing Activity](#ai-processing-activity-model-invocations)) |
+
+## ECS Deployment
+
+When running GenAI Engine on ECS via [arthur-genai-engine-ecs-task-definition.yml](../../deployment/cloudformation/genai-engine/arthur-genai-engine-ecs-task-definition.yml), audit logging is opt-in through the `AuditLogEnabled` stack parameter. When enabled, the stack:
+
+- Creates the CloudWatch log group `/arthur/ecs/<namespace>-genai-engine-audit-logs<suffix>`
+- Adds an `audit-log-forwarder` sidecar that runs `tail -F` on `audit.log` and ships each line to that log group
+
+The task's `audit-logs` volume is ephemeral, so **CloudWatch is the durable copy on ECS**. The stack always passes `AUDIT_LOG_ENABLED`, `AUDIT_LOG_OVERRIDE_PATH`, `AUDIT_LOG_RETENTION_DAYS` and `AUDIT_LOG_INCLUDE_AI_ACTIVITY` from the parameters below.
+
+| Parameter | Default | Description |
+|---|---|---|
+| `AuditLogEnabled` | `'false'` | Enable audit logging and CloudWatch forwarding |
+| `AuditLogRetentionPeriod` | `365` | Days CloudWatch retains the audit log group. Also sets `AUDIT_LOG_RETENTION_DAYS` |
+| `AuditLogOverridePath` | `/home/nonroot/audit_logs` | Sets `AUDIT_LOG_OVERRIDE_PATH`. Matches where the task mounts the volume |
+| `AuditLogIncludeAiActivity` | `'false'` | Append model invocations to each entry |
