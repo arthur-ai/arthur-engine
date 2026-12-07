@@ -28,7 +28,28 @@ def _apply_pd_filters(
             case DataResultFilterOp.NOT_IN:
                 iterable_value = _value_to_iterable(data_filter.value)
                 data = data[~data[data_filter.field_name].isin(iterable_value)]
+            case DataResultFilterOp.CONTAINS:
+                matches = _series_contains(
+                    data[data_filter.field_name],
+                    data_filter.value,
+                )
+                data = data[matches.fillna(False)]
+            case DataResultFilterOp.NOT_CONTAINS:
+                matches = _series_contains(
+                    data[data_filter.field_name],
+                    data_filter.value,
+                )
+                data = data[(~matches).fillna(False)]
         return data
+
+
+def _series_contains(series: pd.Series, value: Any) -> pd.Series:
+    """Missing values stay missing so neither contains nor not_contains selects them."""
+    return series.astype("string").str.contains(str(value), case=False, regex=False)
+
+
+def _contains(field_value: Any, value: Any) -> bool:
+    return str(value).lower() in str(field_value).lower()
 
 
 def _value_to_iterable(value: Any) -> Iterable[Any]:
@@ -60,6 +81,10 @@ def _apply_dict_filter(data: dict[str, Any], data_filter: DataResultFilter) -> b
         case DataResultFilterOp.NOT_IN:
             iterable_value = _value_to_iterable(data_filter.value)
             return bool(value not in iterable_value)
+        case DataResultFilterOp.CONTAINS:
+            return _contains(value, data_filter.value)
+        case DataResultFilterOp.NOT_CONTAINS:
+            return not _contains(value, data_filter.value)
 
     return False
 

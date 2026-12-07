@@ -30,6 +30,8 @@ from arthur_common.models.connectors import (
 from arthur_common.models.enums import ModelProblemType
 from sqlalchemy import Column, Integer, MetaData, String
 from sqlalchemy import Table as SQLATable
+from sqlalchemy import Uuid, create_engine, select
+from sqlalchemy.dialects import postgresql
 
 logger = logging.getLogger("odbc_test_logger")
 
@@ -814,3 +816,74 @@ class TestODBCConnectorDataReading:
 
         with pytest.raises(Exception, match="Engine creation failed"):
             ODBCConnector(spec, logger)
+
+
+class TestODBCConnectorContainsFilter:
+    """Runs the filter SQL on in-memory SQLite to check the rows it selects."""
+
+    @pytest.fixture
+    def prompts_table(self):
+        sqlite_engine = create_engine("sqlite://")
+        metadata = MetaData()
+        table = SQLATable(
+            "inferences",
+            metadata,
+            Column("id", Integer),
+            Column("prompt", String),
+        )
+        metadata.create_all(sqlite_engine)
+        with sqlite_engine.begin() as conn:
+            conn.execute(
+                table.insert(),
+                [
+                    {"id": 1, "prompt": "Foo bar"},
+                    {"id": 2, "prompt": "xfoo"},
+                    {"id": 3, "prompt": "bar"},
+                    {"id": 4, "prompt": "100% sure"},
+                    {"id": 5, "prompt": None},
+                ],
+            )
+        return table, sqlite_engine
+
+    @pytest.mark.parametrize(
+        "op,value,expected_ids",
+        [
+            ("contains", "FOO", [1, 2]),
+            ("not_contains", "foo", [3, 4]),
+            ("contains", "%", [4]),
+            ("equals", "foo", []),
+        ],
+    )
+    @patch("ml_engine.connectors.odbc_connector.create_engine")
+    def test_contains_matches_case_insensitive_substrings(
+        self,
+        mock_create_engine,
+        prompts_table,
+        op,
+        value,
+        expected_ids,
+    ):
+        from ml_engine.connectors.odbc_connector import ODBCConnector
+
+        table, sqlite_engine = prompts_table
+        connector = ODBCConnector(
+            ConnectorSpec.model_validate(MOCK_ODBC_CONNECTOR_SPEC),
+            logger,
+        )
+        stmt = connector._apply_filters(
+            table,
+            select(table.c.id),
+            [DataResultFilter(field_name="prompt", op=op, value=value)],
+        )
+
+        with sqlite_engine.connect() as conn:
+            assert sorted(conn.execute(stmt).scalars()) == expected_ids
+
+    def test_contains_casts_non_text_columns(self):
+        from ml_engine.connectors.odbc_connector import ODBCConnector
+
+        condition = ODBCConnector._contains_condition(Column("id", Uuid), "ab12")
+
+        assert "CAST(id AS VARCHAR)" in str(
+            condition.compile(dialect=postgresql.dialect()),
+        )

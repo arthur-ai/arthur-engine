@@ -32,8 +32,10 @@ from sqlalchemy import (
     URL,
     Column,
     MetaData,
+    String,
     Table,
     and_,
+    cast,
     create_engine,
     desc,
     inspect,
@@ -42,7 +44,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.engine import Engine
 from sqlalchemy.sql import Select
-from sqlalchemy.sql.elements import BinaryExpression
+from sqlalchemy.sql.elements import ColumnElement
 
 from connectors.connector import Connector
 from tools.schema_interpreters import primary_timestamp_col_name
@@ -283,7 +285,7 @@ class ODBCConnector(Connector):
         # Handle type conversion for timestamp columns
         converted_val = self._convert_filter_value(col, val)
 
-        op_handlers: dict[str, Callable[[], BinaryExpression[Any]]] = {
+        op_handlers: dict[str, Callable[[], ColumnElement[bool]]] = {
             "equals": lambda: col == converted_val,
             "not_equals": lambda: col != converted_val,
             "less_than": lambda: col < converted_val,
@@ -296,6 +298,8 @@ class ODBCConnector(Connector):
             "not_in": lambda: col.notin_(
                 converted_val if isinstance(converted_val, list) else [converted_val],
             ),
+            "contains": lambda: self._contains_condition(col, converted_val),
+            "not_contains": lambda: ~self._contains_condition(col, converted_val),
         }
 
         handler = op_handlers.get(op.lower())
@@ -304,6 +308,11 @@ class ODBCConnector(Connector):
             return None
 
         return handler()
+
+    @staticmethod
+    def _contains_condition(col: Column[Any], val: Any) -> ColumnElement[bool]:
+        # The cast lets non-text columns such as UUID take LIKE on every dialect.
+        return cast(col, String).icontains(str(val), autoescape=True)
 
     def _convert_filter_value(self, col: Column[Any], val: Any) -> Any:
         """Convert filter value to appropriate type based on column type."""
