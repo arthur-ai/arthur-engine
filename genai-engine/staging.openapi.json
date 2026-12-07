@@ -35088,16 +35088,9 @@
                         "description": "Name of the variable to extract."
                     },
                     "span_name": {
-                        "anyOf": [
-                            {
-                                "type": "string"
-                            },
-                            {
-                                "type": "null"
-                            }
-                        ],
+                        "type": "string",
                         "title": "Span Name",
-                        "description": "Name of the span to read from. Optional when span_kind is set; at least one of the two is required."
+                        "description": "Name of the span to extract data from."
                     },
                     "attribute_path": {
                         "type": "string",
@@ -35115,28 +35108,12 @@
                         ],
                         "title": "Fallback",
                         "description": "Fallback value to use if the attribute is not found."
-                    },
-                    "span_kind": {
-                        "anyOf": [
-                            {
-                                "type": "string"
-                            },
-                            {
-                                "type": "null"
-                            }
-                        ],
-                        "title": "Span Kind",
-                        "description": "Kind of the span to read from, such as TOOL or LLM. Alone it matches every span of that kind; with span_name it narrows the named spans."
-                    },
-                    "span_selector": {
-                        "$ref": "#/components/schemas/TransformSpanSelector",
-                        "description": "Which span to read when several match: 'first' (the default) or 'last' in tree order (depth-first, siblings by start time then span id), so 'last' is a retried tool call; 'all' reads every match in tree order and joins their values into one block, each headed by its span id. 'current' reads the span a span-scope continuous eval is judging (span_name and span_kind, if set, must match it); elsewhere it finds no span.",
-                        "default": "first"
                     }
                 },
                 "type": "object",
                 "required": [
                     "variable_name",
+                    "span_name",
                     "attribute_path"
                 ],
                 "title": "TraceTransformVariableDefinition"
@@ -35449,14 +35426,6 @@
                         "type": "array",
                         "title": "Missing Spans",
                         "description": "List of matching spans for the variables."
-                    },
-                    "variable_spans": {
-                        "items": {
-                            "$ref": "#/components/schemas/TransformVariableSpans"
-                        },
-                        "type": "array",
-                        "title": "Variable Spans",
-                        "description": "For each variable, the ids of the spans its value was read from, in tree order. Empty when no span matched."
                     }
                 },
                 "type": "object",
@@ -35466,16 +35435,6 @@
                     "missing_spans"
                 ],
                 "title": "TransformExtractionResponseList"
-            },
-            "TransformSpanSelector": {
-                "type": "string",
-                "enum": [
-                    "first",
-                    "last",
-                    "all",
-                    "current"
-                ],
-                "title": "TransformSpanSelector"
             },
             "TransformVariableExperimentOutputSource": {
                 "properties": {
@@ -35498,29 +35457,6 @@
                 ],
                 "title": "TransformVariableExperimentOutputSource",
                 "description": "Reference to experiment output using transform variable extraction (agentic experiments only)"
-            },
-            "TransformVariableSpans": {
-                "properties": {
-                    "variable_name": {
-                        "type": "string",
-                        "title": "Variable Name",
-                        "description": "Name of the transform variable."
-                    },
-                    "span_ids": {
-                        "items": {
-                            "type": "string"
-                        },
-                        "type": "array",
-                        "title": "Span Ids",
-                        "description": "IDs of the spans the value was read from, in tree order."
-                    }
-                },
-                "type": "object",
-                "required": [
-                    "variable_name",
-                    "span_ids"
-                ],
-                "title": "TransformVariableSpans"
             },
             "UnregisteredRootSpanGroup": {
                 "properties": {
