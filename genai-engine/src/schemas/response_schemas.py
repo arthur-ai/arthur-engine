@@ -410,6 +410,16 @@ class AgenticPromptRunResponse(BaseModel):
     input_tokens: Optional[int] = None
     output_tokens: Optional[int] = None
     total_tokens: Optional[int] = None
+    cache_read_tokens: Optional[int] = Field(
+        default=None,
+        description="Prompt tokens the provider read from its prompt cache, "
+        "when it reports them.",
+    )
+    cache_write_tokens: Optional[int] = Field(
+        default=None,
+        description="Prompt tokens the provider wrote to its prompt cache, "
+        "when it reports them.",
+    )
 
 
 class ModelProviderResponse(BaseModel):

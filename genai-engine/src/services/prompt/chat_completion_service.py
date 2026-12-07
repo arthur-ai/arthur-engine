@@ -228,6 +228,27 @@ class ChatCompletionService:
 
         return input_tokens, output_tokens, total_tokens
 
+    @staticmethod
+    def _extract_cache_token_counts(response: Any) -> tuple[None | int, None | int]:
+        """The prompt tokens a provider read from its prompt cache and wrote to it,
+        when the response's usage says so. Providers name these differently: a
+        `prompt_tokens_details.cached_tokens` count, or Anthropic's
+        `cache_read_input_tokens` and `cache_creation_input_tokens`."""
+        usage = getattr(response, "usage", None)
+        if not usage:
+            return None, None
+        details = getattr(usage, "prompt_tokens_details", None)
+        read = getattr(usage, "cache_read_input_tokens", None)
+        if read is None:
+            read = getattr(details, "cached_tokens", None)
+        written = getattr(usage, "cache_creation_input_tokens", None)
+        if written is None:
+            written = getattr(details, "cache_creation_tokens", None)
+        return (
+            read if isinstance(read, int) else None,
+            written if isinstance(written, int) else None,
+        )
+
     def _get_completion_params(
         self,
         prompt: AgenticPrompt,
@@ -389,6 +410,9 @@ class ChatCompletionService:
             input_tokens, output_tokens, total_tokens = self._extract_token_counts(
                 llm_model_response.response,
             )
+            cache_read_tokens, cache_write_tokens = self._extract_cache_token_counts(
+                llm_model_response.response,
+            )
 
             return AgenticPromptRunResponse(
                 content=msg.content,
@@ -397,6 +421,8 @@ class ChatCompletionService:
                 input_tokens=input_tokens,
                 output_tokens=output_tokens,
                 total_tokens=total_tokens,
+                cache_read_tokens=cache_read_tokens,
+                cache_write_tokens=cache_write_tokens,
             )
         else:
             raise ValueError("No message from model")

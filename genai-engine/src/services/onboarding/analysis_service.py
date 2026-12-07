@@ -1011,6 +1011,14 @@ class InProcessEngine:
             (SpanAttributes.LLM_TOKEN_COUNT_PROMPT, response.input_tokens),
             (SpanAttributes.LLM_TOKEN_COUNT_COMPLETION, response.output_tokens),
             (SpanAttributes.LLM_TOKEN_COUNT_TOTAL, response.total_tokens),
+            (
+                SpanAttributes.LLM_TOKEN_COUNT_PROMPT_DETAILS_CACHE_READ,
+                response.cache_read_tokens,
+            ),
+            (
+                SpanAttributes.LLM_TOKEN_COUNT_PROMPT_DETAILS_CACHE_WRITE,
+                response.cache_write_tokens,
+            ),
         ):
             if tokens is not None:
                 span.set_attribute(attribute, tokens)
