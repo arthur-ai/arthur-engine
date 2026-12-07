@@ -1,7 +1,7 @@
 """The onboarding analysis prompts, seeded into the Arthur system task at startup.
 
-The ML engine's onboarding analysis runs them through the saved-prompt completions route
-on the instance's default model, in three steps:
+The onboarding analysis (`analysis_service`) runs them on the instance's default model,
+in three steps:
 
 - `onboarding_understand` works out what the agent is and does from a short outline of a
   few of its traces, what it declares about itself, its activity and the tools seen,
@@ -27,7 +27,7 @@ from arthur_common.models.llm_model_providers import (
     LLMResponseSchema,
 )
 
-# Arthur's catalog, by the keys the ML engine reports findings under.
+# Arthur's catalog, by the keys the analysis reports findings under.
 CATALOG_KEYS = [
     "guardrail.prompt_injection",
     "guardrail.pii",

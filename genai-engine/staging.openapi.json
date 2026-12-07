@@ -7715,25 +7715,6 @@
                             "format": "uuid",
                             "title": "Task Id"
                         }
-                    },
-                    {
-                        "name": "X-Arthur-Session-Id",
-                        "in": "header",
-                        "required": false,
-                        "schema": {
-                            "anyOf": [
-                                {
-                                    "type": "string",
-                                    "maxLength": 128
-                                },
-                                {
-                                    "type": "null"
-                                }
-                            ],
-                            "description": "Groups non-streaming runs of Arthur system task prompts: each such run is recorded as an LLM span in the system task, and runs sent with the same value share one session and one trace. Ignored for other tasks and for streamed runs, which are not recorded.",
-                            "title": "X-Arthur-Session-Id"
-                        },
-                        "description": "Groups non-streaming runs of Arthur system task prompts: each such run is recorded as an LLM span in the system task, and runs sent with the same value share one session and one trace. Ignored for other tasks and for streamed runs, which are not recorded."
                     }
                 ],
                 "requestBody": {
@@ -8184,68 +8165,6 @@
                 "responses": {
                     "204": {
                         "description": "Prompt version deleted."
-                    },
-                    "422": {
-                        "description": "Validation Error",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/HTTPValidationError"
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/tasks/{task_id}/prompt_sessions/{session_id}/summary": {
-            "put": {
-                "tags": [
-                    "Prompts"
-                ],
-                "summary": "Record what a system task prompt session did",
-                "description": "For the Arthur system task only. Records a session's whole job as its root span (start to end, input, output, status) and a CHAIN span per reported step, beside the LLM spans of the session's prompt runs. Send counts and ids, never content.",
-                "operationId": "put_system_task_session_summary_api_v1_tasks__task_id__prompt_sessions__session_id__summary_put",
-                "security": [
-                    {
-                        "API Key": []
-                    }
-                ],
-                "parameters": [
-                    {
-                        "name": "session_id",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string",
-                            "maxLength": 128,
-                            "title": "Session Id"
-                        }
-                    },
-                    {
-                        "name": "task_id",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string",
-                            "format": "uuid",
-                            "title": "Task Id"
-                        }
-                    }
-                ],
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "$ref": "#/components/schemas/SystemTaskSessionSummary"
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "204": {
-                        "description": "Successful Response"
                     },
                     "422": {
                         "description": "Validation Error",
@@ -17113,6 +17032,69 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/ListAgenticAnnotationsResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tasks/{task_id}/onboarding/analysis": {
+            "post": {
+                "tags": [
+                    "Onboarding"
+                ],
+                "summary": "Stream an onboarding analysis of the task's traces",
+                "description": "Reads the task's recent traces and runs the onboarding analysis prompts of the Arthur system task on the default model, recording the run as one trace in the system task. Streams server-sent events: `progress` lines and `heartbeat` lines while it runs, then one `result` (an onboarding analysis result) or one `error` naming only the exception's type.",
+                "operationId": "stream_onboarding_analysis_api_v1_tasks__task_id__onboarding_analysis_post",
+                "security": [
+                    {
+                        "API Key": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "task_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "Task Id"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/OnboardingAnalysisRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "A stream of server-sent events.",
+                        "content": {
+                            "application/json": {
+                                "schema": {}
+                            },
+                            "text/event-stream": {
+                                "schema": {
+                                    "type": "string",
+                                    "example": "event: progress\ndata: {\"line\": \"Working out what your agent does.\", \"level\": \"info\"}\n\nevent: heartbeat\ndata: {\"line\": \"Working out what your agent does. (still working, 0:08)\"}\n\nevent: result\ndata: {\"outcome\": \"completed\", \"report\": {}}\n\n"
                                 }
                             }
                         }
@@ -27942,6 +27924,171 @@
                 "title": "OTELAgentCreationSource",
                 "description": "An agent that instrumented itself; its traces arrived.\n\nNot a discovery source and not deprecated. There is no upstream system to address."
             },
+            "OnboardingAnalysisRequest": {
+                "properties": {
+                    "session_id": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 128
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Session Id",
+                        "description": "Recorded as the session of the analysis's trace in the Arthur system task, e.g. onboarding_analysis:<job id>:<run id>."
+                    },
+                    "start_timestamp": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "date-time"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Start Timestamp",
+                        "description": "The window's start; 30 days before its end when not given. A timestamp without an offset is read as UTC."
+                    },
+                    "end_timestamp": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "date-time"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "End Timestamp",
+                        "description": "The window's end; now when not given."
+                    },
+                    "min_traces": {
+                        "type": "integer",
+                        "minimum": 1.0,
+                        "title": "Min Traces",
+                        "description": "Below this many traces the analysis ends insufficient_traces without calling a model.",
+                        "default": 10
+                    },
+                    "policies": {
+                        "items": {
+                            "$ref": "#/components/schemas/OnboardingPolicy"
+                        },
+                        "type": "array",
+                        "title": "Policies"
+                    },
+                    "eval_paths": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "title": "Eval Paths"
+                    },
+                    "connector_id": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Connector Id",
+                        "description": "Recorded on the analysis's trace only."
+                    },
+                    "sample_size": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Sample Size",
+                        "description": "Recorded on the analysis's trace only."
+                    },
+                    "prompt_versions": {
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "type": "object",
+                        "title": "Prompt Versions",
+                        "description": "The version or tag of a system-task prompt to run, by prompt name, instead of `production`."
+                    }
+                },
+                "type": "object",
+                "title": "OnboardingAnalysisRequest",
+                "description": "What the ONBOARDING_ANALYSIS job asks of the analysis of the task in the path."
+            },
+            "OnboardingPolicy": {
+                "properties": {
+                    "alias": {
+                        "type": "string",
+                        "title": "Alias"
+                    },
+                    "name": {
+                        "type": "string",
+                        "title": "Name"
+                    },
+                    "description": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Description"
+                    },
+                    "rules": {
+                        "items": {
+                            "$ref": "#/components/schemas/OnboardingPolicyRule"
+                        },
+                        "type": "array",
+                        "title": "Rules"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "alias",
+                    "name"
+                ],
+                "title": "OnboardingPolicy",
+                "description": "An organization policy the user can attach, as the Platform names it to the\nanalysis: by alias (P1, P2, \u2026), never by id. The Platform maps a\n`policy.match.<alias>` finding back to the policy and drops an alias it did not send."
+            },
+            "OnboardingPolicyRule": {
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "title": "Name"
+                    },
+                    "metric_name": {
+                        "type": "string",
+                        "title": "Metric Name"
+                    },
+                    "measures": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Measures"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "name",
+                    "metric_name"
+                ],
+                "title": "OnboardingPolicyRule"
+            },
             "OnboardingTryItOutFormData": {
                 "properties": {
                     "first_name": {
@@ -33422,102 +33569,6 @@
                 "title": "SyntheticDataRowResponse",
                 "description": "A single generated row with a temporary client-side ID for tracking."
             },
-            "SystemTaskSessionStep": {
-                "properties": {
-                    "name": {
-                        "type": "string",
-                        "maxLength": 100,
-                        "title": "Name",
-                        "description": "The step's name, e.g. read_traces."
-                    },
-                    "started_at": {
-                        "type": "string",
-                        "format": "date-time",
-                        "title": "Started At"
-                    },
-                    "ended_at": {
-                        "type": "string",
-                        "format": "date-time",
-                        "title": "Ended At"
-                    },
-                    "attributes": {
-                        "additionalProperties": true,
-                        "type": "object",
-                        "title": "Attributes",
-                        "description": "Counts and settings for the step; never content it read."
-                    }
-                },
-                "type": "object",
-                "required": [
-                    "name",
-                    "started_at",
-                    "ended_at"
-                ],
-                "title": "SystemTaskSessionStep",
-                "description": "One step of the work a session's system task prompt runs belong to."
-            },
-            "SystemTaskSessionSummary": {
-                "properties": {
-                    "started_at": {
-                        "type": "string",
-                        "format": "date-time",
-                        "title": "Started At"
-                    },
-                    "ended_at": {
-                        "type": "string",
-                        "format": "date-time",
-                        "title": "Ended At"
-                    },
-                    "status": {
-                        "type": "string",
-                        "enum": [
-                            "ok",
-                            "error"
-                        ],
-                        "title": "Status",
-                        "default": "ok"
-                    },
-                    "status_message": {
-                        "anyOf": [
-                            {
-                                "type": "string",
-                                "maxLength": 500
-                            },
-                            {
-                                "type": "null"
-                            }
-                        ],
-                        "title": "Status Message"
-                    },
-                    "input": {
-                        "additionalProperties": true,
-                        "type": "object",
-                        "title": "Input",
-                        "description": "What the job was asked to do. Counts and ids only, never content."
-                    },
-                    "output": {
-                        "additionalProperties": true,
-                        "type": "object",
-                        "title": "Output",
-                        "description": "How the job ended. Counts and verdicts only, never content."
-                    },
-                    "steps": {
-                        "items": {
-                            "$ref": "#/components/schemas/SystemTaskSessionStep"
-                        },
-                        "type": "array",
-                        "maxItems": 50,
-                        "title": "Steps"
-                    }
-                },
-                "type": "object",
-                "required": [
-                    "started_at",
-                    "ended_at"
-                ],
-                "title": "SystemTaskSessionSummary",
-                "description": "What the caller of a session's system task prompt runs did, from start to end.\n\nThe engine records it as the session's root span and a span per step, so the\nsession's trace covers the whole job, not only its model calls."
-            },
             "TaskAnalyticsBucketSize": {
                 "type": "string",
                 "enum": [
@@ -35013,9 +35064,16 @@
                         "description": "Name of the variable to extract."
                     },
                     "span_name": {
-                        "type": "string",
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
                         "title": "Span Name",
-                        "description": "Name of the span to extract data from."
+                        "description": "Name of the span to read from. Optional when span_kind is set; at least one of the two is required."
                     },
                     "attribute_path": {
                         "type": "string",
@@ -35033,12 +35091,28 @@
                         ],
                         "title": "Fallback",
                         "description": "Fallback value to use if the attribute is not found."
+                    },
+                    "span_kind": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Span Kind",
+                        "description": "Kind of the span to read from, such as TOOL or LLM. Alone it matches every span of that kind; with span_name it narrows the named spans."
+                    },
+                    "span_selector": {
+                        "$ref": "#/components/schemas/TransformSpanSelector",
+                        "description": "Which span to read when several match: 'first' (the default) or 'last' in tree order (depth-first, siblings by start time then span id), so 'last' is a retried tool call; 'all' reads every match in tree order and joins their values into one block, each headed by its span id. 'current' reads the span a span-scope continuous eval is judging (span_name and span_kind, if set, must match it); elsewhere it finds no span.",
+                        "default": "first"
                     }
                 },
                 "type": "object",
                 "required": [
                     "variable_name",
-                    "span_name",
                     "attribute_path"
                 ],
                 "title": "TraceTransformVariableDefinition"
@@ -35351,6 +35425,14 @@
                         "type": "array",
                         "title": "Missing Spans",
                         "description": "List of matching spans for the variables."
+                    },
+                    "variable_spans": {
+                        "items": {
+                            "$ref": "#/components/schemas/TransformVariableSpans"
+                        },
+                        "type": "array",
+                        "title": "Variable Spans",
+                        "description": "For each variable, the ids of the spans its value was read from, in tree order. Empty when no span matched."
                     }
                 },
                 "type": "object",
@@ -35360,6 +35442,16 @@
                     "missing_spans"
                 ],
                 "title": "TransformExtractionResponseList"
+            },
+            "TransformSpanSelector": {
+                "type": "string",
+                "enum": [
+                    "first",
+                    "last",
+                    "all",
+                    "current"
+                ],
+                "title": "TransformSpanSelector"
             },
             "TransformVariableExperimentOutputSource": {
                 "properties": {
@@ -35382,6 +35474,29 @@
                 ],
                 "title": "TransformVariableExperimentOutputSource",
                 "description": "Reference to experiment output using transform variable extraction (agentic experiments only)"
+            },
+            "TransformVariableSpans": {
+                "properties": {
+                    "variable_name": {
+                        "type": "string",
+                        "title": "Variable Name",
+                        "description": "Name of the transform variable."
+                    },
+                    "span_ids": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "title": "Span Ids",
+                        "description": "IDs of the spans the value was read from, in tree order."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "variable_name",
+                    "span_ids"
+                ],
+                "title": "TransformVariableSpans"
             },
             "UnregisteredRootSpanGroup": {
                 "properties": {

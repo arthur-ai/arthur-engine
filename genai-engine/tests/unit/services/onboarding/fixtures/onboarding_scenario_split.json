@@ -1,0 +1,5 @@
+{
+  "_about": "Fixed before any rule change after the first score (2026-11-28 14:37 PT). Rules may be tuned only on 'development'; every report gives both halves separately. Held-out keeps one of each hard case out of sight.",
+  "development": ["support_refunds", "rag_internal_docs", "cloud_ops", "app_with_guardrails", "plain_chatbot", "computer_use"],
+  "held_out": ["multi_agent_research", "voice_phone", "health_intake", "sql_analyst", "mcp_email_calendar", "doc_extraction"]
+}

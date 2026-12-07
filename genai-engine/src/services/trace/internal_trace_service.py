@@ -160,12 +160,11 @@ class InternalTraceService:
 
     def start_llm_span(
         self,
-        parent: Optional[TraceSpanBuilder],
+        parent: TraceSpanBuilder,
         model_name: str,
         model_provider: str,
     ) -> TraceSpanBuilder:
-        """An LLM span under `parent`, or a root span when there is none."""
-        span = TraceSpanBuilder(self.trace_id, parent.span_id if parent else None)
+        span = TraceSpanBuilder(self.trace_id, parent.span_id)
         span.name = "llm_call"
         span.set_attribute(SpanAttributes.OPENINFERENCE_SPAN_KIND, "LLM")
         span.set_attribute(SpanAttributes.LLM_MODEL_NAME, model_name)
@@ -182,6 +181,22 @@ class InternalTraceService:
         span.name = tool_name
         span.set_attribute(SpanAttributes.OPENINFERENCE_SPAN_KIND, "TOOL")
         span.set_attribute(SpanAttributes.TOOL_NAME, tool_name)
+        self.spans.append(span)
+        return span
+
+    def start_chain_span(
+        self,
+        parent: TraceSpanBuilder,
+        name: str,
+    ) -> TraceSpanBuilder:
+        """A CHAIN span under `parent`: one step of the operation that is not a model
+        or tool call."""
+        span = TraceSpanBuilder(self.trace_id, parent.span_id)
+        span.name = name
+        span.set_attribute(
+            SpanAttributes.OPENINFERENCE_SPAN_KIND,
+            OpenInferenceSpanKindValues.CHAIN.value,
+        )
         self.spans.append(span)
         return span
 
