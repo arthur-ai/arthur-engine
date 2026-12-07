@@ -1,8 +1,9 @@
 from datetime import datetime, timezone
 from logging import Logger
-from typing import Set, Tuple
+from typing import Any, Set, Tuple
 
 import duckdb
+import pandas as pd
 from arthur_client.api_bindings import (
     AvailableDataset,
     DataResultFilter,
@@ -71,6 +72,26 @@ class DatasetLoader:
         filters: list[DataResultFilter] | None = None,
         pagination_options: ConnectorPaginationOptions | None = None,
     ) -> str:
+        rows = self.read_physical_dataset(
+            dataset,
+            start_time,
+            end_time,
+            filters,
+            pagination_options,
+        )
+        return self.load_rows(conn, dataset, rows)
+
+    def read_physical_dataset(
+        self,
+        dataset: Dataset | AvailableDataset,
+        start_time: datetime,
+        end_time: datetime,
+        filters: list[DataResultFilter] | None = None,
+        pagination_options: ConnectorPaginationOptions | None = None,
+    ) -> list[dict[str, Any]] | pd.DataFrame:
+        """The rows the dataset's connector returns, without loading them: a caller can
+        read the next page while it loads this one. Records the connector's total count.
+        """
         if isinstance(dataset, Dataset):
             if not dataset.connector:
                 raise ValueError(
@@ -92,9 +113,19 @@ class DatasetLoader:
             filters,
             pagination_options,
         )
-        data = read_result.rows
         self.total_counts[dataset.id] = read_result.total_count
-        self.logger.info(f"Retrieved {len(data)} inferences for dataset {dataset.id}")
+        self.logger.info(
+            f"Retrieved {len(read_result.rows)} inferences for dataset {dataset.id}",
+        )
+        return read_result.rows
+
+    def load_rows(
+        self,
+        conn: DuckDBPyConnection,
+        dataset: Dataset | AvailableDataset,
+        data: list[dict[str, Any]] | pd.DataFrame,
+    ) -> str:
+        """Rows read from the dataset's connector, in a DuckDB table named by the dataset."""
         schema = (
             client_to_common_dataset_schema(dataset.dataset_schema)
             if dataset.dataset_schema

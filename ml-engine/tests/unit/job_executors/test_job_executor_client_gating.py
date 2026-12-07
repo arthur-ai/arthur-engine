@@ -15,9 +15,14 @@ from arthur_client.api_bindings import JobKind, JobState
 
 import job_executor
 from arthur_client_support import (
+    APPLY_TASK_EVALS_JOB_KIND,
+    APPLY_TASK_EVALS_UNSUPPORTED_MESSAGE,
+    ONBOARDING_ANALYSIS_JOB_KIND,
+    ONBOARDING_ANALYSIS_UNSUPPORTED_MESSAGE,
     TEST_DISCOVERY_SOURCE_JOB_KIND,
     TEST_DISCOVERY_SOURCE_UNSUPPORTED_MESSAGE,
 )
+from job_executors.onboarding_analysis_executor import OnboardingAnalysisFailed
 
 
 @pytest.fixture
@@ -80,3 +85,112 @@ def test_a_test_connection_job_names_the_client_to_upgrade(
     assert isinstance(raised, NotImplementedError)
     assert str(raised) == TEST_DISCOVERY_SOURCE_UNSUPPORTED_MESSAGE
     assert "upgrade arthur-client" in str(raised)
+
+
+def test_an_onboarding_failure_reaches_the_job_log_by_type_only(
+    unsupported_executor: tuple[job_executor.JobExecutor, MagicMock, MagicMock],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    executor, _, errors = unsupported_executor
+    monkeypatch.setattr(job_executor, "ONBOARDING_ANALYSIS_SUPPORTED", True)
+    for name in (
+        "PlatformOnboardingResultUploader",
+        "JobSpecRawParser",
+    ):
+        monkeypatch.setattr(job_executor, name, MagicMock())
+    onboarding = MagicMock()
+    onboarding.return_value.execute.side_effect = ValueError("user jo@example.com said")
+    monkeypatch.setattr(job_executor, "OnboardingAnalysisExecutor", onboarding)
+    executor.jobs_client.api_client = MagicMock()  # type: ignore[attr-defined]
+    executor._onboarding_engine_client = MagicMock(return_value=None)  # type: ignore[method-assign]
+
+    with caplog.at_level(logging.ERROR, logger=job_executor.engine_logger.name):
+        state = _run_job_of_kind(executor, ONBOARDING_ANALYSIS_JOB_KIND)
+
+    assert state == JobState.FAILED
+    # The job's logger, whose errors go to the Platform, sees the type only.
+    raised = errors.call_args.kwargs["exc_info"]
+    assert isinstance(raised, OnboardingAnalysisFailed)
+    assert str(raised) == "ValueError"
+    assert raised.__suppress_context__
+    assert "jo@example.com" not in str(raised)
+    # The engine's own log keeps the original.
+    assert "jo@example.com" in caplog.text
+
+
+def test_an_onboarding_analysis_job_names_the_client_to_upgrade(
+    unsupported_executor: tuple[job_executor.JobExecutor, MagicMock, MagicMock],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    executor, list_datasets, errors = unsupported_executor
+    monkeypatch.setattr(job_executor, "ONBOARDING_ANALYSIS_SUPPORTED", False)
+    onboarding = MagicMock()
+    monkeypatch.setattr(job_executor, "OnboardingAnalysisExecutor", onboarding)
+
+    state = _run_job_of_kind(executor, ONBOARDING_ANALYSIS_JOB_KIND)
+
+    assert state == JobState.FAILED
+    onboarding.assert_not_called()
+    raised = errors.call_args.kwargs["exc_info"]
+    assert isinstance(raised, NotImplementedError)
+    assert str(raised) == ONBOARDING_ANALYSIS_UNSUPPORTED_MESSAGE
+
+
+def test_an_apply_task_evals_job_names_the_client_to_upgrade(
+    unsupported_executor: tuple[job_executor.JobExecutor, MagicMock, MagicMock],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    executor, _, errors = unsupported_executor
+    monkeypatch.setattr(job_executor, "APPLY_TASK_EVALS_SUPPORTED", False)
+    applier = MagicMock()
+    monkeypatch.setattr(job_executor, "ApplyTaskEvalsJobExecutor", applier)
+
+    state = _run_job_of_kind(executor, APPLY_TASK_EVALS_JOB_KIND)
+
+    assert state == JobState.FAILED
+    applier.assert_not_called()
+    raised = errors.call_args.kwargs["exc_info"]
+    assert isinstance(raised, NotImplementedError)
+    assert str(raised) == APPLY_TASK_EVALS_UNSUPPORTED_MESSAGE
+
+
+def test_an_apply_task_evals_job_runs_its_executor_on_the_raw_spec(
+    unsupported_executor: tuple[job_executor.JobExecutor, MagicMock, MagicMock],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    executor, _, errors = unsupported_executor
+    monkeypatch.setattr(job_executor, "APPLY_TASK_EVALS_SUPPORTED", True)
+    applier = MagicMock()
+    monkeypatch.setattr(job_executor, "ApplyTaskEvalsJobExecutor", applier)
+    executor.models_client = MagicMock()
+    executor.tasks_client = MagicMock()
+    executor.jobs_client.get_job_with_http_info.return_value.raw_data = (  # type: ignore[attr-defined]
+        b'{"job_spec": {"job_type": "apply_task_evals", "scope_model_id": "m"}}'
+    )
+
+    state = _run_job_of_kind(executor, APPLY_TASK_EVALS_JOB_KIND)
+
+    assert state == JobState.COMPLETED
+    errors.assert_not_called()
+    applier.return_value.execute.assert_called_once_with(
+        {"job_type": "apply_task_evals", "scope_model_id": "m"},
+    )
+
+
+def test_each_run_of_an_onboarding_job_is_its_own_engine_session(
+    unsupported_executor: tuple[job_executor.JobExecutor, MagicMock, MagicMock],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    executor, _, _ = unsupported_executor
+    settings = job_executor.Config.settings
+    monkeypatch.setattr(settings, "GENAI_ENGINE_INTERNAL_HOST", "http://engine")
+    monkeypatch.setattr(settings, "GENAI_ENGINE_INTERNAL_API_KEY", "key")
+
+    first = executor._onboarding_engine_client("job", "run-1")
+    retry = executor._onboarding_engine_client("job", "run-2")
+
+    # A retried run's prompt calls are a trace of their own, not added to the first's.
+    assert first is not None and retry is not None
+    assert first.session_id != retry.session_id
+    assert "job" in str(first.session_id)

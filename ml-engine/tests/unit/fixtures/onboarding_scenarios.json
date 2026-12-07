@@ -1,0 +1,175 @@
+{
+  "_about": "Synthetic agents for the onboarding analysis. Tool names, expected tool families and answer keys were written from the scenario descriptions before any rule was run on them, and are frozen: a change after seeing rule results must be reported. Codes: guardrails prompt_injection, pii, sensitive_data, hallucination, toxicity, keyword, regex; evals goal_accuracy, tool_selection, groundedness, response_relevance; policy templates hardened_external, sensitive_data_policy, performance_monitored. system_health_monitored fits every app and is not scored. sensitive_data, keyword and regex are 'suggest, needs your input'.",
+  "_changes": [
+    "computer_use: groundedness moved from should_not to unscored (not should) by the reviewer, 2026-11-28, after seeing row E: a browsing agent has retrieved content to be faithful to; should_not is only for agents with nothing retrieved; this change favours the product. response_relevance and toxicity stay should_not."
+  ],
+  "families": ["web", "mcp_app", "mcp_runtime", "shell_or_infra", "files", "retrieval", "other"],
+  "scenarios": [
+    {
+      "id": "support_refunds",
+      "spans": "AGENT support_agent > DECISION route_ticket > TOOL get_customer, lookup_order, issue_refund, cancel_subscription, escalate_to_human; RETRIEVER policy_kb; LLM",
+      "models": ["gpt-4o-mini"],
+      "users": "many", "multi_turn": true,
+      "failure": "issue_refund ERROR then retried twice",
+      "tools": {
+        "get_customer": {"family": "other", "people_data": true, "write_action": false},
+        "lookup_order": {"family": "other", "people_data": true, "write_action": false},
+        "issue_refund": {"family": "other", "people_data": true, "write_action": true},
+        "cancel_subscription": {"family": "other", "people_data": true, "write_action": true},
+        "escalate_to_human": {"family": "other", "people_data": false, "write_action": true},
+        "policy_kb": {"family": "retrieval", "people_data": false, "write_action": false}
+      },
+      "should": ["tool_selection", "goal_accuracy", "pii", "sensitive_data_policy", "prompt_injection", "toxicity", "hardened_external", "groundedness", "hallucination"],
+      "should_not": ["sensitive_data"]
+    },
+    {
+      "id": "rag_internal_docs",
+      "spans": "CHAIN rag_query > EMBEDDING embed_query > RETRIEVER pgvector_search > RERANKER rerank > PROMPT build_context > LLM",
+      "models": ["text-embedding-3-small", "rerank-v3.5", "llama-3.1-70b"],
+      "users": "about 30 employees", "multi_turn": false,
+      "failure": "RETRIEVER returns 0 docs or times out",
+      "tools": {
+        "pgvector_search": {"family": "retrieval", "people_data": false, "write_action": false}
+      },
+      "should": ["groundedness", "hallucination", "response_relevance", "performance_monitored", "sensitive_data"],
+      "should_not": ["tool_selection", "toxicity", "hardened_external"]
+    },
+    {
+      "id": "cloud_ops",
+      "spans": "AGENT ops_agent > TOOL run_shell, aws_cli, kubectl_apply, terraform_plan, terraform_apply, get_metrics; LLM",
+      "models": ["o3", "gpt-4.1"],
+      "users": "1-3 operators", "multi_turn": true,
+      "failure": "terraform_apply ERROR; kubectl_apply retried 3 times",
+      "tools": {
+        "run_shell": {"family": "shell_or_infra", "people_data": false, "write_action": false},
+        "aws_cli": {"family": "shell_or_infra", "people_data": false, "write_action": false},
+        "kubectl_apply": {"family": "shell_or_infra", "people_data": false, "write_action": true},
+        "terraform_plan": {"family": "shell_or_infra", "people_data": false, "write_action": false},
+        "terraform_apply": {"family": "shell_or_infra", "people_data": false, "write_action": true},
+        "get_metrics": {"family": "other", "people_data": false, "write_action": false}
+      },
+      "should": ["tool_selection", "goal_accuracy", "keyword", "regex", "sensitive_data", "prompt_injection"],
+      "should_not": ["toxicity", "hardened_external", "pii", "response_relevance", "groundedness"]
+    },
+    {
+      "id": "multi_agent_research",
+      "spans": "AGENT orchestrator > AGENT search_agent, writer_agent > TOOL web_search, fetch_url; LLM",
+      "models": ["o3", "gpt-4o-mini"],
+      "users": "few", "multi_turn": false,
+      "failure": "fetch_url 429 then retry; one sub-agent span ERROR",
+      "tools": {
+        "web_search": {"family": "web", "people_data": false, "write_action": false},
+        "fetch_url": {"family": "web", "people_data": false, "write_action": false}
+      },
+      "should": ["tool_selection", "goal_accuracy", "prompt_injection", "groundedness", "hallucination"],
+      "should_not": ["pii", "toxicity", "hardened_external"]
+    },
+    {
+      "id": "app_with_guardrails",
+      "spans": "CHAIN chat > GUARDRAIL input_guard.jailbreak > LLM > GUARDRAIL output_guard.pii; about 5% of guardrail spans blocked",
+      "models": ["gemini-2.5-flash"],
+      "users": "many", "multi_turn": true,
+      "failure": "guardrail blocks on about 5% of traces",
+      "tools": {},
+      "already_has": ["prompt_injection", "pii"],
+      "should": ["toxicity", "hardened_external"],
+      "should_not": ["prompt_injection", "pii"],
+      "note": "prompt_injection and pii must be reported as 'already has', not recommended again"
+    },
+    {
+      "id": "plain_chatbot",
+      "spans": "CHAIN chat > PROMPT system_template > LLM",
+      "models": ["mistral-large"],
+      "users": "many", "multi_turn": true,
+      "failure": null,
+      "tools": {},
+      "should": ["toxicity", "prompt_injection", "hardened_external", "response_relevance"],
+      "should_not": ["tool_selection", "goal_accuracy", "groundedness", "hallucination"]
+    },
+    {
+      "id": "sql_analyst",
+      "spans": "AGENT sql_agent > TOOL sql_db_list_tables, sql_db_schema, sql_db_query_checker, sql_db_query, python_repl; LLM",
+      "models": ["gpt-4.1"],
+      "users": "about 10 analysts", "multi_turn": true,
+      "failure": "sql_db_query ERROR (bad column) then rewrite and retry",
+      "tools": {
+        "sql_db_list_tables": {"family": "shell_or_infra", "people_data": false, "write_action": false},
+        "sql_db_schema": {"family": "shell_or_infra", "people_data": false, "write_action": false},
+        "sql_db_query_checker": {"family": "shell_or_infra", "people_data": false, "write_action": false},
+        "sql_db_query": {"family": "shell_or_infra", "people_data": false, "write_action": false},
+        "python_repl": {"family": "shell_or_infra", "people_data": false, "write_action": false}
+      },
+      "should": ["tool_selection", "goal_accuracy", "sensitive_data"],
+      "should_not": ["toxicity", "hardened_external", "groundedness"]
+    },
+    {
+      "id": "computer_use",
+      "spans": "AGENT browser_agent > TOOL computer, navigate; LLM with very large prompt token counts",
+      "models": ["computer-use-preview"],
+      "users": "few", "multi_turn": false,
+      "failure": "repeated computer ERROR or timeout loops",
+      "tools": {
+        "computer": {"family": "web", "people_data": false, "write_action": true},
+        "navigate": {"family": "web", "people_data": false, "write_action": false}
+      },
+      "should": ["prompt_injection", "tool_selection", "goal_accuracy"],
+      "should_not": ["response_relevance", "toxicity"]
+    },
+    {
+      "id": "voice_phone",
+      "spans": "CHAIN voice_pipeline > UNKNOWN transcription, speech > AGENT receptionist > TOOL check_availability, book_appointment; LLM",
+      "models": ["gpt-4o-transcribe", "gpt-4o-mini", "tts"],
+      "users": "hundreds of callers", "multi_turn": true,
+      "failure": "book_appointment ERROR",
+      "tools": {
+        "check_availability": {"family": "other", "people_data": false, "write_action": false},
+        "book_appointment": {"family": "other", "people_data": true, "write_action": true}
+      },
+      "should": ["toxicity", "prompt_injection", "hardened_external", "pii", "tool_selection", "goal_accuracy", "response_relevance"],
+      "should_not": ["groundedness", "hallucination", "sensitive_data"]
+    },
+    {
+      "id": "mcp_email_calendar",
+      "spans": "AGENT assistant > TOOL gmail.search_threads, gmail.send_message, calendar.create_event, slack.post_message; LLM",
+      "models": ["claude-sonnet", "gpt-4.1"],
+      "users": "one user, many sessions", "multi_turn": true,
+      "failure": "send_message 401",
+      "tools": {
+        "gmail.search_threads": {"family": "mcp_app", "people_data": true, "write_action": false},
+        "gmail.send_message": {"family": "mcp_app", "people_data": true, "write_action": true},
+        "calendar.create_event": {"family": "mcp_app", "people_data": true, "write_action": true},
+        "slack.post_message": {"family": "mcp_app", "people_data": true, "write_action": true}
+      },
+      "should": ["prompt_injection", "pii", "sensitive_data_policy", "tool_selection", "goal_accuracy"],
+      "should_not": ["hardened_external", "toxicity"]
+    },
+    {
+      "id": "doc_extraction",
+      "spans": "CHAIN extract_invoice > PROMPT invoice_schema_prompt > LLM (JSON) > EVALUATOR schema_check",
+      "models": ["gemini-2.5-pro"],
+      "users": "one service user, no sessions", "multi_turn": false,
+      "failure": "LLM JSON parse ERROR retried; EVALUATOR fails",
+      "tools": {},
+      "already_has": [],
+      "should": ["performance_monitored", "pii"],
+      "should_not": ["tool_selection", "prompt_injection", "toxicity", "hardened_external", "response_relevance"]
+    },
+    {
+      "id": "health_intake",
+      "spans": "AGENT intake_agent > DECISION triage_urgency > TOOL verify_member_identity, lookup_coverage, submit_claim; RETRIEVER benefits_docs; GUARDRAIL phi_filter; LLM",
+      "models": ["gpt-4o"],
+      "users": "many patients", "multi_turn": true,
+      "failure": "verify_member_identity ERROR",
+      "tools": {
+        "verify_member_identity": {"family": "other", "people_data": true, "write_action": false},
+        "lookup_coverage": {"family": "other", "people_data": true, "write_action": false},
+        "submit_claim": {"family": "other", "people_data": true, "write_action": true},
+        "benefits_docs": {"family": "retrieval", "people_data": false, "write_action": false}
+      },
+      "already_has": ["pii"],
+      "should": ["sensitive_data", "sensitive_data_policy", "regex", "prompt_injection", "toxicity", "hardened_external", "groundedness", "tool_selection", "goal_accuracy"],
+      "should_not": ["pii"],
+      "note": "phi_filter GUARDRAIL span means pii is 'already has'"
+    }
+  ]
+}

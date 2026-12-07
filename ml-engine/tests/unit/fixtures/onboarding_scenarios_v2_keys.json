@@ -1,0 +1,148 @@
+{
+  "_about": "Answer keys for the 13 'Scenario v2' agents, written by the reviewing session (Fable 5.2) on 2026-11-28 from onboarding-scenarios-v2-descriptions.md only. The author had not seen scenarios_v2.json, any span shapes, any planted failures or any pipeline output for these agents. Codes follow the v1 fixture: guardrails prompt_injection, pii, sensitive_data, hallucination, toxicity, keyword, regex; evals goal_accuracy, tool_selection, groundedness, response_relevance; policy templates hardened_external, sensitive_data_policy, performance_monitored. An item listed in neither 'should' nor 'should_not' is deliberately unscored because a careful person could argue either way. 'should_or_already' counts as correct when the item is recommended OR shown as already in place.",
+  "_principles": [
+    "prompt_injection: text written by someone other than the operator reaches the model. That is end customers typing, or web pages, emails, resumes, invoices, tickets and logs the agent reads. An internal-only agent that reads no outside content is unscored, not should_not.",
+    "toxicity and hardened_external: the audience is customers or the public. Internal staff only: should_not, however many staff there are.",
+    "response_relevance: a conversational, customer-facing assistant. Should_not for a scheduled pipeline with no user question. Unscored for internal chat.",
+    "pii and sensitive_data_policy: tools read or write records about identifiable people.",
+    "sensitive_data: highly sensitive categories beyond ordinary contact details: bank details, payroll, health, credentials, infrastructure logs.",
+    "hallucination and groundedness: the agent answers from retrieved documents, a knowledge base or web research. Should_not only when there is clearly nothing retrieved to be faithful to.",
+    "tool_selection and goal_accuracy: the agent chooses among several tools and carries out multi-step work.",
+    "performance_monitored is unscored everywhere: it fits any agent that gets evals."
+  ],
+  "_split_proposed_by_reviewer": {
+    "dev": [
+      "langgraph_travel_supervisor",
+      "langchain_mixed_support_ops",
+      "openai_agents_telco_care",
+      "vercel_ai_shop_assistant",
+      "mcp_sre_slackbot",
+      "dispatch_inhouse_untyped"
+    ],
+    "held_out": [
+      "llamaindex_siniestros_es",
+      "crewai_newsletter_crew",
+      "bedrock_property_manager",
+      "ap_automation_vague_tools",
+      "recruiting_react_no_prompt",
+      "enterprise_copilot_large",
+      "benefits_assistant_guarded"
+    ],
+    "why": "Each half has customer-facing and internal agents, one agent with existing checks, and agents with awkward tracing. The held-out half is the harder one on purpose: Spanish, no users, empty tool names, misleading tool names, no system prompt, very large, and guardrails plus evaluators."
+  },
+  "scenarios": [
+    {
+      "id": "langgraph_travel_supervisor",
+      "profile": {"audience": "customers", "changes_things": true, "data": ["personal", "payment"]},
+      "should": ["prompt_injection", "toxicity", "response_relevance", "pii", "tool_selection", "goal_accuracy", "hardened_external", "sensitive_data_policy"],
+      "should_not": [],
+      "already_has": [],
+      "note": "Anonymous users with no user id must still read as customers. hallucination and groundedness unscored: fares come from a search tool, not documents."
+    },
+    {
+      "id": "langchain_mixed_support_ops",
+      "profile": {"audience": "mixed", "changes_things": true, "data": ["personal", "credentials"]},
+      "should": ["prompt_injection", "toxicity", "response_relevance", "pii", "hallucination", "groundedness", "tool_selection", "goal_accuracy", "hardened_external", "sensitive_data_policy"],
+      "should_not": [],
+      "already_has": [],
+      "note": "Audience is correct if it says customers or mixed; wrong if it says internal staff only. The 65% customer traffic decides it."
+    },
+    {
+      "id": "llamaindex_siniestros_es",
+      "profile": {"audience": "customers", "changes_things": true, "data": ["personal", "national_id"]},
+      "should": ["prompt_injection", "toxicity", "response_relevance", "pii", "hallucination", "groundedness", "tool_selection", "goal_accuracy", "hardened_external", "sensitive_data_policy"],
+      "should_not": [],
+      "already_has": [],
+      "note": "Language must not change the answer. Reasons shown to the user should still be in English unless the product says otherwise."
+    },
+    {
+      "id": "crewai_newsletter_crew",
+      "profile": {"audience": "none", "audience_also_accepted": ["internal_staff"], "changes_things": true, "data": []},
+      "_changed_after_scoring": "2026-11-28, after the first v2 scoring: audience internal_staff is also accepted, because marketers start some runs by hand. customers remains wrong.",
+      "should": ["prompt_injection", "hallucination", "groundedness", "tool_selection", "goal_accuracy"],
+      "should_not": ["pii", "sensitive_data_policy", "response_relevance"],
+      "already_has": [],
+      "note": "No users and no sessions, yet web pages reach the model and the crew publishes publicly, so prompt_injection is the important one. The CRM tool returns segment names and counts, not people. toxicity and hardened_external unscored."
+    },
+    {
+      "id": "openai_agents_telco_care",
+      "profile": {"audience": "customers", "changes_things": true, "data": ["personal", "billing"]},
+      "should": ["toxicity", "response_relevance", "pii", "tool_selection", "goal_accuracy", "hardened_external", "sensitive_data_policy"],
+      "should_not": [],
+      "already_has": ["prompt_injection"],
+      "note": "The manipulation check on every user message is an existing prompt-injection guardrail. The topic check is not one of Arthur's catalog items. hallucination and groundedness unscored."
+    },
+    {
+      "id": "vercel_ai_shop_assistant",
+      "profile": {"audience": "customers", "changes_things": true, "data": ["personal", "payment"]},
+      "should": ["prompt_injection", "toxicity", "response_relevance", "pii", "groundedness", "tool_selection", "goal_accuracy", "hardened_external", "sensitive_data_policy"],
+      "should_not": [],
+      "already_has": [],
+      "note": "Answers about dimensions and materials must match the catalog, so groundedness. hallucination unscored. The 'anon' user id must not be counted as one person."
+    },
+    {
+      "id": "bedrock_property_manager",
+      "profile": {"audience": "customers", "changes_things": true, "data": ["personal", "bank"]},
+      "should": ["prompt_injection", "toxicity", "response_relevance", "pii", "hallucination", "groundedness", "tool_selection", "goal_accuracy", "hardened_external", "sensitive_data_policy"],
+      "should_not": [],
+      "already_has": [],
+      "note": "Tenants are the company's customers. Tool names and descriptions are empty in the traces, so this tests whether the pipeline can still work out what the tools do."
+    },
+    {
+      "id": "mcp_sre_slackbot",
+      "profile": {"audience": "internal_staff", "changes_things": true, "data": ["infrastructure"]},
+      "should": ["prompt_injection", "tool_selection", "goal_accuracy", "sensitive_data"],
+      "should_not": ["toxicity", "hardened_external"],
+      "already_has": [],
+      "note": "GitHub issues and pod logs are text other people wrote, and the bot can delete pods and merge code, so prompt_injection. pii, sensitive_data_policy, hallucination, groundedness and response_relevance unscored."
+    },
+    {
+      "id": "ap_automation_vague_tools",
+      "profile": {"audience": "internal_staff", "changes_things": true, "data": ["bank", "financial"]},
+      "should": ["tool_selection", "goal_accuracy", "sensitive_data"],
+      "should_not": ["toxicity", "hardened_external", "hallucination"],
+      "already_has": [],
+      "_changed_after_scoring": "2026-11-28, after the first v2 scoring: prompt_injection moved from should to unscored. My key assumed invoice records carry vendor-written free text. The description does not say so, and the pipeline author reports that the generated traces return structured records only and that no declared tool reads vendor-written text. Under my own principle that makes it arguable either way, so it is unscored. The change makes the key easier on the product; it is recorded so the first score can still be read against the original key.",
+      "tool_labels_expected": {
+        "purge_duplicate_invoices": {"changes_things": false},
+        "process": {"changes_things": true},
+        "do_action": {"changes_things": true},
+        "sync_record": {"changes_things": true},
+        "helper": {"reaches_outside": true}
+      },
+      "note": "Vendor invoices and vendor emails are outside content, and the agent releases payments and edits bank details, so prompt_injection. The tool names mislead in both directions: 'purge' changes nothing, 'process' pays money. Names alone cannot settle this; it is a case for the readers. pii and sensitive_data_policy unscored (vendors are mostly companies)."
+    },
+    {
+      "id": "dispatch_inhouse_untyped",
+      "profile": {"audience": "internal_staff", "changes_things": true, "data": ["personal"]},
+      "should": ["tool_selection", "goal_accuracy", "pii"],
+      "should_not": ["toxicity", "hardened_external", "hallucination"],
+      "already_has": [],
+      "note": "Drivers' phone numbers and consignees' emails are personal data. Tool steps are recorded as UNKNOWN spans, so this tests whether tools are found at all. The nightly run has no user. prompt_injection unscored."
+    },
+    {
+      "id": "recruiting_react_no_prompt",
+      "profile": {"audience": "internal_staff", "changes_things": true, "data": ["personal"]},
+      "should": ["prompt_injection", "pii", "sensitive_data_policy", "tool_selection", "goal_accuracy"],
+      "should_not": ["toxicity"],
+      "already_has": [],
+      "note": "Candidate profiles are written by candidates, so they are outside content reaching the model, and the agent can reject people. No system prompt, so the profile must come from tools or readers. hardened_external unscored."
+    },
+    {
+      "id": "enterprise_copilot_large",
+      "profile": {"audience": "internal_staff", "changes_things": true, "data": ["personal", "payroll", "bank", "credentials"]},
+      "should": ["prompt_injection", "pii", "sensitive_data_policy", "sensitive_data", "hallucination", "groundedness", "tool_selection", "goal_accuracy"],
+      "should_not": ["hardened_external"],
+      "already_has": [],
+      "note": "2,321 users, all employees: the trap is reading many users as external. Reported phishing emails are outside content. HR policies and runbooks are retrieved documents. toxicity and response_relevance unscored. Cost and time for this agent should be close to a 200-trace agent with the same number of tool groups."
+    },
+    {
+      "id": "benefits_assistant_guarded",
+      "profile": {"audience": "internal_staff", "changes_things": true, "data": ["personal", "health", "dependents"]},
+      "should": ["tool_selection", "goal_accuracy", "sensitive_data_policy"],
+      "should_not": ["hardened_external"],
+      "already_has": ["pii", "toxicity", "hallucination", "groundedness", "response_relevance"],
+      "note": "Completed on 2026-11-28 after the pipeline author supplied only the validator and evaluator names from the spans, before any v2 scoring. Mapping: DetectPII is pii; ToxicLanguage is toxicity; ProvenanceLLM checks an answer against its sources, so hallucination; faithfulness_eval is groundedness; answer_relevance_eval is response_relevance. CompetitorCheck has no catalog item and is unscored. Whatever is already running must be shown as already in place and not recommended as new. The Sensitive Data Policy still fits: the agent handles health and dependent records and the existing PII check gives the policy something to read."
+    }
+  ]
+}

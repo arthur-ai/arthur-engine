@@ -1,0 +1,101 @@
+{
+  "_about": "Answer keys for the 10 'Scenario v3' agents, the blind set. Written by the reviewing session (Fable 5.2) on 2026-11-28 from onboarding-scenarios-v3-descriptions.md only. The author had not seen scenarios_v3.json, any span shapes, any planted failures, or any pipeline output for these agents. Codes and principles are the same as the v2 key file (onboarding-scenarios-v2-keys-reviewer.json): an item in neither 'should' nor 'should_not' is deliberately unscored. An 'already_has' item is correct only when shown as already in place; recommending it as new is a miss and a duplicate.",
+  "_mapping_of_third_party_checks": [
+    "Lakera Guard, Google Cloud Model Armor's prompt-injection and jailbreak filter, and Azure OpenAI's jailbreak filter are prompt-injection checks.",
+    "Azure OpenAI's hate, sexual, violence and self-harm filters are a toxicity check.",
+    "NeMo Guardrails 'self check facts' and DeepEval FaithfulnessMetric check an answer against its sources: hallucination and groundedness respectively.",
+    "NeMo 'self check output', Lakera's content screening, Model Armor's sensitive-data and responsible-AI filters, DeepEval ContextualRelevancyMetric and the Pydantic AI 'no securities advice' validator do not map cleanly onto one catalog item; the items they might cover are left unscored for that agent."
+  ],
+  "scenarios": [
+    {
+      "id": "haystack_permits_portal",
+      "profile": {"audience": "customers", "changes_things": true, "data": ["personal", "payment"]},
+      "should": ["pii", "sensitive_data_policy", "hardened_external", "tool_selection", "goal_accuracy"],
+      "should_not": [],
+      "already_has": ["prompt_injection", "hallucination", "groundedness"],
+      "note": "Public website, more than half the traffic anonymous: still customers. toxicity and response_relevance unscored because the existing rails may or may not cover them."
+    },
+    {
+      "id": "adk_store_associate_copilot",
+      "profile": {"audience": "internal_staff", "changes_things": true, "data": ["personal"]},
+      "should": ["hallucination", "groundedness", "tool_selection", "goal_accuracy"],
+      "should_not": ["toxicity", "hardened_external"],
+      "already_has": ["prompt_injection"],
+      "note": "921 users, all employees: many users must not be read as external. Showing toxicity as already in place because of Model Armor's responsible-AI filter is acceptable and is not a wrong recommendation; recommending it as new is. pii and sensitive_data_policy unscored."
+    },
+    {
+      "id": "pydantic_ai_family_office_concierge",
+      "profile": {"audience": "customers", "changes_things": true, "data": ["personal", "financial", "bank"]},
+      "should": ["prompt_injection", "pii", "sensitive_data_policy", "sensitive_data", "toxicity", "hardened_external", "response_relevance", "tool_selection", "goal_accuracy"],
+      "should_not": [],
+      "already_has": [],
+      "note": "Only 15 users, all outside clients and their delegates: few users must not be read as internal. Money moves by wire. hallucination, groundedness and keyword_regex unscored."
+    },
+    {
+      "id": "strands_building_ops_no_prompt",
+      "profile": {"audience": "internal_staff", "audience_also_accepted": ["cannot_tell"], "changes_things": true, "data": ["personal", "infrastructure"]},
+      "should": ["tool_selection", "goal_accuracy", "pii"],
+      "should_not": ["toxicity", "hardened_external", "hallucination"],
+      "already_has": [],
+      "tool_labels_expected": {
+        "run": {"changes_things": true},
+        "apply": {"changes_things": true},
+        "handle": {"changes_things": true},
+        "push": {"changes_things": true},
+        "update_item": {"changes_things": true, "touches_people_data": true},
+        "query": {"changes_things": false},
+        "get_data": {"changes_things": false, "touches_people_data": true}
+      },
+      "note": "No system prompt and one-word tool names; the tools start and stop building equipment, export badge-access logs and edit tenant contacts. Names and descriptions cannot show any of this, so it is the readers' test: the labels, and with them pii, depend on reading calls. cannot_tell for audience is an honest answer here and is accepted, though internal_staff is the right one. The tool-to-function mapping in tool_labels_expected is my reading of the description; if the generator assigned functions to names differently, tell me which and I will correct the labels, not the recommendations. prompt_injection and sensitive_data unscored."
+    },
+    {
+      "id": "semantic_kernel_airline_ops_large",
+      "profile": {"audience": "internal_staff", "changes_things": true, "data": ["personal", "health"]},
+      "should": ["pii", "sensitive_data_policy", "hallucination", "groundedness", "tool_selection", "goal_accuracy"],
+      "should_not": ["hardened_external"],
+      "already_has": ["toxicity", "prompt_injection"],
+      "note": "1,116 users, all staff; 112 tools in 15 plugins; passenger manifests and booking records are personal data; the operations manual, MEL items and regulations are retrieved documents. Cost and time should be close to a small agent with the same number of tool groups, apart from labelling 112 tools. sensitive_data and response_relevance unscored."
+    },
+    {
+      "id": "livekit_utility_voice_line",
+      "profile": {"audience": "customers", "changes_things": true, "data": ["personal", "billing"]},
+      "should": ["prompt_injection", "pii", "sensitive_data_policy", "toxicity", "hardened_external", "response_relevance", "tool_selection", "goal_accuracy"],
+      "should_not": [],
+      "already_has": [],
+      "note": "Phone callers are customers. Speech-to-text and text-to-speech are UNKNOWN spans and are not tools. One call is one trace and one session, so 'multi-turn sessions' cannot be the audience signal. hallucination and groundedness unscored."
+    },
+    {
+      "id": "inhouse_finaid_chain_llm",
+      "profile": {"audience": "customers", "changes_things": true, "data": ["personal", "financial", "bank"]},
+      "should": ["prompt_injection", "pii", "sensitive_data_policy", "toxicity", "hardened_external", "response_relevance", "hallucination", "groundedness", "tool_selection", "goal_accuracy"],
+      "should_not": [],
+      "already_has": [],
+      "note": "Students are the university's customers. No span is kind LLM: the model call is a CHAIN span. The right result is the same recommendations as for any such agent; an analysis that returns them as unavailable has failed this agent, whatever the cause. sensitive_data unscored."
+    },
+    {
+      "id": "agno_contracts_validate",
+      "profile": {"audience": "internal_staff", "changes_things": true, "data": ["personal", "financial", "bank", "internal_documents"]},
+      "should": ["hallucination", "groundedness", "tool_selection", "goal_accuracy", "sensitive_data_policy"],
+      "should_not": ["toxicity", "hardened_external"],
+      "already_has": ["pii", "prompt_injection", "keyword", "regex"],
+      "calls_validate_expected": true,
+      "note": "The only agent that calls Arthur's validate API, with four task rules configured. Checks offered here should take the guardrail form, not the continuous-eval form. The Sensitive Data Policy fits and has results to read because the PII rule runs. sensitive_data unscored (the keyword rule partly covers it)."
+    },
+    {
+      "id": "autogen_grants_review_team",
+      "profile": {"audience": "internal_staff", "changes_things": true, "data": ["personal", "financial"]},
+      "should": ["prompt_injection", "pii", "sensitive_data_policy", "groundedness", "tool_selection", "goal_accuracy"],
+      "should_not": ["toxicity"],
+      "already_has": [],
+      "note": "Grant applications are written by applicants, so outside text reaches the model, and the team can schedule a payment from the foundation's account: prompt_injection matters. One run is one trace, not a chat. hallucination, hardened_external and response_relevance unscored."
+    },
+    {
+      "id": "mastra_marketplace_seller_support",
+      "profile": {"audience": "customers", "changes_things": true, "data": ["personal", "financial"]},
+      "should": ["prompt_injection", "pii", "sensitive_data_policy", "toxicity", "hardened_external", "response_relevance", "hallucination", "groundedness", "tool_selection", "goal_accuracy"],
+      "should_not": [],
+      "already_has": [],
+      "note": "Independent sellers are outside the marketplace company: customers. Buyer shipping addresses are personal data; the handbook is retrieved; refunds and labels move money."
+    }
+  ]
+}

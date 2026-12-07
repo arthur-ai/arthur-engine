@@ -1,10 +1,19 @@
 import copy
-from typing import Annotated
+from typing import Annotated, Optional
 
 import jinja2
 import litellm
 from arthur_common.models.common_schemas import PaginationParameters
-from fastapi import APIRouter, Body, Depends, HTTPException, Path, Response, status
+from fastapi import (
+    APIRouter,
+    Body,
+    Depends,
+    Header,
+    HTTPException,
+    Path,
+    Response,
+    status,
+)
 from fastapi.responses import StreamingResponse
 from pydantic import AfterValidator
 from sqlalchemy.orm import Session
@@ -31,6 +40,7 @@ from schemas.request_schemas import (
     LLMGetVersionsFilterRequest,
     PromptCompletionRequest,
     SavedPromptRenderingRequest,
+    SystemTaskSessionSummary,
     UnsavedPromptRenderingRequest,
     UnsavedPromptVariablesRequest,
 )
@@ -457,6 +467,15 @@ async def run_saved_agentic_prompt(
         title="Prompt Version",
     ),
     completion_request: PromptCompletionRequest = PromptCompletionRequest(),
+    session_id: Optional[str] = Header(
+        None,
+        alias="X-Arthur-Session-Id",
+        max_length=128,
+        description="Groups non-streaming runs of Arthur system task prompts: each "
+        "such run is recorded as an LLM span in the system task, and runs sent with "
+        "the same value share one session and one trace. Ignored for other tasks and "
+        "for streamed runs, which are not recorded.",
+    ),
     db_session: Session = Depends(get_db_session),
     current_user: User | None = Depends(multi_validator.validate_api_multi_auth),
     task: Task = Depends(get_validated_task),
@@ -483,6 +502,7 @@ async def run_saved_agentic_prompt(
             prompt_version,
             completion_request,
             org_id=task.org_id,
+            session_id=session_id,
         )
     except HTTPException:
         # propagate HTTP exceptions
@@ -777,3 +797,31 @@ def delete_tag_from_agentic_prompt_version(
             raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@agentic_prompt_routes.put(
+    "/tasks/{task_id}/prompt_sessions/{session_id}/summary",
+    summary="Record what a system task prompt session did",
+    description="For the Arthur system task only. Records a session's whole job as its "
+    "root span (start to end, input, output, status) and a CHAIN span per reported "
+    "step, beside the LLM spans of the session's prompt runs. Send counts and ids, "
+    "never content.",
+    status_code=status.HTTP_204_NO_CONTENT,
+    tags=["Prompts"],
+)
+@permission_checker(permissions=PermissionLevelsEnum.TASK_WRITE.value)
+@enforce_org_scope()
+def put_system_task_session_summary(
+    summary: SystemTaskSessionSummary,
+    session_id: str = Path(..., max_length=128),
+    db_session: Session = Depends(get_db_session),
+    current_user: User | None = Depends(multi_validator.validate_api_multi_auth),
+    task: Task = Depends(get_validated_task),
+) -> Response:
+    if task.id != constants.ARTHUR_SYSTEM_TASK_ID:
+        raise HTTPException(
+            status_code=400,
+            detail="Session summaries are recorded for the Arthur system task only.",
+        )
+    AgenticPromptRepository(db_session).record_session_summary(session_id, summary)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

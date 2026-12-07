@@ -77,8 +77,6 @@ from arthur_common.models.response_schemas import (
 )
 from arthur_common.models.task_eval_schemas import (
     ContinuousEvalTransformVariableMappingResponse,
-    TraceTransformDefinition,
-    TraceTransformResponse,
 )
 from fastapi import HTTPException
 from openinference.semconv.trace import SpanAttributes
@@ -238,6 +236,7 @@ from schemas.scorer_schemas import (
     ScorerRuleDetails,
     ScorerToxicityScore,
 )
+from schemas.transform_schemas import TraceTransformDefinition, TraceTransformResponse
 from utils import constants
 from utils import trace as trace_utils
 from utils.constants import MAX_DATASET_ROWS
@@ -2075,6 +2074,24 @@ class ApiKey(BaseModel):
         )
 
 
+def _attribute(data: Any, path: str) -> Any:
+    """The value at a dotted attribute path, whether the attributes are nested
+    (`{"tool": {"name": ...}}`) or keep the dots in their keys (`{"tool.name": ...}`),
+    or mix the two; None when it is absent."""
+    if not isinstance(data, dict):
+        return None
+    parts = path.split(".")
+    for i in range(len(parts), 0, -1):
+        key = ".".join(parts[:i])
+        if key in data:
+            if i == len(parts):
+                return data[key]
+            found = _attribute(data[key], ".".join(parts[i:]))
+            if found is not None:
+                return found
+    return None
+
+
 class Span(TokenCountCostSchema):
     id: str
     trace_id: str
@@ -2135,6 +2152,34 @@ class Span(TokenCountCostSchema):
             return trace_utils.value_to_string(value)
         except Exception:
             return None
+
+    @property
+    def tool_name(self) -> Optional[str]:
+        """The name of the tool the span ran, from `tool.name` (OpenInference), else
+        `gen_ai.tool.name` (OpenTelemetry GenAI); None when neither names one. Many
+        frameworks give every tool call one span name, so the span name is not read.
+        """
+        attributes = self.raw_data.get("attributes", {})
+        for path in ("tool.name", "gen_ai.tool.name"):
+            value = _attribute(attributes, path)
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+        return None
+
+    @property
+    def status_message(self) -> Optional[str]:
+        """Why the span failed, as it recorded it: its status message, else the message
+        of its first exception event; None when it recorded neither."""
+        message = _attribute(self.raw_data.get("status"), "message")
+        if isinstance(message, str) and message.strip():
+            return message.strip()
+        for event in self.raw_data.get("events") or []:
+            if not isinstance(event, dict) or event.get("name") != "exception":
+                continue
+            message = _attribute(event.get("attributes"), "exception.message")
+            if isinstance(message, str) and message.strip():
+                return message.strip()
+        return None
 
     @staticmethod
     def _from_database_model(db_span: DatabaseSpan) -> "Span":
@@ -2282,6 +2327,8 @@ class Span(TokenCountCostSchema):
             updated_at=self.updated_at,
             input_content=self.input_content,
             output_content=self.output_content,
+            tool_name=self.tool_name,
+            status_message=self.status_message,
             prompt_token_count=self.prompt_token_count,
             completion_token_count=self.completion_token_count,
             total_token_count=self.total_token_count,

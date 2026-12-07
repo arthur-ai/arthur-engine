@@ -804,8 +804,11 @@ export interface AgenticPromptVersionResponse {
    * Model name chosen for this version of the llm eval. None for ML evals.
    */
   model_name?: string | null;
-  /** Model provider chosen for this version of the llm eval. None for ML evals. */
-  model_provider?: ModelProvider | null;
+  /**
+   * Agentic Prompt Version Model Provider
+   * Model provider chosen for this version of the prompt. 'empty' means no model was chosen and the default model is used.
+   */
+  model_provider?: ModelProvider | "empty" | null;
   /**
    * Num Messages
    * Number of messages in the prompt

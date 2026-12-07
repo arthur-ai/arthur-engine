@@ -44,12 +44,19 @@ from arthur_common.models.task_job_specs import (
 from pydantic import StrictBytes
 
 from arthur_client_support import (
+    APPLY_TASK_EVALS_JOB_KIND,
+    APPLY_TASK_EVALS_SUPPORTED,
+    APPLY_TASK_EVALS_UNSUPPORTED_MESSAGE,
+    ONBOARDING_ANALYSIS_JOB_KIND,
+    ONBOARDING_ANALYSIS_SUPPORTED,
+    ONBOARDING_ANALYSIS_UNSUPPORTED_MESSAGE,
     TEST_DISCOVERY_SOURCE_JOB_KIND,
     TEST_DISCOVERY_SOURCE_SUPPORTED,
     TEST_DISCOVERY_SOURCE_UNSUPPORTED_MESSAGE,
 )
 from config import Config
 from job_executors.alert_check_executor import AlertCheckExecutor
+from job_executors.apply_task_evals_executor import ApplyTaskEvalsJobExecutor
 from job_executors.compliance_policy_check_executor import (
     CompliancePolicyCheckExecutor,
 )
@@ -66,6 +73,12 @@ from job_executors.metrics_calculation_executor import (
     CustomAggregationTestExecutor,
     MetricsCalculationExecutor,
 )
+from job_executors.onboarding_analysis_executor import (
+    OnboardingAnalysisExecutor,
+    OnboardingAnalysisFailed,
+    PlatformOnboardingResultUploader,
+)
+from job_executors.onboarding_engine_client import HttpEngineClient
 from job_executors.schedule_jobs_executor import ScheduleJobsExecutor
 from job_executors.schema_inference_executor import SchemaInferenceExecutor
 from job_executors.task_management_job_executors import (
@@ -92,6 +105,9 @@ if TEST_DISCOVERY_SOURCE_SUPPORTED:
 
 logging.basicConfig()
 
+# Not the job's logger: what this logs stays in the engine's own log, not the Platform's.
+engine_logger = logging.getLogger(__name__)
+
 
 class JobSpecRawParser:
     """
@@ -117,6 +133,9 @@ class JobSpecRawParser:
 
     def to_update_model_task_spec(self) -> UpdateModelTaskRulesJobSpec:
         return UpdateModelTaskRulesJobSpec.model_validate(self._parse_job_spec_field())
+
+    def job_spec(self) -> Any:
+        return self._parse_job_spec_field()
 
     def to_delete_model_task_spec(self) -> DeleteModelTaskJobSpec:
         return DeleteModelTaskJobSpec.model_validate(self._parse_job_spec_field())
@@ -439,6 +458,56 @@ class JobExecutor:
                             self.discovery_sources_client,
                             self.logger,
                         ).execute(job, job_run.id, job.job_spec.actual_instance)
+                    # Matched by value: no published client has the member yet.
+                    case kind if kind == ONBOARDING_ANALYSIS_JOB_KIND:
+                        if not ONBOARDING_ANALYSIS_SUPPORTED:
+                            raise NotImplementedError(
+                                ONBOARDING_ANALYSIS_UNSUPPORTED_MESSAGE,
+                            )
+                        try:
+                            OnboardingAnalysisExecutor(
+                                PlatformOnboardingResultUploader(
+                                    self.jobs_client.api_client,
+                                ),
+                                self.logger,
+                                engine_client=self._onboarding_engine_client(
+                                    job.id,
+                                    job_run.id,
+                                ),
+                            ).execute(
+                                job.id,
+                                job_run.id,
+                                # Validated by the executor, so that a malformed spec
+                                # still reaches the wizard as a failed result.
+                                JobSpecRawParser(
+                                    job_resp.raw_data,
+                                ).job_spec(),
+                            )
+                        except Exception as e:
+                            # The job's logger sends its errors and tracebacks to the
+                            # Platform, and this message can quote the traces read.
+                            engine_logger.error(
+                                f"Onboarding analysis {job.id} failed",
+                                exc_info=e,
+                            )
+                            raise OnboardingAnalysisFailed(type(e).__name__) from None
+                    # Matched by value: no published client has the member yet.
+                    case kind if kind == APPLY_TASK_EVALS_JOB_KIND:
+                        if not APPLY_TASK_EVALS_SUPPORTED:
+                            raise NotImplementedError(
+                                APPLY_TASK_EVALS_UNSUPPORTED_MESSAGE,
+                            )
+                        ApplyTaskEvalsJobExecutor(
+                            self.models_client,
+                            self.datasets_client,
+                            self.tasks_client,
+                            self.connector_constructor,
+                            self.logger,
+                        ).execute(
+                            # Parsed by the executor: the client's model may predate
+                            # fields the Platform sends.
+                            JobSpecRawParser(job_resp.raw_data).job_spec(),
+                        )
                     case JobKind.COMPLIANCE_POLICY_CHECK:
                         if not isinstance(
                             job.job_spec.actual_instance,
@@ -474,6 +543,29 @@ class JobExecutor:
                     exc_info=e,
                 )
                 return JobState.FAILED
+
+    def _onboarding_engine_client(
+        self,
+        job_id: str,
+        job_run_id: str,
+    ) -> HttpEngineClient | None:
+        """The GenAI Engine the onboarding analysis reads the traces from and runs its
+        saved prompts on, or None, and the analysis then fails. Its calls for this run
+        of the job are recorded in the engine as one session, named after the job and
+        the run, so a retried run is a trace of its own."""
+        host = Config.settings.GENAI_ENGINE_INTERNAL_HOST
+        api_key = Config.settings.GENAI_ENGINE_INTERNAL_API_KEY
+        if not host or not api_key:
+            self.logger.warning(
+                "GenAI Engine configuration missing, so onboarding analysis cannot read "
+                "the traces.",
+            )
+            return None
+        return HttpEngineClient(
+            host,
+            api_key,
+            session_id=f"onboarding_analysis:{job_id}:{job_run_id}",
+        )
 
     def _genai_engine_config(self) -> tuple[str, str]:
         """The GenAI Engine a discovery job talks to, from this engine's environment."""

@@ -768,13 +768,12 @@ class BaseLLMRepository(ABC, Generic[DBModelT, TagDBModelT, RequestT]):
             self.db_session.refresh(retrieved_db_item)
             return self.from_db_model(retrieved_db_item)
 
-        # Case 2: Tag exists on a DIFFERENT version → delete old row
+        # Case 2: Tag exists on a DIFFERENT version → delete old row. Flushed, not
+        # committed: the removal commits together with the add below, so no reader and
+        # no interrupted call ever finds the tag on neither version.
         if existing_tag_row and existing_tag_row.version != retrieved_db_item.version:
             self.db_session.delete(existing_tag_row)
-            if commit:
-                self.db_session.commit()
-            else:
-                self.db_session.flush()
+            self.db_session.flush()
 
         # Case 3: Add tag to this version
         new_tag = cast(type, self.tag_db_model)(
