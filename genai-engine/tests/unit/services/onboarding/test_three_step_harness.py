@@ -8,15 +8,17 @@ from typing import Any, Mapping
 
 import pytest
 
-from tests.unit.job_executors.onboarding_fixtures import (
+from tests.unit.services.onboarding.analysis_fixtures import (
     SURE,
     ThreeStepEngine,
     _recommendation,
     _rows,
 )
-from tests.unit.job_executors.test_onboarding_three_step import NOT_SURE, _probe_rows
+from tests.unit.services.onboarding.test_three_step import NOT_SURE, _probe_rows
 
-HARNESS = Path(__file__).parents[3] / "scripts" / "onboarding_three_step_harness.py"
+pytestmark = pytest.mark.unit_tests
+
+HARNESS = Path(__file__).parents[4] / "scripts" / "onboarding_three_step_harness.py"
 
 
 def _harness() -> Any:
@@ -40,8 +42,10 @@ class FakeHarnessEngine(ThreeStepEngine):
 
     def get(self, path: str, params: Mapping[str, Any]) -> Any:
         body = super().get(path, params)
-        address = path if path in ("/api/v1/traces", "/api/v1/traces/spans") else (
-            "/api/v1/traces/{trace_id}"
+        address = (
+            path
+            if path in ("/api/v1/traces", "/api/v1/traces/spans")
+            else ("/api/v1/traces/{trace_id}")
         )
         size = len(json.dumps(body, default=str))
         self.bytes_read += size
@@ -87,7 +91,11 @@ def test_the_harness_prints_seconds_bytes_picks_and_sizes(
     printed = capsys.readouterr().out
     assert "read: trace list" in printed and "understand_more" in printed
     assert "TOTAL" in printed
-    for address in ("/api/v1/traces ", "/api/v1/traces/spans", "/api/v1/traces/{trace_id}"):
+    for address in (
+        "/api/v1/traces ",
+        "/api/v1/traces/spans",
+        "/api/v1/traces/{trace_id}",
+    ):
         assert address in printed
     result = json.loads((tmp_path / "shop.json").read_text())
     assert len(result["picked"]) == 5
@@ -97,7 +105,11 @@ def test_the_harness_prints_seconds_bytes_picks_and_sizes(
     # The follow-up shows only traces not shown before.
     first = {p["trace_id"] for p in result["picked"]}
     assert first.isdisjoint(p["trace_id"] for p in result["picked_more"])
-    for title in ("understand input:", "understand_more input:", "recommendation input:"):
+    for title in (
+        "understand input:",
+        "understand_more input:",
+        "recommendation input:",
+    ):
         assert title in printed
     assert "  more_traces    " in printed and "  can_block      " in printed
     # The items only the organization can set up are given as the job gives them.
@@ -252,7 +264,10 @@ def test_disputed_key_items_are_reported_apart_and_both_totals_printed(
 
     printed = capsys.readouterr().out
     # The keyed totals are as without the dispute: nothing changed silently.
-    assert "ALL                                          1 of 2       0 of 1     1 of 1  " in printed
+    assert (
+        "ALL                                          1 of 2       0 of 1     1 of 1  "
+        in printed
+    )
     assert "counted as one: 2" in printed
     assert "key disputed (5), each still counted in ALL above:" in printed
     assert (
@@ -263,11 +278,16 @@ def test_disputed_key_items_are_reported_apart_and_both_totals_printed(
         "    desk:prompt_injection  key: already in place; given: recommended; "
         "a miss by the key" in printed
     )
-    assert "    desk:toxicity  key: wanted; given: recommended; as the key says" in printed
+    assert (
+        "    desk:toxicity  key: wanted; given: recommended; as the key says" in printed
+    )
     assert "    desk:goal_accuracy  not in this scenario's key" in printed
     assert "    other:pii  no result scored for this scenario" in printed
     # Left out of every number: toxicity, groundedness and prompt_injection.
-    assert "ALL, disputed left out                       0 of 1       0 of 0     0 of 0  " in printed
+    assert (
+        "ALL, disputed left out                       0 of 1       0 of 0     0 of 0  "
+        in printed
+    )
     assert "misses, disputed left out: 1" in printed
     # The key file is test data: never written.
     assert keys.read_text() == before
@@ -281,7 +301,6 @@ def test_a_disputed_item_must_name_a_scenario_and_a_check() -> None:
     for bad in ("desk", "desk:not_a_check", ":pii"):
         with pytest.raises(SystemExit):
             harness.parse_disputed(bad)
-
 
 
 def _write_result(folder: Path, task_id: str, scenario: str, **extra: Any) -> None:
@@ -338,7 +357,9 @@ def test_compare_prints_the_earlier_values_beside_the_new(
     )
     keys = tmp_path / "keys.json"
     keys.write_text(
-        json.dumps({"scenarios": [{"id": "lodge", "should": ["pii"], "should_not": []}]}),
+        json.dumps(
+            {"scenarios": [{"id": "lodge", "should": ["pii"], "should_not": []}]}
+        ),
     )
     out = tmp_path / "out"
     out.mkdir()

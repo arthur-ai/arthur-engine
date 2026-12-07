@@ -5,14 +5,14 @@ Understand prompt takes, and prints the seconds each step took, the bytes read f
 each address, the traces picked and why each was, and the characters of each blank. Nothing is sent to a
 model unless `--call-model` is given: then Understand, its follow-up when the answer is
 not sure, and the recommendation run through the engine's saved-prompt completions
-route, all under one session id, and the three answers are written to `--out`.
+route, and the three answers are written to `--out`.
 
     GENAI_BASE_URL=http://localhost:3041 GENAI_KEY=... \\
         uv run --frozen python scripts/onboarding_three_step_harness.py <task_id> \\
         --out results --scenario <scenario_id> [--call-model]
 
     uv run --frozen python scripts/onboarding_three_step_harness.py \\
-        --out results --score tests/unit/fixtures/onboarding_scenarios_v3_keys.json
+        --out results --score tests/unit/services/onboarding/fixtures/onboarding_scenarios_v3_keys.json
 
 `--score` compares every result in `--out` that names a scenario with that scenario's
 answer key: of the checks the key expects, how many were recommended; of the checks it
@@ -53,17 +53,15 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Mapping, Optional
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src" / "ml_engine"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from job_executors import onboarding_outline as outline  # noqa: E402
-from job_executors import onboarding_read as read  # noqa: E402
+from services.onboarding import outline, read  # noqa: E402
 
 BASE_URL_ENV = "GENAI_BASE_URL"
 KEY_ENV = "GENAI_KEY"
 DEFAULT_BASE_URL = "http://localhost:3041"
 # The Arthur system task, which holds the saved prompts.
 SYSTEM_TASK_ID = "fcba8383-55ce-42ec-a5c3-528f3492ea8a"
-SESSION_HEADER = "X-Arthur-Session-Id"
 UNDERSTAND_PROMPT = "onboarding_understand"
 UNDERSTAND_MORE_PROMPT = "onboarding_understand_more"
 RECOMMENDATION_PROMPT = "onboarding_recommendation"
@@ -110,9 +108,9 @@ class Engine:
             raise SystemExit(f"The engine answered {e.code} for {request.selector}")
         self.bytes_read += len(body)
         if address:
-            self.bytes_by_address[address] = (
-                self.bytes_by_address.get(address, 0) + len(body)
-            )
+            self.bytes_by_address[address] = self.bytes_by_address.get(
+                address, 0
+            ) + len(body)
         return json.loads(body) if body else None
 
     def get(self, path: str, params: Mapping[str, Any]) -> Any:
@@ -135,7 +133,6 @@ class Engine:
             data=json.dumps(body).encode(),
             headers={
                 "Content-Type": "application/json",
-                SESSION_HEADER: self.session_id,
             },
             method="POST",
         )
@@ -383,7 +380,8 @@ def score_one(result: Mapping[str, Any], key: Mapping[str, Any]) -> dict[str, An
         "id": key["id"],
         # Every scored check's strength, for the key-disputed section.
         "strengths": {
-            c: strengths.get(CODE_KEYS[c]) for c in sorted({*should, *should_not, *already})
+            c: strengths.get(CODE_KEYS[c])
+            for c in sorted({*should, *should_not, *already})
         },
         "should_codes": should,
         "should_not_codes": should_not,
@@ -551,7 +549,9 @@ def score(
 
 def summary(result: Mapping[str, Any]) -> dict[str, Any]:
     """The values `--compare` sets beside an earlier run's, from one result."""
-    steps = [s for s in ("understand", "understand_more", "recommendation") if s in result]
+    steps = [
+        s for s in ("understand", "understand_more", "recommendation") if s in result
+    ]
     understanding = None
     for step in ("understand_more", "understand"):
         if step in result:
@@ -571,7 +571,13 @@ def summary(result: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-COMPARED = ("in_all_chars", "model_calls", "followup_used", "sure_final", "total_cost_usd")
+COMPARED = (
+    "in_all_chars",
+    "model_calls",
+    "followup_used",
+    "sure_final",
+    "total_cost_usd",
+)
 
 
 def compare(csv_path: str, out: str, keys_path: Optional[str] = None) -> None:
@@ -580,9 +586,7 @@ def compare(csv_path: str, out: str, keys_path: Optional[str] = None) -> None:
     with open(csv_path, newline="") as f:
         earlier = {row["task_id"]: row for row in csv.DictReader(f)}
     scored = scores(keys_path, out) if keys_path else {}
-    new = {
-        str(result.get("task_id") or stem): result for stem, result in _results(out)
-    }
+    new = {str(result.get("task_id") or stem): result for stem, result in _results(out)}
     totals = {"earlier": 0.0, "new": 0.0}
     for task_id in sorted(new):
         before = earlier.get(task_id, {})
