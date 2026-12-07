@@ -897,11 +897,40 @@ class TestODBCConnectorContainsFilter:
     ):
         from ml_engine.connectors.odbc_connector import ODBCConnector
 
-        condition = ODBCConnector._contains_condition(Column("p", column_type), "ab")
+        condition = ODBCConnector._contains_condition(
+            Column("p", column_type),
+            "ab",
+            dialect.name,
+        )
 
         assert expected_sql in str(
             condition.compile(dialect=dialect, compile_kwargs={"literal_binds": True}),
         )
+
+    @pytest.mark.parametrize(
+        "value,expected_pattern",
+        [
+            ("[ab]", "'/[ab]'"),
+            ("50%_/x", "'50/%/_//x'"),
+        ],
+    )
+    def test_contains_escapes_sql_server_wildcards(self, value, expected_pattern):
+        from ml_engine.connectors.odbc_connector import ODBCConnector
+
+        condition = ODBCConnector._contains_condition(
+            Column("p", NVARCHAR),
+            value,
+            "mssql",
+        )
+
+        compiled = str(
+            condition.compile(
+                dialect=mssql.dialect(),
+                compile_kwargs={"literal_binds": True},
+            ),
+        )
+        assert f"lower(N{expected_pattern})" in compiled
+        assert compiled.endswith("ESCAPE '/'")
 
     @patch("ml_engine.connectors.odbc_connector.create_engine")
     def test_contains_matches_the_typed_text_on_timestamp_columns(

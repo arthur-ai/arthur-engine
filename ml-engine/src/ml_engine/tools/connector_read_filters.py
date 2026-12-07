@@ -1,3 +1,4 @@
+import math
 from typing import Any, Iterable
 
 import pandas as pd
@@ -52,12 +53,29 @@ def _contains(field_value: Any, value: Any) -> bool:
     return str(value).lower() in str(field_value).lower()
 
 
+def _apply_dict_contains_filter(value: Any, data_filter: DataResultFilter) -> bool:
+    """Only missing values are excluded: an empty string or 0 is matched like any
+    other value, as the SQL and DataFrame paths do."""
+    if _is_missing(value):
+        return False
+    matches = _contains(value, data_filter.value)
+    return matches if data_filter.op == DataResultFilterOp.CONTAINS else not matches
+
+
+def _is_missing(value: Any) -> bool:
+    # CSV files are read through pandas, so their empty cells arrive as NaN.
+    return value is None or (isinstance(value, float) and math.isnan(value))
+
+
 def _value_to_iterable(value: Any) -> Iterable[Any]:
     return value if isinstance(value, Iterable) else [value]
 
 
 def _apply_dict_filter(data: dict[str, Any], data_filter: DataResultFilter) -> bool:
     value = data.get(data_filter.field_name, None)
+
+    if data_filter.op in (DataResultFilterOp.CONTAINS, DataResultFilterOp.NOT_CONTAINS):
+        return _apply_dict_contains_filter(value, data_filter)
 
     if not value:
         return False
@@ -81,10 +99,6 @@ def _apply_dict_filter(data: dict[str, Any], data_filter: DataResultFilter) -> b
         case DataResultFilterOp.NOT_IN:
             iterable_value = _value_to_iterable(data_filter.value)
             return bool(value not in iterable_value)
-        case DataResultFilterOp.CONTAINS:
-            return _contains(value, data_filter.value)
-        case DataResultFilterOp.NOT_CONTAINS:
-            return not _contains(value, data_filter.value)
 
     return False
 
