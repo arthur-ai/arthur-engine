@@ -178,19 +178,19 @@ def test_an_apply_task_evals_job_runs_its_executor_on_the_raw_spec(
     )
 
 
-def test_each_run_of_an_onboarding_job_is_its_own_engine_session(
+def test_an_onboarding_job_runs_on_the_configured_engine(
     unsupported_executor: tuple[job_executor.JobExecutor, MagicMock, MagicMock],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     executor, _, _ = unsupported_executor
     settings = job_executor.Config.settings
-    monkeypatch.setattr(settings, "GENAI_ENGINE_INTERNAL_HOST", "http://engine")
+    monkeypatch.setattr(settings, "GENAI_ENGINE_INTERNAL_HOST", "http://engine/")
     monkeypatch.setattr(settings, "GENAI_ENGINE_INTERNAL_API_KEY", "key")
 
-    first = executor._onboarding_engine_client("job", "run-1")
-    retry = executor._onboarding_engine_client("job", "run-2")
+    client = executor._onboarding_engine_client()
 
-    # A retried run's prompt calls are a trace of their own, not added to the first's.
-    assert first is not None and retry is not None
-    assert first.session_id != retry.session_id
-    assert "job" in str(first.session_id)
+    assert client is not None
+    assert client.host == "http://engine"
+    assert client.headers["Authorization"] == "Bearer key"
+    monkeypatch.setattr(settings, "GENAI_ENGINE_INTERNAL_API_KEY", "")
+    assert executor._onboarding_engine_client() is None

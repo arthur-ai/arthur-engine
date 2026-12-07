@@ -470,10 +470,7 @@ class JobExecutor:
                                     self.jobs_client.api_client,
                                 ),
                                 self.logger,
-                                engine_client=self._onboarding_engine_client(
-                                    job.id,
-                                    job_run.id,
-                                ),
+                                engine_client=self._onboarding_engine_client(),
                             ).execute(
                                 job.id,
                                 job_run.id,
@@ -544,15 +541,9 @@ class JobExecutor:
                 )
                 return JobState.FAILED
 
-    def _onboarding_engine_client(
-        self,
-        job_id: str,
-        job_run_id: str,
-    ) -> HttpEngineClient | None:
-        """The GenAI Engine the onboarding analysis reads the traces from and runs its
-        saved prompts on, or None, and the analysis then fails. Its calls for this run
-        of the job are recorded in the engine as one session, named after the job and
-        the run, so a retried run is a trace of its own."""
+    def _onboarding_engine_client(self) -> HttpEngineClient | None:
+        """The GenAI Engine the onboarding analysis runs in, or None, and the analysis
+        then fails."""
         host = Config.settings.GENAI_ENGINE_INTERNAL_HOST
         api_key = Config.settings.GENAI_ENGINE_INTERNAL_API_KEY
         if not host or not api_key:
@@ -561,11 +552,7 @@ class JobExecutor:
                 "the traces.",
             )
             return None
-        return HttpEngineClient(
-            host,
-            api_key,
-            session_id=f"onboarding_analysis:{job_id}:{job_run_id}",
-        )
+        return HttpEngineClient(host, api_key)
 
     def _genai_engine_config(self) -> tuple[str, str]:
         """The GenAI Engine a discovery job talks to, from this engine's environment."""
