@@ -3,7 +3,10 @@ result's own rules, its trace in the system task, the progress lines, and the sp
 profile."""
 
 import logging
+import os
 import re
+import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -24,8 +27,12 @@ from schemas.onboarding_schemas import (
 from services.onboarding import analysis_service
 from services.onboarding import report as onboarding_report
 from services.onboarding.analysis_service import (
+    CallFailed,
+    Calls,
     OnboardingAnalysis,
     Progress,
+    PromptCompletion,
+    PromptRejected,
     heartbeat_line,
 )
 from services.onboarding.report import (
@@ -39,7 +46,7 @@ from services.onboarding.report import (
     read_line,
     span_gaps,
 )
-from services.onboarding.result import PLAN_LINE
+from services.onboarding.result import PLAN_LINE, shown
 from services.trace.internal_trace_service import InternalTraceService
 from tests.unit.services.onboarding.analysis_fixtures import (
     NOW,
@@ -857,3 +864,101 @@ def test_a_trace_that_cannot_be_written_does_not_fail_the_analysis() -> None:
     ).run(_Run(rows).request())
 
     assert result.outcome == OnboardingOutcome.COMPLETED
+
+
+# --- Model calls -------------------------------------------------------------------------
+
+
+def test_a_refused_call_is_not_retried() -> None:
+    engine = MagicMock()
+    engine.run_prompt_variables.side_effect = PromptRejected(400)
+
+    with pytest.raises(CallFailed):
+        Calls(engine).run("onboarding_understand", {})
+
+    assert engine.run_prompt_variables.call_count == 1
+
+
+def test_a_zero_model_call_limit_still_lets_a_call_through() -> None:
+    code = (
+        "from services.onboarding import analysis_service as s;"
+        "print(s._MODEL_CALLS.acquire(timeout=1))"
+    )
+    env = {
+        **os.environ,
+        "ONBOARDING_MAX_MODEL_CALLS": "0",
+        "PYTHONPATH": os.pathsep.join(sys.path),
+    }
+
+    out = subprocess.run(
+        [sys.executable, "-c", code],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+
+    assert out.stdout.strip().endswith("True"), out.stderr[-500:]
+
+
+def test_model_calls_in_flight_are_capped_across_threads(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        analysis_service,
+        "_MODEL_CALLS",
+        threading.BoundedSemaphore(2),
+    )
+    lock, now, most = threading.Lock(), [0], [0]
+    # Two calls are held in flight until both have entered; a third may not enter
+    # until they are let go.
+    both_in, release = threading.Barrier(2), threading.Event()
+
+    class Held:
+        def run_prompt_variables(self, prompt: str, variables: Any) -> Any:
+            with lock:
+                now[0] += 1
+                most[0] = max(most[0], now[0])
+            try:
+                both_in.wait(timeout=5)
+            except threading.BrokenBarrierError:
+                pass
+            assert release.wait(timeout=5)
+            with lock:
+                now[0] -= 1
+            return PromptCompletion(content="{}", cost_usd=0.0)
+
+    calls = Calls(Held(), attempts=1)  # type: ignore[arg-type]
+    threads = [threading.Thread(target=calls.run, args=("p", {})) for _ in range(8)]
+    for t in threads:
+        t.start()
+    for _ in range(50):
+        if most[0] == 2:
+            break
+        threading.Event().wait(0.02)
+    in_flight = now[0]
+    release.set()
+    for t in threads:
+        t.join(timeout=5)
+
+    assert in_flight == 2
+    assert calls.calls == 8 and most[0] == 2
+
+
+def test_a_shown_reason_drops_fact_ids_and_internal_labels_anywhere() -> None:
+    assert shown(
+        "The agent faces customers directly, so user text could try to take over its "
+        "instructions even though no tool output comes from outside "
+        "(audience=customers, F16, F17)."
+    ) == (
+        "The agent faces customers directly, so user text could try to take over its "
+        "instructions even though no tool output comes from outside."
+    )
+    assert shown(
+        "Tools touch people's records (F3, data_kinds=personal_contact) often."
+    ) == ("Tools touch people's records often.")
+    assert shown("Retrieval is present (F7).") == "Retrieval is present."
+    for leftover in ("(profile audience,)", "(,)", "()", ",)", "(,"):
+        assert leftover not in shown(
+            "Customers type to it (profile audience, F2), and (F3, F4) it acts (F5, )."
+        )
