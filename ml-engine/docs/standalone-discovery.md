@@ -111,17 +111,28 @@ instead, like `gcp_vertex`, does not apply the window at all.
 
 #### `gcp_vertex` — Vertex AI Agent Engine
 
-Lists the Agent Engines in one project and region.
+Lists the Agent Engines in each of the source's projects, in each region.
 
 | Field | Secret | Required | Notes |
 |---|---|---|---|
-| `project_id` | no | yes | The project **ID**, not its number |
-| `location` | no | no | Region; defaults to `us-central1` |
+| `project_id` | no | one of three | Comma-separated project IDs. `project_ids` is read as well |
+| `organization_id` | no | one of three | The organization's number: every active project under it, folders walked |
+| `folder_ids` | no | one of three | Comma-separated folder numbers: every active project under each |
+| `exclude_project_ids` | no | no | Comma-separated project IDs (not numbers) to leave out, named or listed; exclude wins |
+| `exclude_folder_ids` | no | no | Comma-separated folder numbers to leave out, with everything under them, named subfolders included. A project the source names is still read |
+| `location` | no | no | Comma-separated region names; defaults to `us-central1`. A value that is not a region name is refused. Agent Engines are regional and there is no all-regions listing, so a scan makes one call per project per region |
 | `service_account_key` | yes | no | A service account JSON key. Without one, the engine uses Application Default Credentials only if `ARTHUR_ENGINE_GCP_VERTEX_ALLOW_ADC=true` is set |
 
 The service account needs permission to list Agent Engines
 (`aiplatform.reasoningEngines.list`, e.g. `roles/aiplatform.viewer`). Use
 `query: ""` and `query_language: none`.
+
+Under an organization or a folder it also needs `roles/browser` there, to list the
+projects, with `roles/aiplatform.viewer` granted there rather than per project. A listed
+project where the Vertex AI API is not enabled is counted in the scan log and passed
+over. A listed project and region the scan is refused is a denied scope in the scan's
+outcome and the scan reads the rest; refused every listing, the scan fails. A project
+the source names still fails the scan when it is refused.
 
 The lookback window is not applied: Google's list API is an inventory, so every scan
 reports every engine in the region whatever `lookback_window_seconds` says, and a short
@@ -175,7 +186,11 @@ account cannot tell them apart), and lists the models that account called as
 
 | Field | Secret | Required | Notes |
 |---|---|---|---|
-| `project_ids` | no | yes | Comma-separated project **IDs**, not numbers |
+| `project_ids` | no | one of three | Comma-separated project **IDs**, not numbers |
+| `organization_id` | no | one of three | The organization's number: every active project under it, folders walked |
+| `folder_ids` | no | one of three | Comma-separated folder numbers: every active project under each |
+| `exclude_project_ids` | no | no | Comma-separated project IDs (not numbers) to leave out, named or listed; exclude wins |
+| `exclude_folder_ids` | no | no | Comma-separated folder numbers to leave out, with everything under them, named subfolders included. A project the source names is still read |
 | `regions` | no | no | Comma-separated regions to list Cloud Run jobs in. Empty asks Cloud Run for every region it serves, one call each, which takes most of a scan's time |
 | `report_all_workloads` | no | no | `true` to report every workload, not only catalog matches. Defaults to `false` |
 | `service_account_key` | yes | no | A service account JSON key. Without one, the engine uses Application Default Credentials only if `ARTHUR_ENGINE_GCP_CONTAINERS_ALLOW_ADC=true` is set |
@@ -188,6 +203,14 @@ Secrets. Selecting by AI caller also needs `roles/logging.privateLogViewer` and 
 Access audit logs on for `aiplatform.googleapis.com`; without them that project's
 workloads are selected by catalog image (or `report_all_workloads`) only. `query` is the
 catalog, as for Jamf; `query_language: none`.
+
+Under an organization or a folder the service account also needs `roles/browser` there,
+to list the projects, with the roles above granted there rather than per project. A
+listed project where the Cloud Run or GKE API is not enabled is counted in the scan log
+and passed over, since nothing can run there; in a project the source names, an API that
+is off is a denied scope. Cloud Run jobs are listed one region at a time in every
+project, so set `regions` on a large organization. Every project's workloads are
+collected before the first record is published.
 
 A GKE workload is its controller -- Deployment, StatefulSet, DaemonSet, CronJob -- or a
 Job or Pod no listed workload owns (a CronJob's Jobs, and the pods of a Deployment's
@@ -641,6 +664,8 @@ attributes. Deploying the collector is
 | `project_ids` | no | one of three | Comma-separated project **IDs**, not numbers |
 | `organization_id` | no | one of three | The organization's number: every active project under it, folders walked |
 | `folder_ids` | no | one of three | Comma-separated folder numbers: every active project under each |
+| `exclude_project_ids` | no | no | Comma-separated project IDs (not numbers) to leave out, named or listed; exclude wins |
+| `exclude_folder_ids` | no | no | Comma-separated folder numbers to leave out, with everything under them, named subfolders included. A project the source names is still read |
 | `include_labels` | no | no | Comma-separated `key=value` labels to limit the scan to |
 | `exclude_labels` | no | no | Comma-separated `key=value` labels to leave out; exclude wins |
 | `service_account_key` | yes | no | A service account JSON key. Without one, the engine uses Application Default Credentials only if `ARTHUR_ENGINE_GCP_COMPUTE_ENGINE_ALLOW_ADC=true` is set |

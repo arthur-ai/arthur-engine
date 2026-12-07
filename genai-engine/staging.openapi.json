@@ -2,7 +2,7 @@
     "openapi": "3.1.0",
     "info": {
         "title": "Arthur GenAI Engine",
-        "version": "2.1.1161"
+        "version": "2.1.1175"
     },
     "paths": {
         "/api/v2/engine-config": {
@@ -20363,6 +20363,7 @@
                 "properties": {
                     "file": {
                         "type": "string",
+                        "format": "binary",
                         "contentMediaType": "application/octet-stream",
                         "title": "File"
                     }
@@ -20377,6 +20378,7 @@
                 "properties": {
                     "file": {
                         "type": "string",
+                        "format": "binary",
                         "contentMediaType": "application/octet-stream",
                         "title": "File"
                     }

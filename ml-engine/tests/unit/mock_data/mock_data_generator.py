@@ -82,11 +82,15 @@ def random_model() -> Model:
             lookback_period_seconds=3600,
         ),
         model_problem_types=[ModelProblemType.BINARY_CLASSIFICATION],
+        dataset_kinds=[DatasetKind.TABULAR],
+        dashboard_types=[DashboardType.BINARY_CLASSIFICATION],
         datasets=[
             DatasetReference(
                 dataset_id=dataset_id,
                 dataset_name="test name",
                 dataset_connector_type=ConnectorType.S3,
+                kind=DatasetKind.TABULAR,
+                ml_task_type=MLTaskType.BINARY_CLASSIFICATION,
             ),
         ],
         data_plane_id=str(uuid4()),

@@ -16,6 +16,7 @@ from arthur_client.api_bindings import (
     AlertCheckJobSpec,
     Dataset,
     DatasetColumn,
+    DatasetKind,
     DatasetObjectType,
     DatasetScalarType,
     DatasetSchema,
@@ -34,7 +35,6 @@ from arthur_common.aggregations.functions.agentic_aggregations import (
 from arthur_common.aggregations.functions.ingest_bytes import (
     DatasetIngestBytesAggregationFunction,
 )
-from arthur_common.models.enums import ModelProblemType
 from arthur_common.models.metrics import (
     DatasetReference,
     NumericMetric,
@@ -733,8 +733,8 @@ def _spec_ids(specs) -> list[str]:
 
 def test_consumption_aggregation_spec_per_dataset_kind():
     ml_dataset = _dataset_with()
-    agentic = _dataset_with(model_problem_type=ModelProblemType.AGENTIC_TRACE)
-    shield = _dataset_with(model_problem_type=ModelProblemType.ARTHUR_SHIELD)
+    agentic = _dataset_with(kind=DatasetKind.TRACES)
+    shield = _dataset_with(kind=DatasetKind.GUARDRAILS)
     static = _dataset_with(is_static=True)
 
     ml_spec = consumption_aggregation_spec(ml_dataset)
@@ -763,7 +763,7 @@ def test_with_consumption_aggregation_specs_replaces_configured_ones():
     """Configured consumption specs are dropped (they may sit on the wrong dataset)
     and exactly one built-in spec per applicable dataset is added."""
     ml_dataset = _dataset_with()
-    shield = _dataset_with(model_problem_type=ModelProblemType.ARTHUR_SHIELD)
+    shield = _dataset_with(kind=DatasetKind.GUARDRAILS)
     inference_count = InternalAggregationSpec(
         internal_aggregation_kind=InternalAggregationKind.DEFAULT,
         aggregation_id="00000000-0000-0000-0000-00000000000a",
@@ -893,7 +893,7 @@ def test_consumption_failure_does_not_fail_the_metrics_job(caplog):
     """An agentic dataset whose loaded table has no ingest_bytes column (e.g. the
     Platform hasn't migrated its schema yet) logs a warning, and the job succeeds."""
     start = datetime(2024, 1, 1).astimezone(pytz.timezone("UTC"))
-    dataset = _dataset_with(model_problem_type=ModelProblemType.AGENTIC_TRACE)
+    dataset = _dataset_with(kind=DatasetKind.TRACES)
     conn = duckdb.connect()
     executor, metrics_client = _consumption_executor([], dataset)
 
