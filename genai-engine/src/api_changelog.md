@@ -2,6 +2,12 @@ The intention of this changelog is to document API changes as they happen to eff
 
 ---
 
+# 12/07/2026
+- **CHANGE** for **URL**: /api/v1/completions  added the optional property `cache_read_tokens` to the response with the `200` status
+- **CHANGE** for **URL**: /api/v1/completions  added the optional property `cache_write_tokens` to the response with the `200` status
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/prompts/{prompt_name}/versions/{prompt_version}/completions  added the optional property `cache_read_tokens` to the response with the `200` status
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/prompts/{prompt_name}/versions/{prompt_version}/completions  added the optional property `cache_write_tokens` to the response with the `200` status
+
 # 12/06/2026
 - **BREAKING CHANGE** for **URL**: /api/chat/files  the 'file' request property type/format changed from 'string'/'' to 'string'/'binary'
 - **BREAKING CHANGE** for **URL**: /api/v2/demo/certificate  the 'file' request property type/format changed from 'string'/'' to 'string'/'binary'

@@ -19619,6 +19619,30 @@
                             }
                         ],
                         "title": "Total Tokens"
+                    },
+                    "cache_read_tokens": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Cache Read Tokens",
+                        "description": "Prompt tokens the provider read from its prompt cache, when it reports them."
+                    },
+                    "cache_write_tokens": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Cache Write Tokens",
+                        "description": "Prompt tokens the provider wrote to its prompt cache, when it reports them."
                     }
                 },
                 "type": "object",
