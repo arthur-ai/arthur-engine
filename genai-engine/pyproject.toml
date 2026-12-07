@@ -1,6 +1,6 @@
 [project]
 name = "arthur-genai-engine"
-version = "2.1.1170"
+version = "2.1.1173"
 description = ""
 authors = [{ name = "Arthur", email = "engineering@arthur.ai" }]
 readme = "README.md"
@@ -37,7 +37,7 @@ dependencies = [
   "pyjwt==2.15.1",
   "azure-storage-blob==12.31.1",
   "itsdangerous==2.2.0",
-  "newrelic==14.3.0",
+  "newrelic==14.4.0",
   # Held below 9.0: litellm 1.106.2 requires importlib-metadata>=8.0.0,<9.0. See the
   # importlib-metadata rule in /renovate.json. Raise once litellm widens its ceiling.
   "importlib-metadata==8.9.0",
@@ -78,16 +78,16 @@ dependencies = [
   # The [mcp] extra is required, not optional: since 1.106.0 litellm imports `mcp` on every
   # completion() that passes tools, so without it every tool-calling feature returns a 500
   # (UP-5288). Drop the extra once litellm makes that import lazy.
-  "litellm[mcp]==1.111.1",
+  "litellm[mcp]==1.112.1",
   "jinja2>=3.1.6,<4",
   "python-benedict>=0.41,<0.42",
   "weaviate-client>=4.17.0,<5",
-  "arthur-common==2.4.118",
+  "arthur-common==2.4.119",
   "google-auth>=2.48.0,<3",
   "google-cloud-aiplatform>=1.38",
   "google-cloud-trace>=1.11.0,<2",
   "opentelemetry-semantic-conventions>=0.65b0,<0.67",
-  "arthur-client==1.4.3142",
+  "arthur-client==1.4.3145",
 ]
 
 [project.scripts]
@@ -97,7 +97,7 @@ routes_security_check = "routes_security_check:main"
 
 [dependency-groups]
 dev = [
-  "pytest==9.2.0",
+  "pytest==9.1.1",
   "pytest-asyncio==1.5.0",
   "pytest-cov==7.1.0",
   "pytest-xdist==3.8.0",

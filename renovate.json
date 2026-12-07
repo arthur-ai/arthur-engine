@@ -154,6 +154,13 @@
       "allowedVersions": "<2.1.0"
     },
     {
+      "description": "Cap pytest < 9.2.0 in genai-engine: pytest-xdist 3.8.0 (the latest release) implements --dist loadgroup by assigning item._nodeid, which pytest 9.2.0 no longer reads, so xdist_group marks are silently ignored. The genai-engine unit-test job runs two workers and relies on xdist_group(\"ml_models\") to keep the PII models on one of them; with the marks ignored both workers load the models, and the job was intermittently killed (exit code 137) or lost its runner, which removes a PR from the merge queue. No test fails when the grouping is off, so PR #2559 (pytest 9.2.0) passed CI; only the worker each result line names in the job log shows it. ml-engine does not use pytest-xdist and is not capped. Lift this cap in the PR that moves pytest-xdist to a release containing pytest-dev/pytest-xdist#1388 (release tracked in pytest-dev/pytest-xdist#1407), and check in that PR's unit-test log that the ml_models modules still run on a single worker.",
+      "matchManagers": ["pep621"],
+      "matchFileNames": ["genai-engine/pyproject.toml"],
+      "matchPackageNames": ["pytest"],
+      "allowedVersions": "<9.2.0"
+    },
+    {
       "description": "Cap typescript < 6.1.0: typescript-eslint (a direct devDependency of genai-engine/ui) declares peer typescript '>=4.8.4 <6.1.0' and hard-throws at ESLint config load on any TS >= 7 ('typescript-eslint does not support TS 7.0'), so yarn lint cannot run at all. typescript 7.x is the native port and no longer exports the JS compiler API that @typescript-eslint/typescript-estree is built on, so this is not a version range a patch release widens: no published typescript-eslint (latest 8.68.0 or canary) admits TS 7.x, and upstream typescript-eslint#10940 targets TS >= 7.1, skipping 7.0 entirely. <6.1.0 mirrors the upstream peer ceiling exactly and still allows the typescript 6.0.x major, which typescript-eslint does support. Lift this cap once a typescript-eslint release widens its typescript peer range past 7.0.",
       "matchManagers": ["npm"],
       "matchPackageNames": ["typescript"],
