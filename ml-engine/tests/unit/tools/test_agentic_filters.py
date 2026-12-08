@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 
 import pytest
 from arthur_client.api_bindings import DataResultFilter, DataResultFilterOp
-from arthur_common.models.enums import ToolClassEnum
+from arthur_common.models.enums import ToolClassEnum, TraceLevel
 from genai_client.models import ContinuousEvalRunStatus
 from pydantic import ValidationError
 from tools.agentic_filters import (
@@ -476,3 +476,97 @@ def test_boundary_values_accepted(boundary_value, field_name, op):
     expected_key = f"{field_name}{_map_comparison_operator_to_suffix(op)}"
     assert expected_key in result
     assert result[expected_key] == boundary_value
+
+
+def test_span_level_maps_trace_filters():
+    filters = [
+        DataResultFilter(
+            field_name="span_types", op=DataResultFilterOp.IN, value=["LLM", "TOOL"]
+        ),
+        DataResultFilter(
+            field_name="trace_duration",
+            op=DataResultFilterOp.GREATER_THAN,
+            value=5000,
+        ),
+        DataResultFilter(field_name="sort", op=DataResultFilterOp.EQUALS, value="desc"),
+    ]
+
+    assert build_and_validate_agentic_filter_params(
+        filters=filters, level=TraceLevel.SPAN
+    ) == build_and_validate_agentic_filter_params(filters=filters)
+
+
+def test_session_level_maps_id_filters():
+    filters = [
+        DataResultFilter(
+            field_name="session_ids", op=DataResultFilterOp.IN, value=["a", "b"]
+        ),
+        DataResultFilter(
+            field_name="user_ids", op=DataResultFilterOp.EQUALS, value="user-a"
+        ),
+        DataResultFilter(field_name="sort", op=DataResultFilterOp.EQUALS, value="desc"),
+    ]
+
+    assert build_and_validate_agentic_filter_params(
+        filters=filters, level=TraceLevel.SESSION
+    ) == {"session_ids": ["a", "b"], "user_ids": ["user-a"]}
+
+
+def test_session_level_rejects_span_types():
+    filters = [
+        DataResultFilter(
+            field_name="span_types", op=DataResultFilterOp.EQUALS, value="LLM"
+        ),
+    ]
+
+    with pytest.raises(
+        ValueError, match="Filter on 'span_types' is not supported for session level"
+    ):
+        build_and_validate_agentic_filter_params(
+            filters=filters, level=TraceLevel.SESSION
+        )
+
+
+def test_user_level_rejects_any_filter():
+    filters = [
+        DataResultFilter(
+            field_name="user_ids", op=DataResultFilterOp.EQUALS, value="user-a"
+        ),
+    ]
+
+    with pytest.raises(
+        ValueError, match="Filter on 'user_ids' is not supported for user level"
+    ):
+        build_and_validate_agentic_filter_params(filters=filters, level=TraceLevel.USER)
+
+
+def test_user_level_allows_sort():
+    filters = [
+        DataResultFilter(field_name="sort", op=DataResultFilterOp.EQUALS, value="asc"),
+    ]
+
+    assert (
+        build_and_validate_agentic_filter_params(filters=filters, level=TraceLevel.USER)
+        == {}
+    )
+
+
+def test_span_level_rejects_unknown_field():
+    filters = [
+        DataResultFilter(
+            field_name="not_a_field", op=DataResultFilterOp.EQUALS, value="x"
+        ),
+    ]
+
+    with pytest.raises(ValueError, match="not supported for span level"):
+        build_and_validate_agentic_filter_params(filters=filters, level=TraceLevel.SPAN)
+
+
+def test_trace_level_still_drops_unsupported():
+    filters = [
+        DataResultFilter(
+            field_name="not_a_field", op=DataResultFilterOp.EQUALS, value="x"
+        ),
+    ]
+
+    assert build_and_validate_agentic_filter_params(filters=filters) == {}

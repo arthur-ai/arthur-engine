@@ -2,7 +2,7 @@ import logging
 from typing import Any, Dict, Optional
 
 from arthur_client.api_bindings import DataResultFilter, DataResultFilterOp
-from arthur_common.models.enums import ToolClassEnum
+from arthur_common.models.enums import ToolClassEnum, TraceLevel
 from genai_client.models import AgenticAnnotationType, ContinuousEvalRunStatus
 
 logger = logging.getLogger(__name__)
@@ -54,6 +54,12 @@ AGENTIC_SUPPORTED_FIELDS = {
     "status_code",
 } | AGENTIC_COUNT_FIELDS
 
+LEVEL_SUPPORTED_FIELDS = {
+    TraceLevel.SPAN: AGENTIC_SUPPORTED_FIELDS,
+    TraceLevel.SESSION: {"trace_ids", "session_ids", "user_ids"},
+    TraceLevel.USER: set(),
+}
+
 
 def _map_comparison_operator_to_suffix(op: DataResultFilterOp) -> Optional[str]:
     """Map DataResultFilterOp to TracesApi filter field suffix.
@@ -95,14 +101,32 @@ def _to_count(field_name: str, value: Any) -> int:
     return int(number)
 
 
+def _reject_unsupported_level_filters(
+    filters: list[DataResultFilter],
+    level: TraceLevel,
+) -> None:
+    supported = LEVEL_SUPPORTED_FIELDS[level] | {SHIELD_SORT_FILTER}
+    for f in filters:
+        if f.field_name not in supported:
+            raise ValueError(
+                f"Filter on '{f.field_name}' is not supported for {level.value} level",
+            )
+
+
 def build_and_validate_agentic_filter_params(
     filters: list[DataResultFilter],
+    level: TraceLevel = TraceLevel.TRACE,
 ) -> Dict[str, Any]:
-    """Build filter parameters for the list_traces_metadata API.
+    """Build filter parameters for the GenAI Engine trace, span, session and user list APIs.
 
-    Converts DataResultFilter objects to the format expected by the TracesApi
-    list_traces_metadata endpoint. The API itself will handle validation.
+    Converts DataResultFilter objects to the format expected by the list
+    endpoint of the given level. The API itself will handle validation.
+
+    Trace reads drop unsupported fields with a warning. Other levels raise
+    instead: dropping a filter would return a page that looks filtered but isn't.
     """
+    if level != TraceLevel.TRACE:
+        _reject_unsupported_level_filters(filters, level)
 
     # Build filter parameters
     filter_params = {}
