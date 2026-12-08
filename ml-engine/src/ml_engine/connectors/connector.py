@@ -14,6 +14,7 @@ from arthur_client.api_bindings import (
     PutAvailableDatasets,
 )
 from arthur_common.models.connectors import ConnectorPaginationOptions
+from arthur_common.models.enums import TraceLevel
 
 
 @dataclass(frozen=True)
@@ -46,7 +47,12 @@ class Connector(ABC):
         end_time: datetime,
         filters: list[DataResultFilter] | None = None,
         pagination_options: ConnectorPaginationOptions | None = None,
+        level: TraceLevel = TraceLevel.TRACE,
     ) -> ConnectorReadResult:
+        if level != TraceLevel.TRACE:
+            raise NotImplementedError(
+                f"{type(self).__name__} does not support {level.value} level reads",
+            )
         return ConnectorReadResult(
             rows=self.read(dataset, start_time, end_time, filters, pagination_options),
             total_count=None,

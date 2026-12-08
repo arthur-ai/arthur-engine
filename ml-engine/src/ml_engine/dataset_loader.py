@@ -11,7 +11,12 @@ from arthur_client.api_bindings import (
 )
 from arthur_common.models.connectors import ConnectorPaginationOptions
 from arthur_common.models.datasets import DatasetJoinKind
-from arthur_common.models.schema_definitions import STATIC_DATASET_TIMESTAMP_COL
+from arthur_common.models.enums import TraceLevel
+from arthur_common.models.schema_definitions import (
+    STATIC_DATASET_TIMESTAMP_COL,
+    DatasetSchema,
+    agentic_schema_for_level,
+)
 from arthur_common.tools.duckdb_data_loader import DuckDBOperator
 from arthur_common.tools.functions import uuid_to_base26
 from duckdb import DuckDBPyConnection
@@ -70,6 +75,8 @@ class DatasetLoader:
         end_time: datetime,
         filters: list[DataResultFilter] | None = None,
         pagination_options: ConnectorPaginationOptions | None = None,
+        level: TraceLevel = TraceLevel.TRACE,
+        level_schema: DatasetSchema | None = None,
     ) -> str:
         if isinstance(dataset, Dataset):
             if not dataset.connector:
@@ -91,11 +98,12 @@ class DatasetLoader:
             end_time,
             filters,
             pagination_options,
+            **({} if level == TraceLevel.TRACE else {"level": level}),
         )
         data = read_result.rows
         self.total_counts[dataset.id] = read_result.total_count
         self.logger.info(f"Retrieved {len(data)} inferences for dataset {dataset.id}")
-        schema = (
+        schema = level_schema or (
             client_to_common_dataset_schema(dataset.dataset_schema)
             if dataset.dataset_schema
             else None
@@ -216,8 +224,12 @@ class DatasetLoader:
         end_time: datetime,
         filters: list[DataResultFilter] | None = None,
         pagination_options: ConnectorPaginationOptions | None = None,
+        level: TraceLevel = TraceLevel.TRACE,
     ) -> Tuple[DuckDBPyConnection, Set[str]]:
         conn = duckdb.connect()
+        level_schema = (
+            agentic_schema_for_level(level) if level != TraceLevel.TRACE else None
+        )
         physical_datasets = self._get_physical_datasets(dataset_ids)
         unloaded_datasets = set()
 
@@ -230,6 +242,8 @@ class DatasetLoader:
                     end_time,
                     filters,
                     pagination_options,
+                    level=level,
+                    level_schema=level_schema,
                 )
             except Exception as e:
                 unloaded_datasets.add(dataset.id)
@@ -253,7 +267,13 @@ class DatasetLoader:
                     exc_info=e,
                 )
                 continue
-            if dataset.dataset_schema:
+            if level_schema:
+                DuckDBOperator.apply_alias_mask(
+                    table_name=uuid_to_base26(dataset.id),
+                    conn=conn,
+                    schema=level_schema,
+                )
+            elif dataset.dataset_schema:
                 schema = client_to_common_dataset_schema(dataset.dataset_schema)
                 DuckDBOperator.apply_alias_mask(
                     table_name=uuid_to_base26(dataset.id),

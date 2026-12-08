@@ -17,6 +17,7 @@ from arthur_client.api_bindings import (
     PutRetrievedData,
 )
 from arthur_common.models.connectors import ConnectorPaginationOptions
+from arthur_common.models.enums import TraceLevel
 from arthur_common.models.schema_definitions import DatasetSchema
 from arthur_common.tools.functions import uuid_to_base26
 
@@ -104,6 +105,7 @@ class FetchDataExecutor:
                 job_spec.end_timestamp,
                 job_spec.data_filters,
                 pagination_options,
+                TraceLevel(job_spec.level),
             )
         except Exception as e:
             self.logger.error(
@@ -116,7 +118,7 @@ class FetchDataExecutor:
                 self.datasets_client,
                 dataset_id,
             )
-            if dataset.dataset_schema:
+            if dataset.dataset_schema and job_spec.level == TraceLevel.TRACE:
                 schema = client_to_common_dataset_schema(dataset.dataset_schema)
                 image_resolver = ImageResolver(
                     self.connector_constructor,
@@ -181,6 +183,7 @@ class FetchDataExecutor:
         end_time: datetime,
         filters: list[DataResultFilter] | None = None,
         pagination_options: ConnectorPaginationOptions | None = None,
+        level: TraceLevel = TraceLevel.TRACE,
     ) -> tuple[list[Dict[str, Any]], int | None]:
         dataset_loader = DatasetLoader(
             self.connector_constructor,
@@ -193,6 +196,7 @@ class FetchDataExecutor:
             end_time,
             filters,
             pagination_options,
+            level,
         )
         if failed_datasets:
             raise ValueError(f"Could not load data for dataset with id {dataset_id}.")
