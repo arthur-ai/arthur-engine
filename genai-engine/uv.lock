@@ -151,7 +151,7 @@ wheels = [
 
 [[package]]
 name = "arthur-client"
-version = "1.4.3146"
+version = "1.4.3157"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "authlib" },
@@ -164,9 +164,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "urllib3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ea/5f/2f483b2630966577d571def90c59fc2893fdde6704ec0ebb7c77005ef632/arthur_client-1.4.3146.tar.gz", hash = "sha256:c6febae152341bf565aae8fe13ecae4d9c3fb2012a55b88fc1556ebf54aa47b1", size = 640291, upload-time = "2026-12-07T20:10:39.605Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/35/60/f1971ca144bd7eee91b4f4dc1b58b32b59ee9898c8d0b56e167f71c768c7/arthur_client-1.4.3157.tar.gz", hash = "sha256:34f4f9c5d798ea746bc710873b81c0a165f52a702a14f8d64af7a6c6e5f46081", size = 640305, upload-time = "2026-12-08T21:11:53.888Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b5/4d/021111b0cd5e9bedb9622060cf98714808b036e62c4610e70e7ac3112be9/arthur_client-1.4.3146-py3-none-any.whl", hash = "sha256:e1540624df1323bfe1f0b7edda741522290b7f71a52527fd204fd327960a531d", size = 2146965, upload-time = "2026-12-07T20:10:42.611Z" },
+    { url = "https://files.pythonhosted.org/packages/e1/9b/c2ab45caa2e9641291a0a0640ccfd318bbc8be8a3e64b274b1f51d156e9c/arthur_client-1.4.3157-py3-none-any.whl", hash = "sha256:0cf915c2e068973ff0d9f6c6945103f3808dd72e6283f18a8a535faed8604172", size = 2146967, upload-time = "2026-12-08T21:11:51.326Z" },
 ]
 
 [[package]]
@@ -290,7 +290,7 @@ performance = [
 requires-dist = [
     { name = "alembic", specifier = "==1.20.1" },
     { name = "amplitude-analytics", specifier = ">=1.1.5,<2" },
-    { name = "arthur-client", specifier = "==1.4.3146" },
+    { name = "arthur-client", specifier = "==1.4.3157" },
     { name = "arthur-common", specifier = "==2.4.119" },
     { name = "authlib", specifier = "==1.9.11" },
     { name = "azure-storage-blob", specifier = "==12.31.1" },
@@ -302,7 +302,7 @@ requires-dist = [
     { name = "commonmark", specifier = "==0.9.2" },
     { name = "date-spacy", specifier = ">=0.0.1,<0.1" },
     { name = "en-core-web-lg", url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_lg-3.8.0/en_core_web_lg-3.8.0-py3-none-any.whl" },
-    { name = "fastapi", specifier = "==0.165.1" },
+    { name = "fastapi", specifier = "==0.165.2" },
     { name = "fastapi-pagination", specifier = "==0.16.4" },
     { name = "fastapi-sqlalchemy", specifier = "==0.2.1" },
     { name = "gliner", specifier = "==0.2.30" },
@@ -1072,7 +1072,7 @@ wheels = [
 
 [[package]]
 name = "fastapi"
-version = "0.165.1"
+version = "0.165.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "annotated-doc" },
@@ -1083,9 +1083,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "typing-inspection" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/24/06/01d4248ce9aa478969328411e9028c04b07df549239f720457e0a3e8c7a7/fastapi-0.165.1.tar.gz", hash = "sha256:d8c10e536963d61a40379cc9e7e3dc677b4be27061aa4c8b5332dea7ec30c4a8", size = 558685, upload-time = "2026-12-03T13:11:39.62Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a4/c9/de721ad29209ed50c8a364d119462c02ff49e53c9116f31586f2b8443766/fastapi-0.165.2.tar.gz", hash = "sha256:ffafd88c235d7b710f37f4192ad1cb66ec893ca58dc4af7df7d40914ea703f16", size = 558982, upload-time = "2026-12-05T12:53:15.935Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/5f/f7/7b5ee0a6b83e48196f2b7c7f407c917dbaa5996f37e91aa29e4c0f258fe7/fastapi-0.165.1-py3-none-any.whl", hash = "sha256:67064692e45839910709f7d39e1ebaafcc7af022e3b2e1d3a80eea6baceb3c8b", size = 159878, upload-time = "2026-12-03T13:11:38.202Z" },
+    { url = "https://files.pythonhosted.org/packages/47/8b/384714796410f3b953ecd5487ba70d0df8ee5dd9021dd9165e598f962e16/fastapi-0.165.2-py3-none-any.whl", hash = "sha256:152bb705f68001b485d84082cd542b33629515ec6c17038e4bc868581de8a8c1", size = 160295, upload-time = "2026-12-05T12:53:14.663Z" },
 ]
 
 [[package]]
