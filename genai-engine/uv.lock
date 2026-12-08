@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = "==3.12.*"
 resolution-markers = [
     "sys_platform == 'darwin'",
@@ -8,15 +8,15 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-12-05T22:13:22.087309727Z"
+exclude-newer = "0001-01-01T00:00:00Z" # This has no effect and is included for backwards compatibility when using relative exclude-newer values.
 exclude-newer-span = "P3D"
 
 [options.exclude-newer-package]
+arthur-client = false
 arthur-common = false
+fastapi-pagination = false
 grpcio = false
 torch = false
-arthur-client = false
-fastapi-pagination = false
 
 [manifest]
 constraints = [
@@ -151,7 +151,7 @@ wheels = [
 
 [[package]]
 name = "arthur-client"
-version = "1.4.3157"
+version = "1.4.3158"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "authlib" },
@@ -164,9 +164,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "urllib3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/35/60/f1971ca144bd7eee91b4f4dc1b58b32b59ee9898c8d0b56e167f71c768c7/arthur_client-1.4.3157.tar.gz", hash = "sha256:34f4f9c5d798ea746bc710873b81c0a165f52a702a14f8d64af7a6c6e5f46081", size = 640305, upload-time = "2026-12-08T21:11:53.888Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/bf/8e/165ea14b8240dd2e4db2021ea38f8fab5b48ce0439872bbe1d372fab1078/arthur_client-1.4.3158.tar.gz", hash = "sha256:6ea4c9b233a3a981e37786f5dd2d787e6da132322ce044226102d1c2682462b1", size = 640320, upload-time = "2026-12-08T22:10:47.666Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e1/9b/c2ab45caa2e9641291a0a0640ccfd318bbc8be8a3e64b274b1f51d156e9c/arthur_client-1.4.3157-py3-none-any.whl", hash = "sha256:0cf915c2e068973ff0d9f6c6945103f3808dd72e6283f18a8a535faed8604172", size = 2146967, upload-time = "2026-12-08T21:11:51.326Z" },
+    { url = "https://files.pythonhosted.org/packages/63/20/7c05b0286637c3db77407381e5336e47273074dd62f6933423aa327b566e/arthur_client-1.4.3158-py3-none-any.whl", hash = "sha256:2228f5c5ae9fa452ddbbbdca90c0c269635e66dd7267235143d3416707ee420c", size = 2146967, upload-time = "2026-12-08T22:10:44.801Z" },
 ]
 
 [[package]]
@@ -290,7 +290,7 @@ performance = [
 requires-dist = [
     { name = "alembic", specifier = "==1.20.1" },
     { name = "amplitude-analytics", specifier = ">=1.1.5,<2" },
-    { name = "arthur-client", specifier = "==1.4.3157" },
+    { name = "arthur-client", specifier = "==1.4.3158" },
     { name = "arthur-common", specifier = "==2.4.119" },
     { name = "authlib", specifier = "==1.9.11" },
     { name = "azure-storage-blob", specifier = "==12.31.1" },
@@ -4064,13 +4064,13 @@ resolution-markers = [
     "sys_platform != 'darwin' and sys_platform != 'linux' and sys_platform != 'win32'",
 ]
 dependencies = [
-    { name = "filelock", marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
-    { name = "fsspec", marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
-    { name = "jinja2", marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
-    { name = "networkx", marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
-    { name = "setuptools", marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
-    { name = "sympy", marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
-    { name = "typing-extensions", marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
+    { name = "filelock" },
+    { name = "fsspec" },
+    { name = "jinja2" },
+    { name = "networkx" },
+    { name = "setuptools" },
+    { name = "sympy" },
+    { name = "typing-extensions" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/c4/3a/ed0f4d4d1dcde03bced7aac9a28e800abcdc0cbd06b6775044c9fbd877b7/torch-2.13.0-cp312-cp312-macosx_14_0_arm64.whl", hash = "sha256:2fe228aba290d14b9f31b049be550dbd469c3fd3013d7a19705b30454da97027", size = 111213045, upload-time = "2026-07-08T16:05:22.997Z" },
@@ -4084,13 +4084,13 @@ resolution-markers = [
     "sys_platform == 'linux' or sys_platform == 'win32'",
 ]
 dependencies = [
-    { name = "filelock", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
-    { name = "fsspec", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
-    { name = "jinja2", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
-    { name = "networkx", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
-    { name = "setuptools", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
-    { name = "sympy", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
-    { name = "typing-extensions", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+    { name = "filelock" },
+    { name = "fsspec" },
+    { name = "jinja2" },
+    { name = "networkx" },
+    { name = "setuptools" },
+    { name = "sympy" },
+    { name = "typing-extensions" },
 ]
 wheels = [
     { url = "https://download-r2.pytorch.org/whl/cpu/torch-2.13.0%2Bcpu-cp312-cp312-linux_s390x.whl", hash = "sha256:ffadde149901c8afa138daa38d898264003cfcf1a3336ca5cd964b5af227d867", upload-time = "2026-07-08T19:28:41Z" },
