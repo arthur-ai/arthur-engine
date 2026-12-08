@@ -42,7 +42,7 @@ from services.onboarding.analysis_tools import MAX_OPENED, OPEN_AT_ONCE
 EXPLORE_NAME = "onboarding_explore"
 
 # The caps of one run: at most this many rounds of tool calls, then the answer.
-EXPLORE_LIMITS = LoopLimits(tool_rounds=5, max_cost_usd=1.0)
+EXPLORE_LIMITS = LoopLimits(tool_rounds=5, max_cost_usd=5.0)
 # A model call of the loop is tried this many times, waiting longer each time: a run
 # that has read traces is not thrown away for one bad minute at the provider.
 EXPLORE_ATTEMPTS = 4
