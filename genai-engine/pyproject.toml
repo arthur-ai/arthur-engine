@@ -23,7 +23,7 @@ dependencies = [
   # Held below 2.1: opentelemetry-instrumentation-sqlalchemy (every release through 0.66b2)
   # declares sqlalchemy<2.1.0 and skips instrumenting outside it, so DB tracing would silently
   # stop. See the sqlalchemy rule in /renovate.json.
-  "sqlalchemy==2.0.58",
+  "sqlalchemy==2.0.59",
   "pgvector==0.5.1",
   "python-multipart==0.0.34",
   "pypdf==7.2.0",
