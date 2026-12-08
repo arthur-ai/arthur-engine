@@ -773,6 +773,20 @@ def test_agentic_dataset_invalid_status_code_raises(
         ),
         (
             {
+                "total_token_count": (DataResultFilterOp.GREATER_THAN_OR_EQUAL, 100),
+                "prompt_token_count": (DataResultFilterOp.LESS_THAN, "50"),
+                "completion_token_count": (DataResultFilterOp.EQUALS, 200.0),
+                "span_count": (DataResultFilterOp.LESS_THAN_OR_EQUAL, 5),
+            },
+            {
+                "total_token_count_gte": "100",
+                "prompt_token_count_lt": "50",
+                "completion_token_count_eq": "200",
+                "span_count_lte": "5",
+            },
+        ),
+        (
+            {
                 "status_code": (DataResultFilterOp.IN, ["Error", "Unset"]),
             },
             {
