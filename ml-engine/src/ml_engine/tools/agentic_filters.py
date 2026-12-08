@@ -96,7 +96,7 @@ def _to_count(field_name: str, value: Any) -> int:
     number = float(value)
     if not number.is_integer():
         raise ValueError(
-            f"{field_name} filter value must be a whole number, got {value!r}"
+            f"{field_name} filter value must be a whole number, got {value!r}",
         )
     return int(number)
 
@@ -113,6 +113,77 @@ def _reject_unsupported_level_filters(
             )
 
 
+def _filter_params_for(filter_item: DataResultFilter) -> Dict[str, Any]:
+    field_name = filter_item.field_name
+    op = filter_item.op
+    value = filter_item.value
+    params: Dict[str, Any] = {}
+
+    # Handle comparison operators for relevance and duration fields
+    if field_name in ["query_relevance", "response_relevance", "trace_duration"]:
+        suffix = _map_comparison_operator_to_suffix(op)
+        if suffix:
+            params[f"{field_name}{suffix}"] = value
+
+    elif field_name in AGENTIC_COUNT_FIELDS:
+        suffix = _map_comparison_operator_to_suffix(op)
+        if suffix:
+            params[f"{field_name}{suffix}"] = _to_count(field_name, value)
+
+    # Handle list-based fields (support both EQUALS with list value and IN operator)
+    elif field_name in [
+        "trace_ids",
+        "span_ids",
+        "session_ids",
+        "user_ids",
+        "span_types",
+        "status_code",
+    ]:
+        if op == DataResultFilterOp.EQUALS:
+            params[field_name] = [value] if isinstance(value, str) else value
+        elif op == DataResultFilterOp.IN:
+            params[field_name] = value
+
+    # Handle string fields
+    elif field_name in [
+        "tool_name",
+        "span_name",
+        "span_name_contains",
+        "continuous_eval_name",
+    ]:
+        if op == DataResultFilterOp.EQUALS:
+            params[field_name] = value
+
+    # Handle integer fields
+    elif field_name == "annotation_score":
+        if op == DataResultFilterOp.EQUALS:
+            params[field_name] = int(value)
+
+    # Handle enum fields
+    elif field_name == "annotation_type":
+        if op == DataResultFilterOp.EQUALS:
+            # Convert to AgenticAnnotationType if needed
+            if isinstance(value, str):
+                params[field_name] = AgenticAnnotationType(value)
+            else:
+                params[field_name] = value
+
+    elif field_name == "continuous_eval_run_status":
+        if op in (DataResultFilterOp.EQUALS, DataResultFilterOp.IN):
+            params[field_name] = _to_eval_run_statuses(value)
+
+    # Handle tool classification enums
+    elif field_name in ["tool_selection", "tool_usage"]:
+        if op == DataResultFilterOp.EQUALS:
+            # Convert to ToolClassEnum if needed
+            if isinstance(value, int):
+                params[field_name] = ToolClassEnum(value)
+            else:
+                params[field_name] = value
+
+    return params
+
+
 def build_and_validate_agentic_filter_params(
     filters: list[DataResultFilter],
     level: TraceLevel = TraceLevel.TRACE,
@@ -121,9 +192,6 @@ def build_and_validate_agentic_filter_params(
 
     Converts DataResultFilter objects to the format expected by the list
     endpoint of the given level. The API itself will handle validation.
-
-    Trace reads drop unsupported fields with a warning. Other levels raise
-    instead: dropping a filter would return a page that looks filtered but isn't.
     """
     if level != TraceLevel.TRACE:
         _reject_unsupported_level_filters(filters, level)
@@ -140,73 +208,17 @@ def build_and_validate_agentic_filter_params(
             f"Ignoring unsupported agentic filters: {', '.join(sorted(unsupported_fields))}",
         )
 
-    # Map DataResultFilter to TracesApi filter parameters
     for filter_item in filters:
-        field_name = filter_item.field_name
-        op = filter_item.op
-        value = filter_item.value
-
-        # Handle comparison operators for relevance and duration fields
-        if field_name in ["query_relevance", "response_relevance", "trace_duration"]:
-            suffix = _map_comparison_operator_to_suffix(op)
-            if suffix:
-                filter_params[f"{field_name}{suffix}"] = value
-
-        elif field_name in AGENTIC_COUNT_FIELDS:
-            suffix = _map_comparison_operator_to_suffix(op)
-            if suffix:
-                filter_params[f"{field_name}{suffix}"] = _to_count(field_name, value)
-
-        # Handle list-based fields (support both EQUALS with list value and IN operator)
-        elif field_name in [
-            "trace_ids",
-            "span_ids",
-            "session_ids",
-            "user_ids",
-            "span_types",
-            "status_code",
-        ]:
-            if op == DataResultFilterOp.EQUALS:
-                filter_params[field_name] = [value] if isinstance(value, str) else value
-            elif op == DataResultFilterOp.IN:
-                filter_params[field_name] = value
-
-        # Handle string fields
-        elif field_name in [
-            "tool_name",
-            "span_name",
-            "span_name_contains",
-            "continuous_eval_name",
-        ]:
-            if op == DataResultFilterOp.EQUALS:
-                filter_params[field_name] = value
-
-        # Handle integer fields
-        elif field_name == "annotation_score":
-            if op == DataResultFilterOp.EQUALS:
-                filter_params[field_name] = int(value)
-
-        # Handle enum fields
-        elif field_name == "annotation_type":
-            if op == DataResultFilterOp.EQUALS:
-                # Convert to AgenticAnnotationType if needed
-                if isinstance(value, str):
-                    filter_params[field_name] = AgenticAnnotationType(value)
-                else:
-                    filter_params[field_name] = value
-
-        elif field_name == "continuous_eval_run_status":
-            if op in (DataResultFilterOp.EQUALS, DataResultFilterOp.IN):
-                filter_params[field_name] = _to_eval_run_statuses(value)
-
-        # Handle tool classification enums
-        elif field_name in ["tool_selection", "tool_usage"]:
-            if op == DataResultFilterOp.EQUALS:
-                # Convert to ToolClassEnum if needed
-                if isinstance(value, int):
-                    filter_params[field_name] = ToolClassEnum(value)
-                else:
-                    filter_params[field_name] = value
+        params = _filter_params_for(filter_item)
+        if (
+            not params
+            and level != TraceLevel.TRACE
+            and filter_item.field_name != SHIELD_SORT_FILTER
+        ):
+            raise ValueError(
+                f"Filter '{filter_item.field_name} {filter_item.op.value}' is not supported for {level.value} level",
+            )
+        filter_params.update(params)
 
     # Return the filter parameters (API will handle validation)
     return filter_params

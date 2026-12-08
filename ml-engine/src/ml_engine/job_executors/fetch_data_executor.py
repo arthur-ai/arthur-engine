@@ -94,6 +94,7 @@ class FetchDataExecutor:
 
     def execute(self, job_spec: FetchDataJobSpec) -> None:
         dataset_id = self._dataset_id_from_job_spec(job_spec)
+        level = TraceLevel(job_spec.level or TraceLevel.TRACE)
         self.logger.info(f"Fetching data for dataset {dataset_id}")
         try:
             pagination_options = ConnectorPaginationOptions.model_validate(
@@ -105,7 +106,7 @@ class FetchDataExecutor:
                 job_spec.end_timestamp,
                 job_spec.data_filters,
                 pagination_options,
-                TraceLevel(job_spec.level),
+                level,
             )
         except Exception as e:
             self.logger.error(
@@ -118,7 +119,7 @@ class FetchDataExecutor:
                 self.datasets_client,
                 dataset_id,
             )
-            if dataset.dataset_schema and job_spec.level == TraceLevel.TRACE:
+            if dataset.dataset_schema and level == TraceLevel.TRACE:
                 schema = client_to_common_dataset_schema(dataset.dataset_schema)
                 image_resolver = ImageResolver(
                     self.connector_constructor,

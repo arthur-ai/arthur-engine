@@ -176,3 +176,58 @@ def test_fetch_data_executor_span_level_stores_span_rows() -> None:
     assert row["span_name"] == "claude/claude-opus-5-5"
     assert row["total_token_count"] == 15
     assert row["user_id"] is None
+
+
+def test_fetch_data_executor_without_level_reads_traces() -> None:
+    dataset_id = str(uuid4())
+    available_dataset = AvailableDataset.model_validate(
+        {
+            "id": dataset_id,
+            "dataset_locator": DatasetLocator(
+                fields=[DatasetLocatorField(key="task_id", value=str(uuid4()))],
+            ),
+            "connector_id": str(uuid4()),
+            "created_at": datetime.now(timezone.utc),
+            "updated_at": datetime.now(timezone.utc),
+            "project_id": str(uuid4()),
+            "data_plane_id": str(uuid4()),
+            "kind": DatasetKind.TRACES.value,
+        },
+    )
+    datasets_client = Mock()
+    datasets_client.get_dataset.side_effect = NotFoundException(status=404)
+    datasets_client.get_available_dataset.return_value = available_dataset
+    connector = Mock()
+    connector.read_with_total_count.return_value = ConnectorReadResult(
+        rows=[{"trace_id": "t1"}],
+        total_count=1,
+    )
+    connector_constructor = Mock()
+    connector_constructor.get_connector_from_spec.return_value = connector
+    data_retrieval_client = Mock()
+    executor = FetchDataExecutor(
+        models_client=Mock(),
+        datasets_client=datasets_client,
+        data_retrieval_client=data_retrieval_client,
+        connector_constructor=connector_constructor,
+        logger=logging.getLogger(__name__),
+    )
+
+    executor.execute(
+        FetchDataJobSpec(
+            available_dataset_id=dataset_id,
+            start_timestamp=datetime(2026, 12, 1, tzinfo=timezone.utc),
+            end_timestamp=datetime(2026, 12, 8, tzinfo=timezone.utc),
+            operation_id=str(uuid4()),
+            data_filters=[],
+            pagination_options={"page": 1, "page_size": 25},
+        ),
+    )
+
+    assert "level" not in connector.read_with_total_count.call_args.kwargs
+    sent: PutRetrievedData = (
+        data_retrieval_client.put_available_data_retrieval_data.call_args.kwargs[
+            "put_retrieved_data"
+        ]
+    )
+    assert sent.total_count == 1
