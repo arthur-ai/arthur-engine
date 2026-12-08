@@ -85,6 +85,16 @@ def _to_eval_run_statuses(value: Any) -> list[ContinuousEvalRunStatus]:
     return [ContinuousEvalRunStatus(value)]
 
 
+def _to_count(field_name: str, value: Any) -> int:
+    """Counts are whole numbers: truncating 2.5 to 2 would change what the comparison matches."""
+    number = float(value)
+    if not number.is_integer():
+        raise ValueError(
+            f"{field_name} filter value must be a whole number, got {value!r}"
+        )
+    return int(number)
+
+
 def build_and_validate_agentic_filter_params(
     filters: list[DataResultFilter],
 ) -> Dict[str, Any]:
@@ -121,7 +131,7 @@ def build_and_validate_agentic_filter_params(
         elif field_name in AGENTIC_COUNT_FIELDS:
             suffix = _map_comparison_operator_to_suffix(op)
             if suffix:
-                filter_params[f"{field_name}{suffix}"] = int(value)
+                filter_params[f"{field_name}{suffix}"] = _to_count(field_name, value)
 
         # Handle list-based fields (support both EQUALS with list value and IN operator)
         elif field_name in [

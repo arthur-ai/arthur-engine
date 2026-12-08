@@ -232,6 +232,21 @@ def test_unsupported_operators_ignored(field_name, op, value):
 @pytest.mark.parametrize(
     "op,value",
     [
+        (DataResultFilterOp.GREATER_THAN_OR_EQUAL, 2.5),
+        (DataResultFilterOp.LESS_THAN, "2.5"),
+        (DataResultFilterOp.EQUALS, float("nan")),
+    ],
+)
+def test_fractional_count_filter_raises(op, value):
+    filters = [DataResultFilter(field_name="span_count", op=op, value=value)]
+
+    with pytest.raises(ValueError, match="whole number"):
+        build_and_validate_agentic_filter_params(filters=filters)
+
+
+@pytest.mark.parametrize(
+    "op,value",
+    [
         (DataResultFilterOp.EQUALS, "PASSED"),
         (DataResultFilterOp.IN, ["passed", "bogus"]),
     ],
