@@ -122,12 +122,17 @@ class _Analysis:
         engine.task_rules = lambda task_id: []  # type: ignore[method-assign]
         self.client = _client()
 
+    # These tests are about the saved prompts, run one after another; the tool
+    # loop's trace has a test of its own below.
+    explore = False
+
     def request(self) -> OnboardingAnalysisRequest:
         return OnboardingAnalysisRequest(
             session_id=self.session_id,
             connector_id="connector-1",
             sample_size=500,
             min_traces=1,
+            explore=self.explore,
         )
 
     def cancel_when(self, line_starts: str) -> None:
@@ -514,3 +519,41 @@ async def test_a_caller_that_goes_stops_the_streamed_analysis_before_any_model_c
     root = _root(analysis.spans())
     assert root.status_code == "Error"
     assert CALLER_DISCONNECTED in json.dumps(root.raw_data)
+
+
+class _AgentAnalysis(_Analysis):
+    explore = True
+
+
+def test_the_tool_loop_is_one_agent_turn_with_no_steps_between(
+    db_session: Session,
+) -> None:
+    run = _AgentAnalysis(db_session, _rows())
+    answer = json.dumps({**SURE, **json.loads(_recommendation())})
+
+    def completion(**kwargs: Any) -> LLMModelResponse:
+        response = litellm.ModelResponse(
+            choices=[{"message": {"role": "assistant", "content": answer}}],
+            usage={"prompt_tokens": 100, "completion_tokens": 20, "total_tokens": 120},
+        )
+        return LLMModelResponse(response=response, cost="0.0125")
+
+    run.client.completion = MagicMock(side_effect=completion)  # type: ignore[method-assign]
+    try:
+        result = run.run()
+
+        assert result.outcome == OnboardingOutcome.COMPLETED
+        spans = run.spans()
+        root = _root(spans)
+        assert (root.span_name, root.span_kind) == (ANALYSIS_NAME, "AGENT")
+        # Under the root: model calls (and tool calls, when the model makes any),
+        # as a coding agent's turn is recorded. No CHAIN step sits between.
+        others = [s for s in spans if s is not root]
+        assert others and {s.span_kind for s in others} <= {"LLM", "TOOL"}
+        assert all(s.parent_span_id == root.span_id for s in others)
+        # What the steps before the model counted is on the root.
+        output = _attributes(root)["output"]["value"]
+        output = json.loads(output) if isinstance(output, str) else output
+        assert output["read"]["traces"] > 0 and "outline" in output
+    finally:
+        _delete_trace(db_session, run.session_id)

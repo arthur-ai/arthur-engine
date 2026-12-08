@@ -87,6 +87,17 @@ class OnboardingAnalysisRequest(BaseModel):
         description="The version or tag of a system-task prompt to run, by prompt "
         "name, instead of `production`.",
     )
+    conversation: bool = Field(
+        default=False,
+        description="Run the model steps as turns of one conversation instead of "
+        "three separate prompts: the model that recommends has read the traces.",
+    )
+    explore: bool = Field(
+        default=True,
+        description="Run the analysis as one agent: a model that reads further "
+        "into the traces with tools when a check turns on something it has not "
+        "seen, and answers once. False runs the saved prompts one after another.",
+    )
 
     @field_validator("start_timestamp", "end_timestamp")
     @classmethod

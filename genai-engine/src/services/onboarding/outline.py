@@ -1406,8 +1406,14 @@ def hard_cut(text: str, limit: int = TRACE_CHARS) -> str:
     return f"{kept}\n{CUT_SHORT}"[:limit]
 
 
-def outline(number: int, spans: Sequence[Mapping[str, Any]], why: str = "") -> str:
-    """One whole trace as its ask, its answer and its steps. When its AGENT spans name
+def outline(
+    number: int,
+    spans: Sequence[Mapping[str, Any]],
+    why: str = "",
+    limit: int = TRACE_CHARS,
+) -> str:
+    """One whole trace as its ask, its answer and its steps, at most `limit`
+    characters. When its AGENT spans name
     more than one agent, the steps are the spans in start order, each labelled with its
     agent. Otherwise, when the last model call carries the conversation so far (more
     than one message besides the system prompt), the steps come from that history from
@@ -1434,7 +1440,7 @@ def outline(number: int, spans: Sequence[Mapping[str, Any]], why: str = "") -> s
         *_error_lines(spans),
         "steps:",
     ]
-    room = TRACE_CHARS - sum(len(x) + 1 for x in head)
+    room = limit - sum(len(x) + 1 for x in head)
     # The steps are fitted to the room the head leaves; the cut makes the limit hard
     # when the head alone, or the fewest steps kept, are longer.
     return hard_cut(
@@ -1447,6 +1453,7 @@ def outline(number: int, spans: Sequence[Mapping[str, Any]], why: str = "") -> s
                 ),
             ],
         ),
+        limit,
     )
 
 

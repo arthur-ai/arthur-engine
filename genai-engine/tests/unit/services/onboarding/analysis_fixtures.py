@@ -440,6 +440,8 @@ class _Run:
         )
 
     def request(self, **fields: Any) -> OnboardingAnalysisRequest:
+        # These fixtures run the saved prompts unless a test asks for the tool loop.
+        fields.setdefault("explore", False)
         return OnboardingAnalysisRequest(
             connector_id="connector-1",
             sample_size=500,
