@@ -151,16 +151,16 @@ __metadata:
   linkType: hard
 
 "@amplitude/plugin-session-replay-browser@npm:^1.33.6":
-  version: 1.39.1
-  resolution: "@amplitude/plugin-session-replay-browser@npm:1.39.1"
+  version: 1.39.2
+  resolution: "@amplitude/plugin-session-replay-browser@npm:1.39.2"
   dependencies:
     "@amplitude/analytics-core": "npm:2.65.0"
     "@amplitude/analytics-types": "npm:2.11.1"
     "@amplitude/rrweb-plugin-console-record": "npm:2.1.8"
     "@amplitude/rrweb-record": "npm:2.1.8"
-    "@amplitude/session-replay-browser": "npm:1.55.1"
+    "@amplitude/session-replay-browser": "npm:1.55.2"
     tslib: "npm:^2.4.1"
-  checksum: 10c0/f2613ea290895c6b590dd6535dde0f15d47bac3927f2835088482826a1f9d38e7cdbef6af5f782486e7fcb9be86c2273b4ef60f6129b905a09e79ebc645aa000
+  checksum: 10c0/976b47ed584bac18367ee8605d4e55efaf1f3ebdda6ae01e3b84c4c27710b502fd3486d4122e7d46408541ad4743f57c2008f4edc1055b91ee320b443513c730
   languageName: node
   linkType: hard
 
@@ -242,9 +242,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@amplitude/session-replay-browser@npm:1.55.1":
-  version: 1.55.1
-  resolution: "@amplitude/session-replay-browser@npm:1.55.1"
+"@amplitude/session-replay-browser@npm:1.55.2":
+  version: 1.55.2
+  resolution: "@amplitude/session-replay-browser@npm:1.55.2"
   dependencies:
     "@amplitude/analytics-core": "npm:2.65.0"
     "@amplitude/analytics-types": "npm:2.11.1"
@@ -255,7 +255,7 @@ __metadata:
     "@amplitude/targeting": "npm:0.3.11"
     idb: "npm:8.0.0"
     tslib: "npm:^2.4.1"
-  checksum: 10c0/2d0ee5a6e1edd68736819b8a9330917351cdc6cbec0c01341cdbf5d0e2fa93b7a0712f96a23d6cd5a70f894c48f7a06113c950b111f441efa429321643c65186
+  checksum: 10c0/8cff3fc3625a1ccb3d88e759ada851e8d9ad706915e7eeab2eb5e3453f11568bc6a70cd9d5351146b35c48d66157b9d7f210ac2f18928a4618b4bedf1545e6c0
   languageName: node
   linkType: hard
 
