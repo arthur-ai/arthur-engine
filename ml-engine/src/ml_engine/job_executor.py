@@ -75,7 +75,6 @@ from job_executors.metrics_calculation_executor import (
 )
 from job_executors.onboarding_analysis_executor import (
     OnboardingAnalysisExecutor,
-    OnboardingAnalysisFailed,
     PlatformOnboardingResultUploader,
 )
 from job_executors.onboarding_engine_client import HttpEngineClient
@@ -104,9 +103,6 @@ if TEST_DISCOVERY_SOURCE_SUPPORTED:
     )
 
 logging.basicConfig()
-
-# Not the job's logger: what this logs stays in the engine's own log, not the Platform's.
-engine_logger = logging.getLogger(__name__)
 
 
 class JobSpecRawParser:
@@ -464,30 +460,21 @@ class JobExecutor:
                             raise NotImplementedError(
                                 ONBOARDING_ANALYSIS_UNSUPPORTED_MESSAGE,
                             )
-                        try:
-                            OnboardingAnalysisExecutor(
-                                PlatformOnboardingResultUploader(
-                                    self.jobs_client.api_client,
-                                ),
-                                self.logger,
-                                engine_client=self._onboarding_engine_client(),
-                            ).execute(
-                                job.id,
-                                job_run.id,
-                                # Validated by the executor, so that a malformed spec
-                                # still reaches the wizard as a failed result.
-                                JobSpecRawParser(
-                                    job_resp.raw_data,
-                                ).job_spec(),
-                            )
-                        except Exception as e:
-                            # The job's logger sends its errors and tracebacks to the
-                            # Platform, and this message can quote the traces read.
-                            engine_logger.error(
-                                f"Onboarding analysis {job.id} failed",
-                                exc_info=e,
-                            )
-                            raise OnboardingAnalysisFailed(type(e).__name__) from None
+                        OnboardingAnalysisExecutor(
+                            PlatformOnboardingResultUploader(
+                                self.jobs_client.api_client,
+                            ),
+                            self.logger,
+                            engine_client=self._onboarding_engine_client(),
+                        ).execute(
+                            job.id,
+                            job_run.id,
+                            # Validated by the executor, so that a malformed spec
+                            # still reaches the wizard as a failed result.
+                            JobSpecRawParser(
+                                job_resp.raw_data,
+                            ).job_spec(),
+                        )
                     # Matched by value: no published client has the member yet.
                     case kind if kind == APPLY_TASK_EVALS_JOB_KIND:
                         if not APPLY_TASK_EVALS_SUPPORTED:

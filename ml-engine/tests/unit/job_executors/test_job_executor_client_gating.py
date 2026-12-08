@@ -22,7 +22,6 @@ from arthur_client_support import (
     TEST_DISCOVERY_SOURCE_JOB_KIND,
     TEST_DISCOVERY_SOURCE_UNSUPPORTED_MESSAGE,
 )
-from job_executors.onboarding_analysis_executor import OnboardingAnalysisFailed
 
 
 @pytest.fixture
@@ -87,10 +86,9 @@ def test_a_test_connection_job_names_the_client_to_upgrade(
     assert "upgrade arthur-client" in str(raised)
 
 
-def test_an_onboarding_failure_reaches_the_job_log_by_type_only(
+def test_an_onboarding_failure_reaches_the_job_log_like_any_other_job(
     unsupported_executor: tuple[job_executor.JobExecutor, MagicMock, MagicMock],
     monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
 ) -> None:
     executor, _, errors = unsupported_executor
     monkeypatch.setattr(job_executor, "ONBOARDING_ANALYSIS_SUPPORTED", True)
@@ -105,18 +103,11 @@ def test_an_onboarding_failure_reaches_the_job_log_by_type_only(
     executor.jobs_client.api_client = MagicMock()  # type: ignore[attr-defined]
     executor._onboarding_engine_client = MagicMock(return_value=None)  # type: ignore[method-assign]
 
-    with caplog.at_level(logging.ERROR, logger=job_executor.engine_logger.name):
-        state = _run_job_of_kind(executor, ONBOARDING_ANALYSIS_JOB_KIND)
+    state = _run_job_of_kind(executor, ONBOARDING_ANALYSIS_JOB_KIND)
 
     assert state == JobState.FAILED
-    # The job's logger, whose errors go to the Platform, sees the type only.
     raised = errors.call_args.kwargs["exc_info"]
-    assert isinstance(raised, OnboardingAnalysisFailed)
-    assert str(raised) == "ValueError"
-    assert raised.__suppress_context__
-    assert "jo@example.com" not in str(raised)
-    # The engine's own log keeps the original.
-    assert "jo@example.com" in caplog.text
+    assert isinstance(raised, ValueError)
 
 
 def test_an_onboarding_analysis_job_names_the_client_to_upgrade(

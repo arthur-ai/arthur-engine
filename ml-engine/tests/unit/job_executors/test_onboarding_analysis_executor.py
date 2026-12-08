@@ -508,32 +508,21 @@ def test_a_result_the_client_rejects_is_not_sent(
     put.assert_not_called()
 
 
-def test_a_failed_upload_after_a_failure_reaches_the_job_log_by_type_only(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
+def test_a_failed_upload_after_a_failure_reaches_the_job_log() -> None:
     run = _Run([])
-    run.uploader.upload.side_effect = ConnectionError("platform down")
+    upload_error = ConnectionError("platform down")
+    run.uploader.upload.side_effect = upload_error
     job_errors = MagicMock()
     run.executor.logger = MagicMock(error=job_errors)
     run.executor._analyse = MagicMock(  # type: ignore[method-assign]
-        side_effect=ValueError("user jo@example.com said"),
+        side_effect=ValueError("analysis broke"),
     )
 
-    with caplog.at_level(
-        logging.ERROR,
-        logger=onboarding_analysis_executor.engine_logger.name,
-    ):
-        with pytest.raises(ValueError):
-            run.executor.execute(run.job_id, "run-1", run.spec())
+    with pytest.raises(ValueError):
+        run.executor.execute(run.job_id, "run-1", run.spec())
 
-    # The job's logger, whose errors go to the Platform: the upload error's type, and no
-    # traceback, which would carry the analysis error as its context.
     [call] = job_errors.call_args_list
-    assert "ConnectionError" in call.args[0]
-    assert "exc_info" not in call.kwargs
-    # The engine's own log keeps both.
-    assert "jo@example.com" in caplog.text
-    assert "platform down" in caplog.text
+    assert call.kwargs["exc_info"] is upload_error
 
 
 def test_a_window_start_without_an_offset_is_read_as_utc() -> None:

@@ -61,10 +61,6 @@ PLAN_LINE = (
     "then matching Arthur's checks and your policies."
 )
 
-# Not the job's logger, which sends what it logs to the Platform: a traceback logged here
-# stays in the engine's own log.
-engine_logger = logging.getLogger(__name__)
-
 
 class OnboardingAddress(BaseModel):
     """Where the traces are, on the source side: a GenAI Engine task, or a provider's
@@ -342,12 +338,6 @@ class OnboardingResultNotSent(Exception):
     this attempt and a failed result may still be sent in its place."""
 
 
-class OnboardingAnalysisFailed(Exception):
-    """An onboarding analysis failed. Names only the original exception's type: the
-    job's logger sends what it logs to the Platform, and a message can quote the traces.
-    """
-
-
 class PlatformOnboardingResultUploader:
     """Uploads the result to the Platform's onboarding result route for this attempt:
     PUT /api/v1/jobs/{job_id}/runs/{job_run_id}/onboarding_result.
@@ -469,14 +459,9 @@ class OnboardingAnalysisExecutor:
         try:
             self.uploader.upload(job_id, job_run_id, result)
         except Exception as upload_error:
-            # Its traceback carries `error` as context, and so what `error` quoted.
             self.logger.error(
-                f"Could not upload the failed result of onboarding analysis {job_id} "
-                f"({type(upload_error).__name__})",
-            )
-            engine_logger.error(
                 f"Could not upload the failed result of onboarding analysis {job_id}",
-                exc_info=True,
+                exc_info=upload_error,
             )
 
     def _analyse(
