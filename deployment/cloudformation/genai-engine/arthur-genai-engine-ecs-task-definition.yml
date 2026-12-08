@@ -270,10 +270,6 @@ Parameters:
     AllowedValues:
       - 'true'
       - 'false'
-  AuditLogOverridePath:
-    Type: String
-    Description: 'Override path for audit log directory'
-    Default: '/home/nonroot/audit_logs'
   AuditLogIncludeAiActivity:
     Type: String
     Description: "Append the engine's own model invocations to each audit log entry. Opt-in; only consulted when AuditLogEnabled is 'true'."
@@ -487,7 +483,7 @@ Resources:
             - Name: 'AUDIT_LOG_ENABLED'
               Value: !Ref AuditLogEnabled
             - Name: 'AUDIT_LOG_OVERRIDE_PATH'
-              Value: !Ref AuditLogOverridePath
+              Value: '/home/nonroot/audit_logs'
             - Name: 'AUDIT_LOG_RETENTION_DAYS'
               Value: !Ref AuditLogRetentionPeriod
             - Name: 'AUDIT_LOG_INCLUDE_AI_ACTIVITY'

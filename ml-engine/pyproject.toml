@@ -1,6 +1,6 @@
 [project]
 name = "ml-engine"
-version = "2.1.1173"
+version = "2.1.1176"
 description = ""
 authors = [{ name = "Arthur", email = "engineering@arthur.ai" }]
 license = "MIT"
@@ -42,16 +42,16 @@ dependencies = [
   "types-psutil==7.2.2.20261122",
   "types-requests==2.33.0.20261030",
   "psutil==7.2.2",
-  "pyarrow==25.0.1",
+  "pyarrow==26.0.1",
   "arthur-common==2.4.119",
   "gunicorn>=27,<28",
   # Held below 2.1: snowflake-sqlalchemy subclasses sqlalchemy.orm.context.ORMSelectCompileState,
   # which SQLAlchemy 2.1 made private, so it fails at import. See the sqlalchemy rule in /renovate.json.
-  "sqlalchemy==2.0.58",
+  "sqlalchemy==2.0.59",
   "snowflake-sqlalchemy==2.1.0",
   "databricks-sqlalchemy>=2.0,<3",
   "databricks-sdk>=0.84.0,<1",
-  "arthur-client==1.4.3145",
+  "arthur-client==1.4.3146",
 ]
 
 [dependency-groups]
