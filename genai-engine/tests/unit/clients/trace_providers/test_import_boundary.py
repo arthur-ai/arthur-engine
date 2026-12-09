@@ -1,12 +1,15 @@
-"""Trace sources are a client layer: the services that use them may import them, never
-the other way round."""
+"""Trace sources, the trace tools and the tool loop are shared layers: the onboarding
+analysis and the chatbot may import them, never the other way round."""
 
 import ast
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 
 import clients.trace_providers
+import services.internal_agent
+import services.trace_tools
 
 FORBIDDEN = ("services.onboarding", "services.chatbot")
 
@@ -22,9 +25,15 @@ def _imported_modules(path: Path) -> list[str]:
 
 
 @pytest.mark.unit_tests
-def test_trace_providers_import_no_onboarding_or_chatbot_code() -> None:
-    package = Path(clients.trace_providers.__file__).parent
-    files = sorted(package.rglob("*.py"))
+@pytest.mark.parametrize(
+    "package",
+    [clients.trace_providers, services.trace_tools, services.internal_agent],
+)
+def test_shared_packages_import_no_onboarding_or_chatbot_code(
+    package: ModuleType,
+) -> None:
+    assert package.__file__ is not None
+    files = sorted(Path(package.__file__).parent.rglob("*.py"))
     assert files
 
     offending = [
