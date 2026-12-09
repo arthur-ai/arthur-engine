@@ -28,8 +28,21 @@ from services.trace_tools.trace_tools import MAX_READ
 EXPLORE_NAME = "onboarding_explore"
 SKILL_NAME = "recommend-monitoring"
 
-# The caps of one run: at most this many rounds of tool calls, then the answer.
-EXPLORE_LIMITS = LoopLimits(tool_rounds=12, max_cost_usd=5.0)
+# The caps of one run. A run reads for as long as it needs and is stopped by what it
+# spends: a whole run takes four to six model calls and ten cents at most, so a dollar
+# stops only one that has lost its way. The rounds are a ceiling for a model so cheap
+# that a dollar never stops it. Past either, the model answers from what it has.
+# The oldest results it has read are cleared once the conversation passes 200,000
+# characters (some 50,000 tokens): far past a whole run, and well within the window
+# of any model a prompt runs on, with room for the results of one more round.
+EXPLORE_LIMITS = LoopLimits(
+    tool_rounds=40,
+    max_cost_usd=1.0,
+    clear_at_chars=200_000,
+)
+# Read-only tool calls of one reply run this many at once, each on a database
+# session of its own (`EngineSource`), from a pool of 20 the model calls also hold.
+EXPLORE_PARALLEL_TOOLS = 4
 # A model call of the loop is tried this many times, waiting longer each time: a run
 # that has read traces is not thrown away for one bad minute at the provider.
 EXPLORE_ATTEMPTS = 4
@@ -207,9 +220,11 @@ def answer_extras(said: str) -> AnswerExtras:
     items = data.get("items")
     try:
         return AnswerExtras(
-            items=[i for i in items if isinstance(i, dict)]
-            if isinstance(items, list)
-            else [],
+            items=(
+                [i for i in items if isinstance(i, dict)]
+                if isinstance(items, list)
+                else []
+            ),
             more_data=data.get("more_data"),
         )
     except ValidationError:

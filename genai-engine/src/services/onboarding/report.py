@@ -20,7 +20,9 @@ from schemas.onboarding_schemas import (
     TracesInHour,
     TracesOnDay,
 )
-from services.onboarding.outline import ORGANIZATION_ONLY_REASON
+from services.onboarding.outline import (
+    ORGANIZATION_ONLY_REASON,
+)
 from services.onboarding.outline import Decision as ThreeStepDecision
 from services.onboarding.outline import (
     Tallies,

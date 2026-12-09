@@ -17,7 +17,11 @@ from uuid import uuid4
 
 import litellm
 import pytest
-from arthur_common.models.llm_model_providers import ModelProvider
+from arthur_common.models.llm_model_providers import (
+    MessageRole,
+    ModelProvider,
+    OpenAIMessage,
+)
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
@@ -27,6 +31,7 @@ from repositories.agentic_prompts_repository import AgenticPromptRepository
 from repositories.system_task_repository import SystemTaskRepository
 from schemas.agentic_prompt_schemas import AgenticPrompt
 from schemas.onboarding_schemas import OnboardingAnalysisRequest, OnboardingOutcome
+from services.internal_agent.internal_tools import InternalToolSet
 from services.onboarding import analysis_service
 from services.onboarding.analysis_explore import EXPLORE_ATTEMPTS, EXPLORE_NAME
 from services.onboarding.analysis_service import (
@@ -40,6 +45,7 @@ from services.onboarding.analysis_service import (
 )
 from services.onboarding.result import PLAN_LINE
 from services.trace.internal_trace_service import InternalTraceService
+from services.trace_tools.catalog_tools import catalog_tools
 from tests.clients.base_test_client import override_get_db_session
 from tests.unit.services.onboarding.analysis_fixtures import (
     NOW,
@@ -242,6 +248,38 @@ def test_a_model_call_is_recorded_with_its_reply_tokens_and_cost(
     assert attributes["llm"]["cost"]["total"] == pytest.approx(0.0125)
     assert attributes["metadata"]["prompt_name"] == EXPLORE_NAME
     assert attributes["output"]["value"] == ANSWER
+
+
+def test_a_call_asked_to_answer_now_keeps_the_tools_and_may_call_none(
+    analysis: _Analysis,
+) -> None:
+    engine = analysis.analysis.engine
+    tracer = analysis.analysis.tracer
+    assert tracer is not None
+    engine.parent = tracer.start_agent_span(name=ANALYSIS_NAME, agent_name="test")
+    tools = InternalToolSet(catalog_tools()).definitions()
+    messages = [OpenAIMessage(role=MessageRole.USER, content="Which checks?")]
+
+    with (
+        patch(GET_CLIENT, return_value=analysis.client),
+        patch.object(
+            AgenticPromptRepository,
+            "_with_resolved_model",
+            _on_default_model,
+        ),
+    ):
+        engine.run_tools(messages, {}, tools)
+        engine.run_tools(messages, {}, tools, answer_only=True)
+
+    asked, answer_only = (
+        call.kwargs for call in analysis.client.completion.call_args_list
+    )
+    # The same tools on both requests, so a provider's cache of them holds.
+    assert [t["function"]["name"] for t in answer_only["tools"]] == [
+        t["function"]["name"] for t in asked["tools"]
+    ]
+    assert asked.get("tool_choice") != "none"
+    assert answer_only["tool_choice"] == "none"
 
 
 def test_a_failed_model_call_is_recorded_with_its_error_type_only(

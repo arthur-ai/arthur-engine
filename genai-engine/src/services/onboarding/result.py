@@ -40,6 +40,22 @@ NEEDS_MODEL_REASON = "Set a default model to analyse this agent's traces."
 COULD_NOT_RUN_REASON = (
     "The analysis could not run; the starting set shown is Arthur's standard one."
 )
+# Why the recommendations of a run a limit ended are partial, by that limit
+# (`LoopLimit`).
+PARTIAL_REASONS = {
+    "budget": (
+        "The analysis reached what it may spend before it was done; the "
+        "recommendations rest on the traces it had read by then."
+    ),
+    "tool_rounds": (
+        "The analysis reached the most reads it may make before it was done; the "
+        "recommendations rest on the traces it had read by then."
+    ),
+    "repeated_calls": (
+        "The analysis kept repeating reads it had made and was stopped; the "
+        "recommendations rest on the traces it had read by then."
+    ),
+}
 
 RETRIEVAL_KINDS = {"RETRIEVER", "EMBEDDING", "RERANKER"}
 TOOL_KINDS = {"TOOL", "RETRIEVER"}

@@ -16,11 +16,22 @@ what the model is told when a cap is reached or an answer does not fit, and a TO
 per tool call, written with the engine's own trace service, so a run reads in the trace
 viewer as a coding agent's turn does: model call, tool calls, model call.
 
+No count of rounds is what a run is meant to stop on: the model stops when it has its
+answer, and what a run may spend (`LoopLimits.max_cost_usd`) stops one that does not.
+A run that reaches a limit, or that keeps making the same call, is asked once more,
+with no tool to call, to answer from what it has: it ends on an answer marked partial
+(`LoopOutcome.ended_by`), not on an error.
+
 Messages are templates, as every prompt the engine runs is: text that comes from a
 model or from a tool goes in as a variable, never as template text.
 """
 
+import json
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from datetime import datetime, timezone
+from enum import Enum
 from typing import Callable, Generic, Optional, Protocol, Sequence, TypeVar
 
 from arthur_common.models.llm_model_providers import (
@@ -53,9 +64,24 @@ class ModelTurn(Protocol):
     tool_calls: Sequence[ToolCall]
 
 
+class LoopLimit(str, Enum):
+    """What ended a run before the model chose to answer."""
+
+    # What the run may spend on model calls is spent.
+    BUDGET = "budget"
+    # The ceiling on rounds of tool calls is reached.
+    TOOL_ROUNDS = "tool_rounds"
+    # The model kept making calls it had already made.
+    REPEATED_CALLS = "repeated_calls"
+
+
 @dataclass(frozen=True)
 class LoopLimits:
-    """The caps of one run. A round is every tool call of one model reply."""
+    """The caps of one run. A round is every tool call of one model reply.
+
+    A run that does not answer by itself is ended by its budget (`max_cost_usd`);
+    `tool_rounds` is a ceiling far above what a run needs, for a model whose calls cost
+    too little for the budget to stop it."""
 
     tool_rounds: int = 5
     # How many times a reply that is not an answer is sent back to be corrected.
@@ -65,12 +91,18 @@ class LoopLimits:
     send_backs: int = 1
     # What a run may spend on model calls before it is told to answer; None is no cap.
     max_cost_usd: Optional[float] = None
+    # How many replies that repeat a read already made (same tool, same arguments)
+    # are answered with a nudge to do something else; the next one ends the run.
+    repeat_nudges: int = 1
+    # The conversation's size in characters past which the oldest tool results the
+    # model has read are cleared; None never clears.
+    clear_at_chars: Optional[int] = None
 
     @property
     def model_calls(self) -> int:
-        """The most model calls a run makes: its rounds, its answer, and what is
-        sent back."""
-        return self.tool_rounds + 1 + self.corrections + self.send_backs
+        """The most model calls a run makes: its rounds, the reply that reaches a
+        limit and the answer asked for after it, and what is sent back."""
+        return self.tool_rounds + 2 + self.corrections + self.send_backs
 
     @property
     def rounds_used(self) -> str:
@@ -86,6 +118,21 @@ BUDGET_USED = (
     "you have."
 )
 
+REPEATED_CALL = (
+    "Not run: this run already made this call, with the same arguments, and its "
+    "result is above. Make a different call, or answer from what you have."
+)
+
+STILL_REPEATING = (
+    "Not run: this run keeps making calls it has already made. Answer now from what "
+    "you have."
+)
+
+# What a cleared tool result reads as.
+CLEARED = (
+    "(The result of this {tool} call was cleared to make room. Call it again if you "
+    "need it.)"
+)
 
 NOT_AN_ANSWER = (
     "That was not the answer asked for. Answer now in the form described above, and "
@@ -106,8 +153,8 @@ class SendBack(Exception, Generic[Answer]):
 
 @dataclass
 class LoopOutcome(Generic[Answer]):
-    """How a run ended. `answer` is None when the caps were reached, or a correction
-    was used up, without an accepted answer."""
+    """How a run ended. `answer` is None when no reply was an answer the service
+    accepted, even the one asked for once a limit was reached."""
 
     answer: Optional[Answer]
     model_calls: int = 0
@@ -118,6 +165,48 @@ class LoopOutcome(Generic[Answer]):
     # A model call failed after an answer was already held: the run ended on that
     # answer instead of failing.
     ended_on_failure: bool = False
+    # The limit that ended the run before the model chose to answer: `answer` is then
+    # what it answered from what it had.
+    ended_by: Optional[LoopLimit] = None
+    # Calls not run because the run had made them already.
+    repeated_calls: int = 0
+    # Tool results cleared to make room.
+    cleared_results: int = 0
+
+    @property
+    def partial(self) -> bool:
+        """The run was ended by a limit, not by the model."""
+        return self.ended_by is not None
+
+
+@dataclass
+class _Result:
+    """A tool result the conversation holds: its variable, its tool, what its call
+    asked (`_asks`), and the round it came in."""
+
+    variable: str
+    tool: str
+    asks: str
+    round: int
+    cleared: bool = False
+
+
+def _asks(call: ToolCall) -> str:
+    """What a call asks for: its tool and its arguments, however they are spaced or
+    ordered."""
+    arguments = call.function.arguments or "{}"
+    try:
+        arguments = json.dumps(json.loads(arguments), sort_keys=True)
+    except ValueError:
+        pass
+    return f"{call.function.name} {arguments}"
+
+
+def _size(messages: list[OpenAIMessage], variables: dict[str, str]) -> int:
+    """The conversation's size in characters: its messages and what fills them."""
+    return sum(len(str(m.content or "")) for m in messages) + sum(
+        len(text) for text in variables.values()
+    )
 
 
 class InternalAgentLoop(Generic[Answer]):
@@ -131,6 +220,10 @@ class InternalAgentLoop(Generic[Answer]):
         tracer: Optional[InternalTraceService] = None,
         parent: Optional[TraceSpanBuilder] = None,
         on_round: Callable[[int], None] = lambda number: None,
+        answer_now: Optional[
+            Callable[[list[OpenAIMessage], dict[str, str]], ModelTurn]
+        ] = None,
+        parallel_tools: int = 1,
     ) -> None:
         self.tools = tools
         self.ask = ask
@@ -141,14 +234,21 @@ class InternalAgentLoop(Generic[Answer]):
         self.parent = parent
         # Told the number of each round of tool calls as it starts, from 1.
         self.on_round = on_round
+        # How the model is asked for its answer once a limit is reached: with no tool
+        # it may call. `ask` when None; a call the reply still makes is not run.
+        self.answer_now = answer_now
+        # How many read-only calls of one reply run at once. More than one only for
+        # tools that share nothing one thread at a time must hold, such as a
+        # database session.
+        self.parallel_tools = parallel_tools
 
     def run(
         self,
         messages: list[OpenAIMessage],
         variables: dict[str, str],
     ) -> LoopOutcome[Answer]:
-        """Run to an answer or a cap. `messages` and `variables` are added to as the
-        run goes: afterwards they hold everything the model was sent."""
+        """Run to an answer or a limit. `messages` and `variables` are added to as the
+        run goes: afterwards they hold everything the model was last sent."""
 
         def kept(prefix: str, text: str) -> str:
             name = f"{prefix}_{len(variables)}"
@@ -157,9 +257,22 @@ class InternalAgentLoop(Generic[Answer]):
 
         outcome: LoopOutcome[Answer] = LoopOutcome(answer=None)
         corrections = 0
+        nudges = 0
+        # The calls run so far, by what they asked, and the results they left.
+        made: Counter[str] = Counter()
+        results: list[_Result] = []
         for _ in range(self.limits.model_calls):
+            answering = outcome.ended_by is not None
+            ask = (self.answer_now or self.ask) if answering else self.ask
+            outcome.cleared_results += self._clear(
+                messages,
+                variables,
+                results,
+                made,
+                outcome.tool_rounds,
+            )
             try:
-                reply = self.ask(messages, variables)
+                reply = ask(messages, variables)
             except Exception:
                 # An answer that was sent back for more work is still an answer: a
                 # model call that fails afterwards does not throw it away.
@@ -171,29 +284,31 @@ class InternalAgentLoop(Generic[Answer]):
             outcome.cost_usd += float(getattr(reply, "cost_usd", 0.0) or 0.0)
             cap = self.limits.max_cost_usd
             spent = cap is not None and outcome.cost_usd >= cap
-            if not reply.tool_calls:
+            # Once a limit is reached, a reply is read as an answer whatever it calls.
+            if answering or not reply.tool_calls:
                 try:
                     outcome.answer = self.accept(reply.content)
                 except SendBack as back:
                     outcome.answer = back.answer
-                    if (
-                        outcome.sent_back < self.limits.send_backs
-                        and outcome.tool_rounds < self.limits.tool_rounds
-                        and not spent
-                    ):
-                        outcome.sent_back += 1
-                        messages += [
-                            OpenAIMessage(
-                                role=MessageRole.AI,
-                                content=kept("said", reply.content),
-                            ),
-                            OpenAIMessage(
-                                role=MessageRole.USER,
-                                content=kept("note", back.why),
-                            ),
-                        ]
-                        continue
-                    return outcome
+                    if outcome.sent_back >= self.limits.send_backs:
+                        return outcome
+                    limit = outcome.ended_by or self._limit(outcome, spent)
+                    if limit is not None:
+                        # More work was wanted, and a limit is what stopped it.
+                        outcome.ended_by = limit
+                        return outcome
+                    outcome.sent_back += 1
+                    messages += [
+                        OpenAIMessage(
+                            role=MessageRole.AI,
+                            content=kept("said", reply.content),
+                        ),
+                        OpenAIMessage(
+                            role=MessageRole.USER,
+                            content=kept("note", back.why),
+                        ),
+                    ]
+                    continue
                 if outcome.answer is not None or corrections >= self.limits.corrections:
                     return outcome
                 corrections += 1
@@ -205,10 +320,15 @@ class InternalAgentLoop(Generic[Answer]):
                     OpenAIMessage(role=MessageRole.USER, content=NOT_AN_ANSWER),
                 ]
                 continue
-            allowed = outcome.tool_rounds < self.limits.tool_rounds and not spent
-            if allowed:
-                outcome.tool_rounds += 1
-                self.on_round(outcome.tool_rounds)
+            asks = [_asks(call) for call in reply.tool_calls]
+            repeated = {
+                at
+                for at, call in enumerate(reply.tool_calls)
+                if self._read_only(call) and (made[asks[at]] or asks[at] in asks[:at])
+            }
+            limit = self._limit(outcome, spent)
+            if limit is None and repeated and nudges >= self.limits.repeat_nudges:
+                limit = LoopLimit.REPEATED_CALLS
             messages.append(
                 OpenAIMessage(
                     role=MessageRole.AI,
@@ -228,38 +348,164 @@ class InternalAgentLoop(Generic[Answer]):
                     ],
                 ),
             )
+            if limit is not None:
+                # No call of this reply is run: each one says why, and the model is
+                # asked for its answer next.
+                outcome.ended_by = limit
+                refused = {
+                    LoopLimit.BUDGET: BUDGET_USED,
+                    LoopLimit.TOOL_ROUNDS: self.limits.rounds_used,
+                    LoopLimit.REPEATED_CALLS: STILL_REPEATING,
+                }[limit]
+                for call in reply.tool_calls:
+                    outcome.tool_calls += 1
+                    messages.append(
+                        OpenAIMessage(
+                            role=MessageRole.TOOL,
+                            content=kept("result", refused),
+                            tool_call_id=call.id,
+                        ),
+                    )
+                continue
+            outcome.tool_rounds += 1
+            self.on_round(outcome.tool_rounds)
+            if repeated:
+                nudges += 1
+                outcome.repeated_calls += len(repeated)
+            ran = iter(
+                self._call_all(
+                    [c for at, c in enumerate(reply.tool_calls) if at not in repeated],
+                ),
+            )
             # Every call of the reply is answered, in the order asked, before the
             # model is asked again: a model that is answered one call at a time
             # learns to ask for one at a time.
-            for call in reply.tool_calls:
+            for at, call in enumerate(reply.tool_calls):
                 outcome.tool_calls += 1
-                result = (
-                    self._call(call)
-                    if allowed
-                    else InternalToolResult(
-                        content=BUDGET_USED if spent else self.limits.rounds_used,
-                        is_error=True,
-                    )
-                )
+                if at in repeated:
+                    result = InternalToolResult(content=REPEATED_CALL, is_error=True)
+                else:
+                    result = next(ran)
+                    made[asks[at]] += 1
+                content = kept("result", result.content)
                 messages.append(
                     OpenAIMessage(
                         role=MessageRole.TOOL,
-                        content=kept("result", result.content),
+                        content=content,
                         tool_call_id=call.id,
                     ),
                 )
+                if at not in repeated:
+                    results.append(
+                        _Result(
+                            variable=content.strip("{} "),
+                            tool=call.function.name,
+                            asks=asks[at],
+                            round=outcome.tool_rounds,
+                        ),
+                    )
         return outcome
 
-    def _call(self, call: ToolCall) -> InternalToolResult:
-        """Answer one tool call, recorded as a TOOL span."""
-        arguments = call.function.arguments or "{}"
+    def _limit(self, outcome: LoopOutcome[Answer], spent: bool) -> Optional[LoopLimit]:
+        """The limit a run has reached, budget first."""
+        if spent:
+            return LoopLimit.BUDGET
+        if outcome.tool_rounds >= self.limits.tool_rounds:
+            return LoopLimit.TOOL_ROUNDS
+        return None
+
+    def _read_only(self, call: ToolCall) -> bool:
+        tool = self.tools.tools.get(call.function.name)
+        return tool is None or tool.read_only
+
+    def _clear(
+        self,
+        messages: list[OpenAIMessage],
+        variables: dict[str, str],
+        results: list[_Result],
+        made: Counter[str],
+        latest_round: int,
+    ) -> int:
+        """Once the conversation is past `clear_at_chars`, clears the oldest tool
+        results, each to a line naming its tool, until it is down to half that. The
+        first messages and the latest round's results, which the model has not read
+        yet, are kept. A call whose result is cleared may be made again.
+
+        Clearing changes the conversation from the first result cleared on, so a
+        provider's prompt cache holds nothing past it: one sweep frees a good amount
+        at once, and the next is far off."""
+        most = self.limits.clear_at_chars
+        if most is None:
+            return 0
+        size = _size(messages, variables)
+        if size <= most:
+            return 0
+        cleared = 0
+        for result in results:
+            if size <= most // 2 or result.round >= latest_round:
+                break
+            text = variables[result.variable]
+            note = CLEARED.format(tool=result.tool)
+            if result.cleared or len(note) >= len(text):
+                continue
+            variables[result.variable] = note
+            size -= len(text) - len(note)
+            result.cleared = True
+            made[result.asks] -= 1
+            cleared += 1
+        return cleared
+
+    def _call_all(self, calls: Sequence[ToolCall]) -> list[InternalToolResult]:
+        """Answer `calls` in the order asked. Read-only calls next to one another run
+        beside each other, up to `parallel_tools` at once; any other call runs alone,
+        after the calls before it and before those after it."""
+        results: list[InternalToolResult] = []
+        group: list[ToolCall] = []
+
+        def run_group() -> None:
+            # Started here, in the order asked, so the trace lists them in that order.
+            spans = [self._start(call) for call in group]
+            if len(group) < 2 or self.parallel_tools < 2:
+                results.extend(map(self._finish, group, spans))
+            else:
+                with ThreadPoolExecutor(
+                    max_workers=min(len(group), self.parallel_tools),
+                ) as pool:
+                    results.extend(pool.map(self._finish, group, spans))
+            group.clear()
+
+        for call in calls:
+            if not self._read_only(call):
+                run_group()
+            group.append(call)
+            if not self._read_only(call):
+                run_group()
+        run_group()
+        return results
+
+    def _start(self, call: ToolCall) -> Optional[TraceSpanBuilder]:
+        """The TOOL span of one call, when the run is recorded."""
         tracer, parent = self.tracer, self.parent
         if tracer is None or parent is None:
-            return self.tools.call(call.function.name, arguments)
+            return None
         span = tracer.start_tool_span(parent, call.function.name)
         span.set_attribute(TOOL_CALL_ID, call.id)
-        tracer.set_tool_input(span, arguments)
-        result = self.tools.call(call.function.name, arguments)
+        tracer.set_tool_input(span, call.function.arguments or "{}")
+        return span
+
+    def _finish(
+        self,
+        call: ToolCall,
+        span: Optional[TraceSpanBuilder],
+    ) -> InternalToolResult:
+        """Answer one call, recorded on `span` when there is one."""
+        if span is not None:
+            # Timed from when the call runs, not from when its reply was read.
+            span.start_time = datetime.now(timezone.utc)
+        result = self.tools.call(call.function.name, call.function.arguments or "{}")
+        tracer = self.tracer
+        if span is None or tracer is None:
+            return result
         tracer.set_tool_output(span, result.content)
         if result.is_error:
             tracer.end_span_with_error(span, "tool error")

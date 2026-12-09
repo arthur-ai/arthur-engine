@@ -41,6 +41,7 @@ from services.onboarding.result import (
     CATALOG_KEYS,
     COULD_NOT_RUN_REASON,
     NEEDS_INPUT,
+    PARTIAL_REASONS,
 )
 from tests.unit.services.onboarding.analysis_fixtures import (
     POLICIES,
@@ -111,7 +112,8 @@ def test_the_first_message_holds_no_trace_content() -> None:
     }
     # The catalog is the text catalog_list returns.
     assert variables["catalog"] == catalog_text()
-    assert "12 rounds of tool calls" in variables["limits"]
+    assert "40 rounds of tool calls" in variables["limits"]
+    assert "$1.00 spent on model calls" in variables["limits"]
     sent = "\n".join(variables.values())
     for row in rows:
         assert row["trace_id"] not in sent
@@ -297,23 +299,90 @@ def test_a_check_left_at_consider_goes_back_to_the_traces_once() -> None:
     assert len(_by_kind(result)) > 1
 
 
+def _profiles(n: int) -> list[list[ToolCall]]:
+    """`n` replies that each ask for the profile from another minute: never the same
+    call."""
+    return [
+        [_call("agent_profile", start_time=f"2026-01-01T{m // 60:02d}:{m % 60:02d}Z")]
+        for m in range(n)
+    ]
+
+
 @pytest.mark.unit_tests
-def test_the_rounds_are_capped() -> None:
+def test_a_run_that_reaches_its_ceiling_answers_from_what_it_has_marked_partial() -> (
+    None
+):
+    rows = _rows()
+    engine = FakeEngine(rows, _profiles(EXPLORE_LIMITS.model_calls + 3))
+
+    result = _run(engine, rows)
+
+    # The cost of these calls (a cent each) never reaches the budget: the ceiling
+    # ends the run, and the model is asked once, with no tool to call, to answer.
+    assert EXPLORE_LIMITS.tool_rounds == 40
+    assert len(engine.sent) == EXPLORE_LIMITS.tool_rounds + 2
+    assert engine.answer_only == [False] * (EXPLORE_LIMITS.tool_rounds + 1) + [True]
+    messages, variables, tools = engine.sent[-1]
+    # The tools stay on the request, as on every call before it.
+    assert tools == engine.sent[0][2]
+    assert EXPLORE_LIMITS.rounds_used in variables.values()
+    assert result.outcome == OnboardingOutcome.COMPLETED
+    assert _by_kind(result)["profile"].detail == SURE["in_short"]
+    assert _skipped(result)[-1] == ("analysis_partial", PARTIAL_REASONS["tool_rounds"])
+    output = summary(engine.tracer)["output"]
+    assert (output["partial"], output["ended_by"]) == (True, "tool_rounds")
+    assert output["tool_rounds"] == EXPLORE_LIMITS.tool_rounds
+
+
+@pytest.mark.unit_tests
+def test_a_run_that_spends_its_budget_answers_from_what_it_has_marked_partial() -> None:
+    rows = _rows()
+
+    class Dear(FakeEngine):
+        def run_tools(self, *args: Any, **kwargs: Any) -> Any:
+            completion = super().run_tools(*args, **kwargs)
+            return completion.model_copy(update={"cost_usd": 0.3})
+
+    engine = Dear(rows, _profiles(10))
+
+    result = _run(engine, rows)
+
+    # 0.3 a call: the fourth call reaches the dollar and its calls are not run.
+    assert engine.answer_only == [False] * 4 + [True]
+    assert _skipped(result)[-1] == ("analysis_partial", PARTIAL_REASONS["budget"])
+    output = summary(engine.tracer)["output"]
+    assert (output["partial"], output["ended_by"], output["tool_rounds"]) == (
+        True,
+        "budget",
+        3,
+    )
+
+
+@pytest.mark.unit_tests
+def test_a_run_the_model_ends_itself_is_not_partial() -> None:
+    rows = _rows()
+    engine = FakeEngine(rows, _profiles(2))
+
+    result = _run(engine, rows)
+
+    assert engine.answer_only == [False] * 3
+    assert [s.kind for s in result.report.skipped] == []
+    output = summary(engine.tracer)["output"]
+    assert (output["partial"], output["ended_by"]) == (False, None)
+    assert (output["repeated_calls"], output["cleared_results"]) == (0, 0)
+
+
+@pytest.mark.unit_tests
+def test_a_partial_run_whose_answer_does_not_fit_could_not_run() -> None:
     rows = _rows()
     engine = FakeEngine(
         rows,
-        [[_call("agent_profile")]] * (EXPLORE_LIMITS.model_calls + 3),
+        _profiles(EXPLORE_LIMITS.model_calls + 3),
+        answer={"not": "a recommendation"},
     )
 
     result = _run(engine, rows)
 
-    assert EXPLORE_LIMITS.tool_rounds == 12
-    assert len(engine.sent) == EXPLORE_LIMITS.model_calls
-    _, variables, _ = engine.sent[-1]
-    # Past the cap a call is not run: the model is told to answer.
-    assert EXPLORE_LIMITS.rounds_used in variables.values()
-    ran = [r for r in _results(variables) if r.startswith("traces:")]
-    assert len(ran) == EXPLORE_LIMITS.tool_rounds
     assert [s.kind for s in result.report.skipped] == ["analysis_could_not_run"]
     assert result.report.findings == []
 

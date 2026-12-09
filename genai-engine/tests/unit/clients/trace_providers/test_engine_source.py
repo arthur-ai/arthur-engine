@@ -17,8 +17,8 @@ from clients.trace_providers import (
     TraceFilter,
     TraceQuery,
     TraceSourceUnsupported,
+    engine_source,
 )
-from clients.trace_providers import engine_source
 from schemas.internal_schemas import Span, TraceMetadata
 from tests.unit.clients.trace_providers.contract import (
     UNKNOWN_TRACE_ID,
@@ -142,8 +142,7 @@ class FakeSpanRepository:
         return (
             self._trace_fields_match(m, f)
             and (
-                not f.status_code
-                or any(s.status_code in f.status_code for s in spans)
+                not f.status_code or any(s.status_code in f.status_code for s in spans)
             )
             and (
                 not f.tool_name
@@ -512,9 +511,7 @@ def test_overview_is_exact_when_the_sample_covers_every_trace(
     assert overview.trace_count == 5
     assert overview.failed_trace_count == 1
     assert overview.sampled_from is None
-    assert [
-        (s.tool_name, s.calls, s.errors, s.exact) for s in overview.tool_stats
-    ] == [
+    assert [(s.tool_name, s.calls, s.errors, s.exact) for s in overview.tool_stats] == [
         ("search", 4, 1, True),
         ("lookup", 1, 0, True),
     ]
@@ -557,9 +554,7 @@ def test_overview_says_when_it_sampled(
     assert overview.trace_count == 5
     assert overview.sampled_from == 2
     # The tools were found in the newest two traces, t5 and t4, and counted over all.
-    assert [
-        (s.tool_name, s.calls, s.errors, s.exact) for s in overview.tool_stats
-    ] == [
+    assert [(s.tool_name, s.calls, s.errors, s.exact) for s in overview.tool_stats] == [
         ("search", 4, 1, True),
         ("lookup", 1, 0, True),
     ]
@@ -579,9 +574,9 @@ def test_overview_counts_errors_older_than_the_sample() -> None:
     assert overview.trace_count == 105
     assert overview.sampled_from == 100
     assert overview.failed_trace_count == 5
-    assert [
-        (s.tool_name, s.calls, s.errors, s.exact) for s in overview.tool_stats
-    ] == [("search", 105, 5, True)]
+    assert [(s.tool_name, s.calls, s.errors, s.exact) for s in overview.tool_stats] == [
+        ("search", 105, 5, True)
+    ]
 
 
 @pytest.mark.unit_tests

@@ -345,6 +345,8 @@ class FakeEngine:
         # The span a model call is recorded under; the fake records none.
         self.parent: Any = None
         self.whole_read: list[str] = []
+        # For each model call, whether it was asked to answer with no tool call.
+        self.answer_only: list[bool] = []
         self.asked: list[str] = []
         self.params: list[dict[str, Any]] = []
 
@@ -413,9 +415,12 @@ class FakeEngine:
         messages: list[OpenAIMessage],
         variables: Mapping[str, str],
         tools: list[LLMTool],
+        answer_only: bool = False,
     ) -> PromptCompletion:
         self.sent.append((list(messages), dict(variables), tools))
-        if self.replies:
+        self.answer_only.append(answer_only)
+        # Asked to answer now, it answers, whatever calls it had left to make.
+        if self.replies and not answer_only:
             return PromptCompletion(
                 content="",
                 cost_usd=0.01,
@@ -473,9 +478,7 @@ class _Run:
         rows: list[dict[str, Any]],
         engine_client: Any = None,
     ) -> None:
-        self.engine = (
-            engine_client if engine_client is not None else FakeEngine(rows)
-        )
+        self.engine = engine_client if engine_client is not None else FakeEngine(rows)
         self.tracer = RecordingTracer()
         # What `summary` reads, from the engine a test holds.
         self.engine.tracer = self.tracer

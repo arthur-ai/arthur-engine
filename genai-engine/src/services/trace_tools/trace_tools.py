@@ -214,13 +214,10 @@ class TraceToolSet(InternalToolSet):
         overview = self._ask(lambda: self.source.overview(query), "")
         capabilities = self.source.capabilities()
         if overview.trace_count == 0:
-            return (
-                "No traces in this window. "
-                + (
-                    "Try a wider time window, or none."
-                    if query.start_time or query.end_time
-                    else "This application has recorded no traces yet."
-                )
+            return "No traces in this window. " + (
+                "Try a wider time window, or none."
+                if query.start_time or query.end_time
+                else "This application has recorded no traces yet."
             )
         return "\n".join(
             [

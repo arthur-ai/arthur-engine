@@ -1016,7 +1016,13 @@ def test_model_calls_in_flight_are_capped_across_threads(
     both_in, release = threading.Barrier(2), threading.Event()
 
     class Held:
-        def run_tools(self, messages: Any, variables: Any, tools: Any) -> Any:
+        def run_tools(
+            self,
+            messages: Any,
+            variables: Any,
+            tools: Any,
+            answer_only: bool = False,
+        ) -> Any:
             with lock:
                 now[0] += 1
                 most[0] = max(most[0], now[0])

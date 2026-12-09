@@ -54,6 +54,7 @@ from arthur_common.models.llm_model_providers import (
     OpenAIMessage,
     ToolCall,
     ToolCallFunction,
+    ToolChoiceEnum,
 )
 from arthur_common.models.request_schemas import TraceQueryRequest
 from fastapi import HTTPException
@@ -88,11 +89,16 @@ from schemas.onboarding_schemas import (
 )
 from schemas.request_schemas import PromptCompletionRequest
 from schemas.response_schemas import SpanListResponse, TraceListResponse
-from services.internal_agent.internal_agent_loop import InternalAgentLoop, SendBack
+from services.internal_agent.internal_agent_loop import (
+    InternalAgentLoop,
+    LoopLimit,
+    SendBack,
+)
 from services.onboarding.analysis_explore import (
     EXPLORE_ATTEMPTS,
     EXPLORE_LIMITS,
     EXPLORE_NAME,
+    EXPLORE_PARALLEL_TOOLS,
     EXPLORE_SYSTEM_PROMPT,
     EXPLORE_USER_MESSAGE,
     STILL_OPEN,
@@ -129,6 +135,7 @@ from services.onboarding.report import (
 from services.onboarding.result import (
     COULD_NOT_RUN_REASON,
     NEEDS_MODEL_REASON,
+    PARTIAL_REASONS,
     PLAN_LINE,
     Policy,
     PolicyRule,
@@ -323,6 +330,7 @@ class AnalysisEngine(Protocol):
         messages: list[OpenAIMessage],
         variables: Mapping[str, str],
         tools: list[LLMTool],
+        answer_only: bool = False,
     ) -> PromptCompletion: ...
 
 
@@ -363,13 +371,20 @@ class Calls:
         variables: Mapping[str, str],
         messages: list[OpenAIMessage],
         tools: list[LLMTool],
+        answer_only: bool = False,
     ) -> PromptCompletion:
-        """Run one model call of the tool loop named `prompt`."""
+        """Run one model call of the tool loop named `prompt`; with `answer_only`, one
+        that may call none of `tools`."""
         for attempt in range(self.attempts):
             self.check()
             try:
                 with _MODEL_CALLS:
-                    completion = self.engine.run_tools(messages, variables, tools)
+                    completion = self.engine.run_tools(
+                        messages,
+                        variables,
+                        tools,
+                        answer_only=answer_only,
+                    )
             except PromptRejected as e:
                 raise CallFailed(f"{prompt} refused ({e})") from None
             except Exception as e:
@@ -597,7 +612,7 @@ class OnboardingAnalysis:
         aliases = [p.alias for p in policies]
         try:
             progress.say("Working out what your agent does.")
-            understanding, checked, rules, declared = self._explore(
+            understanding, checked, rules, declared, ended_by = self._explore(
                 read,
                 calls,
                 progress,
@@ -609,12 +624,21 @@ class OnboardingAnalysis:
         except CallFailed as e:
             self.logger.warning(f"The analysis could not finish ({e}).")
             return [], could_not_run, declared
+        skipped = [
+            SkippedInsight(kind=key, reason="analysis_could_not_run")
+            for key in checked.missing
+        ]
+        if ended_by is not None:
+            # A limit ended the run: the recommendations are what it had by then.
+            skipped.append(
+                SkippedInsight(
+                    kind="analysis_partial",
+                    reason=PARTIAL_REASONS[ended_by.value],
+                ),
+            )
         return (
             self._findings(read, understanding, checked, rules),
-            [
-                SkippedInsight(kind=key, reason="analysis_could_not_run")
-                for key in checked.missing
-            ],
+            skipped,
             declared,
         )
 
@@ -666,10 +690,17 @@ class OnboardingAnalysis:
         aliases: list[str],
         window: AnalysisWindow,
         widened: bool,
-    ) -> tuple[dict[str, Any], Any, list[dict[str, Any]], OutlineDeclared]:
+    ) -> tuple[
+        dict[str, Any],
+        Any,
+        list[dict[str, Any]],
+        OutlineDeclared,
+        Optional[LoopLimit],
+    ]:
         """What the agent does and the checked recommendation, from one model that
         reads the traces with the trace and catalog tools, recorded under the run's
-        AGENT span: an LLM span per model call and a TOOL span per tool call.
+        AGENT span: an LLM span per model call and a TOOL span per tool call. Last,
+        the limit that ended the run, when one did: the answer is then partial.
 
         The first message holds nothing read from a trace. The checks already in
         place are the task's rules and the guardrail and guard steps the light read
@@ -755,6 +786,15 @@ class OnboardingAnalysis:
             tracer=self.tracer,
             parent=self._root,
             on_round=looking,
+            answer_now=lambda sent, filled: calls.run(
+                EXPLORE_NAME,
+                filled,
+                sent,
+                definitions,
+                answer_only=True,
+            ),
+            # The trace source opens a database session per read (`trace_source`).
+            parallel_tools=EXPLORE_PARALLEL_TOOLS,
         )
         with progress.waiting():
             before = calls.counts()
@@ -765,6 +805,10 @@ class OnboardingAnalysis:
             step["traces_opened"] = len(tools.read_trace_ids)
             step["sent_back"] = outcome.sent_back
             step["ended_on_failed_call"] = outcome.ended_on_failure
+            step["partial"] = outcome.partial
+            step["ended_by"] = outcome.ended_by.value if outcome.ended_by else None
+            step["repeated_calls"] = outcome.repeated_calls
+            step["cleared_results"] = outcome.cleared_results
             if outcome.answer is None:
                 raise CallFailed(
                     f"{EXPLORE_NAME} gave no answer in {outcome.model_calls} model calls",
@@ -776,7 +820,7 @@ class OnboardingAnalysis:
         whole = list(tools.read_traces.values())
         read.add_model_calls(whole)
         read.add_read_lookups(whole)
-        return understanding, checked, rules, read_declared(whole)
+        return understanding, checked, rules, read_declared(whole), outcome.ended_by
 
 
 def _policies_text(policies: list[Any]) -> str:
@@ -985,11 +1029,13 @@ class InProcessEngine:
         messages: list[OpenAIMessage],
         variables: Mapping[str, str],
         tools: list[LLMTool],
+        answer_only: bool = False,
     ) -> PromptCompletion:
         """Run one model call of the tool loop: `messages` (templates) with `tools`,
         on the model of the saved recommendation prompt, recorded as an LLM span holding everything
         sent. The request carries a cache breakpoint on its last message, which the
-        next call of the loop reads back."""
+        next call of the loop reads back. With `answer_only` the model may call none
+        of the tools: they stay on the request, so the cache of them still holds."""
         try:
             saved, llm_client, _ = self.prompts.runnable_prompt(
                 ARTHUR_SYSTEM_TASK_ID,
@@ -1008,7 +1054,10 @@ class InProcessEngine:
                 # forced tool call would keep the model from calling these tools.
                 # The answer's shape is asked for in the prompt and checked here.
                 "config": (saved.config or LLMConfigSettings()).model_copy(
-                    update={"response_format": None},
+                    update={
+                        "response_format": None,
+                        **({"tool_choice": ToolChoiceEnum.NONE} if answer_only else {}),
+                    },
                 ),
             },
         )
