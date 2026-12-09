@@ -51,7 +51,7 @@ dependencies = [
   "snowflake-sqlalchemy==2.1.0",
   "databricks-sqlalchemy>=2.0,<3",
   "databricks-sdk>=0.84.0,<1",
-  "arthur-client==1.4.3163",
+  "arthur-client==1.4.3164",
 ]
 
 [dependency-groups]
@@ -70,7 +70,7 @@ linters = [
   "mypy>=2.3,<3",
   "isort>=9,<10",
   "autoflake>=2.3.1,<3",
-  "black==26.10.1",
+  "black==26.12.0",
 ]
 
 [tool.uv]
