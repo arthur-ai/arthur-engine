@@ -280,10 +280,11 @@ def test_a_warning_line_is_logged_as_a_warning(
 def test_the_request_carries_the_spec_and_a_session_per_run(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("ONBOARDING_PROMPT_VERSIONS", "onboarding_understand=3")
+    monkeypatch.setenv("ONBOARDING_PROMPT_VERSIONS", "onboarding_recommendation=3")
     run = _Run()
 
     run(
+        # Sent by the Platform, and not passed on: the engine decides nothing by them.
         min_traces=5,
         sample_size=200,
         policies=POLICIES,
@@ -296,14 +297,11 @@ def test_the_request_carries_the_spec_and_a_session_per_run(
     assert task_id == TASK_ID
     assert body == {
         "session_id": "onboarding_analysis:job-1:run-1",
-        "connector_id": "connector-1",
-        "sample_size": 200,
         "start_timestamp": "2026-11-10T00:00:00Z",
         "end_timestamp": None,
-        "min_traces": 5,
         "policies": [{**POLICIES[0], "description": None}],
         "eval_paths": ["attributes.input.value"],
-        "prompt_versions": {"onboarding_understand": "3"},
+        "prompt_versions": {"onboarding_recommendation": "3"},
     }
     # A retried run is a trace of its own in the engine.
     assert retry["session_id"] == "onboarding_analysis:job-1:run-2"
@@ -402,8 +400,8 @@ def test_without_a_genai_engine_the_analysis_fails() -> None:
 
 def test_a_malformed_spec_uploads_a_failed_result_and_fails() -> None:
     run = _Run()
-    # No connector_id, and min_traces not a number: the spec as the Platform sent it.
-    raw_spec = {"address": {"task_id": TASK_ID}, "min_traces": "ten"}
+    # A window start that is not a time: the spec as the Platform sent it.
+    raw_spec = {"address": {"task_id": TASK_ID}, "start_timestamp": "last week"}
 
     with pytest.raises(ValidationError):
         run.executor.execute(run.job_id, "run-1", raw_spec)
@@ -528,7 +526,6 @@ def test_a_failed_upload_after_a_failure_reaches_the_job_log() -> None:
 def test_a_window_start_without_an_offset_is_read_as_utc() -> None:
     spec = OnboardingAnalysisJobSpec.model_validate(
         {
-            "connector_id": "connector-1",
             "address": {"task_id": TASK_ID},
             "start_timestamp": "2026-11-10T00:00:00",
         },
@@ -540,22 +537,40 @@ def test_a_window_start_without_an_offset_is_read_as_utc() -> None:
     assert end - start == timedelta(days=7, hours=12)
 
 
-def test_a_spec_that_still_sends_max_root_spans_is_read_without_it() -> None:
-    # Nothing bounded the read by it, so the spec no longer declares it, and a Platform
-    # that still sends it is not refused.
-    spec = OnboardingAnalysisJobSpec.model_validate(
+@pytest.mark.parametrize(
+    "sent",
+    [
+        {},
         {
             "connector_id": "connector-1",
-            "address": {"task_id": TASK_ID},
+            "min_traces": 10,
+            "sample_size": 500,
+            "sample": "spread",
+            "max_spans": 10_000,
             "max_root_spans": 100_000,
         },
+        # Ignored, so not checked either: a value the Platform changes fails nothing.
+        {"connector_id": None, "min_traces": "ten", "sample": "oldest"},
+    ],
+)
+def test_the_fields_the_platform_still_sends_are_read_without_them(
+    sent: dict[str, Any],
+) -> None:
+    spec = OnboardingAnalysisJobSpec.model_validate(
+        {"address": {"task_id": TASK_ID}, **sent},
     )
 
-    assert "max_root_spans" not in spec.model_dump()
+    assert set(spec.model_dump()) == {
+        "address",
+        "start_timestamp",
+        "end_timestamp",
+        "policies",
+        "eval_paths",
+    }
 
 
 def test_the_spec_parses_with_and_without_policies() -> None:
-    base = {"connector_id": "c", "address": {"task_id": TASK_ID}}
+    base = {"address": {"task_id": TASK_ID}}
 
     assert OnboardingAnalysisJobSpec.model_validate(base).policies == []
     spec = OnboardingAnalysisJobSpec.model_validate({**base, "policies": POLICIES})

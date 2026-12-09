@@ -53,8 +53,8 @@ DEQUEUE_DECLARES_DISCOVERY_SOURCE_TEST = (
     "discovery_source_test" in JobDequeueParameters.model_fields
 )
 
-# The wire value of the ONBOARDING_ANALYSIS job kind, compared by value: no published
-# client has the member yet.
+# The wire value of the ONBOARDING_ANALYSIS job kind, compared by value so that a client
+# older than the member still loads.
 ONBOARDING_ANALYSIS_JOB_KIND = "onboarding_analysis"
 
 # The Platform's result route for the job, as the generator names it: the "Onboarding

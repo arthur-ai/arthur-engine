@@ -454,7 +454,7 @@ class JobExecutor:
                             self.discovery_sources_client,
                             self.logger,
                         ).execute(job, job_run.id, job.job_spec.actual_instance)
-                    # Matched by value: no published client has the member yet.
+                    # Matched by value: a client older than the member still loads.
                     case kind if kind == ONBOARDING_ANALYSIS_JOB_KIND:
                         if not ONBOARDING_ANALYSIS_SUPPORTED:
                             raise NotImplementedError(

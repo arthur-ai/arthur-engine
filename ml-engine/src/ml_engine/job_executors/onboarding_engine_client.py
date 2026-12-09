@@ -1,9 +1,9 @@
 """The GenAI Engine as the onboarding analysis uses it: one call to its onboarding
 analysis route, whose answer is a stream of server-sent events.
 
-The engine reads the task's traces and runs the saved onboarding prompts itself; it
-streams a `progress` event per line the wizard shows, a `heartbeat` while a step runs
-long, then one `result` or one `error`. See the GenAI Engine's
+The engine reads the task's traces and runs the analysis's model itself; it streams a
+`progress` event per line the wizard shows, a `heartbeat` while a step runs long, then
+one `result` or one `error`. See the GenAI Engine's
 `services/onboarding/analysis_service.py`.
 """
 
@@ -16,7 +16,9 @@ from pydantic import BaseModel
 ANALYSIS_PATH = "/api/v1/tasks/{task_id}/onboarding/analysis"
 # Which version of a system-task prompt runs, when not `production`: comma-separated
 # `prompt_name=version` pairs, the version a number or a tag, so a candidate version can
-# be tried on one engine without tagging it production. Empty by default.
+# be tried on one engine without tagging it production. Empty by default. The analysis
+# reads only `onboarding_recommendation`: its agent runs on that prompt's saved model
+# and config.
 PROMPT_VERSIONS_ENV = "ONBOARDING_PROMPT_VERSIONS"
 CONNECT_TIMEOUT_SECONDS = 30
 # The longest the stream may go without a byte. The engine says something at least

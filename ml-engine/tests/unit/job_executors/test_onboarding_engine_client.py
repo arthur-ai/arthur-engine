@@ -21,7 +21,7 @@ TASK_ID = "task-1"
 
 class _Body(BaseModel):
     session_id: str
-    min_traces: int
+    eval_paths: list[str]
 
 
 def test_the_client_posts_the_body_with_its_key_and_reads_the_events_in_order(
@@ -40,14 +40,14 @@ def test_the_client_posts_the_body_with_its_key_and_reads_the_events_in_order(
         ANALYSIS_PATH.format(task_id=TASK_ID),
         method="POST",
         headers={"Authorization": "Bearer engine-key"},
-        json={"session_id": "onboarding_analysis:job:run", "min_traces": 10},
+        json={"session_id": "onboarding_analysis:job:run", "eval_paths": ["a"]},
     ).respond_with_data(stream.encode(), content_type="text/event-stream")
     client = HttpEngineClient(httpserver.url_for("/"), "engine-key")
 
     events = list(
         client.analyse(
             TASK_ID,
-            _Body(session_id="onboarding_analysis:job:run", min_traces=10),
+            _Body(session_id="onboarding_analysis:job:run", eval_paths=["a"]),
         )
     )
 
@@ -65,7 +65,7 @@ def test_a_refused_call_raises(httpserver: Any) -> None:
     client = HttpEngineClient(httpserver.url_for("/"), "engine-key")
 
     with pytest.raises(requests.HTTPError):
-        list(client.analyse(TASK_ID, _Body(session_id="s", min_traces=1)))
+        list(client.analyse(TASK_ID, _Body(session_id="s", eval_paths=[])))
 
 
 def test_an_event_cut_off_before_its_blank_line_is_not_an_event() -> None:
@@ -95,10 +95,10 @@ def test_prompt_versions_are_read_from_the_environment(
 ) -> None:
     monkeypatch.setenv(
         "ONBOARDING_PROMPT_VERSIONS",
-        " onboarding_understand=3 , onboarding_recommendation=candidate,broken",
+        " onboarding_recommendation=3 , a_candidate_prompt=candidate,broken",
     )
 
     assert prompt_versions() == {
-        "onboarding_understand": "3",
-        "onboarding_recommendation": "candidate",
+        "onboarding_recommendation": "3",
+        "a_candidate_prompt": "candidate",
     }

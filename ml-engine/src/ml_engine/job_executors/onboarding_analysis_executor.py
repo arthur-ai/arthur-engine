@@ -3,8 +3,8 @@
 The job runs before the application exists, so it loads no model and computes, uploads
 or queues no metrics. The analysis itself runs in the GenAI Engine that holds the
 agent's traces (`POST /api/v1/tasks/{task_id}/onboarding/analysis`): it reads the
-traces in-process, runs the three saved onboarding prompts on the engine's default
-model, and streams its progress lines, heartbeats and one result. This job:
+traces in-process, one tool-using model decides what more to read and recommends, and
+it streams its progress lines, heartbeats and one result. This job:
 
 1. Validates the spec and asks the engine for the analysis (`HttpEngineClient`).
 2. Logs each progress line and heartbeat the engine streams, as it comes: the job's
@@ -18,10 +18,12 @@ uploaded and the job fails. The run is not retried here.
 FETCH_RAW_DATA_ENABLED does not stop the analysis: the traces are read and analysed in
 the engine, and only the result, which carries no trace content, goes to the Platform.
 
-The job spec is modelled here, because the pinned arthur-client predates the kind. The
-upload goes through `OnboardingResultUploader`; its Platform implementation looks the
-result route up in the installed client when it runs, so this module still loads under a
-client without it, and the engine declares the kind on dequeue only when it is there.
+The job spec and the result are modelled here, not taken from arthur-client: the
+client's models lack fields the analysis sends (`eval_paths`, the report's `spans` and
+`lookup_tools`). The upload goes through `OnboardingResultUploader`; its Platform
+implementation looks the result route up in the installed client when it runs, so this
+module still loads under a client without it, and the engine declares the kind on
+dequeue only when it is there.
 """
 
 import logging
@@ -94,22 +96,15 @@ class OnboardingPolicy(BaseModel):
 
 
 class OnboardingAnalysisJobSpec(BaseModel):
-    """The ONBOARDING_ANALYSIS job spec, until arthur-client publishes its own.
+    """The ONBOARDING_ANALYSIS job spec, as far as the analysis reads it."""
 
-    The traces are read from the GenAI Engine's trace addresses, not through the
-    connector: `connector_id`, `sample_size`, `sample` and `max_spans` are still taken,
-    since the Platform sends them, but nothing reads them but the job's own trace,
-    which records the connector and the sample size asked for.
-    """
+    # The Platform still sends `connector_id`, `min_traces`, `sample_size`, `sample`
+    # and `max_spans`; the engine's agent decides what to read, so they are ignored.
+    model_config = ConfigDict(extra="ignore")
 
-    connector_id: str
     address: OnboardingAddress
     start_timestamp: datetime | None = None
     end_timestamp: datetime | None = None
-    min_traces: int = Field(default=10, ge=1)
-    sample_size: int = Field(default=500, ge=1)
-    sample: Literal["spread", "newest"] = "spread"
-    max_spans: int = Field(default=10_000, ge=1)
     policies: list[OnboardingPolicy] = Field(default_factory=list)
     # The attribute paths the Platform's eval catalog reads. The analysis counts, per
     # span it reports, how many traces carry each; empty from a Platform that does not
@@ -133,20 +128,17 @@ class OnboardingAnalysisJobSpec(BaseModel):
 
 class OnboardingAnalysisRequest(BaseModel):
     """The body of the GenAI Engine's onboarding analysis route: the spec's window,
-    minimum, policies and eval paths, and what the engine's trace of the run records.
+    policies and eval paths, and the session the engine's trace of the run records.
     """
 
     # Names the run in the engine's trace: one per run of the job, so a retried run is
     # a trace of its own.
     session_id: str
-    connector_id: str
-    sample_size: int
     start_timestamp: datetime | None = None
     end_timestamp: datetime | None = None
-    min_traces: int
     policies: list[OnboardingPolicy] = Field(default_factory=list)
     eval_paths: list[str] = Field(default_factory=list)
-    # The version or tag of a saved prompt to run, by name, when not `production`.
+    # The version or tag of a saved system-task prompt, by name, when not `production`.
     prompt_versions: dict[str, str] = Field(default_factory=dict)
 
 
@@ -346,8 +338,8 @@ class PlatformOnboardingResultUploader:
     attempt is a no-op there and a different one is a 409, so a retried call is safe.
 
     The route and its body model are looked up in the installed client when the upload
-    runs, not imported: the pinned client predates them, and this module is imported at
-    engine start whatever the client.
+    runs, not imported: this module is imported at engine start whatever the client,
+    and a client older than the route must still load it.
     """
 
     def __init__(self, api_client: ApiClient) -> None:
@@ -366,8 +358,8 @@ class PlatformOnboardingResultUploader:
                 "This engine's arthur-client has no onboarding result route; "
                 "the onboarding analysis result cannot be uploaded.",
             )
-        # The client's model is built from the same JSON the Platform receives, so a
-        # field the Platform does not declare fails here, before anything is sent.
+        # The client's model keeps only the fields it declares: a report field newer
+        # than the installed client is left out of what is sent, without an error.
         try:
             body = body_model.from_dict(result.model_dump(mode="json"))
         except Exception as e:
@@ -482,11 +474,8 @@ class OnboardingAnalysisExecutor:
             raise OnboardingEngineMissing()
         request = OnboardingAnalysisRequest(
             session_id=f"onboarding_analysis:{job_id}:{job_run_id}",
-            connector_id=spec.connector_id,
-            sample_size=spec.sample_size,
             start_timestamp=spec.start_timestamp,
             end_timestamp=spec.end_timestamp,
-            min_traces=spec.min_traces,
             policies=spec.policies,
             eval_paths=spec.eval_paths,
             prompt_versions=prompt_versions(),
