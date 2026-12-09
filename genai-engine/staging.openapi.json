@@ -27989,13 +27989,6 @@
                         "title": "End Timestamp",
                         "description": "The window's end; now when not given."
                     },
-                    "min_traces": {
-                        "type": "integer",
-                        "minimum": 1.0,
-                        "title": "Min Traces",
-                        "description": "Below this many traces the analysis ends insufficient_traces without calling a model.",
-                        "default": 10
-                    },
                     "policies": {
                         "items": {
                             "$ref": "#/components/schemas/OnboardingPolicy"
@@ -28010,30 +28003,6 @@
                         "type": "array",
                         "title": "Eval Paths"
                     },
-                    "connector_id": {
-                        "anyOf": [
-                            {
-                                "type": "string"
-                            },
-                            {
-                                "type": "null"
-                            }
-                        ],
-                        "title": "Connector Id",
-                        "description": "Recorded on the analysis's trace only."
-                    },
-                    "sample_size": {
-                        "anyOf": [
-                            {
-                                "type": "integer"
-                            },
-                            {
-                                "type": "null"
-                            }
-                        ],
-                        "title": "Sample Size",
-                        "description": "Recorded on the analysis's trace only."
-                    },
                     "prompt_versions": {
                         "additionalProperties": {
                             "type": "string"
@@ -28041,18 +28010,6 @@
                         "type": "object",
                         "title": "Prompt Versions",
                         "description": "The version or tag of a system-task prompt to run, by prompt name, instead of `production`."
-                    },
-                    "conversation": {
-                        "type": "boolean",
-                        "title": "Conversation",
-                        "description": "Run the model steps as turns of one conversation instead of three separate prompts: the model that recommends has read the traces.",
-                        "default": false
-                    },
-                    "explore": {
-                        "type": "boolean",
-                        "title": "Explore",
-                        "description": "Run the analysis as one agent: a model that reads further into the traces with tools when a check turns on something it has not seen, and answers once. False runs the saved prompts one after another.",
-                        "default": true
                     }
                 },
                 "type": "object",
