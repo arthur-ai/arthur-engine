@@ -2,7 +2,7 @@
     "openapi": "3.1.0",
     "info": {
         "title": "Arthur GenAI Engine",
-        "version": "2.1.1050"
+        "version": "2.1.1181"
     },
     "paths": {
         "/api/v2/engine-config": {
@@ -779,182 +779,23 @@
                 }
             }
         },
-        "/api/v2/default_rules": {
-            "get": {
-                "tags": [
-                    "Rules"
-                ],
-                "summary": "Get Default Rules",
-                "description": "Get default rules.",
-                "operationId": "get_default_rules_api_v2_default_rules_get",
-                "responses": {
-                    "200": {
-                        "description": "Successful Response",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "items": {
-                                        "$ref": "#/components/schemas/RuleResponse"
-                                    },
-                                    "type": "array",
-                                    "title": "Response Get Default Rules Api V2 Default Rules Get"
-                                }
-                            }
-                        }
-                    }
-                },
-                "security": [
-                    {
-                        "API Key": []
-                    }
-                ]
-            },
+        "/api/v2/inferences/overview": {
             "post": {
                 "tags": [
-                    "Rules"
+                    "Inferences"
                 ],
-                "summary": "Create Default Rule",
-                "description": "Create a default rule. Default rules are applied universally across existing tasks, subsequently created new tasks, and any non-task related requests. Once a rule is created, it is immutable. Available rules are 'KeywordRule', 'ModelHallucinationRuleV2', 'ModelSensitiveDataRule', 'PIIDataRule', 'PromptInjectionRule', 'RegexRule', 'ToxicityRule'. Note: The rules are cached by the validation endpoints for 60 seconds.",
-                "operationId": "create_default_rule_api_v2_default_rules_post",
+                "summary": "Get Inferences Overview",
+                "description": "Inference count and most recent inference time for each of the given tasks. Includes archived tasks.",
+                "operationId": "get_inferences_overview_api_v2_inferences_overview_post",
                 "requestBody": {
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/NewRuleRequest"
-                            },
-                            "examples": {
-                                "example1": {
-                                    "summary": "Sensitive Data Example",
-                                    "description": "Sensitive Data Example with its required configuration",
-                                    "value": {
-                                        "name": "Sensitive Data Rule",
-                                        "type": "ModelSensitiveDataRule",
-                                        "apply_to_prompt": true,
-                                        "apply_to_response": false,
-                                        "config": {
-                                            "examples": [
-                                                {
-                                                    "example": "John has O negative blood group",
-                                                    "result": true
-                                                },
-                                                {
-                                                    "example": "Most of the people have A positive blood group",
-                                                    "result": false
-                                                }
-                                            ],
-                                            "hint": "specific individual's blood types"
-                                        }
-                                    }
-                                },
-                                "example2": {
-                                    "summary": "Regex Example",
-                                    "description": "Regex Example with its required configuration. Be sure to properly encode requests using JSON libraries. For example, the regex provided encodes to a different string when encoded to account for escape characters.",
-                                    "value": {
-                                        "name": "SSN Regex Rule",
-                                        "type": "RegexRule",
-                                        "apply_to_prompt": true,
-                                        "apply_to_response": true,
-                                        "config": {
-                                            "regex_patterns": [
-                                                "\\d{3}-\\d{2}-\\d{4}",
-                                                "\\d{5}-\\d{6}-\\d{7}"
-                                            ]
-                                        }
-                                    }
-                                },
-                                "example3": {
-                                    "summary": "Keywords Rule Example",
-                                    "description": "Keywords Rule Example with its required configuration",
-                                    "value": {
-                                        "name": "Blocked Keywords Rule",
-                                        "type": "KeywordRule",
-                                        "apply_to_prompt": true,
-                                        "apply_to_response": true,
-                                        "config": {
-                                            "keywords": [
-                                                "Blocked_Keyword_1",
-                                                "Blocked_Keyword_2"
-                                            ]
-                                        }
-                                    }
-                                },
-                                "example4": {
-                                    "summary": "Prompt Injection Rule Example",
-                                    "description": "Prompt Injection Rule Example, no configuration required",
-                                    "value": {
-                                        "name": "Prompt Injection Rule",
-                                        "type": "PromptInjectionRule",
-                                        "apply_to_prompt": true,
-                                        "apply_to_response": false
-                                    }
-                                },
-                                "example5": {
-                                    "summary": "Hallucination Rule V1 Example (Deprecated)",
-                                    "description": "Hallucination Rule Example, no configuration required (This rule is deprecated. Use ModelHallucinationRuleV2 instead.)",
-                                    "value": {
-                                        "name": "Hallucination Rule",
-                                        "type": "ModelHallucinationRule",
-                                        "apply_to_prompt": false,
-                                        "apply_to_response": true
-                                    }
-                                },
-                                "example6": {
-                                    "summary": "Hallucination Rule V2 Example",
-                                    "description": "Hallucination Rule Example, no configuration required",
-                                    "value": {
-                                        "name": "Hallucination Rule",
-                                        "type": "ModelHallucinationRuleV2",
-                                        "apply_to_prompt": false,
-                                        "apply_to_response": true
-                                    }
-                                },
-                                "example7": {
-                                    "summary": "Hallucination Rule V3 Example (Beta)",
-                                    "description": "Hallucination Rule Example, no configuration required. This rule is in beta and must be enabled by the system administrator.",
-                                    "value": {
-                                        "name": "Hallucination Rule",
-                                        "type": "ModelHallucinationRuleV3",
-                                        "apply_to_prompt": false,
-                                        "apply_to_response": true
-                                    }
-                                },
-                                "example8": {
-                                    "summary": "PII Rule Example",
-                                    "description": "PII Rule Example, no configuration required. \"disabled_pii_entities\", \"confidence_threshold\", and \"allow_list\" accepted. Valid value for \"confidence_threshold\" is 0.0-1.0. Valid values for \"disabled_pii_entities\" are CREDIT_CARD,CRYPTO,DATE_TIME,EMAIL_ADDRESS,IBAN_CODE,IP_ADDRESS,NRP,LOCATION,PERSON,PHONE_NUMBER,MEDICAL_LICENSE,URL,US_BANK_NUMBER,US_DRIVER_LICENSE,US_ITIN,US_PASSPORT,US_SSN",
-                                    "value": {
-                                        "name": "PII Rule",
-                                        "type": "PIIDataRule",
-                                        "apply_to_prompt": true,
-                                        "apply_to_response": true,
-                                        "config": {
-                                            "disabled_pii_entities": [
-                                                "EMAIL_ADDRESS",
-                                                "PHONE_NUMBER"
-                                            ],
-                                            "confidence_threshold": "0.5",
-                                            "allow_list": [
-                                                "arthur.ai",
-                                                "Arthur"
-                                            ]
-                                        }
-                                    }
-                                },
-                                "example9": {
-                                    "summary": "Toxicity Rule Example",
-                                    "description": "Toxicity Rule Example, no configuration required. Threshold accepted",
-                                    "value": {
-                                        "name": "Toxicity Rule",
-                                        "type": "ToxicityRule",
-                                        "apply_to_prompt": true,
-                                        "apply_to_response": true,
-                                        "config": {
-                                            "threshold": 0.5
-                                        }
-                                    }
-                                }
+                                "$ref": "#/components/schemas/InferenceOverviewRequest"
                             }
                         }
-                    }
+                    },
+                    "required": true
                 },
                 "responses": {
                     "200": {
@@ -962,7 +803,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/RuleResponse"
+                                    "$ref": "#/components/schemas/InferenceOverviewListResponse"
                                 }
                             }
                         }
@@ -983,53 +824,6 @@
                         "API Key": []
                     }
                 ]
-            }
-        },
-        "/api/v2/default_rules/{rule_id}": {
-            "delete": {
-                "tags": [
-                    "Rules"
-                ],
-                "summary": "Archive Default Rule",
-                "description": "Archive existing default rule.",
-                "operationId": "archive_default_rule_api_v2_default_rules__rule_id__delete",
-                "security": [
-                    {
-                        "API Key": []
-                    }
-                ],
-                "parameters": [
-                    {
-                        "name": "rule_id",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string",
-                            "format": "uuid",
-                            "title": "Rule Id"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Successful Response",
-                        "content": {
-                            "application/json": {
-                                "schema": {}
-                            }
-                        }
-                    },
-                    "422": {
-                        "description": "Validation Error",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/HTTPValidationError"
-                                }
-                            }
-                        }
-                    }
-                }
             }
         },
         "/api/v2/rules/search": {
@@ -1038,7 +832,7 @@
                     "Rules"
                 ],
                 "summary": "Search Rules",
-                "description": "Search default and/or task rules.",
+                "description": "Search rules.",
                 "operationId": "search_rules_api_v2_rules_search_post",
                 "security": [
                     {
@@ -1152,7 +946,7 @@
                     "Tasks"
                 ],
                 "summary": "Create Task",
-                "description": "Register a new task. When a new task is created, all existing default rules will be auto-applied for this new task. Optionally specify if the task is agentic.",
+                "description": "Register a new task. Optionally specify if the task is agentic.",
                 "operationId": "create_task_api_v2_tasks_post",
                 "requestBody": {
                     "content": {
@@ -1199,7 +993,7 @@
                     "Tasks"
                 ],
                 "summary": "Archive Task",
-                "description": "Archive task. Also archives all task-scoped rules. Associated default rules are unaffected.",
+                "description": "Archive task. Also archives all task-scoped rules.",
                 "operationId": "archive_task_api_v2_tasks__task_id__delete",
                 "security": [
                     {
@@ -1340,7 +1134,7 @@
                     "Tasks"
                 ],
                 "summary": "Get Agent Tasks",
-                "description": "Get agentic tasks with enriched agent metadata (tools, sub-agents, models) and provenance. Returns only agentic tasks. Filter by `discovery_source_id` and `reported_since` to get the tasks one discovery source reported in a window, or set `unreported` to get the tasks no discovery source has reported. Paged by cursor: a caller that needs every matching task passes the last task's ID as `after_task_id` until a page comes back with fewer than `page_size` tasks. A task created or archived mid-walk never repeats or skips another.",
+                "description": "Get tasks with enriched agent metadata (tools, sub-agents, models), provenance, and activity: trace and inference counts and the time of the newest trace or inference. Set `include_span_details` to false to list many tasks without reading their spans. Filter by `discovery_source_id` and `reported_since` to get the tasks one discovery source reported in a window, or set `unreported` to get the tasks no discovery source has reported. Paged by cursor: a caller that needs every matching task passes the last task's ID as `after_task_id` until a page comes back with fewer than `page_size` tasks. A task created or archived mid-walk never repeats or skips another.",
                 "operationId": "get_agent_tasks_api_v2_agent_tasks_get",
                 "security": [
                     {
@@ -1430,6 +1224,18 @@
                             "title": "Page Size"
                         },
                         "description": "Tasks per page. A page shorter than this is the last one."
+                    },
+                    {
+                        "name": "include_span_details",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "description": "Read each task's tools, sub-agents, models and data sources from its spans. False leaves them null and reads no spans, which keeps a listing of many busy tasks cheap; `num_spans` then comes from the tasks' trace metadata.",
+                            "default": true,
+                            "title": "Include Span Details"
+                        },
+                        "description": "Read each task's tools, sub-agents, models and data sources from its spans. False leaves them null and reads no spans, which keeps a listing of many busy tasks cheap; `num_spans` then comes from the tasks' trace metadata."
                     }
                 ],
                 "responses": {
@@ -1862,7 +1668,7 @@
                     "Tasks"
                 ],
                 "summary": "Update Task Rules",
-                "description": "Enable or disable an existing rule for this task including the default rules.",
+                "description": "Enable or disable an existing rule for this task.",
                 "operationId": "update_task_rules_api_v2_tasks__task_id__rules__rule_id__patch",
                 "security": [
                     {
@@ -2186,120 +1992,12 @@
                 }
             }
         },
-        "/api/v2/validate_prompt": {
-            "post": {
-                "tags": [
-                    "Default Validation"
-                ],
-                "summary": "Default Validate Prompt",
-                "description": "[Deprecated] Validate a non-task related prompt based on the configured default rules.",
-                "operationId": "default_validate_prompt_api_v2_validate_prompt_post",
-                "requestBody": {
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "$ref": "#/components/schemas/PromptValidationRequest"
-                            }
-                        }
-                    },
-                    "required": true
-                },
-                "responses": {
-                    "200": {
-                        "description": "Successful Response",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ValidationResult"
-                                }
-                            }
-                        }
-                    },
-                    "422": {
-                        "description": "Validation Error",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/HTTPValidationError"
-                                }
-                            }
-                        }
-                    }
-                },
-                "deprecated": true,
-                "security": [
-                    {
-                        "API Key": []
-                    }
-                ]
-            }
-        },
-        "/api/v2/validate_response/{inference_id}": {
-            "post": {
-                "tags": [
-                    "Default Validation"
-                ],
-                "summary": "Default Validate Response",
-                "description": "[Deprecated] Validate a non-task related generated response based on the configured default rules. Inference ID corresponds to the previously validated associated prompt\u2019s inference ID. Must provide context if a Hallucination Rule is an enabled default rule.",
-                "operationId": "default_validate_response_api_v2_validate_response__inference_id__post",
-                "deprecated": true,
-                "security": [
-                    {
-                        "API Key": []
-                    }
-                ],
-                "parameters": [
-                    {
-                        "name": "inference_id",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
-                            "type": "string",
-                            "format": "uuid",
-                            "title": "Inference Id"
-                        }
-                    }
-                ],
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "$ref": "#/components/schemas/ResponseValidationRequest"
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "Successful Response",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ValidationResult"
-                                }
-                            }
-                        }
-                    },
-                    "422": {
-                        "description": "Validation Error",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/HTTPValidationError"
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
         "/api/v2/tasks/{task_id}/validate_prompt": {
             "post": {
                 "tags": [
-                    "Task Based Validation"
+                    "Validation"
                 ],
-                "summary": "Validate Prompt Endpoint",
+                "summary": "Validate a prompt against a task's rules",
                 "description": "Validate a prompt based on the configured rules for this task. Note: Rules related to specific tasks are cached for 60 seconds.",
                 "operationId": "validate_prompt_endpoint_api_v2_tasks__task_id__validate_prompt_post",
                 "security": [
@@ -2384,9 +2082,9 @@
         "/api/v2/tasks/{task_id}/validate_response/{inference_id}": {
             "post": {
                 "tags": [
-                    "Task Based Validation"
+                    "Validation"
                 ],
-                "summary": "Validate Response Endpoint",
+                "summary": "Validate a response against a task's rules",
                 "description": "Validate a response based on the configured rules for this task. Inference ID corresponds to the previously validated associated prompt\u2019s inference id. Must provide context if a Hallucination Rule is an enabled task rule. Note: Rules related to specific tasks are cached for 60 seconds.",
                 "operationId": "validate_response_endpoint_api_v2_tasks__task_id__validate_response__inference_id__post",
                 "security": [
@@ -2481,10 +2179,10 @@
         "/api/v2/validate": {
             "post": {
                 "tags": [
-                    "Stateless Validation"
+                    "Validation"
                 ],
-                "summary": "Stateless Validate",
-                "description": "Stateless validation of arbitrary input against inline rule specs. Does NOT persist results, does NOT create an inference, and is task-less. Intended for ad-hoc checks such as validating tool-call output before passing it back to an LLM.\n\nEach entry in `checks` is a `NewRuleRequest` \u2014 the same shape accepted by the rule-management API. `type` is a `RuleType` enum value: `PromptInjectionRule`, `ToxicityRule`, `PIIDataRule`, `ModelHallucinationRuleV2`, `RegexRule`, `KeywordRule`, `ModelSensitiveDataRule`.\n\nHallucination requires `response` + `context`; if `context` is missing the rule engine returns a `Skipped` result. A check may return result=`Model Not Available` if its underlying model has not finished loading; callers should treat this as transient and retry.",
+                "summary": "Validate text against inline rules without a task",
+                "description": "Stateless validation of arbitrary input against inline rule specs. Does NOT persist results, does NOT create an inference, and is task-less. Intended for ad-hoc checks such as validating tool-call output before passing it back to an LLM.\n\nEach entry in `checks` is a `NewRuleRequest` \u2014 the same shape accepted by the rule-management API. `type` is a `RuleType` enum value: `PromptInjectionRule`, `ToxicityRule`, `PIIDataRule`, `ModelHallucinationRuleV2`, `RegexRule`, `KeywordRule`, `ModelSensitiveDataRule`.\n\n`apply_to_prompt` and `apply_to_response` decide which of `prompt` and `response` a check scores; a check that applies to both fails if either one violates it.\n\nEach result's `id` is generated per request and its `scope` is always `default`, because an inline check belongs to no task.\n\nHallucination requires `response` + `context`; if `context` is missing the rule engine returns a `Skipped` result. A check may return result=`Model Not Available` if its underlying model has not finished loading; callers should treat this as transient and retry.",
                 "operationId": "stateless_validate_api_v2_validate_post",
                 "requestBody": {
                     "content": {
@@ -2559,7 +2257,7 @@
                     "API Keys"
                 ],
                 "summary": "Create Api Key",
-                "description": "Generates a new API key. Up to 1000 active keys can exist at the same time by default. Contact your system administrator if you need more. Allowed roles are: DEFAULT-RULE-ADMIN, TASK-ADMIN, VALIDATION-USER, ORG-AUDITOR, ORG-ADMIN.",
+                "description": "Generates a new API key. Up to 1000 active keys can exist at the same time by default. Contact your system administrator if you need more. Allowed roles are: TASK-ADMIN, VALIDATION-USER, ORG-AUDITOR, ORG-ADMIN.",
                 "operationId": "create_api_key_auth_api_keys__post",
                 "requestBody": {
                     "content": {
@@ -9717,6 +9415,242 @@
                 }
             }
         },
+        "/api/v1/model_providers/{provider}/eval_defaults": {
+            "get": {
+                "tags": [
+                    "Model Providers"
+                ],
+                "summary": "Get a provider's default reasoning settings for LLM evals.",
+                "description": "Returns the reasoning_effort and thinking settings sent on LLM eval calls to this provider when the eval's own config sets neither. Null fields send nothing.",
+                "operationId": "get_model_provider_eval_defaults_api_v1_model_providers__provider__eval_defaults_get",
+                "security": [
+                    {
+                        "API Key": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "provider",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/components/schemas/ModelProvider"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ModelProviderEvalDefaults"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "tags": [
+                    "Model Providers"
+                ],
+                "summary": "Set a provider's default reasoning settings for LLM evals.",
+                "description": "Sets the reasoning_effort and thinking settings sent on LLM eval calls to this provider when the eval's own config sets neither. An eval that sets either one gets neither default. A default is skipped for models that don't accept it, and thinking 'disabled' or reasoning_effort 'none' is skipped for models that always think (e.g. Claude Sonnet 5.5), where it would have no effect. Both defaults are skipped for models litellm doesn't know (e.g. Azure deployment names). Applies to LLM evals only, not to prompts. Send nulls to clear.",
+                "operationId": "set_model_provider_eval_defaults_api_v1_model_providers__provider__eval_defaults_put",
+                "security": [
+                    {
+                        "API Key": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "provider",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/components/schemas/ModelProvider"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PutModelProviderEvalDefaults"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "Eval defaults updated."
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/model_providers/{provider}/reasoning_options": {
+            "get": {
+                "tags": [
+                    "Model Providers"
+                ],
+                "summary": "Get the reasoning settings a model accepts.",
+                "description": "Returns the reasoning_effort values and thinking types litellm accepts for a model, the same rule LLM eval saves are checked against. Null fields mean litellm doesn't know the model, and any value is sent as is.",
+                "operationId": "get_model_reasoning_options_api_v1_model_providers__provider__reasoning_options_get",
+                "security": [
+                    {
+                        "API Key": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "provider",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/components/schemas/ModelProvider"
+                        }
+                    },
+                    {
+                        "name": "model_name",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "description": "Name of the model, as the eval stores it",
+                            "title": "Model Name"
+                        },
+                        "description": "Name of the model, as the eval stores it"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ModelReasoningOptions"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/default_model_provider": {
+            "get": {
+                "tags": [
+                    "Model Providers"
+                ],
+                "summary": "Get the default model provider and model.",
+                "description": "Returns the provider and model used wherever no model is named: Arthur's own features, such as synthetic data and the chatbot. Evals keep the model they were saved with. Both are null when no default is set.",
+                "operationId": "get_default_model_provider_api_v1_default_model_provider_get",
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DefaultModelProvider"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "API Key": []
+                    }
+                ]
+            },
+            "put": {
+                "tags": [
+                    "Model Providers"
+                ],
+                "summary": "Set the default model provider and model.",
+                "description": "Sets the provider and model used wherever no model is named. The provider must already be configured. Everything using the default picks up a change on its next call; a model picked for a feature always wins.",
+                "operationId": "set_default_model_provider_api_v1_default_model_provider_put",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PutDefaultModelProvider"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "204": {
+                        "description": "Default model provider set."
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "API Key": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Model Providers"
+                ],
+                "summary": "Clear the default model provider and model.",
+                "description": "Clears the default. Features that use the default fail with a 'no default model provider' error until a default is set again.",
+                "operationId": "clear_default_model_provider_api_v1_default_model_provider_delete",
+                "responses": {
+                    "204": {
+                        "description": "Default model provider cleared."
+                    }
+                },
+                "security": [
+                    {
+                        "API Key": []
+                    }
+                ]
+            }
+        },
         "/api/v1/secrets/rotation": {
             "post": {
                 "tags": [
@@ -16661,6 +16595,136 @@
                 }
             }
         },
+        "/api/v1/continuous_evals/{eval_id}/spend": {
+            "get": {
+                "tags": [
+                    "Continuous Evals"
+                ],
+                "summary": "Get recent and estimated daily spend for a continuous eval",
+                "description": "Returns the number and total cost of the eval's live runs in the last 24 hours, and an estimated daily cost: the task's traces per day over the last 7 days, times the eval's sample rate, times the average cost of its live runs that called the LLM (passed or failed) over the last 7 days. Test runs are not counted.",
+                "operationId": "get_continuous_eval_spend_api_v1_continuous_evals__eval_id__spend_get",
+                "security": [
+                    {
+                        "API Key": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "eval_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "Continuous Eval ID",
+                            "description": "The id of the continuous eval."
+                        },
+                        "description": "The id of the continuous eval."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ContinuousEvalSpendResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tasks/{task_id}/continuous_evals/spend_estimate": {
+            "get": {
+                "tags": [
+                    "Continuous Evals"
+                ],
+                "summary": "Estimate the daily spend of a new continuous eval",
+                "description": "Estimates the daily cost of a continuous eval that would run the given evaluator at the given sample rate: the task's traces per day over the last 7 days, times the sample rate, times the average cost of the live runs that called the LLM (passed or failed) over the last 7 days of the task's continuous evals using that evaluator.",
+                "operationId": "estimate_continuous_eval_spend_api_v1_tasks__task_id__continuous_evals_spend_estimate_get",
+                "security": [
+                    {
+                        "API Key": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "task_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "Task Id"
+                        }
+                    },
+                    {
+                        "name": "llm_eval_name",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "description": "Name of the evaluator the continuous eval would run.",
+                            "title": "Llm Eval Name"
+                        },
+                        "description": "Name of the evaluator the continuous eval would run."
+                    },
+                    {
+                        "name": "sample_rate",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "number",
+                                    "maximum": 1.0
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "description": "Fraction of traces to evaluate, in (0, 1]. Omit to evaluate every trace.",
+                            "title": "Sample Rate"
+                        },
+                        "description": "Fraction of traces to evaluate, in (0, 1]. Omit to evaluate every trace."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ContinuousEvalDailySpendEstimate"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/continuous_evals/{eval_id}/test_runs": {
             "post": {
                 "tags": [
@@ -17229,7 +17293,7 @@
                     "Chatbot"
                 ],
                 "summary": "Get chatbot model configuration",
-                "description": "Returns the model provider, model name, blacklisted endpoints, and available endpoints.",
+                "description": "Returns the model the chatbot uses (the default model provider), blacklisted endpoints, and available endpoints.",
                 "operationId": "get_chatbot_config_api_v1_chatbot_config_get",
                 "responses": {
                     "200": {
@@ -17254,7 +17318,7 @@
                     "Chatbot"
                 ],
                 "summary": "Update chatbot model configuration",
-                "description": "Saves a new version of the chatbot prompt with the specified model provider and model name, and tags it as production.",
+                "description": "Updates the endpoints the chatbot may not call. The chatbot always uses the default model provider, set on the Model Providers page; sending model_provider or model_name returns 400.",
                 "operationId": "update_chatbot_config_api_v1_chatbot_config_put",
                 "requestBody": {
                     "content": {
@@ -18128,7 +18192,16 @@
                             }
                         ],
                         "title": "Install Path",
-                        "description": "Install location, shaped to '~/...' rather than '/Users/<name>/...' so a username does not travel in a path."
+                        "description": "Install location, with a person's home directory written as '~' ('~/...' rather than '/Users/<name>/...') so a username does not travel in a path. Enforced here: a path under a home directory is rewritten whenever this model is validated, so also when a stored record is read back through it."
+                    },
+                    "occurrences": {
+                        "items": {
+                            "$ref": "#/components/schemas/AgentOccurrence"
+                        },
+                        "type": "array",
+                        "maxItems": 100,
+                        "title": "Occurrences",
+                        "description": "Every place on the host the source found the agent, each with its kind, path and version: every running version of a CLI, every browser profile an extension is in. `install_path` and `version` are the one occurrence that speaks for the record. Empty where the source sees no more than that one. Each place appears once: two users' copies of one path collapse into one occurrence once their home directories are written as '~'."
                     },
                     "version": {
                         "anyOf": [
@@ -18141,6 +18214,18 @@
                         ],
                         "title": "Version",
                         "description": "Version read statically, never by executing the discovered binary."
+                    },
+                    "previous_version": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Previous Version",
+                        "description": "The version this record reported before its latest change, so an upgrade or a downgrade reads off the record itself. Kept across scans by GenAI Engine, which sets it when a report carries a version other than the one it holds; a source never fills it, and a discovered record carrying one is refused. Absent until the version first changes. See ENGINE_KEPT_OBSERVATIONS."
                     },
                     "host_name": {
                         "anyOf": [
@@ -18222,6 +18307,49 @@
                 "type": "object",
                 "title": "AgentObservations",
                 "description": "What a source could see about an agent. Shared across categories, all optional.\n\nAn absent field means the source cannot see it, not that collection failed. That\npromise is kept by each source declaring ``observable_fields()``, which is also\nwhat lets visibility be computed without a per-vendor branch in consumers."
+            },
+            "AgentOccurrence": {
+                "properties": {
+                    "kind": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Kind",
+                        "description": "What kind of row this is, in the vocabulary of `SourceAddress.resource_kind`: 'proc' for a running process, 'file', 'vscodeext', 'npm'. Free text, for the same reason."
+                    },
+                    "path": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Path",
+                        "description": "Where it is: the install location, or the executable a process runs from. A person's home directory is written as '~', as in `install_path`."
+                    },
+                    "version": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Version",
+                        "description": "Its version, where the row shows one. Read statically, never by executing the discovered binary."
+                    }
+                },
+                "type": "object",
+                "title": "AgentOccurrence",
+                "description": "One place a source found an agent on a host: an install, or a running process.\n\nA record names one agent on one host, but several rows can prove it at once: five\nversions of Claude Code running from ``~/.local/share/claude/versions/``, one Chrome\nextension in four profiles. ``install_path`` and ``version`` carry the one row that\nspeaks for the record; an occurrence is each of them."
             },
             "AgenticAnnotationAnalyticsResponse": {
                 "properties": {
@@ -18410,7 +18538,7 @@
                             }
                         ],
                         "title": "Cost",
-                        "description": "Cost of the continuous eval run"
+                        "description": "Estimated cost of the continuous eval run, in USD"
                     },
                     "created_at": {
                         "type": "string",
@@ -19284,7 +19412,7 @@
                                 "const": "empty"
                             }
                         ],
-                        "title": "Model Provider",
+                        "title": "Agentic Prompt Model Provider",
                         "description": "Provider of the LLM model (e.g., 'openai', 'anthropic', 'azure'). The sentinel value 'empty' indicates the system default placeholder has not been configured."
                     },
                     "version": {
@@ -19698,6 +19826,35 @@
                 "title": "AgenticTestCaseListResponse",
                 "description": "Paginated list of agentic test cases"
             },
+            "AnthropicThinkingBlockBinding-Input": {
+                "properties": {
+                    "prefix_mismatch_behavior": {
+                        "type": "string",
+                        "enum": [
+                            "error",
+                            "drop_block"
+                        ],
+                        "title": "Prefix Mismatch Behavior"
+                    }
+                },
+                "type": "object",
+                "title": "AnthropicThinkingBlockBinding"
+            },
+            "AnthropicThinkingBlockBinding-Output": {
+                "properties": {
+                    "prefix_mismatch_behavior": {
+                        "type": "string",
+                        "enum": [
+                            "error",
+                            "drop_block"
+                        ],
+                        "title": "Prefix Mismatch Behavior"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "title": "AnthropicThinkingBlockBinding"
+            },
             "AnthropicThinkingParam-Input": {
                 "properties": {
                     "type": {
@@ -19721,6 +19878,9 @@
                             "updates"
                         ],
                         "title": "Display"
+                    },
+                    "block_binding": {
+                        "$ref": "#/components/schemas/AnthropicThinkingBlockBinding-Input"
                     }
                 },
                 "type": "object",
@@ -19749,6 +19909,9 @@
                             "updates"
                         ],
                         "title": "Display"
+                    },
+                    "block_binding": {
+                        "$ref": "#/components/schemas/AnthropicThinkingBlockBinding-Output"
                     }
                 },
                 "additionalProperties": false,
@@ -20002,12 +20165,21 @@
                         "type": "array",
                         "title": "Allowed Trace Retention Days",
                         "default": []
+                    },
+                    "supported_currencies": {
+                        "items": {
+                            "$ref": "#/components/schemas/SupportedCurrency"
+                        },
+                        "type": "array",
+                        "title": "Supported Currencies",
+                        "description": "The codes default_currency accepts on this engine."
                     }
                 },
                 "type": "object",
                 "required": [
                     "max_llm_rules_per_task_count",
-                    "trace_retention_days"
+                    "trace_retention_days",
+                    "supported_currencies"
                 ],
                 "title": "ApplicationConfigurationResponse"
             },
@@ -20027,13 +20199,12 @@
                     "default_currency": {
                         "anyOf": [
                             {
-                                "type": "string"
+                                "$ref": "#/components/schemas/SupportedCurrency"
                             },
                             {
                                 "type": "null"
                             }
-                        ],
-                        "title": "Default Currency"
+                        ]
                     },
                     "document_storage_configuration": {
                         "anyOf": [
@@ -20192,6 +20363,7 @@
                 "properties": {
                     "file": {
                         "type": "string",
+                        "format": "binary",
                         "contentMediaType": "application/octet-stream",
                         "title": "File"
                     }
@@ -20206,6 +20378,7 @@
                 "properties": {
                     "file": {
                         "type": "string",
+                        "format": "binary",
                         "contentMediaType": "application/octet-stream",
                         "title": "File"
                     }
@@ -20562,11 +20735,27 @@
             "ChatbotConfigResponse": {
                 "properties": {
                     "model_provider": {
-                        "$ref": "#/components/schemas/ModelProvider"
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/ModelProvider"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Provider the chatbot calls: the instance's default model provider. Null when none is set."
                     },
                     "model_name": {
-                        "type": "string",
-                        "title": "Model Name"
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Model Name",
+                        "description": "Model the chatbot calls: the instance's default model. Null when none is set."
                     },
                     "blacklist_endpoints": {
                         "items": {
@@ -20586,10 +20775,6 @@
                     }
                 },
                 "type": "object",
-                "required": [
-                    "model_provider",
-                    "model_name"
-                ],
                 "title": "ChatbotConfigResponse"
             },
             "ChatbotConfigUpdateRequest": {
@@ -20602,7 +20787,8 @@
                             {
                                 "type": "null"
                             }
-                        ]
+                        ],
+                        "description": "No longer accepted: the chatbot uses the default model provider. Sending it returns 400."
                     },
                     "model_name": {
                         "anyOf": [
@@ -20613,7 +20799,8 @@
                                 "type": "null"
                             }
                         ],
-                        "title": "Model Name"
+                        "title": "Model Name",
+                        "description": "No longer accepted: the chatbot uses the default model provider. Sending it returns 400."
                     },
                     "blacklist_endpoints": {
                         "anyOf": [
@@ -20863,6 +21050,19 @@
                         "title": "Enabled",
                         "description": "Whether to enable or disable a continuous eval. Defaults to True.",
                         "default": true
+                    },
+                    "sample_rate": {
+                        "anyOf": [
+                            {
+                                "type": "number",
+                                "maximum": 1.0
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Sample Rate",
+                        "description": "Fraction of traces to evaluate, in (0, 1]. Traces are picked by a hash of the trace ID, so evals with the same rate evaluate the same traces. Null evaluates every trace."
                     }
                 },
                 "type": "object",
@@ -20874,6 +21074,80 @@
                 ],
                 "title": "ContinuousEvalCreateRequest",
                 "description": "Request schema for creating a continuous eval"
+            },
+            "ContinuousEvalDailySpendEstimate": {
+                "properties": {
+                    "window_days": {
+                        "type": "integer",
+                        "title": "Window Days",
+                        "description": "Number of trailing days the traffic and the average run cost are measured over."
+                    },
+                    "trace_count": {
+                        "type": "integer",
+                        "title": "Trace Count",
+                        "description": "Traces the task received in the window, not counting agent experiment traces."
+                    },
+                    "traces_per_day": {
+                        "type": "number",
+                        "title": "Traces Per Day",
+                        "description": "trace_count divided by window_days."
+                    },
+                    "sample_rate": {
+                        "type": "number",
+                        "title": "Sample Rate",
+                        "description": "Fraction of traces the eval runs on. 1.0 when the eval has no sample rate set."
+                    },
+                    "run_count": {
+                        "type": "integer",
+                        "title": "Run Count",
+                        "description": "Live runs in the window that called the LLM (passed or failed), which the average is taken over."
+                    },
+                    "average_run_cost": {
+                        "anyOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Average Run Cost",
+                        "description": "Mean cost of those runs. Null when there are none."
+                    },
+                    "estimated_daily_cost": {
+                        "anyOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Estimated Daily Cost",
+                        "description": "Projected cost per day. Null when it cannot be estimated; unavailable_reason says why."
+                    },
+                    "unavailable_reason": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/SpendEstimateUnavailableReason"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Set when estimated_daily_cost is null: no_traces when the task received no traces in the window, no_runs when the evaluator has no live runs that called the LLM in the window."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "window_days",
+                    "trace_count",
+                    "traces_per_day",
+                    "sample_rate",
+                    "run_count"
+                ],
+                "title": "ContinuousEvalDailySpendEstimate",
+                "description": "Projected daily cost of a continuous eval at the task's recent traffic.\n\nestimated_daily_cost = traces_per_day * sample_rate * average_run_cost"
             },
             "ContinuousEvalRerunResponse": {
                 "properties": {
@@ -20999,6 +21273,18 @@
                         "format": "date-time",
                         "title": "Updated At",
                         "description": "Timestamp representing the time the continuous eval was last updated."
+                    },
+                    "sample_rate": {
+                        "anyOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Sample Rate",
+                        "description": "Fraction of traces evaluated, in (0, 1]. Null evaluates every trace."
                     }
                 },
                 "type": "object",
@@ -21010,7 +21296,8 @@
                     "created_at",
                     "updated_at"
                 ],
-                "title": "ContinuousEvalResponse"
+                "title": "ContinuousEvalResponse",
+                "description": "The continuous eval response, with its sample rate.\n\nExtends the shared model only until `arthur_common` carries `sample_rate` on\n`ContinuousEvalResponse` itself, at which point this subclass goes. Named the\nsame so the OpenAPI component, and the generated clients built from it, keep\ntheir name either way."
             },
             "ContinuousEvalRunStatus": {
                 "type": "string",
@@ -21023,6 +21310,39 @@
                     "error"
                 ],
                 "title": "ContinuousEvalRunStatus"
+            },
+            "ContinuousEvalSpendResponse": {
+                "properties": {
+                    "continuous_eval_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "title": "Continuous Eval Id",
+                        "description": "ID of the continuous eval."
+                    },
+                    "last_24h_run_count": {
+                        "type": "integer",
+                        "title": "Last 24H Run Count",
+                        "description": "Live runs created in the last 24 hours, in any status."
+                    },
+                    "last_24h_cost": {
+                        "type": "number",
+                        "title": "Last 24H Cost",
+                        "description": "Total cost of the live runs created in the last 24 hours."
+                    },
+                    "estimate": {
+                        "$ref": "#/components/schemas/ContinuousEvalDailySpendEstimate",
+                        "description": "Projected daily cost at the current sample rate."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "continuous_eval_id",
+                    "last_24h_run_count",
+                    "last_24h_cost",
+                    "estimate"
+                ],
+                "title": "ContinuousEvalSpendResponse",
+                "description": "Recent and projected spend of one continuous eval."
             },
             "ContinuousEvalTestRunResponse": {
                 "properties": {
@@ -22193,6 +22513,35 @@
                 ],
                 "title": "DatasetVersionRowResponse"
             },
+            "DefaultModelProvider": {
+                "properties": {
+                    "provider": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/ModelProvider"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Provider used wherever no model is named, or null when unset"
+                    },
+                    "model_name": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Model Name",
+                        "description": "Model of that provider, or null when unset"
+                    }
+                },
+                "type": "object",
+                "title": "DefaultModelProvider"
+            },
             "DemoTaskSignupResponse": {
                 "properties": {
                     "org_id": {
@@ -22385,6 +22734,36 @@
                         "title": "Default Currency",
                         "default": "USD"
                     },
+                    "usd_exchange_rate": {
+                        "anyOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Usd Exchange Rate",
+                        "description": "Units of default_currency one USD buys. Multiply the USD costs in API responses by it to show them in default_currency. None when no rate is available; show costs in USD then."
+                    },
+                    "exchange_rate_updated_at": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "date-time"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Exchange Rate Updated At",
+                        "description": "When usd_exchange_rate was fetched. None for USD, which needs no rate, and for a rate the deployment sets."
+                    },
+                    "rate_status": {
+                        "$ref": "#/components/schemas/RateStatus",
+                        "description": "Where usd_exchange_rate came from: not_needed for USD, configured when the deployment sets it, current or stale when fetched (stale while fetches fail or once it is a day old), unavailable when there is none.",
+                        "default": "not_needed"
+                    },
                     "chatbot_enabled": {
                         "type": "boolean",
                         "title": "Chatbot Enabled",
@@ -22548,7 +22927,7 @@
                     "address"
                 ],
                 "title": "EndpointAgentCreationSource",
-                "description": "One agent observed on one managed endpoint.\n\nGrain is per (software, device): ``address.instance`` is the device and\n``address.resource_id`` the software, because the Discovery list shows a row per\nmachine.\n\nWhat it fills comes from three places: the collector's on-disk output, the MDM's\ndevice record, and the collector's catalog.\n\nWhere the collector's six output columns land, so none is unaccounted for:\n\n========  =============================================\ncolumn    carried as\n========  =============================================\nkind      ``address.resource_kind``\nid        ``address.resource_id``\nver       ``observations.version``\nloc       ``observations.install_path``\nperms     ``observations.permissions``\nextra     nothing -- see below\n========  =============================================\n\n``extra`` means a different thing per kind (browser type, image size, deb arch,\nunit state, listening address) and a field here means one thing for every source.\nThe listening address is the one value in it worth its own field eventually.\n\n``scan`` rows must never arrive: that kind marks a branch that could not look, not\nan agent that was found.\n\nA one-shot scan sees the machine, not behaviour over time. Anything needing\npersistent event capture -- outbound destinations, connection counts -- is out of\nreach until osqueryd runs with the audit subsystem, which would put code signing,\nnotarization and PPPC on the critical path."
+                "description": "One agent observed on one managed endpoint.\n\nGrain is per (software, device): ``address.instance`` is the device and\n``address.resource_id`` the software, because the Discovery list shows a row per\nmachine.\n\nWhat it fills comes from three places: the collector's on-disk output, the MDM's\ndevice record, and the collector's catalog.\n\nWhere the collector's six output columns land, so none is unaccounted for:\n\n========  =============================================\ncolumn    carried as\n========  =============================================\nkind      ``address.resource_kind``\nid        ``address.resource_id``\nver       ``observations.version``\nloc       ``observations.install_path``\nperms     ``observations.permissions``\nextra     nothing -- see below\n========  =============================================\n\n``extra`` means a different thing per kind (browser type, image size, deb arch,\nunit state, listening address) and a field here means one thing for every source.\nThe listening address is the one value in it worth its own field eventually.\n\nThe table describes the row that speaks for the record. Every row that proved it --\neach running version, each profile an extension is in -- is one of\n``observations.occurrences``, as its ``kind``, ``loc`` and ``ver``.\n\n``scan`` rows must never arrive: that kind marks a branch that could not look, not\nan agent that was found.\n\nA one-shot scan sees the machine, not behaviour over time. Anything needing\npersistent event capture -- outbound destinations, connection counts -- is out of\nreach until osqueryd runs with the audit subsystem, which would put code signing,\nnotarization and PPPC on the critical path."
             },
             "EngineConfigResponse": {
                 "properties": {
@@ -22616,7 +22995,7 @@
                             }
                         ],
                         "title": "Last Fetched",
-                        "description": "Last time traces were fetched for this task (from task_polling_state)"
+                        "description": "End time of the newest trace GenAI Engine holds for this task; null if it has none"
                     },
                     "tools": {
                         "anyOf": [
@@ -22689,6 +23068,45 @@
                         ],
                         "title": "Num Spans",
                         "description": "Number of spans associated with this task"
+                    },
+                    "trace_count": {
+                        "anyOf": [
+                            {
+                                "type": "integer",
+                                "minimum": 0.0
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Trace Count",
+                        "description": "Number of traces GenAI Engine holds for this task; null if not computed"
+                    },
+                    "inference_count": {
+                        "anyOf": [
+                            {
+                                "type": "integer",
+                                "minimum": 0.0
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Inference Count",
+                        "description": "Number of inferences GenAI Engine holds for this task; null if not computed"
+                    },
+                    "last_activity_at": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "date-time"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Last Activity At",
+                        "description": "The later of the newest trace's end time and the newest inference's creation time for this task; null if it has neither, or if not computed. The counts tell the two apart"
                     },
                     "rules": {
                         "items": {
@@ -24105,6 +24523,77 @@
                 ],
                 "title": "InferenceFeedbackTarget"
             },
+            "InferenceOverviewListResponse": {
+                "properties": {
+                    "overviews": {
+                        "items": {
+                            "$ref": "#/components/schemas/InferenceOverviewResponse"
+                        },
+                        "type": "array",
+                        "title": "Overviews",
+                        "description": "One inference overview per requested task"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "overviews"
+                ],
+                "title": "InferenceOverviewListResponse",
+                "description": "Response for list of inference overviews"
+            },
+            "InferenceOverviewRequest": {
+                "properties": {
+                    "task_ids": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "minItems": 1,
+                        "title": "Task Ids",
+                        "description": "Task IDs to get the inference overview for"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "task_ids"
+                ],
+                "title": "InferenceOverviewRequest",
+                "description": "Request schema for getting inference counts and latest activity for a batch of tasks"
+            },
+            "InferenceOverviewResponse": {
+                "properties": {
+                    "task_id": {
+                        "type": "string",
+                        "title": "Task Id",
+                        "description": "Task ID"
+                    },
+                    "inference_count": {
+                        "type": "integer",
+                        "title": "Inference Count",
+                        "description": "Number of inferences"
+                    },
+                    "last_inference_at": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "date-time"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Last Inference At",
+                        "description": "Creation time of the most recent inference, or null if the task has none"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "task_id",
+                    "inference_count"
+                ],
+                "title": "InferenceOverviewResponse",
+                "description": "Inference count and latest inference time for a task"
+            },
             "InputAudio": {
                 "properties": {
                     "data": {
@@ -24671,7 +25160,7 @@
                                 "type": "null"
                             }
                         ],
-                        "title": "Tool Choice",
+                        "title": "LLM Config Tool Choice",
                         "description": "Tool choice configuration ('auto', 'none', 'required', or a specific tool selection)"
                     },
                     "response_format": {
@@ -25023,7 +25512,7 @@
                                 "type": "null"
                             }
                         ],
-                        "title": "Tool Choice",
+                        "title": "LLM Prompt Request Tool Choice",
                         "description": "Tool choice configuration ('auto', 'none', 'required', or a specific tool selection)"
                     },
                     "stream_options": {
@@ -25936,6 +26425,41 @@
                 ],
                 "title": "ModelProvider"
             },
+            "ModelProviderEvalDefaults": {
+                "properties": {
+                    "provider": {
+                        "$ref": "#/components/schemas/ModelProvider",
+                        "description": "Provider the defaults apply to"
+                    },
+                    "reasoning_effort": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/ReasoningEffortEnum"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Reasoning effort sent on LLM eval calls whose eval config sets neither reasoning_effort nor thinking. Null sends nothing."
+                    },
+                    "thinking": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/AnthropicThinkingParam-Output"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Thinking setting sent on LLM eval calls whose eval config sets neither reasoning_effort nor thinking. Null sends nothing."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "provider"
+                ],
+                "title": "ModelProviderEvalDefaults"
+            },
             "ModelProviderList": {
                 "properties": {
                     "providers": {
@@ -26032,6 +26556,101 @@
                 ],
                 "title": "ModelProviderWhitelist"
             },
+            "ModelReasoningOptions": {
+                "properties": {
+                    "provider": {
+                        "$ref": "#/components/schemas/ModelProvider",
+                        "description": "Provider of the model"
+                    },
+                    "model_name": {
+                        "type": "string",
+                        "title": "Model Name",
+                        "description": "Model the options apply to"
+                    },
+                    "reasoning_efforts": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/ReasoningEffortEnum"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Reasoning Efforts",
+                        "description": "reasoning_effort values the model accepts; empty when it takes none. Null when litellm doesn't know the model, in which case any value is sent as is."
+                    },
+                    "thinking": {
+                        "$ref": "#/components/schemas/ModelThinkingOptions",
+                        "description": "Thinking settings the model accepts"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "provider",
+                    "model_name",
+                    "reasoning_efforts",
+                    "thinking"
+                ],
+                "title": "ModelReasoningOptions"
+            },
+            "ModelThinkingOptions": {
+                "properties": {
+                    "supported": {
+                        "anyOf": [
+                            {
+                                "type": "boolean"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Supported",
+                        "description": "Whether the model takes a thinking setting. Null when litellm doesn't know the model."
+                    },
+                    "can_disable": {
+                        "anyOf": [
+                            {
+                                "type": "boolean"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Can Disable",
+                        "description": "Whether thinking type 'disabled' turns thinking off. False for models that always think and for non-Claude models. Null when litellm doesn't know the model."
+                    },
+                    "types": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "type": "string",
+                                    "enum": [
+                                        "enabled",
+                                        "adaptive",
+                                        "disabled"
+                                    ]
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Thinking Types",
+                        "description": "Thinking types the model accepts. Null when litellm doesn't know the model."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "supported",
+                    "can_disable",
+                    "types"
+                ],
+                "title": "ModelThinkingOptions"
+            },
             "NestedSpanWithMetricsResponse": {
                 "properties": {
                     "prompt_token_count": {
@@ -26080,7 +26699,7 @@
                             }
                         ],
                         "title": "Prompt Token Cost",
-                        "description": "Cost of prompt tokens in USD"
+                        "description": "Estimated cost of prompt tokens, in USD"
                     },
                     "completion_token_cost": {
                         "anyOf": [
@@ -26092,7 +26711,7 @@
                             }
                         ],
                         "title": "Completion Token Cost",
-                        "description": "Cost of completion tokens in USD"
+                        "description": "Estimated cost of completion tokens, in USD"
                     },
                     "total_token_cost": {
                         "anyOf": [
@@ -26104,7 +26723,19 @@
                             }
                         ],
                         "title": "Total Token Cost",
-                        "description": "Total cost in USD"
+                        "description": "Estimated total cost, in USD"
+                    },
+                    "unpriced_span_count": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Unpriced Span Count",
+                        "description": "Number of LLM spans whose cost couldn't be estimated because their model's pricing is unknown. Their cost is left out of the cost fields. None when not reported."
                     },
                     "id": {
                         "type": "string",
@@ -28548,6 +29179,17 @@
                         ],
                         "description": "Where upstream this came from -- the same type the creation source carries, so a record and its task address the system identically. Absent for OTEL and manual agents."
                     },
+                    "observations": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/AgentObservations"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "What the source saw of this record at its latest report, with `previous_version` kept across reports. The task's creation source holds what the first report saw and is never rewritten, so a record's current version is read here. Absent from entries recorded before it was stored."
+                    },
                     "last_seen": {
                         "anyOf": [
                             {
@@ -28593,6 +29235,26 @@
                 ],
                 "title": "ProvenanceSource",
                 "description": "One source's contribution to a task's provenance.\n\nProvenance holds a list of these rather than scalars beside a list of source\nclasses: with scalars, an agent corroborated by two sources has two entries in\nfound_by but one address, and nothing says which source it belongs to."
+            },
+            "PutDefaultModelProvider": {
+                "properties": {
+                    "provider": {
+                        "$ref": "#/components/schemas/ModelProvider",
+                        "description": "Configured provider used wherever no model is named"
+                    },
+                    "model_name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "title": "Model Name",
+                        "description": "Model of that provider, e.g. 'gpt-4.1-mini'"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "provider",
+                    "model_name"
+                ],
+                "title": "PutDefaultModelProvider"
             },
             "PutModelProviderCredentials": {
                 "properties": {
@@ -28744,6 +29406,34 @@
                 },
                 "type": "object",
                 "title": "PutModelProviderCredentials"
+            },
+            "PutModelProviderEvalDefaults": {
+                "properties": {
+                    "reasoning_effort": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/ReasoningEffortEnum"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Reasoning effort sent on LLM eval calls whose eval config sets neither reasoning_effort nor thinking. Skipped for models that don't accept the value. Null sends nothing."
+                    },
+                    "thinking": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/AnthropicThinkingParam-Input"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Thinking setting sent on LLM eval calls whose eval config sets neither reasoning_effort nor thinking, e.g. {'type': 'disabled'} to turn Claude thinking off. Skipped for models that don't accept it. Null sends nothing."
+                    }
+                },
+                "type": "object",
+                "title": "PutModelProviderEvalDefaults"
             },
             "PutModelProviderWhitelist": {
                 "properties": {
@@ -30562,6 +31252,18 @@
                 ],
                 "title": "RagVectorSimilarityTextSearchSettingRequest"
             },
+            "RateStatus": {
+                "type": "string",
+                "enum": [
+                    "not_needed",
+                    "configured",
+                    "current",
+                    "stale",
+                    "unavailable"
+                ],
+                "title": "RateStatus",
+                "description": "Where the exchange rate for a display currency came from, and whether it is current."
+            },
             "ReasoningEffortEnum": {
                 "type": "string",
                 "enum": [
@@ -31384,7 +32086,9 @@
                             }
                         ],
                         "title": "Display Currency",
-                        "description": "Currency code for cost fields"
+                        "description": "Always USD: cost fields are in USD. To show costs in the configured currency, convert them with the rate from /api/v2/display-settings.",
+                        "default": "USD",
+                        "deprecated": true
                     },
                     "sessions": {
                         "items": {
@@ -31451,7 +32155,7 @@
                             }
                         ],
                         "title": "Prompt Token Cost",
-                        "description": "Cost of prompt tokens in USD"
+                        "description": "Estimated cost of prompt tokens, in USD"
                     },
                     "completion_token_cost": {
                         "anyOf": [
@@ -31463,7 +32167,7 @@
                             }
                         ],
                         "title": "Completion Token Cost",
-                        "description": "Cost of completion tokens in USD"
+                        "description": "Estimated cost of completion tokens, in USD"
                     },
                     "total_token_cost": {
                         "anyOf": [
@@ -31475,7 +32179,19 @@
                             }
                         ],
                         "title": "Total Token Cost",
-                        "description": "Total cost in USD"
+                        "description": "Estimated total cost, in USD"
+                    },
+                    "unpriced_span_count": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Unpriced Span Count",
+                        "description": "Number of LLM spans whose cost couldn't be estimated because their model's pricing is unknown. Their cost is left out of the cost fields. None when not reported."
                     },
                     "session_id": {
                         "type": "string",
@@ -31571,7 +32287,9 @@
                             }
                         ],
                         "title": "Display Currency",
-                        "description": "Currency code for cost fields"
+                        "description": "Always USD: cost fields are in USD. To show costs in the configured currency, convert them with the rate from /api/v2/display-settings.",
+                        "default": "USD",
+                        "deprecated": true
                     },
                     "traces": {
                         "items": {
@@ -31722,7 +32440,9 @@
                             }
                         ],
                         "title": "Display Currency",
-                        "description": "Currency code for cost fields"
+                        "description": "Always USD: cost fields are in USD. To show costs in the configured currency, convert them with the rate from /api/v2/display-settings.",
+                        "default": "USD",
+                        "deprecated": true
                     },
                     "spans": {
                         "items": {
@@ -31789,7 +32509,7 @@
                             }
                         ],
                         "title": "Prompt Token Cost",
-                        "description": "Cost of prompt tokens in USD"
+                        "description": "Estimated cost of prompt tokens, in USD"
                     },
                     "completion_token_cost": {
                         "anyOf": [
@@ -31801,7 +32521,7 @@
                             }
                         ],
                         "title": "Completion Token Cost",
-                        "description": "Cost of completion tokens in USD"
+                        "description": "Estimated cost of completion tokens, in USD"
                     },
                     "total_token_cost": {
                         "anyOf": [
@@ -31813,7 +32533,19 @@
                             }
                         ],
                         "title": "Total Token Cost",
-                        "description": "Total cost in USD"
+                        "description": "Estimated total cost, in USD"
+                    },
+                    "unpriced_span_count": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Unpriced Span Count",
+                        "description": "Number of LLM spans whose cost couldn't be estimated because their model's pricing is unknown. Their cost is left out of the cost fields. None when not reported."
                     },
                     "id": {
                         "type": "string",
@@ -32024,7 +32756,7 @@
                             }
                         ],
                         "title": "Prompt Token Cost",
-                        "description": "Cost of prompt tokens in USD"
+                        "description": "Estimated cost of prompt tokens, in USD"
                     },
                     "completion_token_cost": {
                         "anyOf": [
@@ -32036,7 +32768,7 @@
                             }
                         ],
                         "title": "Completion Token Cost",
-                        "description": "Cost of completion tokens in USD"
+                        "description": "Estimated cost of completion tokens, in USD"
                     },
                     "total_token_cost": {
                         "anyOf": [
@@ -32048,7 +32780,19 @@
                             }
                         ],
                         "title": "Total Token Cost",
-                        "description": "Total cost in USD"
+                        "description": "Estimated total cost, in USD"
+                    },
+                    "unpriced_span_count": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Unpriced Span Count",
+                        "description": "Number of LLM spans whose cost couldn't be estimated because their model's pricing is unknown. Their cost is left out of the cost fields. None when not reported."
                     },
                     "id": {
                         "type": "string",
@@ -32206,6 +32950,15 @@
                 ],
                 "title": "SpanWithMetricsResponse"
             },
+            "SpendEstimateUnavailableReason": {
+                "type": "string",
+                "enum": [
+                    "no_traces",
+                    "no_runs"
+                ],
+                "title": "SpendEstimateUnavailableReason",
+                "description": "Why a continuous eval daily spend estimate could not be computed."
+            },
             "StatusCodeEnum": {
                 "type": "string",
                 "enum": [
@@ -32265,6 +33018,43 @@
                 ],
                 "title": "SummaryResults",
                 "description": "Summary results across all prompt versions and evaluations"
+            },
+            "SupportedCurrency": {
+                "type": "string",
+                "enum": [
+                    "USD",
+                    "AUD",
+                    "BRL",
+                    "CAD",
+                    "CHF",
+                    "CNY",
+                    "CZK",
+                    "DKK",
+                    "EUR",
+                    "GBP",
+                    "HKD",
+                    "HUF",
+                    "IDR",
+                    "ILS",
+                    "INR",
+                    "ISK",
+                    "JPY",
+                    "KRW",
+                    "MXN",
+                    "MYR",
+                    "NOK",
+                    "NZD",
+                    "PHP",
+                    "PLN",
+                    "RON",
+                    "SEK",
+                    "SGD",
+                    "THB",
+                    "TRY",
+                    "ZAR"
+                ],
+                "title": "SupportedCurrency",
+                "description": "Currencies costs can be shown in. Costs are stored in USD; every other currency\nneeds an exchange rate from USD, fetched or set by the deployment."
             },
             "SyntheticDataColumnDescription": {
                 "properties": {
@@ -32470,7 +33260,7 @@
                                 "const": "empty"
                             }
                         ],
-                        "title": "Model Provider",
+                        "title": "Synthetic Data Prompt Model Provider",
                         "description": "Model provider stored in the SDG system prompt. The sentinel 'empty' indicates the prompt has not yet been configured."
                     },
                     "model_name": {
@@ -32481,7 +33271,13 @@
                     "is_placeholder": {
                         "type": "boolean",
                         "title": "Is Placeholder",
-                        "description": "True when the prompt uses the empty placeholder model"
+                        "description": "True when the prompt uses the empty placeholder model and no default model provider is set"
+                    },
+                    "uses_default_model": {
+                        "type": "boolean",
+                        "title": "Uses Default Model",
+                        "description": "True when the prompt uses the empty placeholder, so the model shown is the instance's default model provider",
+                        "default": false
                     }
                 },
                 "type": "object",
@@ -33242,7 +34038,9 @@
                             }
                         ],
                         "title": "Display Currency",
-                        "description": "Currency code for cost fields"
+                        "description": "Always USD: cost fields are in USD. To show costs in the configured currency, convert them with the rate from /api/v2/display-settings.",
+                        "default": "USD",
+                        "deprecated": true
                     },
                     "traces": {
                         "items": {
@@ -33309,7 +34107,7 @@
                             }
                         ],
                         "title": "Prompt Token Cost",
-                        "description": "Cost of prompt tokens in USD"
+                        "description": "Estimated cost of prompt tokens, in USD"
                     },
                     "completion_token_cost": {
                         "anyOf": [
@@ -33321,7 +34119,7 @@
                             }
                         ],
                         "title": "Completion Token Cost",
-                        "description": "Cost of completion tokens in USD"
+                        "description": "Estimated cost of completion tokens, in USD"
                     },
                     "total_token_cost": {
                         "anyOf": [
@@ -33333,7 +34131,19 @@
                             }
                         ],
                         "title": "Total Token Cost",
-                        "description": "Total cost in USD"
+                        "description": "Estimated total cost, in USD"
+                    },
+                    "unpriced_span_count": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Unpriced Span Count",
+                        "description": "Number of LLM spans whose cost couldn't be estimated because their model's pricing is unknown. Their cost is left out of the cost fields. None when not reported."
                     },
                     "trace_id": {
                         "type": "string",
@@ -33385,6 +34195,18 @@
                         "type": "integer",
                         "title": "Span Count",
                         "description": "Number of spans in this trace"
+                    },
+                    "ingest_bytes": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Ingest Bytes",
+                        "description": "OTLP payload bytes received for this trace's spans on the trace ingestion endpoints. Absent for traces ingested before it was recorded, or that didn't arrive through those endpoints."
                     },
                     "duration_ms": {
                         "type": "number",
@@ -33640,7 +34462,7 @@
                             }
                         ],
                         "title": "Prompt Token Cost",
-                        "description": "Cost of prompt tokens in USD"
+                        "description": "Estimated cost of prompt tokens, in USD"
                     },
                     "completion_token_cost": {
                         "anyOf": [
@@ -33652,7 +34474,7 @@
                             }
                         ],
                         "title": "Completion Token Cost",
-                        "description": "Cost of completion tokens in USD"
+                        "description": "Estimated cost of completion tokens, in USD"
                     },
                     "total_token_cost": {
                         "anyOf": [
@@ -33664,7 +34486,19 @@
                             }
                         ],
                         "title": "Total Token Cost",
-                        "description": "Total cost in USD"
+                        "description": "Estimated total cost, in USD"
+                    },
+                    "unpriced_span_count": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Unpriced Span Count",
+                        "description": "Number of LLM spans whose cost couldn't be estimated because their model's pricing is unknown. Their cost is left out of the cost fields. None when not reported."
                     },
                     "trace_id": {
                         "type": "string",
@@ -34060,7 +34894,9 @@
                             }
                         ],
                         "title": "Display Currency",
-                        "description": "Currency code for cost fields"
+                        "description": "Always USD: cost fields are in USD. To show costs in the configured currency, convert them with the rate from /api/v2/display-settings.",
+                        "default": "USD",
+                        "deprecated": true
                     },
                     "users": {
                         "items": {
@@ -34127,7 +34963,7 @@
                             }
                         ],
                         "title": "Prompt Token Cost",
-                        "description": "Cost of prompt tokens in USD"
+                        "description": "Estimated cost of prompt tokens, in USD"
                     },
                     "completion_token_cost": {
                         "anyOf": [
@@ -34139,7 +34975,7 @@
                             }
                         ],
                         "title": "Completion Token Cost",
-                        "description": "Cost of completion tokens in USD"
+                        "description": "Estimated cost of completion tokens, in USD"
                     },
                     "total_token_cost": {
                         "anyOf": [
@@ -34151,7 +34987,19 @@
                             }
                         ],
                         "title": "Total Token Cost",
-                        "description": "Total cost in USD"
+                        "description": "Estimated total cost, in USD"
+                    },
+                    "unpriced_span_count": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Unpriced Span Count",
+                        "description": "Number of LLM spans whose cost couldn't be estimated because their model's pricing is unknown. Their cost is left out of the cost fields. None when not reported."
                     },
                     "user_id": {
                         "type": "string",
@@ -34771,6 +35619,19 @@
                         ],
                         "title": "Enabled",
                         "description": "Whether to enable or disable a continuous eval."
+                    },
+                    "sample_rate": {
+                        "anyOf": [
+                            {
+                                "type": "number",
+                                "maximum": 1.0
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Sample Rate",
+                        "description": "Fraction of traces to evaluate, in (0, 1]. Omit to leave it unchanged; send null to evaluate every trace."
                     }
                 },
                 "type": "object",

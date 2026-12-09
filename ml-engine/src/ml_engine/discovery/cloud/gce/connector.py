@@ -49,11 +49,13 @@ created. Under a parent, one project the credential is refused is a denied scope
 reports and the scan continues past, so the other hundred are read; a refusal of every
 project it could have read fails the run, because a scan allowed to read nothing is not
 a clean organization. A named project keeps failing the scan on a refusal, as it did.
+`exclude_project_ids` and `exclude_folder_ids` leave projects out of either;
+`discovery.gcp_projects` has the fields and the walk, which every Google source shares.
 """
 
 import logging
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from typing import Callable, ClassVar, Iterator, Mapping, Optional, Sequence, Union
 
@@ -85,11 +87,16 @@ from discovery.cloud.vm_inventory import (
     report_scope,
 )
 from discovery.endpoint.device import ManagedDevice
-from discovery.endpoint.scope import DeviceScope, parse_group_names
+from discovery.endpoint.scope import DeviceScope
 from discovery.gcp_credentials import (
-    GCP_PROJECT_ID,
     SERVICE_ACCOUNT_KEY_FIELD,
     service_account_credentials,
+)
+from discovery.gcp_projects import (
+    ProjectScope,
+    named,
+    project_roster,
+    project_scope_from,
 )
 from job_executors.discovery_scan import (
     DENIED_PERMISSION,
@@ -101,10 +108,8 @@ from job_executors.discovery_scan import (
 
 VENDOR = "gcp_compute_engine"
 
-# Non-sensitive source fields. At least one of the three that name a scope.
-PROJECT_IDS_FIELD = "project_ids"
-ORGANIZATION_ID_FIELD = "organization_id"
-FOLDER_IDS_FIELD = "folder_ids"
+# Non-sensitive source fields, beside the ones that name the projects
+# (`discovery.gcp_projects`).
 INCLUDE_LABELS_FIELD = "include_labels"
 EXCLUDE_LABELS_FIELD = "exclude_labels"
 
@@ -127,25 +132,21 @@ __all__ = [
 # A Compute Engine label key. Values may be empty.
 _LABEL_KEY = re.compile(r"^[a-z][a-z0-9_-]{0,62}$")
 
-# A Resource Manager organization or folder number, as it appears after the prefix.
-_RESOURCE_NUMBER = re.compile(r"^[0-9]{1,30}$")
-
 
 @dataclass(frozen=True)
 class ComputeEngineSettings:
-    project_ids: tuple[str, ...]
+    projects: ProjectScope = field(default_factory=ProjectScope)
     include_labels: tuple[str, ...] = ()
     exclude_labels: tuple[str, ...] = ()
-    organization_id: Optional[str] = None
-    folder_ids: tuple[str, ...] = ()
+
+    @property
+    def project_ids(self) -> tuple[str, ...]:
+        return self.projects.project_ids
 
     @property
     def parents(self) -> tuple[str, ...]:
         """The Resource Manager parents whose active projects the scan enumerates."""
-        organization = (
-            (f"organizations/{self.organization_id}",) if self.organization_id else ()
-        )
-        return (*organization, *(f"folders/{folder}" for folder in self.folder_ids))
+        return self.projects.parents
 
     @property
     def scopes(self) -> list[str]:
@@ -237,7 +238,7 @@ class ComputeEngineConnector:
             allow_adc_env_var=ALLOW_ADC_ENV_VAR,
             scopes=settings.scopes,
         )
-        matcher = Matcher.from_source(catalog_yaml=config.query or None, logger=logger)
+        matcher = Matcher.from_source(catalog_json=config.query or None, logger=logger)
         client = ComputeEngineClient(
             self._session_for(google_credentials, settings.scopes),
             logger,
@@ -259,19 +260,28 @@ class ComputeEngineConnector:
         # The roster: the projects named, then every active project under each parent,
         # each once. A named project is read or the scan fails, as before there were
         # parents; an enumerated one the scan is refused is reported and passed over.
-        projects: dict[str, bool] = {project: False for project in settings.project_ids}
-        for parent in settings.parents:
-            for project in client.projects_under(parent):
-                projects.setdefault(project, True)
-        enumerated = [project for project, listed in projects.items() if listed]
+        roster = project_roster(
+            settings.projects,
+            lambda parent: client.projects_under(
+                parent,
+                settings.projects.exclude_folder_ids,
+            ),
+        )
+        projects, enumerated = roster.projects, roster.enumerated
 
         logger.info(
-            "Compute Engine scan starting against %s project(s)%s, catalog %s, %s "
+            "Compute Engine scan starting against %s project(s)%s%s, catalog %s, %s "
             "agent(s), scope: %s, using %s. Every VM is listed; %s.",
             len(projects),
             (
                 f" ({len(enumerated)} under {', '.join(settings.parents)})"
                 if settings.parents
+                else ""
+            ),
+            (
+                f", {settings.projects.describe()} ({len(roster.excluded)} "
+                f"project(s) left out{named(roster.excluded)})"
+                if settings.projects.describe()
                 else ""
             ),
             matcher.catalog_sha,
@@ -291,10 +301,15 @@ class ComputeEngineConnector:
         )
         if not projects:
             logger.warning(
-                "Compute Engine scan found no active project under %s. Nothing can be "
-                "read, so this is the parent, or the credential's view of it, and not "
-                "a fleet without VMs.",
-                ", ".join(settings.parents),
+                "Compute Engine scan found no active project under %s%s. Nothing can "
+                "be read, so this is the parent, or the credential's view of it, and "
+                "not a fleet without VMs.",
+                ", ".join(settings.parents) or "its scope",
+                (
+                    f" once {len(roster.excluded)} excluded project(s) are left out"
+                    if roster.excluded
+                    else ""
+                ),
             )
 
         carried: set[str] = set()
@@ -355,16 +370,16 @@ class ComputeEngineConnector:
                 len(enumerated),
                 ", ".join(settings.parents),
                 len(without_api),
-                _named(without_api),
+                named(without_api),
                 len(self._denied),
-                _named([denied.scope for denied in self._denied]),
+                named([denied.scope for denied in self._denied]),
             )
         if self._denied and len(self._denied) == len(projects) - len(without_api):
             # Refused everywhere it could have read. Not a fleet without VMs: the
             # credential has no view of the scope it was given.
             raise ComputeEngineError(
                 f"Compute Engine scan was refused every project it could read "
-                f"({len(self._denied)}{_named([d.scope for d in self._denied])}). "
+                f"({len(self._denied)}{named([d.scope for d in self._denied])}). "
                 f"Check the credential's roles/compute.viewer on the organization or "
                 f"folder.",
                 status_code=(
@@ -521,34 +536,8 @@ class ComputeEngineConnector:
 
 def settings_from(source_fields: Mapping[str, str]) -> ComputeEngineSettings:
     """The projects, parents and label scope from the source's non-sensitive fields."""
-    projects = parse_group_names(source_fields.get(PROJECT_IDS_FIELD))
-    organization = (source_fields.get(ORGANIZATION_ID_FIELD) or "").strip() or None
-    folders = parse_group_names(source_fields.get(FOLDER_IDS_FIELD))
-    if not projects and not organization and not folders:
-        raise DiscoveryConfigurationError(
-            f"Compute Engine source names nothing to scan: set '{PROJECT_IDS_FIELD}', "
-            f"'{ORGANIZATION_ID_FIELD}' or '{FOLDER_IDS_FIELD}'. They are source "
-            f"fields, not secrets.",
-        )
-    bad = [p for p in projects if not GCP_PROJECT_ID.match(p)]
-    if bad:
-        raise DiscoveryConfigurationError(
-            f"Compute Engine source's '{PROJECT_IDS_FIELD}' has value(s) that are not "
-            f"GCP project IDs: {', '.join(repr(p) for p in bad)}. A project ID is 6 to "
-            f"30 lowercase letters, digits and hyphens, not the project's name or "
-            f"number.",
-        )
-    parents = (*((organization,) if organization else ()), *folders)
-    bad = [n for n in parents if not _RESOURCE_NUMBER.match(n)]
-    if bad:
-        raise DiscoveryConfigurationError(
-            f"Compute Engine source's '{ORGANIZATION_ID_FIELD}' or '{FOLDER_IDS_FIELD}' "
-            f"has value(s) that are not organization or folder numbers: "
-            f"{', '.join(repr(n) for n in bad)}. Use the number alone, without an "
-            f"organizations/ or folders/ prefix.",
-        )
     return ComputeEngineSettings(
-        project_ids=projects,
+        projects=project_scope_from(source_fields, source="Compute Engine source"),
         include_labels=parse_label_selectors(
             source_fields.get(INCLUDE_LABELS_FIELD),
             INCLUDE_LABELS_FIELD,
@@ -557,8 +546,6 @@ def settings_from(source_fields: Mapping[str, str]) -> ComputeEngineSettings:
             source_fields.get(EXCLUDE_LABELS_FIELD),
             EXCLUDE_LABELS_FIELD,
         ),
-        organization_id=organization,
-        folder_ids=folders,
     )
 
 
@@ -597,14 +584,6 @@ def _device_for(instance: Instance) -> ManagedDevice:
         runs_on=RunsOn.GCP,
         address_scope=f"{instance.project}/{instance.zone}",
     )
-
-
-def _named(items: Sequence[str]) -> str:
-    """` (a, b, c, ...)` naming the first few, or nothing for none."""
-    if not items:
-        return ""
-    shown = ", ".join(items[:10])
-    return f" ({shown}{', ...' if len(items) > 10 else ''})"
 
 
 def _flag_on(flag: Optional[str]) -> bool:

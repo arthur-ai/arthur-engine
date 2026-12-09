@@ -12,7 +12,7 @@ no static check exercises the extraction code inside `dist/collect.sh`.
 
 These tests cover what this tree owns: the build, the `arthur1.` framing, the size budget and
 the carriers. The queries, the runner, the Docker health guard and the wall-clock bound belong
-to [`osquery-ai-discovery`](https://github.com/arthur-ai/osquery-ai-discovery), and so do their
+to [`ai-detection-spec`](https://github.com/arthur-ai/ai-detection-spec)'s osquery binding, and so do their
 tests. **Do not re-create that suite here.** A local copy would test a local query rather than
 what a fleet receives.
 
@@ -23,7 +23,7 @@ what a fleet receives.
 | No `.sql`, no `osqueryi` call, no plaintext query outside `vendor/` | A second discovery implementation reappearing |
 | `build-collector.py --check` | `dist/collect.sh` built before the last `tools/vendor-queries.sh` |
 | Payload files admitted by name (`ENDPOINT_FILES` in `tools/build-collector.py`, run through `--check`) | A file upstream adds to its bundle reaching endpoints unvetted, catalog-derived ones above all |
-| No `agents.yaml`, no `catalog/` in the built collector | The catalog reaching a Mac. The endpoint enumerates and matches nothing |
+| No `agents.yaml`, no `catalog.json`, no `catalog/` in the built collector | The catalog reaching a Mac. The endpoint enumerates and matches nothing |
 | No `--names` in the driver | Matching on the endpoint. The bundle carries `dist/signatures.sql` for it, unread |
 | One `ARTHUR_PAYLOAD_EOF` pair | The collector embedding a previous copy of itself |
 | Every flag either collector passes to `bin/discover`, in every call, is still accepted | A vendor bump removing a flag. This has happened: upstream deleted `--framed`, correctly, and the collector called it |
@@ -44,6 +44,10 @@ what a fleet receives.
 | `tools/render-cfn-template.sh HEAD` leaves no placeholder, names HEAD in both URLs, and pins each file to its own sha256 | A rendered template every instance refuses. Skipped, and says so, until the template is committed: the renderer reads git |
 | `arthur1.` and `ERROR:oversize` present | The framing or its over-cap reason being dropped, which leaves an empty attribute — indistinguishable from a Mac with no AI tools on it |
 | `bash -n` on both collectors, the reporter and `vendor-queries.sh` | A template edit in `build-collector.py` producing a syntax error nobody runs until a Policy does |
+| `dist/collect-windows.ps1` and `test/run-collector.ps1` are ASCII and parse, where `pwsh` is installed | The same for the Windows build, and a character Windows PowerShell 5.1 would read as another one |
+| The Windows driver reads the variable the wrapper sets, and passes `discover.ps1` only flags it accepts | A vendor bump that renames either, after which the collector exits 1 on every Windows machine |
+| The Windows driver keeps to cmdlets and core types | A collector that stops wherever AppLocker or WDAC is enforced, where an unsigned script runs in ConstrainedLanguage mode |
+| The Windows build never passes `--names`, runs no interpreter, and names its payload marker exactly twice | Matching moved onto the endpoint; a collector that needs python on a stock Windows machine; a build that packed a previous copy of itself |
 | Vendored `VERSION` exists; `PROVISIONAL` is announced | A commit pin becoming permanent by inattention |
 | The plist runs `collect.sh` with `RunAtLoad` | A fresh Mac reporting nothing until the first interval elapses |
 | `DOCKER_PING_TIMEOUT` ≥ 10 **and** ≥ the vendored default | A cold Docker reported as `unhealthy:000`. The second half catches an upstream bump crossing our value, after which the export would lower the bound instead of raising it |
@@ -53,6 +57,33 @@ what a fleet receives.
 The `no second implementation` guard is mutation-tested by construction — drop a `.sql`
 file anywhere outside `vendor/`, add a script that shells out to `osqueryi`, or paste
 `FROM apps` into a `.py`, and it names the file and fails.
+
+## `test/run-collector.ps1`
+
+`test/run-collector.sh`'s questions, asked of `dist/collect-windows.ps1` on Windows, and
+those only Windows raises: sixteen runs into a scratch directory, from PowerShell. CI
+runs it in Windows PowerShell 5.1 and again in ConstrainedLanguage mode.
+
+| Guard | What it catches |
+|---|---|
+| The collector exits 0 and leaves exactly `inventory.json` and `status.txt` | The wrapper failing to unpack or run; a staging directory left behind; an `inventory.ea` nothing reads |
+| Every row is an evidence row, the status is one line, and its branches are the payload's markers | A status and a payload that disagree about what ran |
+| Every marker is dated within the hour | A kept-but-stale scan passing for a new one |
+| A run whose runner fails exits non-zero and leaves both files byte for byte | A failed run replacing, removing or re-dating the last good scan |
+| With no previous scan, a failed run leaves no file | A partial file claiming to be a result |
+| A scan that fails its JSON check keeps the last good one, and leaves no staging directory | A corrupt payload published because only the scan step was guarded |
+| With `status.txt` held open by another process, the run exits non-zero and both files are the previous scan's | A publish that stops after its first file, leaving a new payload beside an old status. Only on Windows, where a held file refuses a rename |
+| A second clean run replaces both files and leaves nothing beside them | The previous pair left in the folder, or a new payload beside an old status. The first run publishes into an empty folder, so only this one replaces |
+| A publish that fails twice keeps the previous pair in `.previous` and serves nothing, and the next run puts the pair back | The last good scan deleted with the staging directory, or put back beside a file of the scan that failed. The shipped driver is run with `Move-Item` and `Remove-Item` wrapped to refuse one path each, because no machine fails that way on demand |
+| A run finding a folder named `inventory.json` says so, publishes nothing, and leaves the folder and what is in it | A link to another folder, left under a published name, set aside and then deleted with the staging directory, contents and all |
+| An elevated run refuses a folder another account owns, and writes nothing into it | A run as SYSTEM moving and deleting where a standard user put the folder. Elevated runs only, which CI's is |
+| An elevated run refuses a folder the Users group can modify, names that group alone, and writes nothing into it | A run as SYSTEM moving and deleting where an administrator made the folder and its access list still lets others write. Naming the group alone says the folder's own entries, for SYSTEM, Administrators and the account running, are not counted |
+| An elevated run into a folder the Users group can only read reaches its scan | Reading taken for writing, which would refuse the default folder itself |
+| An elevated run that fails does not serve a pair another account wrote, and removes it | A pair planted in a folder that lets any user add files, passing for the last good scan |
+| An elevated run that fails does not serve a pair whose `status.txt` the Users group can modify, and removes it | A pair this account wrote and another account then changed, through an entry on the file that its folder does not have |
+| An elevated run that fails beside a `.previous` the Users group can modify leaves it alone and serves the pair in place | The scan in place deleted to make room for files another account put in `.previous` |
+| The default folder, made beforehand as `mkdir` would, ends with three entries and no inherited ones | `C:\ProgramData`'s rule that any user may add files reaching the folder the scans are published in |
+| Nothing is left in `TEMP` | One extracted payload per run, filling a volume on a schedule |
 
 ## `test/run-collector.sh`
 
@@ -75,7 +106,7 @@ depends on that.
 
 The container branch: the macOS runner has no Docker and reports `absent`; the Ubuntu runner
 has one and reports `ok`. The 15s cold-ping bound is reached by neither. The daemon states are
-upstream's `test/docker_states.sh`, against the vendored runner.
+upstream's `osquery/test/docker_states.sh`, against the vendored runner.
 
 ## `test/run-guest-attributes.sh`
 
@@ -98,7 +129,6 @@ cap with its 400, and the 403 when guest attributes are disabled.
 | Inventory refused, then the status request dropped: each logged with its own reason | A reason left over from the previous request |
 | `http_proxy` set to a dead proxy: published directly | A fleet-wide proxy capturing the link-local metadata request |
 | `TERM` during collection: non-zero, nothing published | A stopped run carrying on without its working directory and blaming the metadata server |
-| Empty `osquery-<n>` directories in the unit's `TMPDIR` are removed; a non-empty one, another name and a `TMPDIR` outside `ARTHUR_OUT_DIR` are not | An older collector's leftovers piling up where no temp cleaner reads, or a cleanup that deletes a running osqueryi's directory in a shared `TMPDIR` |
 
 `flaky` (one 503) and `drop-status` (no answer on the `status` key) are the fake's own
 behaviours, labelled as such; every other answer it gives was measured on a real VM.
@@ -122,7 +152,6 @@ JSON.
 | No IMDS, a refused token, no instance id, no SSM Agent: each named, nothing written | An instance that cannot report and says nothing |
 | A fleet-wide proxy | The link-local IMDS request going through the proxy |
 | `TERM` during collection; the working directory afterwards | A stopped run carrying on; temporary files left behind |
-| Empty `osquery-<n>` directories in the unit's `TMPDIR` are removed; a non-empty one, another name and a `TMPDIR` outside `ARTHUR_OUT_DIR` are not | An older collector's leftovers piling up where no temp cleaner reads, or a cleanup that deletes a running osqueryi's directory in a shared `TMPDIR` |
 
 ## `test/run-systemd.sh`
 
@@ -130,8 +159,8 @@ Installs the Linux collector, the reporter and the units at their real paths, ru
 activation under systemd against the fake, one with `/tmp` and `/var/tmp` remounted `noexec`
 (where the collector run by hand with no `TMPDIR` must fail and the unit must succeed), one with
 guest attributes disabled, then starts the timer and checks it has a next run, and removes
-everything. The first activation starts with a leftover `osquery-<n>` directory in the unit's
-`TMPDIR` and must end with that directory empty: no temp cleaner reads it. It writes to the machine, so it runs only with
+everything. The first activation must leave the unit's `TMPDIR` empty: no temp cleaner reads
+it. It writes to the machine, so it runs only with
 `ARTHUR_TEST_INSTALLS_UNITS=1`, as root, where systemd is PID 1 — in CI, the Ubuntu runner.
 
 ## `test/run-ec2-install.sh`

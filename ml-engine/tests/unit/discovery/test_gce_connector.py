@@ -17,7 +17,6 @@ from typing import Any, Optional, Sequence
 
 import pytest
 import requests
-import yaml
 from arthur_client.api_bindings import DiscoveryRunStatus
 from arthur_common.models.agent_governance_schemas import (
     CloudAgentCreationSource,
@@ -63,23 +62,19 @@ from job_executors.discovery_scan import (
     failure_code,
     run_source_scan,
 )
+from tests.fakes.catalog import agent, document
+from tests.fakes.records import agent_records
 
 SCAN_AT = 1790100381
 LOG = logging.getLogger("discovery-test")
-CATALOG = yaml.safe_dump(
-    {
-        "version": 2,
-        "classifications": ["Coding agent"],
-        "agents": [
-            {
-                "id": "codex-cli",
-                "name": "Codex CLI",
-                "classification": "Coding agent",
-                "platforms": ["darwin", "linux"],
-                "npm": ["@openai/codex"],
-            },
-        ],
-    },
+CATALOG = document(
+    agent(
+        "codex-cli",
+        "Codex CLI",
+        "Coding agent",
+        platforms=["darwin", "linux"],
+        npm=["@openai/codex"],
+    ),
 )
 PROJECT = "acme-prod-123"
 ZONE = "us-central1-a"
@@ -388,7 +383,7 @@ def scan(
         fields or FIELDS,
         LOG,
     )
-    return [record for batch in batches for record in batch]
+    return agent_records(batches)
 
 
 def listed(connector: ComputeEngineConnector) -> list[dict[str, Any]]:
@@ -431,6 +426,37 @@ def test_a_reporting_vm_is_a_cloud_record_on_gcp_addressed_by_vm_project_and_zon
     )
     assert source.observations is not None
     assert source.observations.host_name == "build-1"
+
+
+def test_a_vm_record_lists_every_place_it_found_the_agent() -> None:
+    """A cloud VM carries the same inventory as an endpoint, so its record lists every
+    install too, with a home directory written as `~`."""
+    two_installs = frame(
+        [
+            row("npm", "@openai/codex", ver="0.5.0", loc="/usr/lib/node_modules"),
+            row(
+                "npm",
+                "@openai/codex",
+                ver="0.4.2",
+                loc="/home/ci/.npm-global/lib/node_modules",
+            ),
+            row("scan", "packages-linux", ver=str(SCAN_AT), extra="ok"),
+        ],
+    )
+    fake = FakeCompute(
+        {PROJECT: [[vm("4823710983451", name="build-1")]]},
+        guest={(ZONE, "build-1"): attributes(two_installs)},
+    )
+
+    (record,) = scan(fake)
+
+    source = record.creation_source
+    assert isinstance(source, CloudAgentCreationSource)
+    assert source.observations is not None
+    assert [(o.path, o.version) for o in source.observations.occurrences] == [
+        ("/usr/lib/node_modules", "0.5.0"),
+        ("~/.npm-global/lib/node_modules", "0.4.2"),
+    ]
 
 
 def test_a_vm_recreated_under_the_same_name_is_a_new_machine() -> None:
@@ -1199,6 +1225,48 @@ def test_folders_alone_are_a_scope_and_a_source_without_parents_keeps_its_scope(
     assert not any(url.startswith(RESOURCE_MANAGER_API) for url, _ in plain.calls)
 
 
+def test_excluded_projects_and_folders_are_left_out_of_an_organization(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """An excluded project is never listed for VMs, and an excluded folder is never
+    walked, so nothing under it is even named."""
+    fake = org_fake()
+    with caplog.at_level(logging.INFO):
+        records = scan(
+            fake,
+            {
+                "organization_id": "123456789",
+                "exclude_project_ids": "acme-dev-456",
+                "exclude_folder_ids": "777",
+            },
+        )
+
+    assert sorted(r.external_id for r in records) == ["1:codex-cli", "3:codex-cli"]
+    assert fake.listed() == ["acme-prod-123", "acme-ml-789"]
+    assert not any(
+        params.get("parent") == "folders/777"
+        for url, params in fake.calls
+        if url.startswith(RESOURCE_MANAGER_API)
+    )
+    assert (
+        "excluding project(s) acme-dev-456; excluding folder(s) 777 (1 project(s) "
+        "left out (acme-dev-456))" in caplog.text
+    )
+
+
+def test_exclude_wins_over_a_project_the_source_names() -> None:
+    fake = org_fake()
+    settings = settings_from(
+        {"project_ids": "acme-prod-123, acme-dev-456", "exclude_project_ids": PROJECT},
+    )
+    assert settings.projects.exclude_project_ids == (PROJECT,)
+    scan(
+        fake,
+        {"project_ids": "acme-prod-123, acme-dev-456", "exclude_project_ids": PROJECT},
+    )
+    assert fake.listed() == ["acme-dev-456"]
+
+
 def test_a_project_without_the_compute_api_is_counted_and_is_not_a_refusal(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -1508,3 +1576,21 @@ def test_a_stop_check_ends_the_scan_after_the_vm_in_hand() -> None:
 
     assert [r.external_id for r in records] == ["1:codex-cli"]
     assert fake.reads() == ["vm-1"]
+
+
+def test_the_ancestry_read_is_posted_with_an_empty_body() -> None:
+    """The walk's one non-GET read; see `discovery.gcp_projects`."""
+
+    class Posting:
+        def __init__(self) -> None:
+            self.posted: list[tuple[str, Any]] = []
+
+        def post(self, url: str, params: Any, json: Any, timeout: float) -> Any:
+            self.posted.append((url, json))
+            return FakeResponse(200, {"ancestor": []})
+
+    session = Posting()
+    client = gce_client.ComputeEngineClient(session)  # type: ignore[arg-type]
+    url = "https://cloudresourcemanager.googleapis.com/v1/projects/p:getAncestry"
+    assert client._get(url, {}, method="POST") == {"ancestor": []}
+    assert session.posted == [(url, {})]

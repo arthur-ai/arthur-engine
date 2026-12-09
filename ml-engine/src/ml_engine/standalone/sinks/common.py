@@ -2,21 +2,23 @@
 
 EVERY EVENT IS SELF-DESCRIBING. A destination indexes events one at a time, so each
 carries its type, a schema version, when it was observed and which source and config
-produced it, alongside the record or outcome itself. The two builders below are the
+produced it, alongside the record or outcome itself. The three builders below are the
 whole event contract; a sink target only frames and delivers what it is given.
 """
 
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Optional, Protocol, Sequence
 
 from arthur_client.api_bindings import DiscoverySourceConfigSpec
 from arthur_common.models.agent_discovery_schemas import DiscoveryOutputRecord
 
-from job_executors.discovery_scan import DiscoveryScanOutcome
+from job_executors.discovery_scan import DiscoveryScanOutcome, McpServerRecord
 
 # Bumped when a field changes meaning or goes away; adding one does not.
 EVENT_SCHEMA_VERSION = 1
 DISCOVERED_AGENT_EVENT = "arthur.discovery.agent"
+MCP_SERVER_EVENT = "arthur.discovery.mcp_server"
 SCAN_OUTCOME_EVENT = "arthur.discovery.scan_outcome"
 
 Event = dict[str, Any]
@@ -35,6 +37,23 @@ class SinkDeliveryError(Exception):
         self.status_code = status_code
 
 
+@dataclass(frozen=True)
+class RefusedEvent:
+    """One event the destination took the request for but would not keep.
+
+    Final, as a `FailedDiscoveryRecord` is: the destination refused this event for what
+    it holds -- a field its mapping cannot take, a pipeline that fails on it -- so a
+    re-send is refused the same way, and the rest of the scan goes on without it.
+    """
+
+    # Where the event was in what `send` was handed.
+    position: int
+    # The destination's own name for the refusal, e.g. "document_parsing_exception".
+    reason: str
+    # Scrubbed of the destination's secrets by the sink that reports it.
+    detail: str
+
+
 class Sink(Protocol):
     """Delivers events to one destination. What a sink target implements.
 
@@ -42,8 +61,13 @@ class Sink(Protocol):
     to call from several scans' threads at once. Closed when the engine stops.
     """
 
-    def send(self, events: Sequence[Event]) -> None:
-        """Deliver every event, or raise `SinkDeliveryError`."""
+    def send(self, events: Sequence[Event]) -> Sequence[RefusedEvent]:
+        """Deliver every event, and return those the destination refused one by one.
+
+        Raises `SinkDeliveryError` when a request itself fails: a refusal of the whole
+        batch says nothing about any one event, and a destination that is down is the
+        scan's failure, not its records'.
+        """
         ...
 
     def secrets(self) -> tuple[str, ...]:
@@ -76,6 +100,28 @@ def discovered_agent_event(
             "config_name": config.name,
         },
         "agent": record.model_dump(mode="json", exclude_none=True),
+    }
+
+
+def mcp_server_event(
+    record: McpServerRecord,
+    config: DiscoverySourceConfigSpec,
+    source_name: str,
+    observed_at: datetime,
+) -> Event:
+    """One discovered MCP server. Its own event type, so a search for agents, or an
+    alert on a new one, never counts a server."""
+    return {
+        "event_type": MCP_SERVER_EVENT,
+        "schema_version": EVENT_SCHEMA_VERSION,
+        "observed_at": observed_at.isoformat(),
+        "source": {
+            "id": config.discovery_source_id,
+            "name": source_name,
+            "vendor": config.vendor,
+            "config_name": config.name,
+        },
+        "mcp_server": record.model_dump(mode="json", exclude_none=True),
     }
 
 

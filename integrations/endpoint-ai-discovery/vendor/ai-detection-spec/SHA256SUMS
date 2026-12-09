@@ -1,0 +1,14 @@
+c6e1f138c0928e8e2c86cd35073c179df9629ec4e957a21802055c9043a54fc9  ./bin/container-scan
+b82aa934679d24195d288cb7272290480b2ade59d8286d9ee2f4cf47b44e0e4a  ./bin/discover
+9156e01074f9e2043c8ac3eb39f0d24af0f312ec70c5fc372bb3411b616953df  ./bin/discover.ps1
+a6a57be5efb0125461e4b1228bfb798f5af0d9e020679dfc55eb225ac009315f  ./dist/agents-darwin.sql
+bf78c634570769fcdd8624b501b089b16638cdac4bcfa1f793bf9a1ee096bd01  ./dist/agents-linux.sql
+ca2146c516b12bce19ddb393ba98bac19bbcb5f7462aa96d01f17d15cb4854d5  ./dist/agents-windows.sql
+cfc75f99831097b75174fca996df250d193a1a7ea39996c57d751f91e8c4af8f  ./dist/ai-detection-spec.conf
+fa51c4365313c2a2314dcc7d4ed5624a220c7808c3843bb59d8ac835f67341a0  ./dist/discovery-darwin.sql
+8df38695b04089a9e090b3c73acc3c38b1c525820cd0163ddc72bdc4c33fac0e  ./dist/discovery-deep.sql
+af63f550414064749c59004319e2d8575bb76622524a3dc48f02404476ce871e  ./dist/discovery-linux.sql
+8d1f9f3fec899c8d39973a618881034e1f4f5af7fe7cbaadb61de12f39fa9b17  ./dist/discovery-windows.sql
+bb9a3e1b7432fee7d9a598c638dbd795f75a8e9c8c97ca60eb3fa3d0f2ff2810  ./dist/fleet-policies.yml
+be5ddaab7200f5cacbc41a39110309cb292416c97da9ce440b03a4bd4855bbf6  ./dist/signatures.sql
+8516c0d7169c8bc6fce0145e3946081e807df8f291f914fa3e23741cfbf116ff  ./tools/bundle.py

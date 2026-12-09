@@ -7,7 +7,7 @@ of the design: **the endpoint enumerates, and the collector classifies.**
 
 | | Repo | Holds | Must not hold |
 |---|---|---|---|
-| Queries and catalog | [`osquery-ai-discovery`](https://github.com/arthur-ai/osquery-ai-discovery) (public, MIT) | the SQL, the runner, the Docker health guard, the wall-clock bound, and the agent catalog | anything specific to Arthur or to a carrier |
+| Queries and catalog | [`ai-detection-spec`](https://github.com/arthur-ai/ai-detection-spec) (public, Apache-2.0) | the specification, its osquery binding (the SQL, the runner, the Docker health guard, the wall-clock bound), the agent catalog and the reference matcher | anything specific to Arthur or to a carrier |
 | Deployable | `integrations/endpoint-ai-discovery/` (this tree) | the build, the `arthur1.` wire format, the size budget, and the Jamf, Compute Engine and EC2 transports | a copy of the queries, the catalog, or any matching |
 | Collector | `ml-engine/src/ml_engine/discovery/` | matching, the catalog it matches against (vendored at the same upstream ref), and the records it emits | a copy of the queries |
 | Policies | arthur-platform | what to do about a finding | anything about collection |
@@ -22,23 +22,27 @@ ever passes `--names`. `tools/build-collector.py` admits payload files by name, 
 catalog-derived file reaches an endpoint unvetted.
 
 The catalog covers agents only. Model runners, the MCP SDK, LLM gateways and container
-runtimes do not act on a user's behalf, so they are out of scope. Upstream's
-`catalog/agents.yaml` records each exclusion and its reason.
+runtimes do not act on a user's behalf, so they are out of scope. The catalog's `removed`
+list records each exclusion and its reason.
 
-**One driver, two builds.** Upstream's macOS and Linux queries use different tables, so this
-tree builds one collector per platform around the same driver:
+**One build per platform.** Upstream's queries use different tables on each platform, so this
+tree builds one collector for each:
 
 - `dist/collect.sh` for Macs, run by a Jamf Policy or a LaunchDaemon
 - `dist/collect-linux.sh` for Compute Engine and EC2, run by a systemd timer
+- `dist/collect-windows.ps1` for Windows, where the standalone `local` source reads the
+  folder it writes
 
-Each refuses to run on the other platform and names the reason.
+The first two share one driver. The third has its own, in PowerShell, because upstream's
+Windows runner and bundle are PowerShell. Each refuses to run on another platform and names
+the reason.
 
 ## End-to-end flow
 
 ```
-  osquery-ai-discovery (public)        queries, runner, catalog
+  ai-detection-spec (public)           spec, queries, runner, catalog, matcher
           │
-          │  vendored at a pinned tag: dist/ into this tree, catalog/ into ml-engine
+          │  vendored at a pinned tag: osquery/ into this tree, catalog.json and bin/classify into ml-engine
           ▼
   the machine                          dist/collect.sh or collect-linux.sh, on a schedule
     /var/lib/arthur/inventory.ea       the evidence: arthur1.<base64(gzip(json))>
@@ -66,16 +70,24 @@ carrier's API, and nothing listens for inbound connections.
 
 ### The row
 
-Every branch emits rows with the same six columns, in this order:
+A row is an evidence row as ai-detection-spec defines it
+([SPEC.md §5.1](https://github.com/arthur-ai/ai-detection-spec/blob/main/SPEC.md#51-evidence-rows)).
+Every branch emits all six members the spec names:
 
 ```
 kind, id, ver, loc, extra, perms
 ```
 
+The collector reads rows as the spec does. `kind` and `id` are required, a member a row omits
+reads as empty, and a row the spec's schema refuses fails the whole device. A member the spec
+does not name must still hold a string, as every member must. It is then ignored and goes no
+further than the reader, so a collector that started writing what it read would put none of
+it in a record or a log. The reader logs the member's name, never its value.
+
 `kind` says what the row is: `app`, `npm`, `ext`, `image`, and so on. The set of kinds, and what
 each one claims, is upstream's. See upstream's
-[`docs/agents.md`](https://github.com/arthur-ai/osquery-ai-discovery/blob/main/docs/agents.md)
-and [`docs/containers.md`](https://github.com/arthur-ai/osquery-ai-discovery/blob/main/docs/containers.md).
+[`docs/agents.md`](https://github.com/arthur-ai/ai-detection-spec/blob/main/docs/agents.md)
+and [`osquery/docs/containers.md`](https://github.com/arthur-ai/ai-detection-spec/blob/main/osquery/docs/containers.md).
 Every kind counts against the size budget, because the deployed run executes every branch.
 
 ### The payload
@@ -97,7 +109,7 @@ Every payload carries one dated scan row per branch:
 `cat` a file cannot read the file's mtime, and a redeploy resets the mtime anyway. `extra` is
 the branch's outcome, which the status line repeats as `branch=outcome`. That vocabulary is
 upstream's
-([`deployment.md`](https://github.com/arthur-ai/osquery-ai-discovery/blob/main/docs/deployment.md#statustxt-whose-vocabulary-is-a-contract)).
+([`deployment.md`](https://github.com/arthur-ai/ai-detection-spec/blob/main/osquery/docs/deployment.md#statustxt)).
 It is a contract: Smart Groups match on these strings, and the collector branches on them.
 
 The carriers in this tree add tokens to the status line:
@@ -234,7 +246,7 @@ Every failure reports a reason, and no path may report "nothing" without saying 
 - **A branch that cannot look** writes a dated scan row that says so, such as `unhealthy:000`,
   `timeout:6` or `error`, rather than dropping its rows silently. How upstream bounds and
   guards each branch is its
-  [`containers.md`](https://github.com/arthur-ai/osquery-ai-discovery/blob/main/docs/containers.md).
+  [`containers.md`](https://github.com/arthur-ai/ai-detection-spec/blob/main/osquery/docs/containers.md).
 - **An oversize payload** writes `ERROR:oversize:<bytes>`, never a truncated value or nothing.
 - **A scan that cannot run** keeps the last good payload and fails the run, so the Jamf Policy
   or the systemd unit reads as failed. Erasing good evidence to signal a fault would report a
@@ -261,7 +273,7 @@ Every failure reports a reason, and no path may report "nothing" without saying 
 | Jamf inventory cadence | at most once a day per device | **Documented by Jamf.** This limits discovery latency to ~24h |
 | Jamf API concurrency | 5 concurrent connections | **Documented by Jamf.** There is no hard rate limit, but exceeding it degrades Jamf Pro |
 | Webhook delivery | **undocumented** | Neither Jamf's admin docs nor its developer docs give a retry policy, delivery guarantee, timeout or dead-letter queue |
-| Collector ingress | none | Nothing listens. Built on the vendored `bin/classify`, the collector also sends usage telemetry by default (upstream's `docs/telemetry.md`). The endpoint sends nothing |
+| Collector ingress | none | Nothing listens. The collector calls the vendored `bin/classify` as a library, which sends no usage telemetry; only its command line does (upstream's `docs/telemetry.md`). The endpoint sends nothing |
 
 Measured payloads with osquery 5.23.1, run cold:
 
@@ -295,6 +307,9 @@ whichever way they travel.
 | A reporter wraps the collector on Linux, one per cloud | The collector names no carrier. The reporter is the carrier half, as the Extension Attribute is on Jamf, and it can name a failed run because it saw it |
 | One unit file for both clouds; a drop-in picks EC2's reporter | The collector, schedule and hardening are the same on both clouds, so a second unit would be a drifting copy. The drop-in clears `ExecStart` before setting it, which `test/lint.sh` checks |
 | EC2 deploys from one CloudFormation template, as a stack or an organization StackSet; no Terraform module | A service-managed StackSet reaches every account in an OU, including accounts that join it later. A Terraform AWS provider reaches one account, so a module would cover only the accounts named when it was applied. The template is the only copy of the install script: the runbook renders it, and CI lints it and runs it |
+| The Windows build is PowerShell, and writes no `inventory.ea` | Upstream's Windows runner and bundle are PowerShell, so the driver handed to them is too. All three keep to what ConstrainedLanguage mode allows, which is what an unsigned script gets where AppLocker or WDAC is enforced. The framed value is what a carrier's attribute holds, and no carrier reads a Windows machine, so nothing would read the file |
+| On Windows, a run with administrator rights refuses an output folder another account owns or can write in, holds its default folder to administrators only, and keeps as the last good scan only a pair that such a run wrote and no other account can change | Any user may create a folder in `C:\ProgramData`, and owns what they create. They could rewrite what a run publishes there, or turn an entry into a link, and a run as SYSTEM moves and deletes through it. A folder an administrator made can let them do the same: one in `C:\ProgramData` lets any user add files, and one elsewhere on the system drive, outside a profile, lets any signed-in user modify it. `/var/lib/arthur` needs no such rule: only root can create it or write in it. A run as a standard user is not asked, because it has no rights to lend. The default folder's access list is set on every run. A folder named in `ARTHUR_OUT_DIR` is never changed: its list is read, and the run refuses it if any account but SYSTEM, the Administrators group and the one it runs as may add, change or delete what is in it. So a scheduled run uses the default folder, or one whoever named it has restricted to administrators. The two files are asked the same as the folder before a failed run serves them, and so is `.previous` before anything is put back from it or kept in it, because a file or folder can hold an entry of its own that the output folder does not. And a folder under either file's name is never moved or deleted: it may be a link, left before the folder was restricted, and the run says it is in the way and publishes nothing |
+| On Windows, a publish renames both previous files aside, then both new ones into place, and puts the previous pair back if it cannot finish. A pair it cannot put back is kept in `.previous` for the next run | Windows PowerShell's `Move-Item -Force` onto an existing file deletes it and then moves, so a failed move would leave neither. And Windows refuses to rename a file another process holds open, which a POSIX rename never does, so a publish can stop partway. Moving both previous files first means that stop comes before anything new is in place. The previous pair is put back only into an empty place, so the folder never holds one scan's payload beside another's status. When a file the publish placed will not come back out, or a previous one will not go back, the previous files move to `.previous` in the output folder and do not go with the staging directory. While that folder exists a run serves nothing and publishes nothing. Each run first clears the places and renames the kept files back, and only then falls back or publishes |
 | Queries vendored at a pinned tag | Diffs are reviewable, the build works offline, and the version is visible in the tree. A submodule adds friction to cloning and CI; fetching at build time needs network in CI |
 
 ## Open questions

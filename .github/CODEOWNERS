@@ -118,6 +118,10 @@
 /genai-engine/src/repositories/rag_providers_repository.py        @arthur-ai/arthur-engineers
 /genai-engine/src/db_models/rag_provider_models.py                @arthur-ai/arthur-engineers
 /genai-engine/src/routers/v1/secrets_routes.py                    @arthur-ai/arthur-engineers
+# Mints the RDS IAM token that stands in for the database password
+# (generate_db_auth_token), and refuses to send it unless the connection
+# verifies the server (IAM_AUTH_SSL_MODES).
+/genai-engine/src/utils/rds_iam_auth.py                           @arthur-ai/arthur-engineers
 /genai-engine/.env                                                @arthur-ai/arthur-engineers
 # .env.templates, Helm secret templates and CloudFormation secrets-manager
 # stacks are covered by the /deployment/** globs above.

@@ -1,4 +1,5 @@
-import { Operators, TracesEmptyState } from "@arthur/shared-components";
+import { CopyableChip } from "@arthur/shared-components";
+import { Operators, TracesEmptyState } from "@arthur/shared-components/traces";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 import ScienceOutlinedIcon from "@mui/icons-material/ScienceOutlined";
@@ -34,6 +35,7 @@ import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 
 import { Details } from "../components/results/components/details";
+import { ContinuousEvalSpendCards } from "../components/spend";
 import { TestRunDialog } from "../components/TestRunDialog";
 import { TestRunsHistory } from "../components/TestRunsHistory";
 import { useContinuousEval } from "../hooks/useContinuousEval";
@@ -41,7 +43,6 @@ import { continuousEvalsResultsQueryOptions } from "../hooks/useContinuousEvalsR
 
 import { createColumns } from "./columns";
 
-import { CopyableChip } from "@/components/common";
 import { getContentHeight } from "@/constants/layout";
 import { useDisplaySettings } from "@/contexts/DisplaySettingsContext";
 import { useTransform } from "@/hooks/transforms/useTransform";
@@ -68,7 +69,7 @@ export const LiveEvalDetail = () => {
   const { evalId } = useParams<{ evalId: string }>();
 
   const { task } = useTask();
-  const { defaultCurrency, timezone, use24Hour } = useDisplaySettings();
+  const { currency, timezone, use24Hour } = useDisplaySettings();
   const api = useApi()!;
 
   const [activeTab, setActiveTab] = useState<DetailTab>("traces");
@@ -105,10 +106,7 @@ export const LiveEvalDetail = () => {
   const transform = useTransform(liveEval?.transform_id);
   const hasVariableMappings = liveEval?.transform_variable_mapping && liveEval.transform_variable_mapping.length > 0;
 
-  const columns = useMemo(
-    () => createColumns({ taskId: task?.id ?? "", defaultCurrency, timezone, use24Hour }),
-    [task?.id, defaultCurrency, timezone, use24Hour]
-  );
+  const columns = useMemo(() => createColumns({ taskId: task?.id ?? "", currency, timezone, use24Hour }), [task?.id, currency, timezone, use24Hour]);
 
   const table = useMaterialReactTable({
     columns,
@@ -226,6 +224,8 @@ export const LiveEvalDetail = () => {
       {/* Content */}
       <Box sx={{ flex: 1, overflow: "auto", p: 3 }}>
         <Stack spacing={3}>
+          <ContinuousEvalSpendCards evalId={liveEval.id} />
+
           {/* Configuration Section */}
           <Paper variant="outlined" sx={{ p: 3 }}>
             <Typography

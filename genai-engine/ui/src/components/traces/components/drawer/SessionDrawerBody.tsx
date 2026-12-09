@@ -1,6 +1,6 @@
+import { TokenCostTooltip, TokenCountTooltip } from "@arthur/shared-components/traces";
 import { Stack, Typography } from "@mui/material";
 
-import { TokenCostTooltip, TokenCountTooltip } from "../../data/common";
 import { getSessionTotals } from "../../utils/sessions";
 import { TraceRenderer } from "../session/TraceRenderer";
 
@@ -68,7 +68,7 @@ export const SessionDrawerBody = ({ session }: SessionDrawerBodyProps) => {
           }}
         >
           <TokenCountTooltip prompt={token.prompt} completion={token.completion} total={token.total} />
-          <TokenCostTooltip prompt={cost.prompt} completion={cost.completion} total={cost.total} />
+          <TokenCostTooltip prompt={cost.prompt} completion={cost.completion} total={cost.total} unpricedSpanCount={cost.unpricedSpanCount} />
         </Stack>
         <Typography
           variant="body1"

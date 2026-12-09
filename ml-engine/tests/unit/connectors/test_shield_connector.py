@@ -5,7 +5,7 @@ import uuid
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from urllib import parse
 from uuid import uuid4
 
@@ -18,6 +18,7 @@ from arthur_client.api_bindings import (
     ConnectorType,
     DataResultFilter,
     DataResultFilterOp,
+    DatasetKind,
     DatasetLocator,
     DatasetLocatorField,
 )
@@ -25,7 +26,6 @@ from arthur_common.models.connectors import ConnectorPaginationOptions
 from arthur_common.models.enums import ModelProblemType
 from arthur_common.models.request_schemas import NewRuleRequest
 from pydantic import ValidationError
-from unittest.mock import Mock
 
 from config.config import Config
 from connectors.shield_connector import (
@@ -421,14 +421,16 @@ def test_shield_read_data(
         DataResultFilter(field_name=k, op="equals", value=v)
         for k, v in connector_params.items()
     ]
-    rows = conn.read(
+    result = conn.read_with_total_count(
         avail_dataset,
         start_time=start_timestamp,
         end_time=end_timestamp,
         filters=filters,
         pagination_options=connector_pagination_params,
     )
-    assert len(rows) == expected_total_rows
+    assert len(result.rows) == expected_total_rows
+    # inference queries don't ask the engine for a count
+    assert result.total_count is None
     urllib3_mock.assert_all_responses_called()
 
 
@@ -669,6 +671,7 @@ def test_agentic_dataset_validation_error_handling(urllib3_mock: Urllib3Mock):
         {
             **MOCK_SHIELD_AVAILABLE_DATASET,
             "model_problem_type": ModelProblemType.AGENTIC_TRACE.value,
+            "kind": DatasetKind.TRACES.value,
         },
     )
 
@@ -703,6 +706,45 @@ def test_agentic_dataset_validation_error_handling(urllib3_mock: Urllib3Mock):
     )  # Validation constraint
 
 
+@pytest.mark.parametrize("status", ["ERROR", "ok", "Failed"])
+def test_agentic_dataset_invalid_status_code_raises(
+    urllib3_mock: Urllib3Mock,
+    status: str,
+):
+    """Test that a status code the engine doesn't accept is rejected before the request."""
+    end_timestamp = datetime.now(timezone.utc)
+    start_timestamp = end_timestamp - timedelta(days=1)
+
+    agentic_dataset = AvailableDataset.model_validate(
+        {
+            **MOCK_SHIELD_AVAILABLE_DATASET,
+            "model_problem_type": ModelProblemType.AGENTIC_TRACE.value,
+            "kind": DatasetKind.TRACES.value,
+        },
+    )
+
+    spec = ConnectorSpec.model_validate(mock_shield_connector_spec(MOCK_SHIELD_HOST))
+    conn = ShieldConnector(spec, logger)
+
+    filters = [
+        DataResultFilter(
+            field_name="status_code",
+            op=DataResultFilterOp.IN,
+            value=[status],
+        ),
+    ]
+
+    with pytest.raises(ValidationError) as exc_info:
+        conn.read(
+            agentic_dataset,
+            start_time=start_timestamp,
+            end_time=end_timestamp,
+            filters=filters,
+        )
+
+    assert "status_code" in str(exc_info.value)
+
+
 @pytest.mark.parametrize(
     "connector_params,expected_params",
     [
@@ -729,6 +771,41 @@ def test_agentic_dataset_validation_error_handling(urllib3_mock: Urllib3Mock):
                 "span_types": ["LLM", "CHAIN"],
             },
         ),
+        (
+            {
+                "total_token_count": (DataResultFilterOp.GREATER_THAN_OR_EQUAL, 100),
+                "prompt_token_count": (DataResultFilterOp.LESS_THAN, "50"),
+                "completion_token_count": (DataResultFilterOp.EQUALS, 200.0),
+                "span_count": (DataResultFilterOp.LESS_THAN_OR_EQUAL, 5),
+            },
+            {
+                "total_token_count_gte": "100",
+                "prompt_token_count_lt": "50",
+                "completion_token_count_eq": "200",
+                "span_count_lte": "5",
+            },
+        ),
+        (
+            {
+                "status_code": (DataResultFilterOp.IN, ["Error", "Unset"]),
+            },
+            {
+                "status_code": ["Error", "Unset"],
+            },
+        ),
+        (
+            {
+                "continuous_eval_run_status": (
+                    DataResultFilterOp.IN,
+                    ["passed", "failed"],
+                ),
+            },
+            {"continuous_eval_run_status": ["passed", "failed"]},
+        ),
+        (
+            {"continuous_eval_run_status": (DataResultFilterOp.EQUALS, "passed")},
+            {"continuous_eval_run_status": ["passed"]},
+        ),
     ],
 )
 def test_agentic_dataset_filter_parameter_mapping(
@@ -744,6 +821,7 @@ def test_agentic_dataset_filter_parameter_mapping(
         {
             **MOCK_SHIELD_AVAILABLE_DATASET,
             "model_problem_type": ModelProblemType.AGENTIC_TRACE.value,
+            "kind": DatasetKind.TRACES.value,
         },
     )
 
@@ -790,6 +868,61 @@ def test_agentic_dataset_filter_parameter_mapping(
     )
 
     # Verify the correct URL was called
+    urllib3_mock.assert_all_responses_called()
+
+
+def test_agentic_read_reports_engine_trace_count(urllib3_mock: Urllib3Mock) -> None:
+    end_timestamp = datetime.now(timezone.utc)
+    start_timestamp = end_timestamp - timedelta(days=1)
+    agentic_dataset = AvailableDataset.model_validate(
+        {
+            **MOCK_SHIELD_AVAILABLE_DATASET,
+            "model_problem_type": ModelProblemType.AGENTIC_TRACE.value,
+            "kind": DatasetKind.TRACES.value,
+        },
+    )
+    spec = ConnectorSpec.model_validate(mock_shield_connector_spec(MOCK_SHIELD_HOST))
+    conn = ShieldConnector(spec, logger)
+
+    page_size = 25
+    traces = [
+        {
+            "trace_id": str(uuid4()),
+            "task_id": MOCK_SHIELD_TASK_ID,
+            "start_time": start_timestamp.isoformat(),
+            "end_time": end_timestamp.isoformat(),
+            "span_count": 1,
+            "duration_ms": 10.0,
+            "created_at": start_timestamp.isoformat(),
+            "updated_at": end_timestamp.isoformat(),
+        }
+        for _ in range(page_size)
+    ]
+    params = {
+        "task_ids": MOCK_SHIELD_TASK_ID,
+        "include_spans": "true",
+        "start_time": start_timestamp.strftime("%Y-%m-%dT%H:%M:%S.%f%z"),
+        "end_time": end_timestamp.strftime("%Y-%m-%dT%H:%M:%S.%f%z"),
+        "page": "1",
+        "page_size": str(page_size),
+        "sort": "desc",
+    }
+    urllib3_mock.add_response(
+        url=f"{MOCK_SHIELD_HOST}/api/v1/traces?" + parse.urlencode(params, doseq=True),
+        text=json.dumps({"count": 137, "traces": traces}),
+        method="GET",
+        status=200,
+    )
+
+    result = conn.read_with_total_count(
+        agentic_dataset,
+        start_time=start_timestamp,
+        end_time=end_timestamp,
+        pagination_options=ConnectorPaginationOptions(page=2, page_size=page_size),
+    )
+
+    assert len(result.rows) == page_size
+    assert result.total_count == 137
     urllib3_mock.assert_all_responses_called()
 
 
@@ -847,32 +980,237 @@ def test_shield_read_raises_for_static_dataset():
         conn.read(static_dataset, start_time=start, end_time=end)
 
 
+def mock_health(build_version: str) -> Mock:
+    body = json.dumps({"message": "ok", "build_version": build_version}).encode()
+    return Mock(status=200, response=Mock(data=body))
+
+
+def mock_task(name: str) -> Mock:
+    task = Mock()
+    task.id = str(uuid4())
+    task.name = name
+    return task
+
+
+def mock_trace_overview(task_id: str, trace_count: int, last_active: datetime) -> Mock:
+    task_overview = Mock(trace_count=trace_count, last_active=last_active)
+    task_overview.task_id = task_id
+    return Mock(overviews=[task_overview])
+
+
+def mock_inference_overview(
+    task_id: str,
+    inference_count: int,
+    last_inference_at: datetime | None,
+) -> Mock:
+    task_overview = Mock(
+        inference_count=inference_count,
+        last_inference_at=last_inference_at,
+    )
+    task_overview.task_id = task_id
+    return Mock(overviews=[task_overview])
+
+
+def mock_inferences(count: int, latest: datetime | None = None) -> Mock:
+    inferences = [Mock(created_at=int(latest.timestamp() * 1000))] if latest else []
+    return Mock(count=count, inferences=inferences)
+
+
 def test_list_datasets_emits_both_datasets_per_task():
     """Post-consolidation every task exposes a trace/evals dataset
-    AND a guardrails dataset, regardless of the deprecated is_agentic flag."""
+    AND a guardrails dataset, regardless of the deprecated is_agentic flag.
+    Both carry the task's trace count, inference count and latest activity."""
 
     spec = ConnectorSpec.model_validate(mock_shield_connector_spec(MOCK_SHIELD_HOST))
     conn = ShieldConnector(spec, logger)
 
-    task = Mock()
-    task.id = str(uuid4())
-    task.name = "my task"
-    search_response = Mock()
-    search_response.tasks = [task]
-    with patch.object(
-        conn,
-        "_tasks_client",
-    ) as tasks_client:
-        tasks_client.search_tasks_api_v2_tasks_search_post.return_value = (
-            search_response
+    task = mock_task("my task")
+    latest_trace_end = datetime(2026, 10, 1, 12, 0)
+    latest_inference_created = datetime(2026, 10, 2, 8, 30, tzinfo=timezone.utc)
+
+    with (
+        patch.object(conn, "_tasks_client") as tasks_client,
+        patch.object(conn, "_stats_traces_client") as traces_client,
+        patch.object(conn, "_stats_inferences_client") as inferences_client,
+        patch.object(
+            conn._stats_genai_client,
+            "call_api",
+            return_value=mock_health("2.1.1075"),
+        ),
+    ):
+        tasks_client.search_tasks_api_v2_tasks_search_post.return_value = Mock(
+            tasks=[task],
+        )
+        overview_call = traces_client.get_traces_overview_api_v1_traces_overview_post
+        overview_call.return_value = mock_trace_overview(task.id, 7, latest_trace_end)
+        inferences_call = (
+            inferences_client.get_inferences_overview_api_v2_inferences_overview_post
+        )
+        inferences_call.return_value = mock_inference_overview(
+            task.id,
+            3,
+            latest_inference_created,
         )
         result = conn.list_datasets()
 
     available = result.available_datasets
     assert len(available) == 2
-    assert {(d.name, d.model_problem_type) for d in available} == {
-        ("my task - traces", ModelProblemType.AGENTIC_TRACE),
-        ("my task - guardrails", ModelProblemType.ARTHUR_SHIELD),
+    assert {(d.name, d.kind) for d in available} == {
+        ("my task - traces", DatasetKind.TRACES),
+        ("my task - guardrails", DatasetKind.GUARDRAILS),
     }
     for dataset in available:
         assert dataset.dataset_locator.fields[0].value == task.id
+
+    for dataset in available:
+        assert dataset.trace_count == 7
+        assert dataset.inference_count == 3
+        # the inference is newer than the trace
+        assert dataset.last_activity_at == latest_inference_created
+
+    # one overview request each covers the page's traces and inferences
+    for stats_call in (overview_call, inferences_call):
+        stats_call.assert_called_once()
+        assert stats_call.call_args.args[0].task_ids == [task.id]
+    inferences_client.query_inferences_api_v2_inferences_query_get.assert_not_called()
+    # a stalled stats request must not hang the listing
+    for stats_call in (overview_call, inferences_call):
+        assert stats_call.call_args.kwargs["_request_timeout"] is not None
+
+
+@pytest.mark.parametrize(
+    "health",
+    [
+        mock_health("2.1.1074"),
+        Mock(status=404, response=Mock(data=b"")),
+        Mock(status=200, response=Mock(data=b"{}")),
+    ],
+    ids=["older engine", "no health endpoint", "no build version"],
+)
+def test_list_datasets_queries_inference_stats_per_task_without_overview(
+    health: Mock,
+):
+    """Engines older than /inferences/overview, or whose version can't be read, get one
+    inference query per task. The version is checked once per connector."""
+
+    spec = ConnectorSpec.model_validate(mock_shield_connector_spec(MOCK_SHIELD_HOST))
+    conn = ShieldConnector(spec, logger)
+
+    tasks = [mock_task(f"task {i}") for i in range(2)]
+    latest_inference_created = datetime(2026, 10, 2, 8, 30, tzinfo=timezone.utc)
+
+    with (
+        patch.object(conn, "_tasks_client") as tasks_client,
+        patch.object(conn, "_stats_traces_client") as traces_client,
+        patch.object(conn, "_stats_inferences_client") as inferences_client,
+        patch.object(
+            conn._stats_genai_client,
+            "call_api",
+            return_value=health,
+        ) as health_call,
+    ):
+        tasks_client.search_tasks_api_v2_tasks_search_post.return_value = Mock(
+            tasks=tasks,
+        )
+        traces_client.get_traces_overview_api_v1_traces_overview_post.return_value = (
+            Mock(overviews=[])
+        )
+        per_task_call = inferences_client.query_inferences_api_v2_inferences_query_get
+        per_task_call.return_value = mock_inferences(3, latest_inference_created)
+        result = conn.list_datasets()
+        conn.list_datasets()
+
+    for dataset in result.available_datasets:
+        assert dataset.inference_count == 3
+        assert dataset.last_activity_at == latest_inference_created
+    assert {
+        tuple(call.kwargs["task_ids"]) for call in per_task_call.call_args_list
+    } == {(task.id,) for task in tasks}
+    for call in per_task_call.call_args_list:
+        assert call.kwargs["page_size"] == 1
+        assert call.kwargs["_request_timeout"] is not None
+    inferences_client.get_inferences_overview_api_v2_inferences_overview_post.assert_not_called()
+    health_call.assert_called_once()
+    assert health_call.call_args.args[1] == f"{MOCK_SHIELD_HOST}/health"
+
+
+def test_list_datasets_stats_client_does_not_retry():
+    spec = ConnectorSpec.model_validate(mock_shield_connector_spec(MOCK_SHIELD_HOST))
+    conn = ShieldConnector(spec, logger)
+
+    assert conn._stats_genai_client.configuration.retries == 0
+    assert conn._stats_traces_client.api_client is conn._stats_genai_client
+    assert conn._stats_inferences_client.api_client is conn._stats_genai_client
+
+
+def test_list_datasets_leaves_record_stats_empty_on_failure():
+    """Tasks whose stats can't be fetched still list, with the stats that could be fetched,
+    and the failures are logged as one warning rather than one per task."""
+
+    spec = ConnectorSpec.model_validate(mock_shield_connector_spec(MOCK_SHIELD_HOST))
+    conn = ShieldConnector(spec, logger)
+
+    tasks = [mock_task(f"task {i}") for i in range(3)]
+
+    with (
+        patch.object(conn, "_tasks_client") as tasks_client,
+        patch.object(conn, "_stats_traces_client") as traces_client,
+        patch.object(conn, "_stats_inferences_client") as inferences_client,
+        patch.object(
+            conn._stats_genai_client,
+            "call_api",
+            return_value=mock_health("2.1.1075"),
+        ),
+        patch.object(conn, "logger") as conn_logger,
+    ):
+        tasks_client.search_tasks_api_v2_tasks_search_post.return_value = Mock(
+            tasks=tasks,
+        )
+        traces_client.get_traces_overview_api_v1_traces_overview_post.side_effect = (
+            RuntimeError("engine unavailable")
+        )
+        inferences_client.get_inferences_overview_api_v2_inferences_overview_post.side_effect = lambda request, **_: Mock(
+            overviews=[
+                Mock(task_id=task_id, inference_count=0, last_inference_at=None)
+                for task_id in request.task_ids
+            ],
+        )
+        result = conn.list_datasets()
+
+    assert len(result.available_datasets) == 6
+    for dataset in result.available_datasets:
+        assert dataset.trace_count is None
+        assert dataset.inference_count == 0
+        assert dataset.last_activity_at is None
+    conn_logger.warning.assert_called_once()
+
+
+def test_list_datasets_skips_stats_once_budget_is_spent():
+    """Stats are best-effort: past the budget the listing finishes without them."""
+
+    spec = ConnectorSpec.model_validate(mock_shield_connector_spec(MOCK_SHIELD_HOST))
+    conn = ShieldConnector(spec, logger)
+
+    task = mock_task("my task")
+
+    with (
+        patch("connectors.shield_connector.TASK_STATS_BUDGET_SECONDS", 0),
+        patch.object(conn, "_tasks_client") as tasks_client,
+        patch.object(conn, "_stats_traces_client") as traces_client,
+        patch.object(conn, "_stats_inferences_client") as inferences_client,
+        patch.object(conn, "logger") as conn_logger,
+    ):
+        tasks_client.search_tasks_api_v2_tasks_search_post.return_value = Mock(
+            tasks=[task],
+        )
+        result = conn.list_datasets()
+
+    assert len(result.available_datasets) == 2
+    for dataset in result.available_datasets:
+        assert dataset.trace_count is None
+        assert dataset.inference_count is None
+        assert dataset.last_activity_at is None
+    traces_client.get_traces_overview_api_v1_traces_overview_post.assert_not_called()
+    inferences_client.get_inferences_overview_api_v2_inferences_overview_post.assert_not_called()
+    inferences_client.query_inferences_api_v2_inferences_query_get.assert_not_called()
+    conn_logger.warning.assert_called_once()

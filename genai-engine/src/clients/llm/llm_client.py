@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import threading
 import time
@@ -8,14 +9,19 @@ import httpx
 import litellm
 from arthur_common.models.llm_model_providers import ModelProvider
 from fastapi import HTTPException
-from litellm import completion_cost, get_model_cost_map, model_cost_map_url
+from litellm import completion_cost, model_cost_map_url
+from litellm.litellm_core_utils.get_model_cost_map import (
+    ModelCostMapReloadUnavailable,
+    get_model_cost_map_source_info,
+    refetch_model_cost_map,
+)
 from litellm.litellm_core_utils.streaming_handler import CustomStreamWrapper
 from litellm.types.utils import (
     ModelResponse,
     TextCompletionResponse,
     TokenCountResponse,
 )
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from repositories.organizations_repository import (
     enforce_token_quota,
@@ -40,15 +46,32 @@ class LLMModelResponse(BaseModel):
     cost: Optional[str] = Field(None, description="The cost of the model response")
 
 
-def supported_models() -> dict[str, list[str]]:
+class ModelCostMapEntry(BaseModel):
+    """The fields of a LiteLLM price map entry that the model list is built from."""
+
+    mode: Optional[str] = None
+    litellm_provider: Optional[str] = None
+
+
+def supported_models(model_cost_map: dict[str, Any]) -> dict[str, list[str]]:
     models: dict[str, list[str]] = {}
-    for model_name, cost_config in get_model_cost_map(url=model_cost_map_url).items():
+    for model_name, cost_config in model_cost_map.items():
+        # a malformed entry can't be listed, and must not fail the refresh
+        try:
+            entry = ModelCostMapEntry.model_validate(cost_config)
+        except ValidationError:
+            continue
+
         # only support chat based models for now
-        if cost_config.get("mode") != "chat":
+        if entry.mode != "chat":
+            continue
+
+        # neither can an entry without a provider
+        provider = entry.litellm_provider
+        if not provider:
             continue
 
         # filter out ft models for openai, they aren't usable
-        provider = cost_config["litellm_provider"]
         if provider == ModelProvider.OPENAI and litellm.is_openai_finetune_model(
             model_name,
         ):
@@ -67,21 +90,76 @@ def supported_models() -> dict[str, list[str]]:
     return models
 
 
-SUPPORTED_TEXT_MODELS = supported_models()
+# LiteLLM loads its price map on import; the model list comes from that same map.
+_supported_models_source: dict[str, Any] = litellm.model_cost
+SUPPORTED_TEXT_MODELS = supported_models(_supported_models_source)
+# Held while the list and its source are replaced, so the two always name the same map.
+_supported_models_lock = threading.Lock()
+
+
+def _rebuild_supported_text_models() -> None:
+    """Rebuild SUPPORTED_TEXT_MODELS if litellm.model_cost is not the map it was built
+    from. The caller holds _supported_models_lock.
+    """
+    global SUPPORTED_TEXT_MODELS, _supported_models_source
+    model_cost = litellm.model_cost
+    if model_cost is _supported_models_source:
+        return
+    try:
+        SUPPORTED_TEXT_MODELS = supported_models(model_cost)
+    except Exception as e:
+        logger.warning(
+            "Failed to rebuild the model list from LiteLLM's price map, keeping the "
+            f"current one: {str(e)}",
+        )
+    # recorded after the list is replaced, so a caller that sees the new source gets the
+    # new list; recorded after a failed build too, so it is not retried on every call
+    _supported_models_source = model_cost
+
+
+def get_supported_text_models() -> dict[str, list[str]]:
+    """SUPPORTED_TEXT_MODELS, rebuilt first if LiteLLM has swapped its price map since the
+    list was built. LiteLLM swaps it on its own when the download fails during engine
+    start-up and its background retry then succeeds.
+    """
+    if litellm.model_cost is not _supported_models_source:
+        with _supported_models_lock:
+            _rebuild_supported_text_models()
+    return SUPPORTED_TEXT_MODELS
+
+
+def refresh_models_and_prices() -> None:
+    """Reload LiteLLM's price map, and from that one download replace both the prices
+    cost calculation reads (litellm.model_cost) and SUPPORTED_TEXT_MODELS. A failed or
+    invalid download leaves both as they were. With LITELLM_LOCAL_MODEL_COST_MAP or
+    LITELLM_OFFLINE_MODE set, LiteLLM reloads its bundled map without a network call.
+    """
+    # Held across the reload: LiteLLM swaps litellm.model_cost in one assignment, then
+    # re-applies register_model overrides to the new map in place, and a list built in
+    # between would miss them. Reads only wait for it once the map has been swapped.
+    with _supported_models_lock:
+        result = asyncio.run(refetch_model_cost_map(url=model_cost_map_url))
+        if isinstance(result, ModelCostMapReloadUnavailable):
+            logger.warning(
+                "Failed to refresh LLM prices and model list, keeping the current ones: "
+                f"{result.reason}",
+            )
+            return
+        _rebuild_supported_text_models()
+    source = get_model_cost_map_source_info()["url"] or "the list bundled with LiteLLM"
+    logger.info(f"Refreshed LLM prices and model list from {source}")
 
 
 def refresh_models_periodically() -> None:
-    global SUPPORTED_TEXT_MODELS
     while True:
         try:
             time.sleep(8 * 60 * 60)  # 8 hours in seconds
-            SUPPORTED_TEXT_MODELS = supported_models()
-            logger.info("Refreshed model list")
+            refresh_models_and_prices()
         except Exception as e:
-            logger.warning(f"Failed to refresh model list {str(e)}")
+            logger.warning(f"Failed to refresh LLM prices and model list {str(e)}")
 
 
-# Start background thread to refresh models
+# Start background thread to refresh models and prices
 refresh_thread = threading.Thread(target=refresh_models_periodically, daemon=True)
 refresh_thread.start()
 
@@ -90,7 +168,7 @@ def get_static_catalog(provider: ModelProvider) -> List[str] | None:
     """The models LiteLLM knows for a provider, needing no credentials. None when the
     provider has no static catalog and must be queried (e.g. vLLM).
     """
-    return SUPPORTED_TEXT_MODELS.get(provider)
+    return get_supported_text_models().get(provider)
 
 
 class LLMClient:
@@ -424,8 +502,9 @@ class LLMClient:
             )
 
     def get_available_models(self) -> List[str]:
-        if self.provider in SUPPORTED_TEXT_MODELS:
-            return SUPPORTED_TEXT_MODELS[self.provider]
+        supported_text_models = get_supported_text_models()
+        if self.provider in supported_text_models:
+            return supported_text_models[self.provider]
 
         # Special handling for vLLM - LiteLLM has a bug where get_models always fails
         # because it checks if api_key is None, but get_api_key() always returns None for vLLM

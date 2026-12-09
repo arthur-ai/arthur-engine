@@ -106,7 +106,7 @@ export interface AgenticAnnotationResponse {
   continuous_eval_name?: string | null;
   /**
    * Cost
-   * Cost of the continuous eval run
+   * Estimated cost of the continuous eval run, in USD
    */
   cost?: number | null;
   /**
@@ -719,7 +719,7 @@ export interface AgenticPrompt {
    */
   model_name: string;
   /**
-   * Model Provider
+   * Agentic Prompt Model Provider
    * Provider of the LLM model (e.g., 'openai', 'anthropic', 'azure'). The sentinel value 'empty' indicates the system default placeholder has not been configured.
    */
   model_provider: ModelProvider | "empty";
@@ -931,27 +931,57 @@ export type AnnotateTraceApiV1TracesTraceIdAnnotationsPostData = AgenticAnnotati
 
 export type AnnotateTraceApiV1TracesTraceIdAnnotationsPostError = HTTPValidationError;
 
+/** AnthropicThinkingBlockBinding */
+export interface AnthropicThinkingBlockBindingInput {
+  /** Prefix Mismatch Behavior */
+  prefix_mismatch_behavior?: AnthropicThinkingBlockBindingInputPrefixMismatchBehaviorEnum;
+}
+
+/** Prefix Mismatch Behavior */
+export type AnthropicThinkingBlockBindingInputPrefixMismatchBehaviorEnum = "error" | "drop_block";
+
+/** AnthropicThinkingBlockBinding */
+export interface AnthropicThinkingBlockBindingOutput {
+  /** Prefix Mismatch Behavior */
+  prefix_mismatch_behavior?: AnthropicThinkingBlockBindingOutputPrefixMismatchBehaviorEnum;
+}
+
+/** Prefix Mismatch Behavior */
+export type AnthropicThinkingBlockBindingOutputPrefixMismatchBehaviorEnum = "error" | "drop_block";
+
 /** AnthropicThinkingParam */
 export interface AnthropicThinkingParamInput {
+  block_binding?: AnthropicThinkingBlockBindingInput;
   /** Budget Tokens */
   budget_tokens?: number;
+  /** Display */
+  display?: AnthropicThinkingParamInputDisplayEnum;
   /** Type */
   type?: AnthropicThinkingParamInputTypeEnum;
 }
 
+/** Display */
+export type AnthropicThinkingParamInputDisplayEnum = "summarized" | "omitted" | "updates";
+
 /** Type */
-export type AnthropicThinkingParamInputTypeEnum = "enabled" | "adaptive";
+export type AnthropicThinkingParamInputTypeEnum = "enabled" | "adaptive" | "disabled";
 
 /** AnthropicThinkingParam */
 export interface AnthropicThinkingParamOutput {
+  block_binding?: AnthropicThinkingBlockBindingOutput;
   /** Budget Tokens */
   budget_tokens?: number;
+  /** Display */
+  display?: AnthropicThinkingParamOutputDisplayEnum;
   /** Type */
   type?: AnthropicThinkingParamOutputTypeEnum;
 }
 
+/** Display */
+export type AnthropicThinkingParamOutputDisplayEnum = "summarized" | "omitted" | "updates";
+
 /** Type */
-export type AnthropicThinkingParamOutputTypeEnum = "enabled" | "adaptive";
+export type AnthropicThinkingParamOutputTypeEnum = "enabled" | "adaptive" | "disabled";
 
 /** ApiKeyRagAuthenticationConfigRequest */
 export interface ApiKeyRagAuthenticationConfigRequest {
@@ -1076,6 +1106,11 @@ export interface ApplicationConfigurationResponse {
   document_storage_configuration?: DocumentStorageConfigurationResponse | null;
   /** Max Llm Rules Per Task Count */
   max_llm_rules_per_task_count: number;
+  /**
+   * Supported Currencies
+   * The codes default_currency accepts on this engine.
+   */
+  supported_currencies: SupportedCurrency[];
   /** Trace Retention Days */
   trace_retention_days: number;
 }
@@ -1084,8 +1119,7 @@ export interface ApplicationConfigurationResponse {
 export interface ApplicationConfigurationUpdateRequest {
   /** Chat Task Id */
   chat_task_id?: string | null;
-  /** Default Currency */
-  default_currency?: string | null;
+  default_currency?: SupportedCurrency | null;
   document_storage_configuration?: DocumentStorageConfigurationUpdateRequest | null;
   /** Max Llm Rules Per Task Count */
   max_llm_rules_per_task_count?: number | null;
@@ -1429,17 +1463,25 @@ export interface ChatbotConfigResponse {
    * @default []
    */
   blacklist_endpoints?: string[];
-  /** Model Name */
-  model_name: string;
-  model_provider: ModelProvider;
+  /**
+   * Model Name
+   * Model the chatbot calls: the instance's default model. Null when none is set.
+   */
+  model_name?: string | null;
+  /** Provider the chatbot calls: the instance's default model provider. Null when none is set. */
+  model_provider?: ModelProvider | null;
 }
 
 /** ChatbotConfigUpdateRequest */
 export interface ChatbotConfigUpdateRequest {
   /** Blacklist Endpoints */
   blacklist_endpoints?: string[] | null;
-  /** Model Name */
+  /**
+   * Model Name
+   * No longer accepted: the chatbot uses the default model provider. Sending it returns 400.
+   */
   model_name?: string | null;
+  /** No longer accepted: the chatbot uses the default model provider. Sending it returns 400. */
   model_provider?: ModelProvider | null;
 }
 
@@ -1580,6 +1622,11 @@ export interface ContinuousEvalCreateRequest {
    */
   name: string;
   /**
+   * Sample Rate
+   * Fraction of traces to evaluate, in (0, 1]. Traces are picked by a hash of the trace ID, so evals with the same rate evaluate the same traces. Null evaluates every trace.
+   */
+  sample_rate?: number | null;
+  /**
    * Transform Id
    * ID of the transform to create the continuous eval for
    * @format uuid
@@ -1604,6 +1651,52 @@ export interface ContinuousEvalCreateRequest {
  */
 export type ContinuousEvalCreateRequestEvalTypeEnum = "llm_eval" | "ml_eval";
 
+/**
+ * ContinuousEvalDailySpendEstimate
+ * Projected daily cost of a continuous eval at the task's recent traffic.
+ *
+ * estimated_daily_cost = traces_per_day * sample_rate * average_run_cost
+ */
+export interface ContinuousEvalDailySpendEstimate {
+  /**
+   * Average Run Cost
+   * Mean cost of those runs. Null when there are none.
+   */
+  average_run_cost?: number | null;
+  /**
+   * Estimated Daily Cost
+   * Projected cost per day. Null when it cannot be estimated; unavailable_reason says why.
+   */
+  estimated_daily_cost?: number | null;
+  /**
+   * Run Count
+   * Live runs in the window that called the LLM (passed or failed), which the average is taken over.
+   */
+  run_count: number;
+  /**
+   * Sample Rate
+   * Fraction of traces the eval runs on. 1.0 when the eval has no sample rate set.
+   */
+  sample_rate: number;
+  /**
+   * Trace Count
+   * Traces the task received in the window, not counting agent experiment traces.
+   */
+  trace_count: number;
+  /**
+   * Traces Per Day
+   * trace_count divided by window_days.
+   */
+  traces_per_day: number;
+  /** Set when estimated_daily_cost is null: no_traces when the task received no traces in the window, no_runs when the evaluator has no live runs that called the LLM in the window. */
+  unavailable_reason?: SpendEstimateUnavailableReason | null;
+  /**
+   * Window Days
+   * Number of trailing days the traffic and the average run cost are measured over.
+   */
+  window_days: number;
+}
+
 /** ContinuousEvalRerunResponse */
 export interface ContinuousEvalRerunResponse {
   /**
@@ -1619,7 +1712,15 @@ export interface ContinuousEvalRerunResponse {
   trace_id: string;
 }
 
-/** ContinuousEvalResponse */
+/**
+ * ContinuousEvalResponse
+ * The continuous eval response, with its sample rate.
+ *
+ * Extends the shared model only until `arthur_common` carries `sample_rate` on
+ * `ContinuousEvalResponse` itself, at which point this subclass goes. Named the
+ * same so the OpenAPI component, and the generated clients built from it, keep
+ * their name either way.
+ */
 export interface ContinuousEvalResponse {
   /**
    * Created At
@@ -1665,6 +1766,11 @@ export interface ContinuousEvalResponse {
    */
   name: string;
   /**
+   * Sample Rate
+   * Fraction of traces evaluated, in (0, 1]. Null evaluates every trace.
+   */
+  sample_rate?: number | null;
+  /**
    * Task Id
    * ID of the parent task.
    */
@@ -1695,6 +1801,31 @@ export interface ContinuousEvalResponse {
 
 /** ContinuousEvalRunStatus */
 export type ContinuousEvalRunStatus = "pending" | "passed" | "running" | "failed" | "skipped" | "error";
+
+/**
+ * ContinuousEvalSpendResponse
+ * Recent and projected spend of one continuous eval.
+ */
+export interface ContinuousEvalSpendResponse {
+  /**
+   * Last 24H Cost
+   * Total cost of the live runs created in the last 24 hours.
+   */
+  last_24h_cost: number;
+  /**
+   * Last 24H Run Count
+   * Live runs created in the last 24 hours, in any status.
+   */
+  last_24h_run_count: number;
+  /**
+   * Continuous Eval Id
+   * ID of the continuous eval.
+   * @format uuid
+   */
+  continuous_eval_id: string;
+  /** Projected daily cost at the current sample rate. */
+  estimate: ContinuousEvalDailySpendEstimate;
+}
 
 /** ContinuousEvalTestRunResponse */
 export interface ContinuousEvalTestRunResponse {
@@ -2606,8 +2737,23 @@ export interface DisplaySettingsResponse {
    * @default "USD"
    */
   default_currency?: string;
+  /**
+   * Exchange Rate Updated At
+   * When usd_exchange_rate was fetched. None for USD, which needs no rate, and for a rate the deployment sets.
+   */
+  exchange_rate_updated_at?: string | null;
+  /**
+   * Where usd_exchange_rate came from: not_needed for USD, configured when the deployment sets it, current or stale when fetched (stale while fetches fail or once it is a day old), unavailable when there is none.
+   * @default "not_needed"
+   */
+  rate_status?: RateStatus;
   /** Scope Url */
   scope_url?: string | null;
+  /**
+   * Usd Exchange Rate
+   * Units of default_currency one USD buys. Multiply the USD costs in API responses by it to show them in default_currency. None when no rate is available; show costs in USD then.
+   */
+  usd_exchange_rate?: number | null;
 }
 
 /** DocumentStorageConfigurationResponse */
@@ -2678,7 +2824,7 @@ export interface EnrichedTaskResponse {
   is_autocreated?: boolean;
   /**
    * Last Fetched
-   * Last time traces were fetched for this task (from task_polling_state)
+   * End time of the newest trace GenAI Engine holds for this task; null if it has none
    */
   last_fetched?: string | null;
   /**
@@ -2717,6 +2863,28 @@ export interface EnrichedTaskResponse {
    * @format date-time
    */
   updated_at: string;
+}
+
+export type EstimateContinuousEvalSpendApiV1TasksTaskIdContinuousEvalsSpendEstimateGetData = ContinuousEvalDailySpendEstimate;
+
+export type EstimateContinuousEvalSpendApiV1TasksTaskIdContinuousEvalsSpendEstimateGetError = HTTPValidationError;
+
+export interface EstimateContinuousEvalSpendApiV1TasksTaskIdContinuousEvalsSpendEstimateGetParams {
+  /**
+   * Llm Eval Name
+   * Name of the evaluator the continuous eval would run.
+   */
+  llm_eval_name: string;
+  /**
+   * Sample Rate
+   * Fraction of traces to evaluate, in (0, 1]. Omit to evaluate every trace.
+   */
+  sample_rate?: number | null;
+  /**
+   * Task Id
+   * @format uuid
+   */
+  taskId: string;
 }
 
 /** Eval */
@@ -3720,6 +3888,10 @@ export type GetContinuousEvalByIdApiV1ContinuousEvalsEvalIdGetData = ContinuousE
 
 export type GetContinuousEvalByIdApiV1ContinuousEvalsEvalIdGetError = HTTPValidationError;
 
+export type GetContinuousEvalSpendApiV1ContinuousEvalsEvalIdSpendGetData = ContinuousEvalSpendResponse;
+
+export type GetContinuousEvalSpendApiV1ContinuousEvalsEvalIdSpendGetError = HTTPValidationError;
+
 export type GetContinuousEvalVariablesAndMappingsApiV1TasksTaskIdContinuousEvalsTransformsTransformIdLlmEvalsEvalNameVersionsEvalVersionVariablesGetData =
   ContinuousEvalVariableMappingResponse;
 
@@ -3894,6 +4066,37 @@ export interface GetDatasetsApiV2TasksTaskIdDatasetsSearchGetParams {
 /** Response Get Default Rules Api V2 Default Rules Get */
 export type GetDefaultRulesApiV2DefaultRulesGetData = RuleResponse[];
 
+/** DefaultModelProvider */
+export interface DefaultModelProvider {
+  /**
+   * Model Name
+   * Model of that provider, or null when unset
+   */
+  model_name?: string | null;
+  /** Provider used wherever no model is named, or null when unset */
+  provider?: ModelProvider | null;
+}
+
+/** PutDefaultModelProvider */
+export interface PutDefaultModelProvider {
+  /**
+   * Model Name
+   * Model of that provider, e.g. 'gpt-4.1-mini'
+   * @minLength 1
+   */
+  model_name: string;
+  /** Configured provider used wherever no model is named */
+  provider: ModelProvider;
+}
+
+export type ClearDefaultModelProviderApiV1DefaultModelProviderDeleteData = any;
+
+export type GetDefaultModelProviderApiV1DefaultModelProviderGetData = DefaultModelProvider;
+
+export type SetDefaultModelProviderApiV1DefaultModelProviderPutData = any;
+
+export type SetDefaultModelProviderApiV1DefaultModelProviderPutError = HTTPValidationError;
+
 export type GetDefaultTaskApiChatDefaultTaskGetData = ChatDefaultTaskResponse;
 
 export type GetDisplaySettingsApiV2DisplaySettingsGetData = DisplaySettingsResponse;
@@ -3947,6 +4150,10 @@ export type GetLlmEvalByTagApiV1TasksTaskIdLlmEvalsEvalNameVersionsTagsTagGetErr
 
 export type GetMeUsersMeGetData = MeResponse;
 
+export type GetModelProviderEvalDefaultsApiV1ModelProvidersProviderEvalDefaultsGetData = ModelProviderEvalDefaults;
+
+export type GetModelProviderEvalDefaultsApiV1ModelProvidersProviderEvalDefaultsGetError = HTTPValidationError;
+
 export type GetModelProviderWhitelistApiV1ModelProvidersProviderModelWhitelistGetData = ModelProviderWhitelist;
 
 export type GetModelProviderWhitelistApiV1ModelProvidersProviderModelWhitelistGetError = HTTPValidationError;
@@ -3956,6 +4163,19 @@ export type GetModelProvidersApiV1ModelProvidersGetData = ModelProviderList;
 export type GetModelProvidersAvailableModelsApiV1ModelProvidersProviderAvailableModelsGetData = ModelProviderModelList;
 
 export type GetModelProvidersAvailableModelsApiV1ModelProvidersProviderAvailableModelsGetError = HTTPValidationError;
+
+export type GetModelReasoningOptionsApiV1ModelProvidersProviderReasoningOptionsGetData = ModelReasoningOptions;
+
+export type GetModelReasoningOptionsApiV1ModelProvidersProviderReasoningOptionsGetError = HTTPValidationError;
+
+export interface GetModelReasoningOptionsApiV1ModelProvidersProviderReasoningOptionsGetParams {
+  /**
+   * Model Name
+   * Name of the model, as the eval stores it
+   */
+  model_name: string;
+  provider: ModelProvider;
+}
 
 export type GetNotebookApiV1NotebooksNotebookIdGetData = NotebookDetail;
 
@@ -4828,7 +5048,7 @@ export interface LLMConfigSettings {
    */
   timeout?: number | null;
   /**
-   * Tool Choice
+   * LLM Config Tool Choice
    * Tool choice configuration ('auto', 'none', 'required', or a specific tool selection)
    */
   tool_choice?: ToolChoiceEnum | ToolChoice | null;
@@ -4992,7 +5212,7 @@ export interface LLMPromptRequestConfigSettings {
    */
   timeout?: number | null;
   /**
-   * Tool Choice
+   * LLM Prompt Request Tool Choice
    * Tool choice configuration ('auto', 'none', 'required', or a specific tool selection)
    */
   tool_choice?: ToolChoiceEnum | ToolChoice | null;
@@ -6804,6 +7024,16 @@ export type MetricType = "QueryRelevance" | "ResponseRelevance" | "ToolSelection
 /** ModelProvider */
 export type ModelProvider = "anthropic" | "openai" | "gemini" | "bedrock" | "vertex_ai" | "hosted_vllm" | "azure";
 
+/** ModelProviderEvalDefaults */
+export interface ModelProviderEvalDefaults {
+  /** Provider the defaults apply to */
+  provider: ModelProvider;
+  /** Reasoning effort sent on LLM eval calls whose eval config sets neither reasoning_effort nor thinking. Null sends nothing. */
+  reasoning_effort?: ReasoningEffortEnum | null;
+  /** Thinking setting sent on LLM eval calls whose eval config sets neither reasoning_effort nor thinking. Null sends nothing. */
+  thinking?: AnthropicThinkingParamOutput | null;
+}
+
 /** ModelProviderList */
 export interface ModelProviderList {
   /**
@@ -6851,6 +7081,45 @@ export interface ModelProviderWhitelist {
   whitelist: string[] | null;
 }
 
+/** ModelReasoningOptions */
+export interface ModelReasoningOptions {
+  /**
+   * Model Name
+   * Model the options apply to
+   */
+  model_name: string;
+  /** Provider of the model */
+  provider: ModelProvider;
+  /**
+   * Reasoning Efforts
+   * reasoning_effort values the model accepts; empty when it takes none. Null when litellm doesn't know the model, in which case any value is sent as is.
+   */
+  reasoning_efforts: ReasoningEffortEnum[] | null;
+  /** Thinking settings the model accepts */
+  thinking: ModelThinkingOptions;
+}
+
+/** ModelThinkingOptions */
+export interface ModelThinkingOptions {
+  /**
+   * Can Disable
+   * Whether thinking type 'disabled' turns thinking off. False for models that always think and for non-Claude models. Null when litellm doesn't know the model.
+   */
+  can_disable: boolean | null;
+  /**
+   * Supported
+   * Whether the model takes a thinking setting. Null when litellm doesn't know the model.
+   */
+  supported: boolean | null;
+  /**
+   * Thinking Types
+   * Thinking types the model accepts. Null when litellm doesn't know the model.
+   */
+  types: ModelThinkingOptionsTypesEnum[] | null;
+}
+
+export type ModelThinkingOptionsTypesEnum = "enabled" | "adaptive" | "disabled";
+
 /** _MultiTargetVectorJoin */
 export interface MultiTargetVectorJoin {
   /** Define how multi target vector searches should be combined. */
@@ -6880,7 +7149,7 @@ export interface NestedSpanWithMetricsResponse {
   children?: NestedSpanWithMetricsResponse[];
   /**
    * Completion Token Cost
-   * Cost of completion tokens in USD
+   * Estimated cost of completion tokens, in USD
    */
   completion_token_cost?: number | null;
   /**
@@ -6920,7 +7189,7 @@ export interface NestedSpanWithMetricsResponse {
   parent_span_id?: string | null;
   /**
    * Prompt Token Cost
-   * Cost of prompt tokens in USD
+   * Estimated cost of prompt tokens, in USD
    */
   prompt_token_cost?: number | null;
   /**
@@ -6952,7 +7221,7 @@ export interface NestedSpanWithMetricsResponse {
   task_id?: string | null;
   /**
    * Total Token Cost
-   * Total cost in USD
+   * Estimated total cost, in USD
    */
   total_token_cost?: number | null;
   /**
@@ -6962,6 +7231,11 @@ export interface NestedSpanWithMetricsResponse {
   total_token_count?: number | null;
   /** Trace Id */
   trace_id: string;
+  /**
+   * Unpriced Span Count
+   * Number of LLM spans whose cost couldn't be estimated because their model's pricing is unknown. Their cost is left out of the cost fields. None when not reported.
+   */
+  unpriced_span_count?: number | null;
   /**
    * Updated At
    * @format date-time
@@ -8177,6 +8451,14 @@ export interface PutModelProviderCredentials {
    * The vertex AI region to use
    */
   region?: string | null;
+}
+
+/** PutModelProviderEvalDefaults */
+export interface PutModelProviderEvalDefaults {
+  /** Reasoning effort sent on LLM eval calls whose eval config sets neither reasoning_effort nor thinking. Skipped for models that don't accept the value. Null sends nothing. */
+  reasoning_effort?: ReasoningEffortEnum | null;
+  /** Thinking setting sent on LLM eval calls whose eval config sets neither reasoning_effort nor thinking, e.g. {'type': 'disabled'} to turn Claude thinking off. Skipped for models that don't accept it. Null sends nothing. */
+  thinking?: AnthropicThinkingParamInput | null;
 }
 
 /** PutModelProviderWhitelist */
@@ -10059,6 +10341,12 @@ export interface RagVectorSimilarityTextSearchSettingRequest {
   settings: WeaviateVectorSimilarityTextSearchSettingsRequest;
 }
 
+/**
+ * RateStatus
+ * Where the exchange rate for a display currency came from, and whether it is current.
+ */
+export type RateStatus = "not_needed" | "configured" | "current" | "stale" | "unavailable";
+
 /** ReasoningEffortEnum */
 export type ReasoningEffortEnum = "none" | "minimal" | "low" | "medium" | "high" | "default";
 
@@ -10614,7 +10902,9 @@ export interface SessionListResponse {
   count: number;
   /**
    * Display Currency
-   * Currency code for cost fields
+   * Always USD: cost fields are in USD. To show costs in the configured currency, convert them with the rate from /api/v2/display-settings.
+   * @deprecated
+   * @default "USD"
    */
   display_currency?: string | null;
   /**
@@ -10631,7 +10921,7 @@ export interface SessionListResponse {
 export interface SessionMetadataResponse {
   /**
    * Completion Token Cost
-   * Cost of completion tokens in USD
+   * Estimated cost of completion tokens, in USD
    */
   completion_token_cost?: number | null;
   /**
@@ -10658,7 +10948,7 @@ export interface SessionMetadataResponse {
   latest_end_time: string;
   /**
    * Prompt Token Cost
-   * Cost of prompt tokens in USD
+   * Estimated cost of prompt tokens, in USD
    */
   prompt_token_cost?: number | null;
   /**
@@ -10683,7 +10973,7 @@ export interface SessionMetadataResponse {
   task_id: string;
   /**
    * Total Token Cost
-   * Total cost in USD
+   * Estimated total cost, in USD
    */
   total_token_cost?: number | null;
   /**
@@ -10701,6 +10991,11 @@ export interface SessionMetadataResponse {
    * List of trace IDs in this session
    */
   trace_ids: string[];
+  /**
+   * Unpriced Span Count
+   * Number of LLM spans whose cost couldn't be estimated because their model's pricing is unknown. Their cost is left out of the cost fields. None when not reported.
+   */
+  unpriced_span_count?: number | null;
   /**
    * User Id
    * User ID if available
@@ -10720,7 +11015,9 @@ export interface SessionTracesResponse {
   count: number;
   /**
    * Display Currency
-   * Currency code for cost fields
+   * Always USD: cost fields are in USD. To show costs in the configured currency, convert them with the rate from /api/v2/display-settings.
+   * @deprecated
+   * @default "USD"
    */
   display_currency?: string | null;
   /**
@@ -10751,6 +11048,10 @@ export interface SetAgenticNotebookStateRequest {
 export type SetModelProviderApiV1ModelProvidersProviderPutData = any;
 
 export type SetModelProviderApiV1ModelProvidersProviderPutError = HTTPValidationError;
+
+export type SetModelProviderEvalDefaultsApiV1ModelProvidersProviderEvalDefaultsPutData = any;
+
+export type SetModelProviderEvalDefaultsApiV1ModelProvidersProviderEvalDefaultsPutError = HTTPValidationError;
 
 export type SetModelProviderWhitelistApiV1ModelProvidersProviderModelWhitelistPutData = any;
 
@@ -10798,7 +11099,9 @@ export interface SpanListResponse {
   count: number;
   /**
    * Display Currency
-   * Currency code for cost fields
+   * Always USD: cost fields are in USD. To show costs in the configured currency, convert them with the rate from /api/v2/display-settings.
+   * @deprecated
+   * @default "USD"
    */
   display_currency?: string | null;
   /**
@@ -10815,7 +11118,7 @@ export interface SpanListResponse {
 export interface SpanMetadataResponse {
   /**
    * Completion Token Cost
-   * Cost of completion tokens in USD
+   * Estimated cost of completion tokens, in USD
    */
   completion_token_cost?: number | null;
   /**
@@ -10862,7 +11165,7 @@ export interface SpanMetadataResponse {
   parent_span_id?: string | null;
   /**
    * Prompt Token Cost
-   * Cost of prompt tokens in USD
+   * Estimated cost of prompt tokens, in USD
    */
   prompt_token_cost?: number | null;
   /**
@@ -10908,7 +11211,7 @@ export interface SpanMetadataResponse {
   task_id?: string | null;
   /**
    * Total Token Cost
-   * Total cost in USD
+   * Estimated total cost, in USD
    */
   total_token_cost?: number | null;
   /**
@@ -10921,6 +11224,11 @@ export interface SpanMetadataResponse {
    * ID of the parent trace
    */
   trace_id: string;
+  /**
+   * Unpriced Span Count
+   * Number of LLM spans whose cost couldn't be estimated because their model's pricing is unknown. Their cost is left out of the cost fields. None when not reported.
+   */
+  unpriced_span_count?: number | null;
   /**
    * Updated At
    * When the span was updated
@@ -10938,7 +11246,7 @@ export interface SpanMetadataResponse {
 export interface SpanWithMetricsResponse {
   /**
    * Completion Token Cost
-   * Cost of completion tokens in USD
+   * Estimated cost of completion tokens, in USD
    */
   completion_token_cost?: number | null;
   /**
@@ -10978,7 +11286,7 @@ export interface SpanWithMetricsResponse {
   parent_span_id?: string | null;
   /**
    * Prompt Token Cost
-   * Cost of prompt tokens in USD
+   * Estimated cost of prompt tokens, in USD
    */
   prompt_token_cost?: number | null;
   /**
@@ -11010,7 +11318,7 @@ export interface SpanWithMetricsResponse {
   task_id?: string | null;
   /**
    * Total Token Cost
-   * Total cost in USD
+   * Estimated total cost, in USD
    */
   total_token_cost?: number | null;
   /**
@@ -11021,6 +11329,11 @@ export interface SpanWithMetricsResponse {
   /** Trace Id */
   trace_id: string;
   /**
+   * Unpriced Span Count
+   * Number of LLM spans whose cost couldn't be estimated because their model's pricing is unknown. Their cost is left out of the cost fields. None when not reported.
+   */
+  unpriced_span_count?: number | null;
+  /**
    * Updated At
    * @format date-time
    */
@@ -11028,6 +11341,12 @@ export interface SpanWithMetricsResponse {
   /** User Id */
   user_id?: string | null;
 }
+
+/**
+ * SpendEstimateUnavailableReason
+ * Why a continuous eval daily spend estimate could not be computed.
+ */
+export type SpendEstimateUnavailableReason = "no_traces" | "no_runs";
 
 export type StatelessValidateApiV2ValidatePostData = BuiltinValidationResponse;
 
@@ -11076,6 +11395,43 @@ export interface SummaryResults {
    */
   prompt_eval_summaries: PromptEvalResultSummaries[];
 }
+
+/**
+ * SupportedCurrency
+ * Currencies costs can be shown in. Costs are stored in USD; every other currency
+ * needs an exchange rate from USD, fetched or set by the deployment.
+ */
+export type SupportedCurrency =
+  | "USD"
+  | "AUD"
+  | "BRL"
+  | "CAD"
+  | "CHF"
+  | "CNY"
+  | "CZK"
+  | "DKK"
+  | "EUR"
+  | "GBP"
+  | "HKD"
+  | "HUF"
+  | "IDR"
+  | "ILS"
+  | "INR"
+  | "ISK"
+  | "JPY"
+  | "KRW"
+  | "MXN"
+  | "MYR"
+  | "NOK"
+  | "NZD"
+  | "PHP"
+  | "PLN"
+  | "RON"
+  | "SEK"
+  | "SGD"
+  | "THB"
+  | "TRY"
+  | "ZAR";
 
 /**
  * SyntheticDataColumnDescription
@@ -11202,7 +11558,7 @@ export interface SyntheticDataGenerationResponse {
 export interface SyntheticDataPromptStatus {
   /**
    * Is Placeholder
-   * True when the prompt uses the empty placeholder model
+   * True when the prompt uses the empty placeholder model and no default model provider is set
    */
   is_placeholder: boolean;
   /**
@@ -11211,10 +11567,16 @@ export interface SyntheticDataPromptStatus {
    */
   model_name: string;
   /**
-   * Model Provider
+   * Synthetic Data Prompt Model Provider
    * Model provider stored in the SDG system prompt. The sentinel 'empty' indicates the prompt has not yet been configured.
    */
   model_provider: ModelProvider | "empty";
+  /**
+   * Uses Default Model
+   * True when the prompt uses the empty placeholder, so the model shown is the instance's default model provider
+   * @default false
+   */
+  uses_default_model?: boolean;
 }
 
 /**
@@ -11670,7 +12032,9 @@ export interface TraceListResponse {
   count: number;
   /**
    * Display Currency
-   * Currency code for cost fields
+   * Always USD: cost fields are in USD. To show costs in the configured currency, convert them with the rate from /api/v2/display-settings.
+   * @deprecated
+   * @default "USD"
    */
   display_currency?: string | null;
   /**
@@ -11692,7 +12056,7 @@ export interface TraceMetadataResponse {
   annotations?: AgenticAnnotationResponse[] | null;
   /**
    * Completion Token Cost
-   * Cost of completion tokens in USD
+   * Estimated cost of completion tokens, in USD
    */
   completion_token_cost?: number | null;
   /**
@@ -11729,7 +12093,7 @@ export interface TraceMetadataResponse {
   output_content?: string | null;
   /**
    * Prompt Token Cost
-   * Cost of prompt tokens in USD
+   * Estimated cost of prompt tokens, in USD
    */
   prompt_token_cost?: number | null;
   /**
@@ -11765,7 +12129,7 @@ export interface TraceMetadataResponse {
   task_id: string;
   /**
    * Total Token Cost
-   * Total cost in USD
+   * Estimated total cost, in USD
    */
   total_token_cost?: number | null;
   /**
@@ -11778,6 +12142,11 @@ export interface TraceMetadataResponse {
    * ID of the trace
    */
   trace_id: string;
+  /**
+   * Unpriced Span Count
+   * Number of LLM spans whose cost couldn't be estimated because their model's pricing is unknown. Their cost is left out of the cost fields. None when not reported.
+   */
+  unpriced_span_count?: number | null;
   /**
    * Updated At
    * When the trace was last updated
@@ -11886,7 +12255,7 @@ export interface TraceResponse {
   annotations?: AgenticAnnotationResponse[] | null;
   /**
    * Completion Token Cost
-   * Cost of completion tokens in USD
+   * Estimated cost of completion tokens, in USD
    */
   completion_token_cost?: number | null;
   /**
@@ -11912,7 +12281,7 @@ export interface TraceResponse {
   output_content?: string | null;
   /**
    * Prompt Token Cost
-   * Cost of prompt tokens in USD
+   * Estimated cost of prompt tokens, in USD
    */
   prompt_token_cost?: number | null;
   /**
@@ -11934,7 +12303,7 @@ export interface TraceResponse {
   start_time: string;
   /**
    * Total Token Cost
-   * Total cost in USD
+   * Estimated total cost, in USD
    */
   total_token_cost?: number | null;
   /**
@@ -11947,6 +12316,11 @@ export interface TraceResponse {
    * ID of the trace
    */
   trace_id: string;
+  /**
+   * Unpriced Span Count
+   * Number of LLM spans whose cost couldn't be estimated because their model's pricing is unknown. Their cost is left out of the cost fields. None when not reported.
+   */
+  unpriced_span_count?: number | null;
 }
 
 /** TraceSortBy */
@@ -12161,7 +12535,9 @@ export interface TraceUserListResponse {
   count: number;
   /**
    * Display Currency
-   * Currency code for cost fields
+   * Always USD: cost fields are in USD. To show costs in the configured currency, convert them with the rate from /api/v2/display-settings.
+   * @deprecated
+   * @default "USD"
    */
   display_currency?: string | null;
   /**
@@ -12178,7 +12554,7 @@ export interface TraceUserListResponse {
 export interface TraceUserMetadataResponse {
   /**
    * Completion Token Cost
-   * Cost of completion tokens in USD
+   * Estimated cost of completion tokens, in USD
    */
   completion_token_cost?: number | null;
   /**
@@ -12200,7 +12576,7 @@ export interface TraceUserMetadataResponse {
   latest_end_time: string;
   /**
    * Prompt Token Cost
-   * Cost of prompt tokens in USD
+   * Estimated cost of prompt tokens, in USD
    */
   prompt_token_cost?: number | null;
   /**
@@ -12230,7 +12606,7 @@ export interface TraceUserMetadataResponse {
   task_id: string;
   /**
    * Total Token Cost
-   * Total cost in USD
+   * Estimated total cost, in USD
    */
   total_token_cost?: number | null;
   /**
@@ -12248,6 +12624,11 @@ export interface TraceUserMetadataResponse {
    * List of trace IDs for this user
    */
   trace_ids: string[];
+  /**
+   * Unpriced Span Count
+   * Number of LLM spans whose cost couldn't be estimated because their model's pricing is unknown. Their cost is left out of the cost fields. None when not reported.
+   */
+  unpriced_span_count?: number | null;
   /**
    * User Id
    * User identifier
@@ -12571,6 +12952,11 @@ export interface UpdateContinuousEvalRequest {
    * Name of the continuous eval
    */
   name?: string | null;
+  /**
+   * Sample Rate
+   * Fraction of traces to evaluate, in (0, 1]. Omit to leave it unchanged; send null to evaluate every trace.
+   */
+  sample_rate?: number | null;
   /**
    * Transform Id
    * ID of the transform to create the continuous eval for
@@ -14848,6 +15234,31 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
       }),
 
     /**
+     * @description Estimates the daily cost of a continuous eval that would run the given evaluator at the given sample rate: the task's traces per day over the last 7 days, times the sample rate, times the average cost of the live runs that called the LLM (passed or failed) over the last 7 days of the task's continuous evals using that evaluator.
+     *
+     * @tags Continuous Evals
+     * @name EstimateContinuousEvalSpendApiV1TasksTaskIdContinuousEvalsSpendEstimateGet
+     * @summary Estimate the daily spend of a new continuous eval
+     * @request GET:/api/v1/tasks/{task_id}/continuous_evals/spend_estimate
+     * @secure
+     */
+    estimateContinuousEvalSpendApiV1TasksTaskIdContinuousEvalsSpendEstimateGet: (
+      { taskId, ...query }: EstimateContinuousEvalSpendApiV1TasksTaskIdContinuousEvalsSpendEstimateGetParams,
+      params: RequestParams = {}
+    ) =>
+      this.request<
+        EstimateContinuousEvalSpendApiV1TasksTaskIdContinuousEvalsSpendEstimateGetData,
+        EstimateContinuousEvalSpendApiV1TasksTaskIdContinuousEvalsSpendEstimateGetError
+      >({
+        path: `/api/v1/tasks/${taskId}/continuous_evals/spend_estimate`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
      * @description Execute a RAG provider hybrid (keyword and vector similarity) search.
      *
      * @tags RAG Providers
@@ -15303,7 +15714,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
       }),
 
     /**
-     * @description Returns the model provider, model name, blacklisted endpoints, and available endpoints.
+     * @description Returns the model the chatbot uses (the default model provider), blacklisted endpoints, and available endpoints.
      *
      * @tags Chatbot
      * @name GetChatbotConfigApiV1ChatbotConfigGet
@@ -15349,6 +15760,24 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
     getContinuousEvalByIdApiV1ContinuousEvalsEvalIdGet: (evalId: string, params: RequestParams = {}) =>
       this.request<GetContinuousEvalByIdApiV1ContinuousEvalsEvalIdGetData, GetContinuousEvalByIdApiV1ContinuousEvalsEvalIdGetError>({
         path: `/api/v1/continuous_evals/${evalId}`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Returns the number and total cost of the eval's live runs in the last 24 hours, and an estimated daily cost: the task's traces per day over the last 7 days, times the eval's sample rate, times the average cost of its live runs that called the LLM (passed or failed) over the last 7 days. Test runs are not counted.
+     *
+     * @tags Continuous Evals
+     * @name GetContinuousEvalSpendApiV1ContinuousEvalsEvalIdSpendGet
+     * @summary Get recent and estimated daily spend for a continuous eval
+     * @request GET:/api/v1/continuous_evals/{eval_id}/spend
+     * @secure
+     */
+    getContinuousEvalSpendApiV1ContinuousEvalsEvalIdSpendGet: (evalId: string, params: RequestParams = {}) =>
+      this.request<GetContinuousEvalSpendApiV1ContinuousEvalsEvalIdSpendGetData, GetContinuousEvalSpendApiV1ContinuousEvalsEvalIdSpendGetError>({
+        path: `/api/v1/continuous_evals/${evalId}/spend`,
         method: "GET",
         secure: true,
         format: "json",
@@ -15708,6 +16137,81 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
       }),
 
     /**
+     * @description Returns the reasoning_effort and thinking settings sent on LLM eval calls to this provider when the eval's own config sets neither. Null fields send nothing.
+     *
+     * @tags Model Providers
+     * @name GetModelProviderEvalDefaultsApiV1ModelProvidersProviderEvalDefaultsGet
+     * @summary Get a provider's default reasoning settings for LLM evals.
+     * @request GET:/api/v1/model_providers/{provider}/eval_defaults
+     * @secure
+     */
+    getModelProviderEvalDefaultsApiV1ModelProvidersProviderEvalDefaultsGet: (provider: ModelProvider, params: RequestParams = {}) =>
+      this.request<
+        GetModelProviderEvalDefaultsApiV1ModelProvidersProviderEvalDefaultsGetData,
+        GetModelProviderEvalDefaultsApiV1ModelProvidersProviderEvalDefaultsGetError
+      >({
+        path: `/api/v1/model_providers/${provider}/eval_defaults`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Clears the default. Features that use the default fail with a 'no default model provider' error until a default is set again.
+     *
+     * @tags Model Providers
+     * @name ClearDefaultModelProviderApiV1DefaultModelProviderDelete
+     * @summary Clear the default model provider and model.
+     * @request DELETE:/api/v1/default_model_provider
+     * @secure
+     */
+    clearDefaultModelProviderApiV1DefaultModelProviderDelete: (params: RequestParams = {}) =>
+      this.request<ClearDefaultModelProviderApiV1DefaultModelProviderDeleteData, any>({
+        path: `/api/v1/default_model_provider`,
+        method: "DELETE",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * @description Returns the provider and model used wherever no model is named: Arthur's own features, such as synthetic data and the chatbot. Evals keep the model they were saved with. Both are null when no default is set.
+     *
+     * @tags Model Providers
+     * @name GetDefaultModelProviderApiV1DefaultModelProviderGet
+     * @summary Get the default model provider and model.
+     * @request GET:/api/v1/default_model_provider
+     * @secure
+     */
+    getDefaultModelProviderApiV1DefaultModelProviderGet: (params: RequestParams = {}) =>
+      this.request<GetDefaultModelProviderApiV1DefaultModelProviderGetData, any>({
+        path: `/api/v1/default_model_provider`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Sets the provider and model used wherever no model is named. The provider must already be configured. Everything using the default picks up a change on its next call; a model picked for a feature always wins.
+     *
+     * @tags Model Providers
+     * @name SetDefaultModelProviderApiV1DefaultModelProviderPut
+     * @summary Set the default model provider and model.
+     * @request PUT:/api/v1/default_model_provider
+     * @secure
+     */
+    setDefaultModelProviderApiV1DefaultModelProviderPut: (data: PutDefaultModelProvider, params: RequestParams = {}) =>
+      this.request<SetDefaultModelProviderApiV1DefaultModelProviderPutData, SetDefaultModelProviderApiV1DefaultModelProviderPutError>({
+        path: `/api/v1/default_model_provider`,
+        method: "PUT",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
      * @description Shows all model providers and if they're enabled.
      *
      * @tags Model Providers
@@ -15762,6 +16266,31 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
       >({
         path: `/api/v1/model_providers/${provider}/model_whitelist`,
         method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Returns the reasoning_effort values and thinking types litellm accepts for a model, the same rule LLM eval saves are checked against. Null fields mean litellm doesn't know the model, and any value is sent as is.
+     *
+     * @tags Model Providers
+     * @name GetModelReasoningOptionsApiV1ModelProvidersProviderReasoningOptionsGet
+     * @summary Get the reasoning settings a model accepts.
+     * @request GET:/api/v1/model_providers/{provider}/reasoning_options
+     * @secure
+     */
+    getModelReasoningOptionsApiV1ModelProvidersProviderReasoningOptionsGet: (
+      { provider, ...query }: GetModelReasoningOptionsApiV1ModelProvidersProviderReasoningOptionsGetParams,
+      params: RequestParams = {}
+    ) =>
+      this.request<
+        GetModelReasoningOptionsApiV1ModelProvidersProviderReasoningOptionsGetData,
+        GetModelReasoningOptionsApiV1ModelProvidersProviderReasoningOptionsGetError
+      >({
+        path: `/api/v1/model_providers/${provider}/reasoning_options`,
+        method: "GET",
+        query: query,
         secure: true,
         format: "json",
         ...params,
@@ -17302,6 +17831,32 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
       }),
 
     /**
+     * @description Sets the reasoning_effort and thinking settings sent on LLM eval calls to this provider when the eval's own config sets neither. An eval that sets either one gets neither default. A default is skipped for models that don't accept it, and thinking 'disabled' or reasoning_effort 'none' is skipped for models that always think (e.g. Claude Sonnet 5.5), where it would have no effect. Applies to LLM evals only, not to prompts. Send nulls to clear.
+     *
+     * @tags Model Providers
+     * @name SetModelProviderEvalDefaultsApiV1ModelProvidersProviderEvalDefaultsPut
+     * @summary Set a provider's default reasoning settings for LLM evals.
+     * @request PUT:/api/v1/model_providers/{provider}/eval_defaults
+     * @secure
+     */
+    setModelProviderEvalDefaultsApiV1ModelProvidersProviderEvalDefaultsPut: (
+      provider: ModelProvider,
+      data: PutModelProviderEvalDefaults,
+      params: RequestParams = {}
+    ) =>
+      this.request<
+        SetModelProviderEvalDefaultsApiV1ModelProvidersProviderEvalDefaultsPutData,
+        SetModelProviderEvalDefaultsApiV1ModelProvidersProviderEvalDefaultsPutError
+      >({
+        path: `/api/v1/model_providers/${provider}/eval_defaults`,
+        method: "PUT",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
      * @description Restricts which models appear in model pickers. Send null to expose all models. An empty list is rejected.
      *
      * @tags Model Providers
@@ -17518,7 +18073,7 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
       }),
 
     /**
-     * @description Saves a new version of the chatbot prompt with the specified model provider and model name, and tags it as production.
+     * @description Updates the endpoints the chatbot may not call. The chatbot always uses the default model provider, set on the Model Providers page; sending model_provider or model_name returns 400.
      *
      * @tags Chatbot
      * @name UpdateChatbotConfigApiV1ChatbotConfigPut
