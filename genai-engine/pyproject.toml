@@ -82,12 +82,12 @@ dependencies = [
   "jinja2>=3.1.6,<4",
   "python-benedict>=0.41,<0.42",
   "weaviate-client>=4.17.0,<5",
-  "arthur-common==2.4.119",
+  "arthur-common==2.4.120",
   "google-auth>=2.48.0,<3",
   "google-cloud-aiplatform>=1.38",
   "google-cloud-trace>=1.11.0,<2",
   "opentelemetry-semantic-conventions>=0.65b0,<0.67",
-  "arthur-client==1.4.3164",
+  "arthur-client==1.4.3168",
 ]
 
 [project.scripts]
