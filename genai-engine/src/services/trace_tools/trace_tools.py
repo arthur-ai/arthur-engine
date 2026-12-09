@@ -7,7 +7,7 @@ each tool puts it between DATA_BEGIN and DATA_END lines, so a prompt can say so 
 """
 
 from datetime import datetime, timezone
-from typing import Callable, Literal, Optional, TypeVar
+from typing import Any, Callable, Literal, Mapping, Optional, Sequence, TypeVar
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -177,19 +177,32 @@ class ToolCallsSearch(_Window):
 
 
 class TraceToolSet(InternalToolSet):
-    """The trace tools on one source, and what this run has read with them."""
+    """The trace tools on one source, then any `more` tools, and what this run has
+    read with them."""
 
-    def __init__(self, source: TraceSource, result_chars: int = RESULT_CHARS) -> None:
+    def __init__(
+        self,
+        source: TraceSource,
+        result_chars: int = RESULT_CHARS,
+        more: Sequence[InternalTool] = (),
+    ) -> None:
         self.source = source
-        self._read: set[str] = set()
+        # The spans of each trace trace_read has shown, flat, by trace id.
+        self._read: dict[str, list[dict[str, Any]]] = {}
         # Where each page marker this run was given starts, by tool and marker.
         self._offsets: dict[tuple[str, str], int] = {}
-        super().__init__(self._tools(), result_chars)
+        super().__init__([*self._tools(), *more], result_chars)
 
     @property
     def read_trace_ids(self) -> frozenset[str]:
         """The traces trace_read has shown in this run."""
         return frozenset(self._read)
+
+    @property
+    def read_traces(self) -> Mapping[str, list[dict[str, Any]]]:
+        """The spans of each trace trace_read has shown in this run, as JSON, flat,
+        in start order."""
+        return dict(self._read)
 
     # ------------------------------------------------------------ the tools
 
@@ -293,7 +306,7 @@ class TraceToolSet(InternalToolSet):
             parts.append(block)
             used += len(block) + 2
             read.append(trace_id)
-            self._read.add(trace_id)
+            self._read[trace_id] = spans
         if later:
             notes.append(
                 "(not read, to keep this result whole: "

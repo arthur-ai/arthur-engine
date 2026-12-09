@@ -62,7 +62,9 @@ from openinference.semconv.trace import SpanAttributes
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from catalog.checks import catalog_text
 from clients.llm.llm_client import LLMClient
+from clients.trace_providers import EngineSource, TraceSource
 from db_models.telemetry_models import DatabaseTraceMetadata
 from repositories.agentic_prompts_repository import AgenticPromptRepository
 from repositories.metrics_repository import MetricRepository
@@ -103,20 +105,18 @@ from services.onboarding.analysis_explore import (
     EXPLORE_USER_MESSAGE,
     STILL_OPEN,
     STILL_UNSURE,
+    UNREAD_CITED,
+    answer_extras,
     answer_of,
+    first_message,
+    unread_cited,
 )
-from services.onboarding.analysis_tools import TraceExplorer
-from services.onboarding.outline import (
-    CATALOG_TEXT,
-    NO_FURTHER_TRACES,
-    NOT_ENOUGH_ACTIVITY,
-)
+from services.onboarding.outline import NO_FURTHER_TRACES, NOT_ENOUGH_ACTIVITY
 from services.onboarding.outline import Declared as OutlineDeclared
 from services.onboarding.outline import (
     already_in_place_text,
     can_block_text,
     choose,
-    counts_text,
     fit_outlines,
     more_to_show,
     nothing_to_show,
@@ -165,6 +165,7 @@ from services.trace.internal_trace_service import (
     InternalTraceService,
     TraceSpanBuilder,
 )
+from services.trace_tools.catalog_tools import trace_and_catalog_tool_set
 from utils.constants import ARTHUR_SYSTEM_TASK_ID, SYSTEM_ORG_ID
 from utils.sse_events import format_sse
 
@@ -184,6 +185,12 @@ engine_logger = logging.getLogger(__name__)
 # while it works: a line per page read, before and after each step, and a heartbeat
 # while one call or page runs long.
 HEARTBEAT_SECONDS = 8.0
+# The tool loop's first message when the traces show no check step and the task has
+# no rule on.
+NONE_IN_PLACE = (
+    "None seen: no guardrail, evaluator, guard or rail steps in the traces, and no "
+    "rules set on this agent in Arthur."
+)
 # Said before the few traces picked are read in full, and the few more for the follow-up.
 OUTLINE_LINE = "Reading a few of them in full to work out what your agent does."
 MORE_LINE = "Reading a few more in full to be sure what your agent does."
@@ -320,7 +327,8 @@ class AnalysisCancelled(BaseException):
 
 class AnalysisEngine(Protocol):
     """What the analysis reads and runs: the agent task's traces through the addresses
-    `read` takes, the default model, the task's rules, and the saved prompts."""
+    `read` takes and as a trace source for the tools, the default model, the task's
+    rules, and the saved prompts."""
 
     # The span the next prompt run is recorded under.
     parent: Optional[TraceSpanBuilder]
@@ -330,6 +338,8 @@ class AnalysisEngine(Protocol):
     def default_model(self) -> Optional[DefaultModel]: ...
 
     def task_rules(self, task_id: str) -> list[dict[str, Any]]: ...
+
+    def trace_source(self) -> TraceSource: ...
 
     def run_prompt_variables(
         self,
@@ -558,7 +568,8 @@ class OnboardingAnalysis:
 
     def _analyse(self, request: OnboardingAnalysisRequest) -> OnboardingAnalysisResult:
         """Every number the result carries comes from one read of the task's traces
-        (`ThreeStepRead`)."""
+        (`ThreeStepRead`). With the tool loop that read is report data only: the model
+        sees nothing taken from it, and reads the traces through its tools."""
         start, end = request.window(self.now())
         self._flat, self._steps = request.explore, {}
         progress = self._progress = Progress(self.logger)
@@ -585,7 +596,10 @@ class OnboardingAnalysis:
                 len(read.traces),
             ),
         )
-        if read.totals.traces < request.min_traces:
+        # The tool loop runs on any traces at all: how many is the model's to weigh.
+        # The saved prompts keep the caller's minimum.
+        least = 1 if request.explore else request.min_traces
+        if read.totals.traces < least:
             return OnboardingAnalysisResult(
                 outcome=OnboardingOutcome.INSUFFICIENT_TRACES,
                 report=OnboardingReport(
@@ -596,7 +610,12 @@ class OnboardingAnalysis:
                     spans=read.spans,
                 ),
             )
-        findings, skipped, declared = self._three_step(request, read)
+        findings, skipped, declared = self._three_step(
+            request,
+            read,
+            window,
+            widened=read.start < start,
+        )
         progress.say("Done.")
         return OnboardingAnalysisResult(
             # Traces, but nothing in them to tell what the agent does.
@@ -626,6 +645,8 @@ class OnboardingAnalysis:
         self,
         request: OnboardingAnalysisRequest,
         read: ThreeStepRead,
+        window: Optional[AnalysisWindow] = None,
+        widened: bool = False,
     ) -> tuple[list[Finding], list[SkippedInsight], OutlineDeclared]:
         """The recommendations as three saved prompts, over what `read` holds:
 
@@ -638,6 +659,9 @@ class OnboardingAnalysis:
           first, sure or not. Not sure with no such trace left: no call, and
           NO_FURTHER_TRACES is recorded on the understand step and leads the profile;
         - recommend: a strength and a sentence for each catalog item and policy.
+
+        With `request.explore`, none of these: one model reads the traces with tools
+        (`_explore`) over `window`.
 
         The profile's detail is the model's sentences. No default model: no findings,
         only `analysis_needs_model`. A required call that fails: no findings, only
@@ -675,6 +699,25 @@ class OnboardingAnalysis:
         get = client.get
         tallies = read.tallies
         try:
+            if request.explore:
+                progress.say("Working out what your agent does.")
+                understanding, checked, rules, declared = self._explore(
+                    read,
+                    calls,
+                    progress,
+                    policies,
+                    aliases,
+                    window or AnalysisWindow(start=read.start, end=self.now()),
+                    widened,
+                )
+                return (
+                    self._findings(read, understanding, False, checked, rules),
+                    [
+                        SkippedInsight(kind=key, reason="analysis_could_not_run")
+                        for key in checked.missing
+                    ],
+                    declared,
+                )
             progress.say(OUTLINE_LINE)
             with self._step("outline") as step, progress.waiting():
                 try:
@@ -703,25 +746,6 @@ class OnboardingAnalysis:
                 self.logger.info(NOT_ENOUGH_ACTIVITY)
                 return [], [NOT_ENOUGH_ACTIVITY_SKIPPED], declared
             progress.say("Working out what your agent does.")
-            if request.explore:
-                understanding, checked, rules = self._explore(
-                    read,
-                    calls,
-                    progress,
-                    blanks,
-                    dict(zip(picked, whole)),
-                    dict(chosen),
-                    policies,
-                    aliases,
-                )
-                return (
-                    self._findings(read, understanding, False, checked, rules),
-                    [
-                        SkippedInsight(kind=key, reason="analysis_could_not_run")
-                        for key in checked.missing
-                    ],
-                    declared,
-                )
             with self._step("understand") as step, progress.waiting():
                 before = calls.counts()
                 if talk is None:
@@ -901,40 +925,43 @@ class OnboardingAnalysis:
         read: ThreeStepRead,
         calls: Calls,
         progress: Progress,
-        blanks: Mapping[str, str],
-        whole: Mapping[str, list[dict[str, Any]]],
-        reasons: Mapping[str, str],
         policies: list[Any],
         aliases: list[str],
-    ) -> tuple[dict[str, Any], Any, list[dict[str, Any]]]:
+        window: AnalysisWindow,
+        widened: bool,
+    ) -> tuple[dict[str, Any], Any, list[dict[str, Any]], OutlineDeclared]:
         """What the agent does and the checked recommendation, from one model that
-        reads the traces with tools, recorded under the run's AGENT span: an LLM span
-        per model call and a TOOL span per tool call."""
+        reads the traces with the trace and catalog tools, recorded under the run's
+        AGENT span: an LLM span per model call and a TOOL span per tool call.
+
+        The first message holds nothing read from a trace. The checks already in
+        place are the task's rules and the guardrail and guard steps the light read
+        names. What the report says of the agent's model calls and declared tools is
+        taken from the traces the model read."""
         client = self.engine
-        tallies = read.tallies
-        explorer = TraceExplorer(tallies, client.get, whole, reasons)
-        tools = explorer.tools()
+        tools = trace_and_catalog_tool_set(client.trace_source())
         definitions = tools.definitions()
         rules = client.task_rules(self.task_id) if hasattr(client, "task_rules") else []
-        variables: dict[str, str] = {
-            "declared": blanks["declared"],
-            "activity": blanks["activity"],
-            "tools": blanks["tools"],
-            "traces": explorer.index(),
-            "counts": counts_text(tallies),
-            "can_block": can_block_text(bool(read.calls_validate)),
-            "already_in_place": already_in_place_text(
-                tallies,
-                rules,
-                list(whole.values()),
+        in_place = already_in_place_text(read.tallies, rules)
+        variables = first_message(
+            window.start,
+            window.end,
+            widened,
+            already_in_place="\n".join(
+                [
+                    "Can a check stop a message as the agent runs: "
+                    + can_block_text(bool(read.calls_validate)),
+                    NONE_IN_PLACE if in_place == "(none)" else in_place,
+                ],
             ),
-            "catalog": CATALOG_TEXT,
-            "policies": _policies_text(policies) or "(none)",
-        }
+            catalog=catalog_text(),
+            policies=_policies_text(policies) or "(none)",
+        )
         messages = [
             OpenAIMessage(role=MessageRole.SYSTEM, content=EXPLORE_SYSTEM_PROMPT),
             OpenAIMessage(role=MessageRole.USER, content=EXPLORE_USER_MESSAGE),
         ]
+        step = self._explored = {}
 
         def accept(content: str) -> Optional[tuple[dict[str, Any], Any]]:
             said = answer_of(content)
@@ -943,7 +970,20 @@ class OnboardingAnalysis:
             if understanding is None or parsed is None:
                 return None
             answer = understanding, parsed
-            # An answer is not stopped on while the tools could still improve it.
+            extras = answer_extras(said)
+            step["confidence"] = extras.confidence()
+            step["more_data_given"] = extras.more_data_text() is not None
+            # The loop sends an answer back only while rounds of tool calls remain,
+            # and only once: evidence first, then doubt, then open questions.
+            unread = unread_cited(content, tools.read_trace_ids)
+            if unread:
+                raise SendBack(
+                    UNREAD_CITED.format(
+                        unread=", ".join(unread),
+                        read=", ".join(sorted(tools.read_trace_ids)) or "(none)",
+                    ),
+                    answer,
+                )
             if not understanding["sure"]:
                 raise SendBack(
                     STILL_UNSURE.format(
@@ -951,10 +991,9 @@ class OnboardingAnalysis:
                     ),
                     answer,
                 )
-            # A check left at consider is an open question: one the traces may
-            # answer, while the model can still read them.
+            # A check left at consider is an open question the traces may answer.
             still_open = [d for d in parsed[0] if d.strength == "consider"]
-            if still_open and explorer.left > 0:
+            if still_open:
                 raise SendBack(
                     STILL_OPEN.format(
                         open="\n".join(f"- {d.name}: {d.reason}" for d in still_open),
@@ -971,7 +1010,6 @@ class OnboardingAnalysis:
         # the run's AGENT span, as a chatbot turn's and a coding agent's do.
         self._check()
         self.engine.parent = self._root
-        step = self._explored = {}
         loop = InternalAgentLoop(
             tools=tools,
             ask=lambda sent, filled: calls.run(EXPLORE_NAME, filled, sent, definitions),
@@ -987,7 +1025,7 @@ class OnboardingAnalysis:
             step.update(_spent(before, calls.counts()))
             step["tool_rounds"] = outcome.tool_rounds
             step["tool_calls"] = outcome.tool_calls
-            step["traces_opened"] = explorer.opened
+            step["traces_opened"] = len(tools.read_trace_ids)
             step["sent_back"] = outcome.sent_back
             step["ended_on_failed_call"] = outcome.ended_on_failure
             if outcome.answer is None:
@@ -998,7 +1036,9 @@ class OnboardingAnalysis:
             step["sure"] = understanding["sure"]
             checked = three_step_checked(*parsed)
             step["missing"] = len(checked.missing)
-        return understanding, checked, rules
+        whole = list(tools.read_traces.values())
+        read.add_model_calls(whole)
+        return understanding, checked, rules, read_declared(whole)
 
 
 def _policies_text(policies: list[Any]) -> str:
@@ -1195,6 +1235,11 @@ class InProcessEngine:
             rule.model_dump(mode="json")
             for rule in self.task._to_response_model().rules
         ]
+
+    def trace_source(self) -> TraceSource:
+        """The task's traces as the tool loop reads them: each read opens its own
+        database session, so the tools may run beside one another."""
+        return EngineSource(self.task.id)
 
     def run_prompt_variables(
         self,

@@ -551,9 +551,11 @@ def test_the_tool_loop_is_one_agent_turn_with_no_steps_between(
         others = [s for s in spans if s is not root]
         assert others and {s.span_kind for s in others} <= {"LLM", "TOOL"}
         assert all(s.parent_span_id == root.span_id for s in others)
-        # What the steps before the model counted is on the root.
+        # What the read before the model counted is on the root. No traces are
+        # outlined for the model: it reads them with its tools.
         output = _attributes(root)["output"]["value"]
         output = json.loads(output) if isinstance(output, str) else output
-        assert output["read"]["traces"] > 0 and "outline" in output
+        assert output["read"]["traces"] > 0 and "outline" not in output
+        assert output["traces_opened"] == 0
     finally:
         _delete_trace(db_session, run.session_id)

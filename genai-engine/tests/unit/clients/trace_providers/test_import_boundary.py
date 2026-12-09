@@ -1,5 +1,5 @@
-"""Trace sources, the trace tools and the tool loop are shared layers: the onboarding
-analysis and the chatbot may import them, never the other way round."""
+"""Trace sources, the trace tools, the tool loop and the catalog are shared layers: the
+onboarding analysis and the chatbot may import them, never the other way round."""
 
 import ast
 from pathlib import Path
@@ -7,6 +7,7 @@ from types import ModuleType
 
 import pytest
 
+import catalog
 import clients.trace_providers
 import services.internal_agent
 import services.trace_tools
@@ -27,7 +28,12 @@ def _imported_modules(path: Path) -> list[str]:
 @pytest.mark.unit_tests
 @pytest.mark.parametrize(
     "package",
-    [clients.trace_providers, services.trace_tools, services.internal_agent],
+    [
+        clients.trace_providers,
+        services.trace_tools,
+        services.internal_agent,
+        catalog,
+    ],
 )
 def test_shared_packages_import_no_onboarding_or_chatbot_code(
     package: ModuleType,

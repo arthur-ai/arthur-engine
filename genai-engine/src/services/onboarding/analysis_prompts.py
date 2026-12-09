@@ -27,19 +27,10 @@ from arthur_common.models.llm_model_providers import (
     LLMResponseSchema,
 )
 
+from catalog.checks import CATALOG_KEYS as CHECK_KEYS
+
 # Arthur's catalog, by the keys the analysis reports findings under.
-CATALOG_KEYS = [
-    "guardrail.prompt_injection",
-    "guardrail.pii",
-    "guardrail.sensitive_data",
-    "guardrail.hallucination",
-    "guardrail.toxicity",
-    "guardrail.keyword_regex",
-    "eval.goal_accuracy",
-    "eval.tool_selection",
-    "eval.groundedness",
-    "eval.response_relevance",
-]
+CATALOG_KEYS = list(CHECK_KEYS)
 
 ONBOARDING_UNDERSTAND_PROMPT_NAME = "onboarding_understand"
 ONBOARDING_UNDERSTAND_MORE_PROMPT_NAME = "onboarding_understand_more"

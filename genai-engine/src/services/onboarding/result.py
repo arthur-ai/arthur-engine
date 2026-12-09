@@ -3,40 +3,20 @@ catalog items and how strong a recommendation is, the organization's policies as
 recommendation is told them, the decisions read from its reply, and the checks on what
 may be sent on (`public_span_name` on names, `leaks` on text).
 
-Standard library only.
+The catalog itself is `catalog.checks`; otherwise standard library only.
 """
 
 import re
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Mapping, Sequence
 
-CATALOG_KEYS = (
-    "guardrail.prompt_injection",
-    "guardrail.pii",
-    "guardrail.sensitive_data",
-    "guardrail.hallucination",
-    "guardrail.toxicity",
-    "guardrail.keyword_regex",
-    "eval.goal_accuracy",
-    "eval.tool_selection",
-    "eval.groundedness",
-    "eval.response_relevance",
-)
-LABELS = {
-    "guardrail.prompt_injection": "Prompt injection guardrail",
-    "guardrail.pii": "PII guardrail",
-    "guardrail.sensitive_data": "Sensitive data guardrail",
-    "guardrail.hallucination": "Hallucination guardrail",
-    "guardrail.toxicity": "Toxicity guardrail",
-    "guardrail.keyword_regex": "Keyword or regex guardrail",
-    "eval.goal_accuracy": "Goal accuracy eval",
-    "eval.tool_selection": "Tool selection eval",
-    "eval.groundedness": "Groundedness eval",
-    "eval.response_relevance": "Response relevance eval",
-}
-# Catalog items that need the organization's own examples or lists before they can run:
-# a property of the check, not of the traces.
-NEEDS_INPUT = {"guardrail.sensitive_data", "guardrail.keyword_regex"}
+from catalog import checks
+
+# The catalog items, their labels, and those that need the organization's own examples
+# or lists before they can run: one definition, in `catalog.checks`.
+CATALOG_KEYS = checks.CATALOG_KEYS
+LABELS = checks.LABELS
+NEEDS_INPUT = checks.NEEDS_INPUT
 STRENGTH_WORDS = {2: "recommended", 1: "worth considering", 0: "not needed"}
 MODEL_STRENGTH = {"recommended": 2, "consider": 1, "not_needed": 0}
 

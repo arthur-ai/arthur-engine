@@ -51,7 +51,7 @@ class InternalToolFailed(Exception):
 @dataclass(frozen=True)
 class InternalTool:
     """One tool. `name` is letters, digits and underscores, led by what it works on
-    (`traces_open`), so tools of several services can sit in one request. `arguments`
+    (`traces_search`), so tools of several services can sit in one request. `arguments`
     takes plain fields with defaults: no nested models."""
 
     name: str

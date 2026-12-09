@@ -15,7 +15,7 @@ sends: counts, a table of the tools seen, and a short outline of a few traces.
 - `understand_blanks`, `more_traces_text` and `recommend_blanks` assemble the values
   the saved prompts' blanks take.
 
-Standard library only; `read` does the reading.
+Standard library and the catalog only; `read` does the reading.
 """
 
 import json
@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 from statistics import median
 from typing import Any, Iterable, Mapping, Optional, Sequence
 
+from catalog.checks import CATALOG_KEYS, CATALOG_TEXT, NEEDS_INPUT
 from services.onboarding.read import ERROR_CHARS, plain_text
 from services.onboarding.result import RULE_KEYS
 
@@ -93,24 +94,11 @@ _WRAPPED = (*_MARKED, re.compile(r"^(.+)\.run$"))
 
 # Catalog items only the organization can set up, from its own examples or lists:
 # whether one fits is not something traces show, so the model is not asked about them.
-ORGANIZATION_ONLY = ("guardrail.sensitive_data", "guardrail.keyword_regex")
+ORGANIZATION_ONLY = tuple(key for key in CATALOG_KEYS if key in NEEDS_INPUT)
 ORGANIZATION_ONLY_REASON = (
     "Only your organization can set this up: it needs your own examples or lists of "
     "what to flag."
 )
-
-# Arthur's catalog, by the keys the analysis reports findings under, without the items
-# only the organization can set up.
-CATALOG_TEXT = """Guardrails, which check each model input or output as it happens:
-- guardrail.prompt_injection: flags text that tries to take over the agent's instructions.
-- guardrail.pii: flags personal data such as names, email addresses, phone numbers and card numbers.
-- guardrail.hallucination: flags claims in a response that its context does not support.
-- guardrail.toxicity: flags toxic or abusive text.
-Evals, which score traces after they finish:
-- eval.goal_accuracy: whether the agent reached the user's goal.
-- eval.tool_selection: whether the agent chose the right tool with the right arguments.
-- eval.groundedness: whether the response stays true to the retrieved context.
-- eval.response_relevance: whether the response answers what was asked."""
 
 STRENGTHS = ("recommended", "consider", "not_needed")
 
