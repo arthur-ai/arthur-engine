@@ -27,7 +27,14 @@ from services.onboarding.outline import (
     ORGANIZATION_ONLY_REASON,
 )
 from services.onboarding.outline import Decision as ThreeStepDecision
-from services.onboarding.outline import Tallies, kind_of, readable_name, row_tool, tally
+from services.onboarding.outline import (
+    Tallies,
+    kind_of,
+    readable_name,
+    row_tool,
+    span_row,
+    tally,
+)
 from services.onboarding.read import MAX_TRACES as THREE_STEP_TRACES
 from services.onboarding.read import (
     count_traces,
@@ -484,9 +491,10 @@ class ThreeStepRead:
       span names and the span profile, and which traces to outline.
 
     The span names and the span profile are counted over those newest traces, not over
-    every trace in the window. Of the paths the job spec names, only the input and the
-    output value are counted: a light row says whether a span has them, and nothing
-    about other paths."""
+    every trace in the window; `add_read_lookups` adds the tools and retrievers only the
+    whole traces the model read show. Of the paths the job spec names, only the input
+    and the output value are counted: a light row says whether a span has them, and
+    nothing about other paths."""
 
     # The start of the window read: the one asked for, or a wider one when it held
     # no traces.
@@ -578,6 +586,72 @@ class ThreeStepRead:
                 ):
                     self.model_call_names.add(public_span_name(s["span_name"]))
         mark_model_calls(self.spans, self.model_call_names, set(self.span_tools))
+
+    def add_read_lookups(self, whole: Iterable[Sequence[Mapping[str, Any]]]) -> None:
+        """Tool and retriever span names the whole traces show that the light rows do
+        not (an old trace's look-up the model opened), profiled from those traces the
+        way `_row_profile` profiles the rows, so the answers' look-ups can be marked on
+        them. A name the rows hold keeps its profile, tools and marks.
+
+        Only tools and retrievers are added: a model call seen only there would move
+        the first or last model call the checks read. Their path counts are left out:
+        traces the model chose are no measure of how many carry a path, and a span
+        without counts passes `input_check`."""
+        known = {s.name for s in self.spans} | {
+            str(r.get("span_name") or "") for r in self.rows
+        }
+        kinds: dict[str, Counter[str]] = {}
+        places: dict[str, list[float]] = {}
+        traces: dict[str, int] = {}
+        tools: dict[str, set[str]] = {}
+        for spans in whole:
+            held: set[str] = set()
+            for position, s in enumerate(spans):
+                name = s.get("span_name")
+                if (
+                    not name
+                    or len(name) > MAX_SPAN_NAME_LENGTH
+                    or public_span_name(name) != name
+                    or name in known
+                ):
+                    continue
+                row = span_row(s)
+                kinds.setdefault(name, Counter())[row["span_kind"] or "UNKNOWN"] += 1
+                place = places.setdefault(name, [0.0, 0])
+                place[0] += position
+                place[1] += 1
+                if name not in held:
+                    held.add(name)
+                    traces[name] = traces.get(name, 0) + 1
+                tool = row_tool(row)
+                if tool:
+                    tools.setdefault(name, set()).add(public_span_name(tool))
+        added = [
+            SpanProfile(
+                name=name,
+                kind=max(by_kind, key=lambda k: (by_kind[k], k)),
+                position=round(places[name][0] / places[name][1], 3),
+                traces=traces[name],
+            )
+            for name, by_kind in kinds.items()
+        ]
+        added = [
+            s
+            for s in added
+            if (s.kind == RETRIEVER_SPAN_KIND or s.name in tools)
+            and s.kind != LLM_SPAN_KIND
+            and s.name not in self.model_call_names
+        ]
+        added.sort(key=lambda p: (-p.traces, p.name))
+        room = MAX_SPAN_NAMES - max(len(self.spans), len(self.span_names))
+        added = added[: max(room, 0)]
+        for s in added:
+            if s.name in tools:
+                self.span_tools[s.name] = tools[s.name]
+        mark_model_calls(added, self.model_call_names, set(self.span_tools))
+        mark_retrievers(added)
+        self.spans += added
+        self.span_names = sorted({*self.span_names, *(s.name for s in added)})
 
     @property
     def model_call_outputs(self) -> set[str]:

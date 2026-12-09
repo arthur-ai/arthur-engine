@@ -2,7 +2,7 @@
 catalog tools (`explore=True`)."""
 
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Mapping
 
 import pytest
@@ -25,6 +25,7 @@ from services.internal_agent.internal_tools import (
     InternalToolFailed,
     InternalToolSet,
 )
+from services.onboarding import report as onboarding_report
 from services.onboarding.analysis_explore import (
     EXPLORE_LIMITS,
     EXPLORE_SYSTEM_PROMPT,
@@ -42,6 +43,9 @@ from tests.unit.services.onboarding.analysis_fixtures import (
     _recommendation,
     _rows,
     _run,
+    _span,
+    _support_trace,
+    _trace,
     summary,
 )
 from tests.unit.services.trace_tools.fake_source import FakeTraceSource
@@ -285,6 +289,64 @@ def test_model_calls_of_other_kinds_are_found_in_the_traces_the_model_read() -> 
     assert pii([]).startswith("PII guardrail: unavailable")
     read = [_call("trace_read", trace_ids=[rows[0]["trace_id"]])]
     assert pii([read]) == "PII guardrail: recommended"
+
+
+def _with_knowledge_base(row: Mapping[str, Any]) -> dict[str, Any]:
+    """`row` with a `policy_kb` look-up after its other steps."""
+    root = row["spans"][0]
+    last = max(datetime.fromisoformat(s["start_time"]) for s in row["spans"])
+    kb = _span(
+        row["trace_id"],
+        "policy_kb",
+        "TOOL",
+        last + timedelta(seconds=1),
+        parent=root["span_id"],
+    )
+    return _trace(
+        row["trace_id"], [*row["spans"], kb], row["user_id"], row["session_id"]
+    )
+
+
+@pytest.mark.unit_tests
+def test_a_look_up_only_old_traces_hold_is_found_in_the_traces_the_model_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(onboarding_report, "THREE_STEP_TRACES", 4)
+    newest = [
+        _support_trace(day, "user-1", "session-1", tools=False) for day in range(4)
+    ]
+    old = [
+        _with_knowledge_base(_support_trace(day, "user-2", "session-2", tools=False))
+        for day in (10, 11, 12)
+    ]
+
+    def grounding(rows: list[dict[str, Any]], replies: list[list[ToolCall]]) -> Any:
+        engine = ExploreEngine(rows, replies)
+        engine.answer = {
+            **SURE,
+            "answers_rely_on": ["policy_kb"],
+            **json.loads(engine.recommendation),
+        }
+        result = _run(engine, rows, explore=True)
+        by_kind = _by_kind(result)
+        keys = ("eval.groundedness", "guardrail.hallucination")
+        return (
+            [by_kind[k].title for k in keys],
+            [t.span_name for t in result.report.lookup_tools],
+        )
+
+    # The newest traces' light rows hold no look-up: both checks are unavailable.
+    titles, lookups = grounding(newest + old, [])
+    assert all(": unavailable" in title for title in titles) and lookups == []
+    # The model read an old trace that holds one: as for an agent whose newest traces
+    # hold it, the checks are worth considering and the look-up is listed to tick.
+    read = [_call("trace_read", trace_ids=[old[0]["trace_id"]])]
+    assert grounding(newest + old, [read]) == grounding(
+        [_with_knowledge_base(r) for r in newest] + old, []
+    )
+    titles, lookups = grounding(newest + old, [read])
+    assert all("worth considering" in title for title in titles)
+    assert lookups == ["policy_kb"]
 
 
 @pytest.mark.unit_tests

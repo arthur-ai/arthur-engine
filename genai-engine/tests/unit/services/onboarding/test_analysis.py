@@ -2,6 +2,7 @@
 result's own rules, its trace in the system task, the progress lines, and the span
 profile."""
 
+import copy
 import logging
 import os
 import re
@@ -39,6 +40,7 @@ from services.onboarding.report import (
     NO_LLM_SPANS,
     NO_RETRIEVAL_SPANS,
     NO_TOOL_SPANS,
+    ThreeStepRead,
     lookup_caps,
     lookup_tools,
     mark_relied_on,
@@ -670,6 +672,122 @@ def test_only_actions_and_no_reference_leave_groundedness_unavailable() -> None:
     assert gaps["eval.groundedness"] == NO_RETRIEVAL_SPANS
     assert gaps["guardrail.hallucination"] == NO_RETRIEVAL_SPANS
     assert lookup_tools(spans, {}) == []
+
+
+def _light_read(rows: list[dict[str, Any]]) -> ThreeStepRead:
+    return ThreeStepRead.of(
+        ThreeStepEngine(rows).get,
+        TASK_ID,
+        _days_ago(30),
+        NOW,
+        eval_paths=["attributes.input.value", "attributes.output.value"],
+    )
+
+
+def _old_trace_with(*extra: tuple[str, str | None, dict[str, Any]]) -> list[Any]:
+    """An old trace's spans as the model reads them whole: the agent's own steps, then
+    each (name, kind, attributes) of `extra`."""
+    row = _agent_trace(_days_ago(25))
+    spans = list(row["spans"])
+    for i, (name, kind, attributes) in enumerate(extra):
+        start = _days_ago(25) + timedelta(seconds=3 + i)
+        span = _span(row["trace_id"], name, kind, start)
+        span["raw_data"]["attributes"] = attributes
+        spans.append(span)
+    return spans
+
+
+def test_a_tool_only_the_traces_read_show_is_a_look_up_the_checks_can_read() -> None:
+    read = _light_read([_agent_trace(_days_ago(i / 4)) for i in range(6)])
+    # Only a trace the model read holds the agent's knowledge base: under its own name
+    # in one, and as a generic step naming its tool in another.
+    whole = [
+        _old_trace_with(("policy_kb", "TOOL", {})),
+        _old_trace_with(("run_tool", None, {"tool": {"name": "policy_kb"}})),
+    ]
+    before = span_gaps(read.spans, calls_validate=False)
+    assert before["eval.groundedness"] == NO_RETRIEVAL_SPANS
+    assert before["guardrail.hallucination"] == NO_RETRIEVAL_SPANS
+
+    read.add_model_calls(whole)
+    read.add_read_lookups(whole)
+    mark_relied_on(read.spans, read.span_tools, ["policy_kb"])
+
+    by_name = {s.name: s for s in read.spans}
+    assert by_name["policy_kb"].lookup and by_name["run_tool"].lookup
+    assert (by_name["policy_kb"].traces, by_name["policy_kb"].position) == (1, 3)
+    assert read.span_tools["run_tool"] == {"policy_kb"}
+    assert {"policy_kb", "run_tool"} <= set(read.span_names)
+    # Counted on the traces the model chose, so no path counts: nothing falls short.
+    assert by_name["policy_kb"].paths is None
+    # The two grounding checks are no longer unavailable, and no other item changes.
+    assert {
+        k: v
+        for k, v in before.items()
+        if k not in {"eval.groundedness", "guardrail.hallucination"}
+    } == span_gaps(read.spans, calls_validate=False)
+    # As for any agent whose only reference material is look-up tools.
+    assert lookup_caps(read.spans, calls_validate=False) == {
+        "eval.groundedness": 1,
+        "guardrail.hallucination": 1,
+    }
+    assert [t.name for t in lookup_tools(read.spans, read.span_tools)] == [
+        "policy_kb",
+        "policy_kb",
+    ]
+
+
+def test_only_tools_and_retrievers_are_added_from_the_traces_read() -> None:
+    read = _light_read([_agent_trace(_days_ago(i / 4)) for i in range(6)])
+    whole = [
+        _old_trace_with(
+            ("rerank_answer", "LLM", {}),
+            ("step", "LLM", {}),
+            ("step", "LLM", {}),
+            ("step", "TOOL", {}),
+            ("tool_call summarise", "CHAIN", {"llm": {"model_name": "gpt-4o"}}),
+            ("handbook", "RETRIEVER", {}),
+            ("plan_step", "CHAIN", {}),
+            ("mcp__0123abcd-0123-4567-89ab-0123456789ab__read", "TOOL", {}),
+        ),
+    ]
+
+    read.add_model_calls(whole)
+    read.add_read_lookups(whole)
+
+    added = {s.name for s in read.spans} - set(AGENT_SPAN_NAMES)
+    # A model call seen only there, of any kind and even one naming a tool, would move
+    # the first or last model call the checks read; a name the Platform is not sent as
+    # is matches nothing.
+    assert added == {"handbook"}
+    assert next(s for s in read.spans if s.name == "handbook").reference
+
+
+def test_a_name_the_light_rows_profile_keeps_its_profile() -> None:
+    read = _light_read([_agent_trace(_days_ago(i / 4)) for i in range(6)])
+    before = [s.model_copy(deep=True) for s in read.spans]
+    tools = {k: set(v) for k, v in read.span_tools.items()}
+    # The same names, at other places, with a tool name the rows never gave.
+    whole = [
+        [
+            {**s, "span_kind": "TOOL", "raw_data": {"attributes": {"tool.name": "x"}}}
+            for s in reversed(_old_trace_with())
+        ],
+    ]
+
+    read.add_read_lookups(whole)
+
+    assert read.spans == before
+    assert read.span_tools == tools
+
+
+def test_nothing_read_leaves_the_read_as_it_was() -> None:
+    read = _light_read([_agent_trace(_days_ago(i / 4)) for i in range(6)])
+    before = copy.deepcopy(read)
+
+    read.add_read_lookups([])
+
+    assert read == before
 
 
 # --- Progress ----------------------------------------------------------------------------

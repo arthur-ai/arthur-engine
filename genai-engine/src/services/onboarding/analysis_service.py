@@ -1038,6 +1038,7 @@ class OnboardingAnalysis:
             step["missing"] = len(checked.missing)
         whole = list(tools.read_traces.values())
         read.add_model_calls(whole)
+        read.add_read_lookups(whole)
         return understanding, checked, rules, read_declared(whole)
 
 

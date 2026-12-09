@@ -195,6 +195,21 @@ def row_tool(row: Mapping[str, Any]) -> Optional[str]:
     return named or unwrapped(row.get("span_name")) or None
 
 
+def span_row(span: Mapping[str, Any]) -> dict[str, Any]:
+    """A whole trace's span as the light span row `row_tool` reads: its kind and name
+    as recorded, and the tool name the engine resolves for a row (`tool.name`, else
+    `gen_ai.tool.name`), which a whole span does not carry."""
+    attributes = _attributes(span)
+    return {
+        "span_kind": span.get("span_kind"),
+        "span_name": span.get("span_name"),
+        "tool_name": _named(
+            _at(attributes, "tool.name"), _at(attributes, "gen_ai.tool.name")
+        )
+        or None,
+    }
+
+
 # ---------------------------------------------------------------- tallies
 
 
