@@ -1,25 +1,25 @@
 """The onboarding analysis as one model that investigates the traces with the trace and
-catalog tools (`explore=True`)."""
+catalog tools."""
 
 import json
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Any, Mapping
 
 import pytest
 from arthur_common.models.llm_model_providers import (
-    LLMTool,
     OpenAIMessage,
     ToolCall,
     ToolCallFunction,
 )
-from arthur_common.models.response_schemas import (
-    NestedSpanWithMetricsResponse,
-    TraceResponse,
-)
 from pydantic import BaseModel
 
 from catalog.checks import catalog_text
-from schemas.onboarding_schemas import OnboardingOutcome
+from schemas.onboarding_schemas import (
+    OnboardingAnalysisResult,
+    OnboardingOutcome,
+    SpanProfile,
+)
 from services.internal_agent.internal_tools import (
     InternalTool,
     InternalToolFailed,
@@ -35,20 +35,28 @@ from services.onboarding.analysis_explore import (
     answer_of,
     unread_cited,
 )
-from services.onboarding.analysis_service import PromptCompletion
+from services.onboarding.outline import ORGANIZATION_ONLY_REASON
+from services.onboarding.report import mark_relied_on
+from services.onboarding.result import (
+    CATALOG_KEYS,
+    COULD_NOT_RUN_REASON,
+    NEEDS_INPUT,
+)
 from tests.unit.services.onboarding.analysis_fixtures import (
+    POLICIES,
     SURE,
-    ThreeStepEngine,
+    FakeEngine,
     _by_kind,
     _recommendation,
     _rows,
+    _Run,
     _run,
+    _skipped,
     _span,
     _support_trace,
     _trace,
     summary,
 )
-from tests.unit.services.trace_tools.fake_source import FakeTraceSource
 
 
 def _call(name: str, **arguments: Any) -> ToolCall:
@@ -57,79 +65,6 @@ def _call(name: str, **arguments: Any) -> ToolCall:
         type="function",
         function=ToolCallFunction(name=name, arguments=json.dumps(arguments)),
     )
-
-
-def _nested(span: Mapping[str, Any], children: list[Any]) -> Any:
-    start = datetime.fromisoformat(span["start_time"])
-    return NestedSpanWithMetricsResponse.model_validate(
-        {
-            **span,
-            "start_time": start,
-            "end_time": datetime.fromisoformat(span["end_time"]),
-            "created_at": start,
-            "updated_at": start,
-            "children": children,
-        },
-    )
-
-
-def _as_trace(row: Mapping[str, Any]) -> TraceResponse:
-    """A fixture row as a trace source returns it: its spans nested by parent."""
-
-    def build(parent: str | None) -> list[Any]:
-        return [
-            _nested(s, build(s["span_id"]))
-            for s in row["spans"]
-            if s["parent_span_id"] == parent
-        ]
-
-    return TraceResponse(
-        trace_id=row["trace_id"],
-        start_time=datetime.fromisoformat(row["start_time"]),
-        end_time=datetime.fromisoformat(row["end_time"]),
-        root_spans=build(None),
-    )
-
-
-class ExploreEngine(ThreeStepEngine):
-    """A `ThreeStepEngine` that answers the tool loop: each entry of `replies` is the
-    tool calls of one model reply; when they run out, it answers, after `said`. Its
-    trace source holds the same rows."""
-
-    def __init__(
-        self,
-        rows: Any,
-        replies: list[list[ToolCall]] | None = None,
-        said: str = "",
-        answer: Mapping[str, Any] | None = None,
-    ) -> None:
-        super().__init__(rows)
-        self.replies = list(replies or [])
-        self.said = said
-        self.answer = answer
-        self.sent: list[tuple[list[OpenAIMessage], dict[str, str], list[LLMTool]]] = []
-
-    def trace_source(self) -> FakeTraceSource:
-        return FakeTraceSource([_as_trace(r) for r in self.rows])
-
-    def run_tools(
-        self,
-        messages: list[OpenAIMessage],
-        variables: Mapping[str, str],
-        tools: list[LLMTool],
-    ) -> PromptCompletion:
-        self.sent.append((list(messages), dict(variables), tools))
-        if self.replies:
-            return PromptCompletion(
-                content="",
-                cost_usd=0.01,
-                tool_calls=self.replies.pop(0),
-            )
-        answer = self.answer or {**SURE, **json.loads(self.recommendation)}
-        return PromptCompletion(
-            content=f"{self.said}\n<answer>{json.dumps(answer)}</answer>",
-            cost_usd=0.01,
-        )
 
 
 def _roles(messages: list[OpenAIMessage]) -> list[str]:
@@ -147,12 +82,11 @@ def _results(variables: Mapping[str, str]) -> list[str]:
 @pytest.mark.unit_tests
 def test_the_first_message_holds_no_trace_content() -> None:
     rows = _rows()
-    engine = ExploreEngine(rows)
+    engine = FakeEngine(rows)
 
-    result = _run(engine, rows, explore=True)
+    result = _run(engine, rows)
 
-    # No saved prompt runs, and no trace is read in full before the model asks.
-    assert engine.calls == []
+    # No trace is read in full before the model asks.
     assert engine.whole_read == []
     assert len(engine.sent) == 1
     messages, variables, tools = engine.sent[0]
@@ -191,20 +125,20 @@ def test_the_first_message_holds_no_trace_content() -> None:
 
 @pytest.mark.unit_tests
 def test_no_traces_stop_before_any_model_call() -> None:
-    engine = ExploreEngine([])
+    engine = FakeEngine([])
 
-    result = _run(engine, [], explore=True)
+    result = _run(engine, [])
 
     assert engine.sent == []
     assert result.outcome == OnboardingOutcome.INSUFFICIENT_TRACES
 
 
 @pytest.mark.unit_tests
-def test_any_traces_go_to_the_model_whatever_the_minimum() -> None:
+def test_a_few_traces_go_to_the_model() -> None:
     rows = _rows(3)
-    engine = ExploreEngine(rows)
+    engine = FakeEngine(rows)
 
-    result = _run(engine, rows, explore=True, min_traces=10)
+    result = _run(engine, rows)
 
     assert len(engine.sent) == 1
     assert result.outcome == OnboardingOutcome.COMPLETED
@@ -213,7 +147,7 @@ def test_any_traces_go_to_the_model_whatever_the_minimum() -> None:
 @pytest.mark.unit_tests
 def test_tool_calls_of_one_reply_are_answered_together() -> None:
     rows = _rows()
-    engine = ExploreEngine(
+    engine = FakeEngine(
         rows,
         [
             [
@@ -223,7 +157,7 @@ def test_tool_calls_of_one_reply_are_answered_together() -> None:
         ],
     )
 
-    _run(engine, rows, explore=True)
+    _run(engine, rows)
 
     assert len(engine.sent) == 2
     messages, variables, _ = engine.sent[1]
@@ -241,9 +175,9 @@ def test_tool_calls_of_one_reply_are_answered_together() -> None:
 def test_an_answer_citing_a_trace_it_did_not_read_goes_back_once() -> None:
     rows = _rows()
     unread = rows[0]["trace_id"]
-    engine = ExploreEngine(rows, said=f"Trace {unread} shows a refund.")
+    engine = FakeEngine(rows, said=f"Trace {unread} shows a refund.")
 
-    result = _run(engine, rows, explore=True)
+    result = _run(engine, rows)
 
     # Sent back once with what was read (nothing); the same answer again is taken.
     assert len(engine.sent) == 2
@@ -256,13 +190,13 @@ def test_an_answer_citing_a_trace_it_did_not_read_goes_back_once() -> None:
 def test_an_answer_citing_a_trace_it_read_is_taken() -> None:
     rows = _rows()
     read = rows[0]["trace_id"]
-    engine = ExploreEngine(
+    engine = FakeEngine(
         rows,
         [[_call("trace_read", trace_ids=[read], detail="full")]],
         said=f"Trace {read} shows a refund.",
     )
 
-    result = _run(engine, rows, explore=True)
+    result = _run(engine, rows)
 
     assert len(engine.sent) == 2
     assert _notes(engine.sent[1][1]) == []
@@ -282,8 +216,8 @@ def test_model_calls_of_other_kinds_are_found_in_the_traces_the_model_read() -> 
                 span["span_kind"] = "CHAIN"
 
     def pii(replies: list[list[ToolCall]]) -> str:
-        engine = ExploreEngine(rows, replies)
-        return str(_by_kind(_run(engine, rows, explore=True))["guardrail.pii"].title)
+        engine = FakeEngine(rows, replies)
+        return str(_by_kind(_run(engine, rows))["guardrail.pii"].title)
 
     # The light read sees no model call; a trace the model read shows one.
     assert pii([]).startswith("PII guardrail: unavailable")
@@ -321,13 +255,13 @@ def test_a_look_up_only_old_traces_hold_is_found_in_the_traces_the_model_read(
     ]
 
     def grounding(rows: list[dict[str, Any]], replies: list[list[ToolCall]]) -> Any:
-        engine = ExploreEngine(rows, replies)
+        engine = FakeEngine(rows, replies)
         engine.answer = {
             **SURE,
             "answers_rely_on": ["policy_kb"],
             **json.loads(engine.recommendation),
         }
-        result = _run(engine, rows, explore=True)
+        result = _run(engine, rows)
         by_kind = _by_kind(result)
         keys = ("eval.groundedness", "guardrail.hallucination")
         return (
@@ -351,10 +285,10 @@ def test_a_look_up_only_old_traces_hold_is_found_in_the_traces_the_model_read(
 
 @pytest.mark.unit_tests
 def test_a_check_left_at_consider_goes_back_to_the_traces_once() -> None:
-    engine = ExploreEngine(_rows())
+    engine = FakeEngine(_rows())
     engine.recommendation = _recommendation("consider")
 
-    result = _run(engine, explore=True)
+    result = _run(engine)
 
     assert len(engine.sent) == 2
     [note] = _notes(engine.sent[1][1])
@@ -366,12 +300,12 @@ def test_a_check_left_at_consider_goes_back_to_the_traces_once() -> None:
 @pytest.mark.unit_tests
 def test_the_rounds_are_capped() -> None:
     rows = _rows()
-    engine = ExploreEngine(
+    engine = FakeEngine(
         rows,
         [[_call("agent_profile")]] * (EXPLORE_LIMITS.model_calls + 3),
     )
 
-    result = _run(engine, rows, explore=True)
+    result = _run(engine, rows)
 
     assert EXPLORE_LIMITS.tool_rounds == 12
     assert len(engine.sent) == EXPLORE_LIMITS.model_calls
@@ -390,9 +324,9 @@ def test_confidence_and_more_data_are_read_and_recorded_but_not_reported() -> No
     answer["items"][0]["confidence"] = "low"
     answer["items"][1]["confidence"] = "certain"
     answer["more_data"] = "Traces where a refund fails."
-    engine = ExploreEngine(_rows(), answer=answer)
+    engine = FakeEngine(_rows(), answer=answer)
 
-    result = _run(engine, explore=True)
+    result = _run(engine)
 
     output = summary(engine.tracer)["output"]
     # Only known values are kept; the text itself stays out of the run's root span.
@@ -480,3 +414,298 @@ def test_one_definition_serves_a_model_request_and_mcp() -> None:
 def test_tool_text_is_never_read_as_a_template() -> None:
     assert EXPLORE_USER_MESSAGE.count("{{") == EXPLORE_USER_MESSAGE.count("}}") > 0
     assert "{{" not in EXPLORE_SYSTEM_PROMPT and "{%" not in EXPLORE_SYSTEM_PROMPT
+
+
+def _answer(understanding: Mapping[str, Any], recommendation: str = "") -> Any:
+    """The model's answer: what the agent does and the checked recommendation."""
+    return {**understanding, **json.loads(recommendation or _recommendation())}
+
+
+@pytest.mark.unit_tests
+def test_a_sure_answer_gives_the_profile_and_a_finding_per_item_and_policy() -> None:
+    rows = _rows()
+    engine = FakeEngine(rows)
+
+    result = _run(engine, rows, policies=POLICIES)
+
+    [(_, variables, _)] = engine.sent
+    # No trace in these rows calls validate: a check cannot stop a message.
+    assert "Can a check stop a message as the agent runs: No." in (
+        variables["already_in_place"]
+    )
+    assert variables["policies"].startswith("P1 Sensitive Data Policy")
+    findings = _by_kind(result)
+    # The wizard's first line is the one short sentence.
+    assert findings["profile"].detail == SURE["in_short"]
+    assert findings["guardrail.pii"].title == "PII guardrail: recommended"
+    assert (
+        findings["guardrail.pii"].detail == "The agent changes records for customers."
+    )
+    assert findings["policy.match.P1"].title == "Your policy P1: worth considering"
+    assert summary(engine.tracer)["output"]["llm_calls"] == 1
+
+
+def _shape(result: OnboardingAnalysisResult) -> dict[str, Any]:
+    """The keys and value types of a result, findings by kind."""
+    data = result.model_dump(mode="json")
+    report = data["report"]
+    return {
+        "result": sorted(data),
+        "report": {k: type(v).__name__ for k, v in report.items()},
+        "findings": {
+            f["kind"]: (
+                {k: type(v).__name__ for k, v in f.items()},
+                sorted(f["values"]),
+            )
+            for f in report["findings"]
+        },
+    }
+
+
+_FINDING_FIELDS = {
+    "kind": "str",
+    "title": "str",
+    "detail": "str",
+    "basis": "str",
+    "values": "dict",
+}
+_ITEM_VALUES = ["fired", "strength", "traces_in_sample"]
+# The keys and value types of the result the Platform accepts
+# (`PutOnboardingAnalysisResult` refuses any field it does not declare), and of each
+# finding with its value names, on the fixture rows: an agent with a look-up and an
+# action tool and no retriever.
+EXPECTED_SHAPE = {
+    "result": ["error", "outcome", "report"],
+    "report": {
+        "window": "dict",
+        "totals": "dict",
+        "sample": "dict",
+        "calls_validate": "bool",
+        "span_names": "list",
+        "spans": "list",
+        "findings": "list",
+        "skipped": "list",
+        "baselines": "dict",
+        "lookup_tools": "list",
+    },
+    "findings": {
+        "profile": (_FINDING_FIELDS, []),
+        "guardrail.prompt_injection": (_FINDING_FIELDS, _ITEM_VALUES),
+        "guardrail.pii": (_FINDING_FIELDS, _ITEM_VALUES),
+        "guardrail.sensitive_data": (
+            _FINDING_FIELDS,
+            ["fired", "needs_input", "strength", "traces_in_sample"],
+        ),
+        # No retriever, and no tool the answers rely on: grounding has no span to read.
+        "guardrail.hallucination": (_FINDING_FIELDS, [*_ITEM_VALUES, "unavailable"]),
+        "guardrail.toxicity": (_FINDING_FIELDS, _ITEM_VALUES),
+        "guardrail.keyword_regex": (
+            _FINDING_FIELDS,
+            ["fired", "needs_input", "strength", "traces_in_sample"],
+        ),
+        "eval.goal_accuracy": (_FINDING_FIELDS, _ITEM_VALUES),
+        "eval.tool_selection": (_FINDING_FIELDS, _ITEM_VALUES),
+        "eval.groundedness": (_FINDING_FIELDS, [*_ITEM_VALUES, "unavailable"]),
+        "eval.response_relevance": (_FINDING_FIELDS, _ITEM_VALUES),
+        "policy.match.P1": (_FINDING_FIELDS, ["fired", "strength"]),
+    },
+}
+
+
+@pytest.mark.unit_tests
+def test_the_result_has_the_shape_the_platform_accepts() -> None:
+    rows = _rows()
+    result = _run(FakeEngine(rows), rows, policies=POLICIES)
+
+    assert _shape(result) == EXPECTED_SHAPE
+
+
+@pytest.mark.unit_tests
+def test_an_answer_that_is_not_a_recommendation_means_the_analysis_could_not_run() -> (
+    None
+):
+    rows = _rows()
+    engine = FakeEngine(rows, answer={"not": "a recommendation"})
+
+    result = _run(engine, rows)
+
+    assert _skipped(result)[0] == ("analysis_could_not_run", COULD_NOT_RUN_REASON)
+    assert _by_kind(result) == {}
+
+
+@pytest.mark.unit_tests
+def test_a_reason_that_leaks_is_withheld() -> None:
+    rows = _rows()
+    leaking = json.loads(_recommendation())
+    leaking["items"][0]["reason"] = "Write to help@example.com about it."
+    engine = FakeEngine(rows, recommendation=json.dumps(leaking))
+
+    finding = _by_kind(_run(engine, rows))[CATALOG_KEYS[0]]
+
+    assert finding.values["reason_withheld"] == 1.0
+    assert "example.com" not in (finding.detail or "")
+
+
+def _numbers(result: OnboardingAnalysisResult) -> dict[str, Any]:
+    """What the result says that is not the model's: the totals, the span names and
+    the span profile."""
+    report = result.model_dump(mode="json")["report"]
+    return {k: report[k] for k in ("totals", "calls_validate", "span_names", "spans")}
+
+
+# The totals, span names and span profile of `_rows(n=30)` and one trace with a
+# guardrail span, as counted over every trace's spans.
+EXPECTED_NUMBERS = json.loads(
+    (Path(__file__).parent / "fixtures" / "onboarding_read_numbers.json").read_text()
+)
+
+
+@pytest.mark.unit_tests
+def test_the_job_reads_once_through_the_engines_trace_addresses() -> None:
+    rows = _rows(n=30) + [
+        _support_trace(3, "user-9", "session-9", guardrail="input_guard")
+    ]
+    engine = FakeEngine(rows)
+
+    new = _Run(rows, engine_client=engine)(policies=POLICIES)
+
+    assert set(engine.asked) >= {"/api/v1/traces", "/api/v1/traces/spans"}
+    for key, value in EXPECTED_NUMBERS.items():
+        if key == "totals":
+            # Sums of floats in another order may differ in the last bit.
+            for field, total in value.items():
+                got = _numbers(new)["totals"][field]
+                if isinstance(total, float):
+                    assert got == pytest.approx(total), field
+                else:
+                    assert got == total, field
+            continue
+        assert _numbers(new)[key] == value, key
+    assert new.report is not None
+    assert new.report.totals.error_rate and new.report.calls_validate is True
+    assert new.report.sample is not None
+    assert new.report.sample.traces == len(rows)
+
+
+@pytest.mark.unit_tests
+def test_a_tool_the_answers_rely_on_makes_the_grounding_checks_available() -> None:
+    rows = _rows()
+    engine = FakeEngine(
+        rows,
+        answer=_answer({**SURE, "answers_rely_on": ["lookup_order"]}),
+    )
+
+    result = _run(engine, rows, policies=POLICIES)
+
+    findings = _by_kind(result)
+    assert "unavailable" not in findings["eval.groundedness"].values
+    # Nothing is ticked yet: at most worth considering until the tool is ticked.
+    assert findings["eval.groundedness"].title == "Groundedness eval: worth considering"
+    assert result.report is not None
+    assert [t.name for t in result.report.lookup_tools] == ["lookup_order"]
+
+
+@pytest.mark.unit_tests
+def test_answers_that_rely_on_nothing_leave_grounding_unavailable() -> None:
+    rows = _rows()
+    engine = FakeEngine(rows, answer=_answer({**SURE, "answers_rely_on": []}))
+
+    findings = _by_kind(_run(engine, rows))
+
+    assert findings["eval.groundedness"].values["unavailable"] == 1.0
+
+
+@pytest.mark.unit_tests
+def test_an_agent_that_went_quiet_is_read_from_a_wider_window() -> None:
+    rows = [
+        _support_trace(days, f"user-{i}", f"session-{i}")
+        for i, days in enumerate(range(45, 57))
+    ]
+    engine = FakeEngine(rows)
+
+    result = _run(engine, rows)
+
+    assert result.outcome == OnboardingOutcome.COMPLETED
+    assert result.report is not None and result.report.totals.traces == 12
+    window = result.report.window
+    assert round((window.end - window.start).total_seconds() / 86400) == 90
+    [(_, variables, _)] = engine.sent
+    assert "(90 days). The window asked for held no traces" in variables["window"]
+
+
+@pytest.mark.unit_tests
+def test_the_checks_already_in_place_are_told_to_the_model() -> None:
+    rows = _rows(n=12) + [
+        _support_trace(2, "user-1", "session-1", guardrail="input_guard")
+    ]
+
+    class WithRules(FakeEngine):
+        def task_rules(self, task_id: str) -> list[dict[str, Any]]:
+            return [
+                {"type": "PIIDataRule", "enabled": True},
+                {"type": "ToxicityRule", "enabled": False},
+            ]
+
+    engine = WithRules(rows)
+
+    result = _run(engine, rows)
+
+    [(_, variables, _)] = engine.sent
+    assert variables["already_in_place"].endswith(
+        "\nguardrail and evaluator steps it already runs: input_guard (guardrail)\n"
+        "rules already set on it in Arthur: PIIDataRule (PIIDataRule, guardrail.pii)"
+    )
+    # The rule stays in place in the findings, whatever the model said.
+    assert _by_kind(result)["guardrail.pii"].title == "PII guardrail: already in place"
+
+
+@pytest.mark.unit_tests
+def test_the_model_does_not_judge_items_that_need_the_organizations_input() -> None:
+    rows = _rows()
+    # Even a model that answers for them is not taken at its word.
+    engine = FakeEngine(rows, recommendation=_recommendation("not_needed"))
+
+    result = _run(engine, rows)
+
+    [(_, variables, _)] = engine.sent
+    for key in NEEDS_INPUT:
+        assert key not in variables["catalog"]
+    findings = _by_kind(result)
+    kinds = [f.kind for f in result.report.findings]
+    for key in NEEDS_INPUT:
+        finding = findings[key]
+        assert finding.values["needs_input"] == 1.0
+        assert finding.values["strength"] == 1.0
+        assert finding.title.endswith(": worth considering, needs your input")
+        assert finding.detail == ORGANIZATION_ONLY_REASON
+    # In their place among the catalog items, and not missing.
+    assert [k for k in kinds if k in CATALOG_KEYS] == list(CATALOG_KEYS)
+    assert not [s for s in result.report.skipped if s.kind in NEEDS_INPUT]
+    assert findings["guardrail.pii"].values["strength"] == 0.0
+
+
+@pytest.mark.unit_tests
+def test_a_tool_named_with_a_connector_id_is_matched_by_its_readable_name() -> None:
+    connector = "mcp__0e10915c-efab-48f7-9149-aad59f505a25__wiki_read_page"
+    spans = [
+        SpanProfile(name=connector, kind="TOOL", position=1.0, traces=3),
+        SpanProfile(name="update_ticket", kind="TOOL", position=2.0, traces=3),
+    ]
+
+    # The model's names come without ids (`parse_understanding`), the span's with one.
+    mark_relied_on(spans, {}, ["mcp__wiki_read_page"])
+
+    assert [s.lookup for s in spans] == [True, False]
+
+
+@pytest.mark.unit_tests
+def test_a_short_line_that_leaks_falls_back_to_the_first_sentence_of_what_it_does() -> (
+    None
+):
+    rows = _rows()
+    leaking = {**SURE, "in_short": "Support bot; write to help@example.com."}
+    engine = FakeEngine(rows, answer=_answer(leaking))
+
+    detail = _by_kind(_run(engine, rows))["profile"].detail
+
+    assert detail == "Answers questions from an online shop's customers about orders."

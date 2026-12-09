@@ -14,18 +14,13 @@ from typing import Any, Callable, Iterable, Mapping, Sequence
 from schemas.onboarding_schemas import (
     Finding,
     LookupTool,
-    SkippedInsight,
     SpanPath,
     SpanProfile,
     Totals,
     TracesInHour,
     TracesOnDay,
 )
-from services.onboarding.outline import (
-    NO_FURTHER_TRACES,
-    NOT_ENOUGH_ACTIVITY,
-    ORGANIZATION_ONLY_REASON,
-)
+from services.onboarding.outline import ORGANIZATION_ONLY_REASON
 from services.onboarding.outline import Decision as ThreeStepDecision
 from services.onboarding.outline import (
     Tallies,
@@ -118,10 +113,6 @@ def session_verdict(finding: Finding) -> str | None:
 MAX_TITLE_LENGTH = 300
 MAX_DETAIL_LENGTH = 2000
 
-# Every outlined trace and the tallies are empty: no model call is made.
-NOT_ENOUGH_ACTIVITY_SKIPPED = SkippedInsight(
-    kind="analysis_not_enough_activity", reason=NOT_ENOUGH_ACTIVITY
-)
 # The organization's policies the recommendation matches, at most.
 MAX_POLICIES_OFFERED = 20
 
@@ -480,15 +471,15 @@ ROW_PATHS = {INPUT_PATH: "input_content", OUTPUT_PATH: "output_content"}
 
 @dataclass
 class ThreeStepRead:
-    """What the three-step design reads, once, through the GenAI Engine's trace
-    addresses, and every number its result carries:
+    """What the analysis reads, once, through the GenAI Engine's trace addresses, and
+    every number its result carries:
 
     - the window's trace list (no spans, no content), for the totals, widened when
       the window asked for holds no traces (`read_widening_window`), with two counts
       of the same address filtered: traces with a span marked Error (the error rate)
       and traces with a GUARDRAIL span (whether the agent calls validate);
     - the light span rows of the newest THREE_STEP_TRACES traces, for the tallies, the
-      span names and the span profile, and which traces to outline.
+      span names and the span profile.
 
     The span names and the span profile are counted over those newest traces, not over
     every trace in the window; `add_read_lookups` adds the tools and retrievers only the
@@ -814,24 +805,18 @@ def three_step_checked(
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 
 
-def understanding_summary(
-    understanding: Mapping[str, Any], no_further: bool = False
-) -> str | None:
+def understanding_summary(understanding: Mapping[str, Any]) -> str | None:
     """The profile's detail, the line the wizard shows first: the model's one-sentence
     `in_short`, or, when it gave none or `leaks` flags it, the first sentence of what
-    the agent does (left out too when `leaks` flags it). With `no_further` (not sure,
-    and no trace left to show would help), NO_FURTHER_TRACES after it. The longer
-    sentences go to the recommendation only."""
+    the agent does (left out too when `leaks` flags it). The longer sentences go to
+    the recommendation only."""
     short = " ".join(str(understanding.get("in_short") or "").split())
     if not short or leaks(short):
         does = " ".join(str(understanding.get("what_it_does") or "").split())
         short = _SENTENCE_END.split(does, maxsplit=1)[0] if does else ""
         if leaks(short):
             short = ""
-    parts = [short] if short else []
-    if no_further:
-        parts.append(NO_FURTHER_TRACES)
-    return " ".join(parts)[:MAX_DETAIL_LENGTH] or None
+    return short[:MAX_DETAIL_LENGTH] or None
 
 
 ALREADY_IN_ARTHUR = "Already configured on this agent in Arthur."

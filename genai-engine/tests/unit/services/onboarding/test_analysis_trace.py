@@ -1,8 +1,8 @@
 """An analysis is recorded as one trace in the Arthur system task, written once.
 
 The analysis runs over the in-memory test database: its trace reads, default model and
-task rules are the fake engine's, and its saved prompts run in-process on a fake
-provider client, so each run is recorded as the LLM span a real one would be.
+task rules are the fake engine's, and its tool loop's model calls run in-process on a
+fake provider client, so each call is recorded as the LLM span a real one would be.
 """
 
 import json
@@ -28,9 +28,7 @@ from repositories.system_task_repository import SystemTaskRepository
 from schemas.agentic_prompt_schemas import AgenticPrompt
 from schemas.onboarding_schemas import OnboardingAnalysisRequest, OnboardingOutcome
 from services.onboarding import analysis_service
-from services.onboarding.analysis_prompts import (
-    ONBOARDING_RECOMMENDATION_SYSTEM_PROMPT,
-)
+from services.onboarding.analysis_explore import EXPLORE_ATTEMPTS, EXPLORE_NAME
 from services.onboarding.analysis_service import (
     ANALYSIS_NAME,
     CALLER_DISCONNECTED,
@@ -47,7 +45,7 @@ from tests.unit.services.onboarding.analysis_fixtures import (
     NOW,
     SURE,
     TASK_ID,
-    ThreeStepEngine,
+    FakeEngine,
     _recommendation,
     _rows,
 )
@@ -77,19 +75,18 @@ def _on_default_model(_: AgenticPromptRepository, prompt: AgenticPrompt) -> Any:
     )
 
 
+# The model's answer to the tool loop, at once and with no tool call.
+ANSWER = {**SURE, **json.loads(_recommendation())}
+
+
 def _client(error: Optional[Exception] = None) -> LLMClient:
-    """A provider client answering each onboarding prompt as the fake engine would."""
+    """A provider client answering the tool loop as the fake engine would."""
     client = LLMClient(provider=ModelProvider.OPENAI, api_key="key")
 
     def completion(**kwargs: Any) -> LLMModelResponse:
         if error is not None:
             raise error
-        system = kwargs["messages"][0]["content"]
-        content = (
-            _recommendation()
-            if system.startswith(ONBOARDING_RECOMMENDATION_SYSTEM_PROMPT[:60])
-            else json.dumps(SURE)
-        )
+        content = json.dumps(ANSWER)
         response = litellm.ModelResponse(
             choices=[{"message": {"role": "assistant", "content": content}}],
             usage={"prompt_tokens": 100, "completion_tokens": 20, "total_tokens": 120},
@@ -115,25 +112,15 @@ class _Analysis:
             task,
         ).analysis(self.request(), self.logger, self.cancelled)
         self.analysis.now = lambda: NOW
-        fake = ThreeStepEngine(rows)
+        fake = FakeEngine(rows)
         engine = self.analysis.engine
         engine.get = fake.get  # type: ignore[method-assign]
         engine.default_model = fake.default_model  # type: ignore[method-assign]
         engine.task_rules = lambda task_id: []  # type: ignore[method-assign]
         self.client = _client()
 
-    # These tests are about the saved prompts, run one after another; the tool
-    # loop's trace has a test of its own below.
-    explore = False
-
     def request(self) -> OnboardingAnalysisRequest:
-        return OnboardingAnalysisRequest(
-            session_id=self.session_id,
-            connector_id="connector-1",
-            sample_size=500,
-            min_traces=1,
-            explore=self.explore,
-        )
+        return OnboardingAnalysisRequest(session_id=self.session_id)
 
     def cancel_when(self, line_starts: str) -> None:
         """Stop listening once the analysis says a line starting so."""
@@ -204,7 +191,7 @@ def _attributes(span: DatabaseSpan) -> dict[str, Any]:
     return attributes
 
 
-def test_a_run_is_one_trace_with_an_agent_root_its_steps_and_its_prompt_runs(
+def test_a_run_is_one_trace_with_an_agent_root_and_its_model_calls_under_it(
     analysis: _Analysis,
 ) -> None:
     flushes = MagicMock(wraps=analysis.analysis.tracer.flush)  # type: ignore[union-attr]
@@ -224,55 +211,40 @@ def test_a_run_is_one_trace_with_an_agent_root_its_steps_and_its_prompt_runs(
     assert root.task_id == ARTHUR_SYSTEM_TASK_ID
     # The session id is an attribute; the trace id is the tracer's own, random one.
     assert root.session_id == analysis.session_id
-    steps = {s.span_name: s for s in spans if s.span_kind == "CHAIN"}
-    assert set(steps) == {"read", "outline", "understand", "recommend"}
-    assert {s.parent_span_id for s in steps.values()} == {root.span_id}
-    llm = {s.span_name: s for s in spans if s.span_kind == "LLM"}
-    assert set(llm) == {"onboarding_understand", "onboarding_recommendation"}
-    # Each prompt run sits under the step that made it.
-    assert llm["onboarding_understand"].parent_span_id == steps["understand"].span_id
-    assert llm["onboarding_recommendation"].parent_span_id == (
-        steps["recommend"].span_id
-    )
-    assert len(spans) == 1 + 4 + 2
+    # Under the root: model calls (and tool calls, when the model makes any), as a
+    # coding agent's turn is recorded. No CHAIN step sits between.
+    others = [s for s in spans if s is not root]
+    assert [(s.span_name, s.span_kind) for s in others] == [(EXPLORE_NAME, "LLM")]
+    assert all(s.parent_span_id == root.span_id for s in others)
     metadata = analysis.db_session.get(DatabaseTraceMetadata, root.trace_id)
     assert metadata is not None and metadata.span_count == len(spans)
+    # What the read before the model counted is on the root. No traces are outlined
+    # for the model: it reads them with its tools.
     output = _attributes(root)["output"]["value"]
-    assert output["llm_calls"] == 2
-    assert output["cost_usd"] == pytest.approx(0.025)
-    assert _attributes(root)["input"]["value"] == {
-        "agent_task_id": TASK_ID,
-        "connector_id": "connector-1",
-        "sample_size": 500,
-    }
+    assert output["llm_calls"] == 1
+    assert output["cost_usd"] == pytest.approx(0.0125)
+    assert output["read"]["traces"] > 0 and "outline" not in output
+    assert output["traces_opened"] == 0
+    assert _attributes(root)["input"]["value"] == {"agent_task_id": TASK_ID}
 
 
-def test_a_prompt_run_is_recorded_with_what_was_sent_its_reply_tokens_and_cost(
+def test_a_model_call_is_recorded_with_its_reply_tokens_and_cost(
     analysis: _Analysis,
 ) -> None:
     analysis.run()
 
-    [span] = [s for s in analysis.spans() if s.span_name == "onboarding_understand"]
+    [span] = [s for s in analysis.spans() if s.span_name == EXPLORE_NAME]
     assert span.status_code == "Ok"
     assert (span.prompt_token_count, span.completion_token_count) == (100, 20)
     assert span.total_token_count == 120
     attributes = _attributes(span)
     assert "gpt-4o" in json.dumps(attributes)
     assert attributes["llm"]["cost"]["total"] == pytest.approx(0.0125)
-    assert attributes["metadata"]["prompt_name"] == "onboarding_understand"
-    # What the provider was sent, every variable in full, and what came back.
-    [call] = [
-        c
-        for c in analysis.client.completion.call_args_list  # type: ignore[attr-defined]
-        if not c.kwargs["messages"][0]["content"].startswith(
-            ONBOARDING_RECOMMENDATION_SYSTEM_PROMPT[:60],
-        )
-    ]
-    assert attributes["input"]["value"] == {"messages": call.kwargs["messages"]}
-    assert attributes["output"]["value"] == SURE
+    assert attributes["metadata"]["prompt_name"] == EXPLORE_NAME
+    assert attributes["output"]["value"] == ANSWER
 
 
-def test_a_failed_prompt_run_is_recorded_with_its_error_type_only(
+def test_a_failed_model_call_is_recorded_with_its_error_type_only(
     analysis: _Analysis,
 ) -> None:
     analysis.client = _client(HTTPException(status_code=413, detail="the user's text"))
@@ -280,32 +252,27 @@ def test_a_failed_prompt_run_is_recorded_with_its_error_type_only(
     result = analysis.run()
 
     assert [s.kind for s in result.report.skipped] == ["analysis_could_not_run"]
-    spans = analysis.spans()
-    failed = [s for s in spans if s.span_kind == "LLM"]
-    # The required call and its one retry.
-    assert len(failed) == 2
+    failed = [s for s in analysis.spans() if s.span_kind == "LLM"]
+    # The model call and its retries.
+    assert len(failed) == EXPLORE_ATTEMPTS
     for span in failed:
         assert span.status_code == "Error"
         assert "HTTPException 413" in json.dumps(span.raw_data)
         assert "user's text" not in json.dumps(span.raw_data)
-    [understand] = [s for s in spans if s.span_name == "understand"]
-    assert understand.status_code == "Error"
 
 
-def test_too_few_traces_makes_no_model_call(db_session: Session) -> None:
+def test_no_traces_makes_no_model_call(db_session: Session) -> None:
     run = _Analysis(db_session, [])
     try:
         result = run.run()
-        spans = run.spans()
-        steps = [s.span_name for s in spans if s.span_kind == "CHAIN"]
-        root_status = _root(spans).status_code
+        statuses = [s.status_code for s in run.spans()]
     finally:
         _delete_trace(db_session, run.session_id)
 
     assert result.outcome == OnboardingOutcome.INSUFFICIENT_TRACES
     run.client.completion.assert_not_called()  # type: ignore[attr-defined]
-    assert steps == ["read"]
-    assert root_status == "Ok"
+    # The root alone.
+    assert statuses == ["Ok"]
 
 
 def test_a_failure_ends_the_root_with_its_type_and_still_writes_the_trace(
@@ -326,37 +293,21 @@ def test_a_failure_ends_the_root_with_its_type_and_still_writes_the_trace(
     assert _attributes(root)["output"]["value"]["outcome"] == "failed"
 
 
-@pytest.mark.parametrize(
-    ("line", "steps", "calls"),
-    [
-        # After the read: no model call at all.
-        (READ_LINE_START, ["read"], 0),
-        # After understanding: no recommendation.
-        ("Matching", ["read", "outline", "understand"], 1),
-    ],
-)
-def test_a_caller_that_stops_listening_stops_the_analysis_at_the_next_step(
+def test_a_caller_that_stops_listening_after_the_read_stops_the_analysis(
     analysis: _Analysis,
-    line: str,
-    steps: list[str],
-    calls: int,
 ) -> None:
-    analysis.cancel_when(line)
+    analysis.cancel_when(READ_LINE_START)
     flushes = MagicMock(wraps=analysis.analysis.tracer.flush)  # type: ignore[union-attr]
     analysis.analysis.tracer.flush = flushes  # type: ignore[union-attr, method-assign]
 
     with pytest.raises(AnalysisCancelled):
         analysis.run()
 
-    assert analysis.client.completion.call_count == calls  # type: ignore[attr-defined]
+    analysis.client.completion.assert_not_called()  # type: ignore[attr-defined]
     flushes.assert_called_once()
-    spans = analysis.spans()
-    root = _root(spans)
+    [root] = analysis.spans()
     assert root.status_code == "Error"
     assert CALLER_DISCONNECTED in json.dumps(root.raw_data)
-    assert sorted(s.span_name for s in spans if s.span_kind == "CHAIN") == sorted(
-        steps,
-    )
 
 
 def test_the_reader_reads_only_the_task_it_was_started_for(
@@ -519,43 +470,3 @@ async def test_a_caller_that_goes_stops_the_streamed_analysis_before_any_model_c
     root = _root(analysis.spans())
     assert root.status_code == "Error"
     assert CALLER_DISCONNECTED in json.dumps(root.raw_data)
-
-
-class _AgentAnalysis(_Analysis):
-    explore = True
-
-
-def test_the_tool_loop_is_one_agent_turn_with_no_steps_between(
-    db_session: Session,
-) -> None:
-    run = _AgentAnalysis(db_session, _rows())
-    answer = json.dumps({**SURE, **json.loads(_recommendation())})
-
-    def completion(**kwargs: Any) -> LLMModelResponse:
-        response = litellm.ModelResponse(
-            choices=[{"message": {"role": "assistant", "content": answer}}],
-            usage={"prompt_tokens": 100, "completion_tokens": 20, "total_tokens": 120},
-        )
-        return LLMModelResponse(response=response, cost="0.0125")
-
-    run.client.completion = MagicMock(side_effect=completion)  # type: ignore[method-assign]
-    try:
-        result = run.run()
-
-        assert result.outcome == OnboardingOutcome.COMPLETED
-        spans = run.spans()
-        root = _root(spans)
-        assert (root.span_name, root.span_kind) == (ANALYSIS_NAME, "AGENT")
-        # Under the root: model calls (and tool calls, when the model makes any),
-        # as a coding agent's turn is recorded. No CHAIN step sits between.
-        others = [s for s in spans if s is not root]
-        assert others and {s.span_kind for s in others} <= {"LLM", "TOOL"}
-        assert all(s.parent_span_id == root.span_id for s in others)
-        # What the read before the model counted is on the root. No traces are
-        # outlined for the model: it reads them with its tools.
-        output = _attributes(root)["output"]["value"]
-        output = json.loads(output) if isinstance(output, str) else output
-        assert output["read"]["traces"] > 0 and "outline" not in output
-        assert output["traces_opened"] == 0
-    finally:
-        _delete_trace(db_session, run.session_id)

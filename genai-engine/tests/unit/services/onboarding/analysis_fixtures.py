@@ -1,10 +1,11 @@
 """Fixture traces and a fake engine for the onboarding analysis tests.
 
 Rows are shaped like the GenAI Engine's trace list, with trace-level aggregates taken
-over every span, GUARDRAIL ones included, as the engine stores them. `ThreeStepEngine`
-serves them on the three trace addresses the analysis reads (`read`) and answers each
-saved prompt with canned JSON, recording what it was sent. `RecordingTracer` keeps the
-spans a run records instead of writing them, and `summary` reads them back.
+over every span, GUARDRAIL ones included, as the engine stores them. `FakeEngine`
+serves them on the trace addresses the analysis reads (`read`) and as the tools' trace
+source, and answers the tool loop with canned replies, recording what it was sent.
+`RecordingTracer` keeps the spans a run records instead of writing them, and `summary`
+reads them back.
 """
 
 import json
@@ -14,6 +15,11 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Mapping
 from unittest.mock import MagicMock
 
+from arthur_common.models.llm_model_providers import LLMTool, OpenAIMessage, ToolCall
+from arthur_common.models.response_schemas import (
+    NestedSpanWithMetricsResponse,
+    TraceResponse,
+)
 from opentelemetry.proto.trace.v1.trace_pb2 import Status
 
 from schemas.onboarding_schemas import (
@@ -31,6 +37,7 @@ from services.trace.internal_trace_service import (
     InternalTraceService,
     TraceSpanBuilder,
 )
+from tests.unit.services.trace_tools.fake_source import FakeTraceSource
 from utils.constants import ARTHUR_SYSTEM_TASK_ID
 
 NOW = datetime(2026, 11, 17, 12, 0, 0, tzinfo=timezone.utc)
@@ -275,14 +282,50 @@ def _ms(span: Mapping[str, Any]) -> float:
     ).total_seconds() * 1000
 
 
-class ThreeStepEngine:
-    """Serves `rows` as the GenAI Engine's trace addresses would and answers the three
-    saved prompts."""
+def _nested(span: Mapping[str, Any], children: list[Any]) -> Any:
+    start = datetime.fromisoformat(span["start_time"])
+    return NestedSpanWithMetricsResponse.model_validate(
+        {
+            **span,
+            "start_time": start,
+            "end_time": datetime.fromisoformat(span["end_time"]),
+            "created_at": start,
+            "updated_at": start,
+            "children": children,
+        },
+    )
+
+
+def _as_trace(row: Mapping[str, Any]) -> TraceResponse:
+    """A fixture row as a trace source returns it: its spans nested by parent."""
+
+    def build(parent: str | None) -> list[Any]:
+        return [
+            _nested(s, build(s["span_id"]))
+            for s in row["spans"]
+            if s["parent_span_id"] == parent
+        ]
+
+    return TraceResponse(
+        trace_id=row["trace_id"],
+        start_time=datetime.fromisoformat(row["start_time"]),
+        end_time=datetime.fromisoformat(row["end_time"]),
+        root_spans=build(None),
+    )
+
+
+class FakeEngine:
+    """Serves `rows` as the GenAI Engine's trace addresses and trace source would, and
+    answers the tool loop: each entry of `replies` is the tool calls of one model
+    reply; when they run out, it answers `answer` (SURE and `recommendation` unless
+    given), after `said`."""
 
     def __init__(
         self,
         rows: list[dict[str, Any]],
-        answers: list[dict[str, Any]] | None = None,
+        replies: list[list[ToolCall]] | None = None,
+        said: str = "",
+        answer: Mapping[str, Any] | None = None,
         recommendation: str | None = None,
         asked: bool = True,
         model: DefaultModel | None = DefaultModel(
@@ -291,13 +334,15 @@ class ThreeStepEngine:
         ),
     ) -> None:
         self.rows = rows
+        self.replies = list(replies or [])
+        self.said = said
+        self.answer = answer
         # Whether the light span rows carry an input (they do unless a test says not).
         self.asked_content = asked
-        self.answers = list(answers if answers is not None else [SURE])
         self.recommendation = recommendation or _recommendation()
         self.model = model
-        self.calls: list[tuple[str, dict[str, str]]] = []
-        # The span a prompt run is recorded under; the fake records none.
+        self.sent: list[tuple[list[OpenAIMessage], dict[str, str], list[LLMTool]]] = []
+        # The span a model call is recorded under; the fake records none.
         self.parent: Any = None
         self.whole_read: list[str] = []
         self.asked: list[str] = []
@@ -360,18 +405,27 @@ class ThreeStepEngine:
         [row] = [r for r in self.rows if r["trace_id"] == trace_id]
         return {"root_spans": row["spans"]}
 
-    def run_prompt_variables(
-        self, prompt_name: str, variables: Mapping[str, str]
-    ) -> PromptCompletion:
-        self.calls.append((prompt_name, dict(variables)))
-        if prompt_name == "onboarding_recommendation":
-            content = self.recommendation
-        else:
-            content = json.dumps(self.answers.pop(0))
-        return PromptCompletion(content=content, cost_usd=0.01)
+    def trace_source(self) -> FakeTraceSource:
+        return FakeTraceSource([_as_trace(r) for r in self.rows])
 
-    def prompts(self) -> list[str]:
-        return [name for name, _ in self.calls]
+    def run_tools(
+        self,
+        messages: list[OpenAIMessage],
+        variables: Mapping[str, str],
+        tools: list[LLMTool],
+    ) -> PromptCompletion:
+        self.sent.append((list(messages), dict(variables), tools))
+        if self.replies:
+            return PromptCompletion(
+                content="",
+                cost_usd=0.01,
+                tool_calls=self.replies.pop(0),
+            )
+        answer = self.answer or {**SURE, **json.loads(self.recommendation)}
+        return PromptCompletion(
+            content=f"{self.said}\n<answer>{json.dumps(answer)}</answer>",
+            cost_usd=0.01,
+        )
 
 
 class RecordingTracer(InternalTraceService):
@@ -399,8 +453,7 @@ def attribute(span: TraceSpanBuilder, key: str) -> Any:
 
 
 def summary(tracer: RecordingTracer) -> dict[str, Any]:
-    """The one trace a run wrote, read back: its root's status, input and output, and
-    each step (a CHAIN span) by name with its counts."""
+    """The one trace a run wrote, read back: its root's status, input and output."""
     [spans] = tracer.flushed
     [root] = [s for s in spans if not s.parent_span_id]
     return {
@@ -408,17 +461,12 @@ def summary(tracer: RecordingTracer) -> dict[str, Any]:
         "status_message": root.status.message or None,
         "input": json.loads(attribute(root, "input.value")),
         "output": json.loads(attribute(root, "output.value")),
-        "steps": [
-            {"name": s.name, "attributes": json.loads(attribute(s, "output.value"))}
-            for s in spans
-            if attribute(s, "openinference.span.kind") == "CHAIN"
-        ],
     }
 
 
 class _Run:
-    """One analysis over a fake engine serving `rows` (a `ThreeStepEngine` answering
-    sure unless one is given), recorded by a `RecordingTracer`."""
+    """One analysis over a fake engine serving `rows` (a `FakeEngine` answering sure
+    unless one is given), recorded by a `RecordingTracer`."""
 
     def __init__(
         self,
@@ -426,7 +474,7 @@ class _Run:
         engine_client: Any = None,
     ) -> None:
         self.engine = (
-            engine_client if engine_client is not None else ThreeStepEngine(rows)
+            engine_client if engine_client is not None else FakeEngine(rows)
         )
         self.tracer = RecordingTracer()
         # What `summary` reads, from the engine a test holds.
@@ -440,13 +488,7 @@ class _Run:
         )
 
     def request(self, **fields: Any) -> OnboardingAnalysisRequest:
-        # These fixtures run the saved prompts unless a test asks for the tool loop.
-        fields.setdefault("explore", False)
-        return OnboardingAnalysisRequest(
-            connector_id="connector-1",
-            sample_size=500,
-            **fields,
-        )
+        return OnboardingAnalysisRequest(**fields)
 
     def __call__(self, **fields: Any) -> OnboardingAnalysisResult:
         return self.analysis.run(self.request(**fields))
@@ -456,7 +498,7 @@ def _run(
     engine: Any, rows: list[dict[str, Any]] | None = None, **fields: Any
 ) -> OnboardingAnalysisResult:
     run = _Run(rows if rows is not None else _rows(), engine_client=engine)
-    run.analysis.logger = logging.getLogger("test-onboarding-three-step")
+    run.analysis.logger = logging.getLogger("test-onboarding-run")
     return run(**fields)
 
 

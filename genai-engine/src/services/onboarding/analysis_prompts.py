@@ -1,8 +1,5 @@
 """The onboarding analysis prompts, seeded into the Arthur system task at startup.
 
-The onboarding analysis (`analysis_service`) runs them on the instance's default model,
-in three steps:
-
 - `onboarding_understand` works out what the agent is and does from a short outline of a
   few of its traces, what it declares about itself, its activity and the tools seen,
   and says whether it is sure.
@@ -10,6 +7,10 @@ in three steps:
   was not sure; its answer replaces the first.
 - `onboarding_recommendation` chooses a strength and one plain sentence for each of
   Arthur's checks and each of the organization's policies.
+
+The onboarding analysis (`analysis_service`) runs none of them as written: its tool
+loop takes the model and settings of `onboarding_recommendation`, with messages of its
+own.
 
 The answers are plain sentences, with no fixed lists of what an agent can be. The prompts
 name no model: they are saved with the 'empty' placeholder and run on the instance's

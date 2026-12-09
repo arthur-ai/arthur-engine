@@ -27,6 +27,7 @@ from schemas.onboarding_schemas import (
 )
 from services.onboarding import analysis_service
 from services.onboarding import report as onboarding_report
+from services.onboarding.analysis_explore import EXPLORE_ATTEMPTS
 from services.onboarding.analysis_service import (
     CallFailed,
     Calls,
@@ -54,7 +55,7 @@ from tests.unit.services.onboarding.analysis_fixtures import (
     NOW,
     POLICIES,
     TASK_ID,
-    ThreeStepEngine,
+    FakeEngine,
     _agent_trace,
     _by_kind,
     _days_ago,
@@ -76,19 +77,19 @@ GUARDRAIL_SPAN_NAMES = ["guardrail.validate_prompt", "guardrail.validate_respons
 AGENT_SPAN_NAMES = ["ChatOpenAI", "lookup_order", "support_agent"]
 
 
-def _no_model(rows: list[dict[str, Any]]) -> ThreeStepEngine:
+def _no_model(rows: list[dict[str, Any]]) -> FakeEngine:
     """An engine that serves `rows` but has no default model."""
-    return ThreeStepEngine(rows, model=None)
+    return FakeEngine(rows, model=None)
 
 
 # --- Every trace counts ------------------------------------------------------------------
 
 
-def test_validate_only_traces_proceed_past_the_minimum() -> None:
+def test_validate_only_traces_are_analysed() -> None:
     # A validate-only agent: each validate call is a trace of its own, GUARDRAIL spans only.
     run = _Run([_validate_only_trace(_days_ago(i)) for i in range(15)])
 
-    report = _report(run(min_traces=10))
+    report = _report(run())
 
     assert report.calls_validate is True
     assert report.span_names == GUARDRAIL_SPAN_NAMES
@@ -114,7 +115,7 @@ def test_a_mixed_trace_keeps_every_span_with_its_kind() -> None:
         )
         rows.append(_trace(trace_id, [root, llm, guardrail]))
 
-    report = _report(_Run(rows)(min_traces=1))
+    report = _report(_Run(rows)())
 
     # Every span is profiled, and its kind tells a GUARDRAIL span apart.
     assert {s.name: s.kind for s in report.spans} == {
@@ -135,7 +136,7 @@ def test_a_span_with_no_kind_is_kept() -> None:
             _trace(trace_id, [_span(trace_id, "handle_request", None, _days_ago(i))])
         )
 
-    report = _report(_Run(rows)(min_traces=10))
+    report = _report(_Run(rows)())
 
     assert report.span_names == ["handle_request"]
     assert [(s.name, s.kind) for s in report.spans] == [("handle_request", "UNKNOWN")]
@@ -144,21 +145,6 @@ def test_a_span_with_no_kind_is_kept() -> None:
 
 
 # --- Outcomes ----------------------------------------------------------------------------
-
-
-def test_too_few_traces_ends_insufficient_traces_with_the_span_names_seen() -> None:
-    rows = [_validate_only_trace(_days_ago(i)) for i in range(4)]
-    rows += [_agent_trace(_days_ago(i)) for i in range(3)]
-    run = _Run(rows)
-
-    result = run(min_traces=10)
-
-    assert result.outcome == OnboardingOutcome.INSUFFICIENT_TRACES
-    report = _report(result)
-    assert report.totals.traces == 7
-    assert report.span_names == sorted(AGENT_SPAN_NAMES + GUARDRAIL_SPAN_NAMES)
-    assert report.sample is None
-    assert run.engine.calls == []
 
 
 def test_completed_counts_every_trace() -> None:
@@ -206,12 +192,12 @@ def test_no_default_model_gives_no_findings_and_asks_for_one() -> None:
     assert [(s.kind, s.reason) for s in report.skipped] == [
         ("analysis_needs_model", "Set a default model to analyse this agent's traces."),
     ]
-    assert engine.calls == [] and engine.whole_read == []
+    assert engine.sent == [] and engine.whole_read == []
 
 
 def test_an_engine_whose_default_model_cannot_be_read_could_not_run() -> None:
     rows = _rows()
-    engine = ThreeStepEngine(rows)
+    engine = FakeEngine(rows)
     engine.default_model = MagicMock(side_effect=ConnectionError())  # type: ignore[method-assign]
 
     report = _report(_Run(rows, engine_client=engine)())
@@ -220,14 +206,16 @@ def test_an_engine_whose_default_model_cannot_be_read_could_not_run() -> None:
     assert [s.kind for s in report.skipped] == ["analysis_could_not_run"]
 
 
-def test_a_required_call_is_retried_once_then_the_analysis_could_not_run() -> None:
+def test_a_failing_model_call_is_retried_then_the_analysis_could_not_run() -> None:
     rows = _rows()
-    engine = ThreeStepEngine(rows)
-    engine.run_prompt_variables = MagicMock(side_effect=ConnectionError("down"))  # type: ignore[method-assign]
+    engine = FakeEngine(rows)
+    engine.run_tools = MagicMock(  # type: ignore[method-assign]
+        side_effect=ConnectionError("down"),
+    )
 
     report = _report(_Run(rows, engine_client=engine)())
 
-    assert engine.run_prompt_variables.call_count == 2
+    assert engine.run_tools.call_count == EXPLORE_ATTEMPTS
     assert report.findings == []
     assert [s.kind for s in report.skipped] == ["analysis_could_not_run"]
 
@@ -283,7 +271,7 @@ def test_span_names_stay_within_the_platform_bounds(
             spans.append(_span(trace_id, "aaa_rare", "CHAIN", _days_ago(i)))
         rows.append(_trace(trace_id, spans))
 
-    report = _report(_Run(rows)(min_traces=1))
+    report = _report(_Run(rows)())
 
     # The most frequent names that fit, never one the Platform would refuse.
     assert report.span_names == ["common", "frequent"]
@@ -297,13 +285,9 @@ def test_the_analysis_records_its_steps_and_result_in_its_trace() -> None:
 
     summary = trace_summary(engine.tracer)
     assert summary["status"] == "ok"
-    assert [s["name"] for s in summary["steps"]] == ["read"]
-    assert summary["steps"][0]["attributes"]["traces"] == 12
-    assert summary["input"] == {
-        "agent_task_id": TASK_ID,
-        "connector_id": "connector-1",
-        "sample_size": 500,
-    }
+    # The read's counts are on the root itself, not on a span of their own.
+    assert summary["output"]["read"]["traces"] == 12
+    assert summary["input"] == {"agent_task_id": TASK_ID}
     assert summary["output"]["outcome"] == result.outcome.value == "completed"
     assert summary["output"]["traces_read"] == 12
     assert summary["output"]["skipped"] == [
@@ -317,12 +301,13 @@ def test_the_analysis_records_its_steps_and_result_in_its_trace() -> None:
         "skipped",
         "llm_calls",
         "cost_usd",
+        "read",
     }
 
 
 def test_the_analysis_trace_keeps_each_findings_verdict() -> None:
     rows = _rows()
-    engine = ThreeStepEngine(rows)
+    engine = FakeEngine(rows)
 
     _run(engine, rows, policies=POLICIES)
 
@@ -334,7 +319,7 @@ def test_the_analysis_trace_keeps_each_findings_verdict() -> None:
     assert findings["policy.match.P1"] == "yes"
     # The profile gives no verdict.
     assert "profile" not in findings
-    assert summary["output"]["llm_calls"] == 2
+    assert summary["output"]["llm_calls"] == 1
 
 
 def test_progress_lines_are_plain_words_with_no_trace_counts_but_the_read_line(
@@ -343,17 +328,15 @@ def test_progress_lines_are_plain_words_with_no_trace_counts_but_the_read_line(
     rows = _rows(n=31)
     caplog.set_level(logging.DEBUG)
 
-    _run(ThreeStepEngine(rows), rows, policies=POLICIES)
+    _run(FakeEngine(rows), rows, policies=POLICIES)
 
     lines = [
         r.getMessage()
         for r in caplog.records
-        if r.name == "test-onboarding-three-step" and r.levelno >= logging.INFO
+        if r.name == "test-onboarding-run" and r.levelno >= logging.INFO
     ]
     assert lines[0] == PLAN_LINE
-    assert "Reading a few of them in full to work out what your agent does." in lines
     assert "Working out what your agent does." in lines
-    assert "Matching your policies." in lines
     assert "Done." in lines
     # Once every trace is counted, the read line states the totals.
     read = [line for line in lines if line.startswith("Found ")]
@@ -379,18 +362,18 @@ def test_at_most_twenty_policies_are_offered() -> None:
         {**POLICIES[0], "alias": f"P{i}", "name": f"Policy {i}"} for i in range(1, 26)
     ]
     rows = _rows()
-    engine = ThreeStepEngine(rows)
+    engine = FakeEngine(rows)
 
     _run(engine, rows, policies=many)
 
-    [sent] = [v for n, v in engine.calls if n == "onboarding_recommendation"]
+    [(_, sent, _)] = engine.sent
     assert "P20 " in sent["policies"] and "P21 " not in sent["policies"]
 
 
 def test_the_tasks_enabled_engine_rules_are_already_in_place() -> None:
     rows = _rows()
 
-    class WithRules(ThreeStepEngine):
+    class WithRules(FakeEngine):
         def task_rules(self, task_id: str) -> list[dict[str, Any]]:
             return [
                 {"type": "PIIDataRule", "enabled": True},
@@ -413,7 +396,7 @@ def test_the_tasks_enabled_engine_rules_are_already_in_place() -> None:
 def test_a_run_reports_no_policy_finding_but_the_organizations_own() -> None:
     rows = _rows()
 
-    kinds = set(_by_kind(_run(ThreeStepEngine(rows), rows, policies=POLICIES)))
+    kinds = set(_by_kind(_run(FakeEngine(rows), rows, policies=POLICIES)))
 
     # A policy finding is only ever a match to one of the organization's policies:
     # no template, no baseline.
@@ -480,7 +463,7 @@ def test_a_trace_counts_once_for_a_name_its_spans_record_under_two_kinds() -> No
             )
         )
 
-    spans = {s.name: s for s in _report(_Run(rows)(min_traces=1)).spans}
+    spans = {s.name: s for s in _report(_Run(rows)()).spans}
 
     assert spans["operation"].traces == 6
     assert spans["support_agent"].traces == 6
@@ -500,7 +483,7 @@ def test_a_span_without_a_name_still_takes_its_place_in_the_trace() -> None:
             )
         )
 
-    spans = {s.name: s for s in _report(_Run(rows)(min_traces=1)).spans}
+    spans = {s.name: s for s in _report(_Run(rows)()).spans}
 
     # The second span of its trace, as its position says.
     assert spans["plan"].position == 1
@@ -676,7 +659,7 @@ def test_only_actions_and_no_reference_leave_groundedness_unavailable() -> None:
 
 def _light_read(rows: list[dict[str, Any]]) -> ThreeStepRead:
     return ThreeStepRead.of(
-        ThreeStepEngine(rows).get,
+        FakeEngine(rows).get,
         TASK_ID,
         _days_ago(30),
         NOW,
@@ -901,7 +884,7 @@ def test_a_slow_read_keeps_the_job_talking_and_never_logs_a_line_twice_in_a_row(
     )
     caplog.set_level(logging.INFO, logger=logger.name)
 
-    run(min_traces=1)
+    run()
 
     lines = [r.getMessage() for r in caplog.records if r.name == logger.name]
     beats = [line for line in lines if "(still working, " in line]
@@ -954,7 +937,7 @@ def test_a_busy_agents_read_line_says_only_the_newest_were_looked_at_closely(
     monkeypatch.setattr(onboarding_report, "THREE_STEP_TRACES", 5)
     caplog.set_level(logging.INFO, logger=logger.name)
 
-    _Run([_agent_trace(_days_ago(i / 4)) for i in range(12)])(min_traces=1)
+    _Run([_agent_trace(_days_ago(i / 4)) for i in range(12)])()
 
     lines = [r.getMessage() for r in caplog.records if r.name == logger.name]
     assert (
@@ -989,12 +972,12 @@ def test_a_trace_that_cannot_be_written_does_not_fail_the_analysis() -> None:
 
 def test_a_refused_call_is_not_retried() -> None:
     engine = MagicMock()
-    engine.run_prompt_variables.side_effect = PromptRejected(400)
+    engine.run_tools.side_effect = PromptRejected(400)
 
     with pytest.raises(CallFailed):
-        Calls(engine).run("onboarding_understand", {})
+        Calls(engine).run("onboarding_explore", {}, [], [])
 
-    assert engine.run_prompt_variables.call_count == 1
+    assert engine.run_tools.call_count == 1
 
 
 def test_a_zero_model_call_limit_still_lets_a_call_through() -> None:
@@ -1033,7 +1016,7 @@ def test_model_calls_in_flight_are_capped_across_threads(
     both_in, release = threading.Barrier(2), threading.Event()
 
     class Held:
-        def run_prompt_variables(self, prompt: str, variables: Any) -> Any:
+        def run_tools(self, messages: Any, variables: Any, tools: Any) -> Any:
             with lock:
                 now[0] += 1
                 most[0] = max(most[0], now[0])
@@ -1047,7 +1030,9 @@ def test_model_calls_in_flight_are_capped_across_threads(
             return PromptCompletion(content="{}", cost_usd=0.0)
 
     calls = Calls(Held(), attempts=1)  # type: ignore[arg-type]
-    threads = [threading.Thread(target=calls.run, args=("p", {})) for _ in range(8)]
+    threads = [
+        threading.Thread(target=calls.run, args=("p", {}, [], [])) for _ in range(8)
+    ]
     for t in threads:
         t.start()
     for _ in range(50):

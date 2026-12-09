@@ -48,6 +48,10 @@ class OnboardingPolicy(BaseModel):
 class OnboardingAnalysisRequest(BaseModel):
     """What the ONBOARDING_ANALYSIS job asks of the analysis of the task in the path."""
 
+    # A field it does not declare is ignored, not refused: a caller that still sends
+    # a field the analysis no longer reads is analysed as before.
+    model_config = ConfigDict(extra="ignore")
+
     session_id: str | None = Field(
         default=None,
         max_length=128,
@@ -63,40 +67,15 @@ class OnboardingAnalysisRequest(BaseModel):
         default=None,
         description="The window's end; now when not given.",
     )
-    min_traces: int = Field(
-        default=10,
-        ge=1,
-        description="Below this many traces the analysis ends insufficient_traces "
-        "without calling a model.",
-    )
     policies: list[OnboardingPolicy] = Field(default_factory=list)
     # The attribute paths the Platform's eval catalog reads. The analysis counts, per
     # span it reports, how many traces carry each; empty from a Platform that does not
     # send them, and then nothing is counted.
     eval_paths: list[str] = Field(default_factory=list)
-    connector_id: str | None = Field(
-        default=None,
-        description="Recorded on the analysis's trace only.",
-    )
-    sample_size: int | None = Field(
-        default=None,
-        description="Recorded on the analysis's trace only.",
-    )
     prompt_versions: dict[str, str] = Field(
         default_factory=dict,
         description="The version or tag of a system-task prompt to run, by prompt "
         "name, instead of `production`.",
-    )
-    conversation: bool = Field(
-        default=False,
-        description="Run the model steps as turns of one conversation instead of "
-        "three separate prompts: the model that recommends has read the traces.",
-    )
-    explore: bool = Field(
-        default=True,
-        description="Run the analysis as one agent: a model that reads further "
-        "into the traces with tools when a check turns on something it has not "
-        "seen, and answers once. False runs the saved prompts one after another.",
     )
 
     @field_validator("start_timestamp", "end_timestamp")

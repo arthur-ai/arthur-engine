@@ -5,24 +5,23 @@ It reads the agent task's recent traces in-process, once, and hands one result b
 1. Read the window (the last 30 days unless the request says otherwise; a wider one when
    that held no traces): the trace list for the totals, and the light span rows of the
    newest traces for the tallies, the span names and the span profile (`ThreeStepRead`).
-2. Below `min_traces` traces, end `insufficient_traces`, still with the totals and the
-   span names seen, so transforms can be built.
-3. Recommendations, as three saved prompts of the Arthur system task on the default
-   model (`_three_step`): `onboarding_understand` over an outline of a few traces
-   (`outline`), `onboarding_understand_more` over more of them only when the first
-   answer is not sure, then `onboarding_recommendation`, a strength and a sentence for
-   each catalog item and organization policy.
+2. With no traces, end `insufficient_traces`, still with the totals and the span
+   names seen, so transforms can be built.
+3. Recommendations, from one model (that of the saved `onboarding_recommendation`
+   prompt of the Arthur system task) that reads the traces with the trace and catalog
+   tools (`_explore`), then answers what the agent does and a strength and a sentence
+   for each catalog item and organization policy.
    With no default model there are no findings, only a skipped `analysis_needs_model`;
-   when a required call fails, only a skipped `analysis_could_not_run`. No rule stands
-   in for the model.
+   when a model call fails or no answer comes, only a skipped
+   `analysis_could_not_run`. No rule stands in for the model.
 
 Every trace read counts and is analysed, GUARDRAIL spans included. A validate call made
 without a traceparent opens a trace of its own whose only spans are GUARDRAIL ones: a
 validate-only agent has real traces to analyse, though no tool or retrieval spans.
 
 A run is recorded as one trace in the Arthur system task, as the chatbot records a turn:
-an AGENT root span for the whole analysis, a CHAIN span per step and an LLM span per
-prompt run under the step that made it, written once when the analysis ends.
+an AGENT root span for the whole analysis, with an LLM span per model call and a TOOL
+span per tool call under it, written once when the analysis ends.
 
 `OnboardingAnalysisService.stream` runs it in a worker thread and streams its progress
 lines, its heartbeats and its result as server-sent events. The ML engine's job relays
@@ -90,13 +89,6 @@ from schemas.onboarding_schemas import (
 from schemas.request_schemas import PromptCompletionRequest
 from schemas.response_schemas import SpanListResponse, TraceListResponse
 from services.internal_agent.internal_agent_loop import InternalAgentLoop, SendBack
-from services.onboarding.analysis_conversation import (
-    CONVERSATION_NAME,
-    RECOMMEND_TURN,
-    UNDERSTAND_MORE_TURN,
-    UNDERSTAND_TURN,
-    Conversation,
-)
 from services.onboarding.analysis_explore import (
     EXPLORE_ATTEMPTS,
     EXPLORE_LIMITS,
@@ -111,27 +103,17 @@ from services.onboarding.analysis_explore import (
     first_message,
     unread_cited,
 )
-from services.onboarding.outline import NO_FURTHER_TRACES, NOT_ENOUGH_ACTIVITY
 from services.onboarding.outline import Declared as OutlineDeclared
 from services.onboarding.outline import (
     already_in_place_text,
     can_block_text,
-    choose,
-    fit_outlines,
-    more_to_show,
-    nothing_to_show,
     parse_recommendation,
     parse_understanding,
     read_declared,
-    recommend_blanks,
-    understand_blanks,
-    understand_more_blanks,
 )
-from services.onboarding.read import read_whole_traces
 from services.onboarding.report import (
     MAX_POLICIES_OFFERED,
     MODEL_KEYS,
-    NOT_ENOUGH_ACTIVITY_SKIPPED,
     ThreeStepRead,
     catalog_findings,
     coverage_notes,
@@ -169,8 +151,7 @@ from services.trace_tools.catalog_tools import trace_and_catalog_tool_set
 from utils.constants import ARTHUR_SYSTEM_TASK_ID, SYSTEM_ORG_ID
 from utils.sse_events import format_sse
 
-UNDERSTAND_PROMPT = "onboarding_understand"
-UNDERSTAND_MORE_PROMPT = "onboarding_understand_more"
+# The saved prompt whose model and settings the tool loop runs on.
 RECOMMENDATION_PROMPT = "onboarding_recommendation"
 # The name of the analysis's root span and agent in the system task.
 ANALYSIS_NAME = "onboarding_analysis"
@@ -191,10 +172,6 @@ NONE_IN_PLACE = (
     "None seen: no guardrail, evaluator, guard or rail steps in the traces, and no "
     "rules set on this agent in Arthur."
 )
-# Said before the few traces picked are read in full, and the few more for the follow-up.
-OUTLINE_LINE = "Reading a few of them in full to work out what your agent does."
-MORE_LINE = "Reading a few more in full to be sure what your agent does."
-
 FIRST_BACKOFF_SECONDS = 3.0
 # A required call is retried once.
 REQUIRED_ATTEMPTS = 2
@@ -297,7 +274,7 @@ class PromptCompletion(BaseModel):
 
 
 class DefaultModel(BaseModel):
-    """The default model provider, which runs the saved prompts."""
+    """The default model provider, which the saved recommendation prompt runs on."""
 
     provider: str
     model_name: str
@@ -328,7 +305,7 @@ class AnalysisCancelled(BaseException):
 class AnalysisEngine(Protocol):
     """What the analysis reads and runs: the agent task's traces through the addresses
     `read` takes and as a trace source for the tools, the default model, the task's
-    rules, and the saved prompts."""
+    rules, and the tool loop's model calls."""
 
     # The span the next prompt run is recorded under.
     parent: Optional[TraceSpanBuilder]
@@ -340,19 +317,6 @@ class AnalysisEngine(Protocol):
     def task_rules(self, task_id: str) -> list[dict[str, Any]]: ...
 
     def trace_source(self) -> TraceSource: ...
-
-    def run_prompt_variables(
-        self,
-        prompt_name: str,
-        variables: Mapping[str, str],
-    ) -> PromptCompletion: ...
-
-    def run_conversation(
-        self,
-        prompt_name: str,
-        messages: list[OpenAIMessage],
-        variables: Mapping[str, str],
-    ) -> PromptCompletion: ...
 
     def run_tools(
         self,
@@ -397,29 +361,15 @@ class Calls:
         self,
         prompt: str,
         variables: Mapping[str, str],
-        messages: Optional[list[OpenAIMessage]] = None,
-        tools: Optional[list[LLMTool]] = None,
+        messages: list[OpenAIMessage],
+        tools: list[LLMTool],
     ) -> PromptCompletion:
-        """Run a saved prompt, or with `messages` one turn of a conversation that
-        takes the prompt's model and answer format, or with `tools` one model call of
-        a tool loop."""
+        """Run one model call of the tool loop named `prompt`."""
         for attempt in range(self.attempts):
             self.check()
             try:
                 with _MODEL_CALLS:
-                    if messages is None:
-                        completion = self.engine.run_prompt_variables(
-                            prompt,
-                            variables,
-                        )
-                    elif tools is None:
-                        completion = self.engine.run_conversation(
-                            prompt,
-                            messages,
-                            variables,
-                        )
-                    else:
-                        completion = self.engine.run_tools(messages, variables, tools)
+                    completion = self.engine.run_tools(messages, variables, tools)
             except PromptRejected as e:
                 raise CallFailed(f"{prompt} refused ({e})") from None
             except Exception as e:
@@ -482,14 +432,7 @@ class OnboardingAnalysis:
                 agent_name=ANALYSIS_NAME,
                 session_id=request.session_id,
             )
-            tracer.set_input_json(
-                self._root,
-                {
-                    "agent_task_id": self.task_id,
-                    "connector_id": request.connector_id,
-                    "sample_size": request.sample_size,
-                },
-            )
+            tracer.set_input_json(self._root, {"agent_task_id": self.task_id})
         result: Optional[OnboardingAnalysisResult] = None
         try:
             result = self._analyse(request)
@@ -536,42 +479,23 @@ class OnboardingAnalysis:
 
     @contextmanager
     def _step(self, name: str) -> Iterator[dict[str, Any]]:
-        """One step, recorded as a CHAIN span with the counts the caller adds; a prompt
-        run inside it is recorded under it. The caller being gone stops the analysis
-        here."""
+        """One step, with the counts the caller adds. The caller being gone stops the
+        analysis here."""
         self._check()
         counts: dict[str, Any] = {}
-        tracer, root = self.tracer, self._root
-        if tracer is None or root is None:
-            yield counts
-            return
-        if getattr(self, "_flat", False):
+        if self.tracer is not None and self._root is not None:
             # The tool loop's run is one agent turn: its model calls and tool calls
             # sit directly under the root, and what the steps before them counted is
             # on the root itself.
             self._steps[name] = counts
-            yield counts
-            return
-        span = tracer.start_chain_span(root, name)
-        self.engine.parent = span
-        try:
-            yield counts
-        except BaseException as e:
-            tracer.set_output_json(span, counts)
-            tracer.end_span_with_error(span, type(e).__name__)
-            raise
-        else:
-            tracer.set_output_json(span, counts)
-            tracer.end_span(span)
-        finally:
-            self.engine.parent = root
+        yield counts
 
     def _analyse(self, request: OnboardingAnalysisRequest) -> OnboardingAnalysisResult:
         """Every number the result carries comes from one read of the task's traces
-        (`ThreeStepRead`). With the tool loop that read is report data only: the model
-        sees nothing taken from it, and reads the traces through its tools."""
+        (`ThreeStepRead`). That read is report data only: the model sees nothing taken
+        from it, and reads the traces through its tools."""
         start, end = request.window(self.now())
-        self._flat, self._steps = request.explore, {}
+        self._steps = {}
         progress = self._progress = Progress(self.logger)
         progress.say(PLAN_LINE)
         with progress.waiting(), self._step("read") as step:
@@ -597,9 +521,7 @@ class OnboardingAnalysis:
             ),
         )
         # The tool loop runs on any traces at all: how many is the model's to weigh.
-        # The saved prompts keep the caller's minimum.
-        least = 1 if request.explore else request.min_traces
-        if read.totals.traces < least:
+        if read.totals.traces < 1:
             return OnboardingAnalysisResult(
                 outcome=OnboardingOutcome.INSUFFICIENT_TRACES,
                 report=OnboardingReport(
@@ -618,12 +540,7 @@ class OnboardingAnalysis:
         )
         progress.say("Done.")
         return OnboardingAnalysisResult(
-            # Traces, but nothing in them to tell what the agent does.
-            outcome=(
-                OnboardingOutcome.INSUFFICIENT_TRACES
-                if NOT_ENOUGH_ACTIVITY_SKIPPED in skipped
-                else OnboardingOutcome.COMPLETED
-            ),
+            outcome=OnboardingOutcome.COMPLETED,
             report=OnboardingReport(
                 window=window,
                 totals=read.totals,
@@ -648,24 +565,12 @@ class OnboardingAnalysis:
         window: Optional[AnalysisWindow] = None,
         widened: bool = False,
     ) -> tuple[list[Finding], list[SkippedInsight], OutlineDeclared]:
-        """The recommendations as three saved prompts, over what `read` holds:
-
-        - outline: a few of the traces read, picked (`choose`) and read whole;
-        - understand: what the agent does, in four plain sentences, and whether the
-          model is sure;
-        - understand_more: only when it is not, and traces not shown yet add a tool,
-          an error, an agent path or an entry point: at most twenty of them, with a
-          recap of the first input and the first answer; its answer replaces the
-          first, sure or not. Not sure with no such trace left: no call, and
-          NO_FURTHER_TRACES is recorded on the understand step and leads the profile;
-        - recommend: a strength and a sentence for each catalog item and policy.
-
-        With `request.explore`, none of these: one model reads the traces with tools
+        """The recommendations, from one model that reads the traces with tools
         (`_explore`) over `window`.
 
         The profile's detail is the model's sentences. No default model: no findings,
-        only `analysis_needs_model`. A required call that fails: no findings, only
-        `analysis_could_not_run`."""
+        only `analysis_needs_model`. A model call that fails, or no answer: no
+        findings, only `analysis_could_not_run`."""
         client = self.engine
         declared = OutlineDeclared()
         needs_model = [
@@ -686,197 +591,30 @@ class OnboardingAnalysis:
             self.logger.info(NEEDS_MODEL_REASON)
             return [], needs_model, declared
 
-        calls = self._calls = Calls(
-            client,
-            self._check,
-            attempts=EXPLORE_ATTEMPTS if request.explore else REQUIRED_ATTEMPTS,
-        )
-        # One conversation instead of three prompts: the turns kept so far.
-        talk = Conversation() if request.conversation else None
+        calls = self._calls = Calls(client, self._check, attempts=EXPLORE_ATTEMPTS)
         progress = getattr(self, "_progress", None) or Progress(self.logger)
         policies = list(request.policies)[:MAX_POLICIES_OFFERED]
         aliases = [p.alias for p in policies]
-        get = client.get
-        tallies = read.tallies
         try:
-            if request.explore:
-                progress.say("Working out what your agent does.")
-                understanding, checked, rules, declared = self._explore(
-                    read,
-                    calls,
-                    progress,
-                    policies,
-                    aliases,
-                    window or AnalysisWindow(start=read.start, end=self.now()),
-                    widened,
-                )
-                return (
-                    self._findings(read, understanding, False, checked, rules),
-                    [
-                        SkippedInsight(kind=key, reason="analysis_could_not_run")
-                        for key in checked.missing
-                    ],
-                    declared,
-                )
-            progress.say(OUTLINE_LINE)
-            with self._step("outline") as step, progress.waiting():
-                try:
-                    chosen = choose(tallies)
-                    picked = [trace_id for trace_id, _ in chosen]
-                    whole = list(read_whole_traces(get, picked).values())
-                except Exception as e:
-                    raise CallFailed(f"reading the traces failed ({type(e).__name__})")
-                declared = read_declared(whole)
-                read.add_model_calls(whole)
-                blanks = understand_blanks(
-                    tallies,
-                    declared,
-                    whole,
-                    [why for _, why in chosen],
-                )
-                step["outlined"] = len(whole)
-                step["chars"] = sum(len(v) for v in blanks.values())
-                empty = step["nothing_to_show"] = nothing_to_show(
-                    tallies,
-                    declared,
-                    whole,
-                )
-            if empty:
-                # No model is asked about an agent no one could describe.
-                self.logger.info(NOT_ENOUGH_ACTIVITY)
-                return [], [NOT_ENOUGH_ACTIVITY_SKIPPED], declared
             progress.say("Working out what your agent does.")
-            with self._step("understand") as step, progress.waiting():
-                before = calls.counts()
-                if talk is None:
-                    content = calls.run(UNDERSTAND_PROMPT, blanks).content
-                else:
-                    messages, variables = talk.asking(UNDERSTAND_TURN, blanks)
-                    content = calls.run(UNDERSTAND_PROMPT, variables, messages).content
-                    talk.keep(UNDERSTAND_TURN, blanks, content)
-                step.update(_spent(before, calls.counts()))
-                understanding = parse_understanding(content)
-                if understanding is None:
-                    raise CallFailed(
-                        f"{UNDERSTAND_PROMPT} reply was not an understanding",
-                    )
-                step["sure"] = understanding["sure"]
-                # The traces the first input showed; the budget may have left some out.
-                shown = len(fit_outlines(whole, reasons=[why for _, why in chosen]))
-                # The follow-up runs only when not sure and when traces not shown yet
-                # add a tool, an error, an agent path or an entry point.
-                chosen_more = (
-                    []
-                    if understanding["sure"]
-                    else more_to_show(tallies, picked[:shown])
-                )
-                no_further = not understanding["sure"] and not chosen_more
-                if no_further:
-                    # Said plainly, in the step and in the profile, not passed over.
-                    self.logger.info(NO_FURTHER_TRACES)
-                    step["follow_up"] = NO_FURTHER_TRACES
-            more: list[list[dict[str, Any]]] = []
-            if chosen_more:
-                progress.say(MORE_LINE)
-                with self._step("understand_more") as step, progress.waiting():
-                    before = calls.counts()
-                    # The follow-up only improves the first answer: when its read or
-                    # its call fails, or its reply is not an understanding, the first
-                    # answer stands.
-                    second = None
-                    try:
-                        more = list(
-                            read_whole_traces(
-                                get,
-                                [trace_id for trace_id, _ in chosen_more],
-                            ).values(),
-                        )
-                        step["outlined"] = len(more)
-                        more_blanks = understand_more_blanks(
-                            tallies,
-                            shown,
-                            content.strip(),
-                            more,
-                            reasons=[why for _, why in chosen_more],
-                        )
-                        if talk is None:
-                            reply = calls.run(UNDERSTAND_MORE_PROMPT, more_blanks)
-                        else:
-                            # The first input and answer are in the conversation.
-                            turn = {"more_traces": more_blanks["more_traces"]}
-                            messages, variables = talk.asking(
-                                UNDERSTAND_MORE_TURN,
-                                turn,
-                            )
-                            reply = calls.run(
-                                UNDERSTAND_MORE_PROMPT,
-                                variables,
-                                messages,
-                            )
-                        second = parse_understanding(reply.content)
-                        if talk is not None and second is not None:
-                            # A reply that replaced nothing is not kept either.
-                            talk.keep(UNDERSTAND_MORE_TURN, turn, reply.content)
-                    except Exception as e:
-                        self.logger.warning(
-                            f"The follow-up could not run ({type(e).__name__}); "
-                            "the first answer stands.",
-                        )
-                    step.update(_spent(before, calls.counts()))
-                    step["replaced"] = second is not None
-                    if second is not None:
-                        understanding = second
-                    step["sure"] = understanding["sure"]
-            progress.say(
-                "Matching your policies." if aliases else "Matching Arthur's checks.",
+            understanding, checked, rules, declared = self._explore(
+                read,
+                calls,
+                progress,
+                policies,
+                aliases,
+                window or AnalysisWindow(start=read.start, end=self.now()),
+                widened,
             )
-            # The task's own rules: checks already in place, told to the model and
-            # counted in the findings.
-            rules = (
-                client.task_rules(self.task_id) if hasattr(client, "task_rules") else []
-            )
-            with self._step("recommend") as step, progress.waiting():
-                before = calls.counts()
-                recommend = recommend_blanks(
-                    understanding,
-                    tallies,
-                    bool(read.calls_validate),
-                    _policies_text(policies),
-                    rules,
-                    [*whole, *more],
-                )
-                if talk is None:
-                    content = calls.run(RECOMMENDATION_PROMPT, recommend).content
-                else:
-                    # What the agent does is the model's own answer above.
-                    recommend.pop("understanding")
-                    messages, variables = talk.asking(RECOMMEND_TURN, recommend)
-                    content = calls.run(
-                        RECOMMENDATION_PROMPT,
-                        variables,
-                        messages,
-                    ).content
-                step.update(_spent(before, calls.counts()))
-                parsed = parse_recommendation(content, MODEL_KEYS, aliases)
-                if parsed is None:
-                    raise CallFailed(
-                        f"{RECOMMENDATION_PROMPT} reply was not a recommendation",
-                    )
-                checked = three_step_checked(*parsed)
-                step["missing"] = len(checked.missing)
-                step["reasons_withheld"] = sum(
-                    d.reason_dropped for d in checked.items.values()
-                ) + sum(not p.reason for p in checked.policies)
         except CallFailed as e:
             self.logger.warning(f"The analysis could not finish ({e}).")
             return [], could_not_run, declared
-        skipped = [
-            SkippedInsight(kind=key, reason="analysis_could_not_run")
-            for key in checked.missing
-        ]
         return (
-            self._findings(read, understanding, no_further, checked, rules),
-            skipped,
+            self._findings(read, understanding, checked, rules),
+            [
+                SkippedInsight(kind=key, reason="analysis_could_not_run")
+                for key in checked.missing
+            ],
             declared,
         )
 
@@ -884,7 +622,6 @@ class OnboardingAnalysis:
         self,
         read: ThreeStepRead,
         understanding: dict[str, Any],
-        no_further: bool,
         checked: Any,
         rules: list[dict[str, Any]],
     ) -> list[Finding]:
@@ -907,7 +644,7 @@ class OnboardingAnalysis:
             Finding(
                 kind="profile",
                 title="Agent profile",
-                detail=understanding_summary(understanding, no_further),
+                detail=understanding_summary(understanding),
                 basis="sample",
             ),
             *catalog_findings(
@@ -1197,8 +934,9 @@ def recorded_input_messages(
 
 class InProcessEngine:
     """The analysis's engine, in the engine itself: the task's traces
-    (`TaskTraceReader`), the default model, the task's rules, and the saved prompts of
-    the Arthur system task, each run recorded as an LLM span under `parent`."""
+    (`TaskTraceReader`), the default model, the task's rules, and the tool loop's
+    model calls on the saved recommendation prompt's model, each recorded as an LLM
+    span under `parent`."""
 
     def __init__(
         self,
@@ -1241,62 +979,6 @@ class InProcessEngine:
         """The task's traces as the tool loop reads them: each read opens its own
         database session, so the tools may run beside one another."""
         return EngineSource(self.task.id)
-
-    def run_prompt_variables(
-        self,
-        prompt_name: str,
-        variables: Mapping[str, str],
-    ) -> PromptCompletion:
-        """Run the `production` version of a system-task prompt with these variables,
-        or the version or tag asked for it, recorded as an LLM span.
-
-        The span holds the prompt's name and version, the model, the messages sent,
-        the reply, the tokens, the cost, the latency and, for a failed call, the
-        error's type. A failure is raised as the completions route would answer it: a
-        call it would refuse is `PromptRejected`."""
-        try:
-            prompt, llm_client, prepare_params = self.prompts.runnable_prompt(
-                ARTHUR_SYSTEM_TASK_ID,
-                prompt_name,
-                self.versions.get(prompt_name, "production"),
-            )
-        except Exception as e:
-            raise _as_route_answers(e) from None
-        return self._run(prompt, llm_client, prepare_params, variables)
-
-    def run_conversation(
-        self,
-        prompt_name: str,
-        messages: list[OpenAIMessage],
-        variables: Mapping[str, str],
-    ) -> PromptCompletion:
-        """Run one turn of a conversation: `messages` (templates, the turn asked last)
-        with the model and answer format of the saved prompt `prompt_name`, recorded
-        as an LLM span holding the whole conversation sent.
-
-        The request carries a cache breakpoint on its last message, which the next
-        turn reads back: it sends the same messages with more appended."""
-        try:
-            saved, llm_client, _ = self.prompts.runnable_prompt(
-                ARTHUR_SYSTEM_TASK_ID,
-                prompt_name,
-                self.versions.get(prompt_name, "production"),
-            )
-            provider = saved.require_configured_provider()
-        except Exception as e:
-            raise _as_route_answers(e) from None
-        prompt = saved.model_copy(update={"messages": copy.deepcopy(messages)})
-        return self._run(
-            prompt,
-            llm_client,
-            lambda completion_params: apply_conversation_caching(
-                completion_params,
-                provider=provider,
-                model_name=prompt.model_name,
-                cache_key=system_prompt_cache_key(CONVERSATION_NAME),
-            ),
-            variables,
-        )
 
     def run_tools(
         self,

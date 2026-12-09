@@ -1,13 +1,11 @@
-"""Reads an agent's recent traces from the GenAI Engine for the three-step onboarding
-analysis, through three existing addresses:
+"""Reads an agent's recent traces from the GenAI Engine for the onboarding analysis's
+report, through two existing addresses:
 
 - `GET /api/v1/traces`: the newest traces of the task, without spans. One row a trace:
   session, user, tokens, cost, span count.
 - `GET /api/v1/traces/spans`: light span rows (kind, name, status, duration and the
   start of the input and output), without raw data. Each content field is cut as its
   page arrives, so memory stays flat however many pages there are.
-- `GET /api/v1/traces/{trace_id}`: one whole trace with raw data, only for the few
-  traces picked to be outlined.
 
 Every function takes `get(path, params) -> dict`, so nothing here knows about HTTP and
 the tests need no network. Standard library only.
@@ -73,28 +71,6 @@ def _iso(moment: datetime | str) -> str:
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=timezone.utc)
     return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-
-
-def read_trace_list(
-    get: Get,
-    task_id: str,
-    start: datetime | str,
-    end: datetime | str,
-    limit: int = MAX_TRACES,
-) -> list[dict[str, Any]]:
-    """The newest `limit` traces of the task in the window, without spans."""
-    body = get(
-        "/api/v1/traces",
-        {
-            "task_ids": task_id,
-            "page": 0,
-            "page_size": limit,
-            "start_time": _iso(start),
-            "end_time": _iso(end),
-        },
-    )
-    traces = body.get("traces") if isinstance(body, dict) else None
-    return [t for t in traces or [] if isinstance(t, dict) and t.get("trace_id")]
 
 
 # The fields of a trace list row the counts read; its content is not kept.
@@ -262,30 +238,3 @@ def read_span_rows(
         if len(spans) < page_size:
             break
     return rows
-
-
-def _flatten(span: Any, out: list[dict[str, Any]]) -> None:
-    if not isinstance(span, dict):
-        return
-    out.append(span)
-    for child in span.get("children") or []:
-        _flatten(child, out)
-
-
-def read_whole_trace(get: Get, trace_id: str) -> list[dict[str, Any]]:
-    """Every span of one trace with its raw data, flat, in start order. A span with
-    no parent among them keeps `parent_span_id` as the engine gave it."""
-    body = get(f"/api/v1/traces/{trace_id}", {})
-    spans: list[dict[str, Any]] = []
-    for root in (body.get("root_spans") if isinstance(body, dict) else None) or []:
-        _flatten(root, spans)
-    spans.sort(key=lambda s: str(s.get("start_time") or ""))
-    return spans
-
-
-def read_whole_traces(
-    get: Get,
-    trace_ids: Iterable[str],
-) -> dict[str, list[dict[str, Any]]]:
-    """The whole traces picked, by trace id, in the order picked."""
-    return {trace_id: read_whole_trace(get, trace_id) for trace_id in trace_ids}

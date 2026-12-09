@@ -1,21 +1,16 @@
-"""Turns an agent's recent traces into the text the three-step onboarding analysis
-sends: counts, a table of the tools seen, and a short outline of a few traces.
+"""Reads an agent's traces for the onboarding analysis, in plain Python: counts, what
+the agent says about itself, the checks already in place, and the model's answer.
 
-- `tally` counts the light span rows in plain Python: span kinds, each tool's calls,
-  failures, median duration and one example, traces with a failed step, traces with no
-  tool, sessions and users.
-- `choose` chooses the traces to outline: a greedy cover of the tools,
-  then traces that differ by error, agents, entry point, length and session, each
-  with why it was picked. `more_to_show` goes on from there for the follow-up, only
-  when that would show something new.
-- `read_declared` takes from the whole picked traces what the agent says about itself:
-  system prompts, tool descriptions, model names.
-- `outline` writes one trace as an ask, an answer and at most MAX_STEPS steps, in
-  about TRACE_CHARS; `fit_outlines` keeps as many outlines as TRACES_CHARS holds.
-- `understand_blanks`, `more_traces_text` and `recommend_blanks` assemble the values
-  the saved prompts' blanks take.
+- `tally` counts the light span rows: span kinds, each tool's calls, failures, median
+  duration and one example, traces with a failed step, traces with no tool, sessions
+  and users.
+- `read_declared` takes from the whole traces the model read what the agent says about
+  itself: system prompts, tool descriptions, model names.
+- `can_block_text` and `already_in_place_text` write what the tool loop's first
+  message says of the checks the agent can and already does run.
+- `parse_understanding` and `parse_recommendation` check the model's answer.
 
-Standard library and the catalog only; `read` does the reading.
+Standard library and the other onboarding modules only; `read` does the reading.
 """
 
 import json
@@ -25,55 +20,27 @@ from dataclasses import dataclass, field
 from statistics import median
 from typing import Any, Iterable, Mapping, Optional, Sequence
 
-from catalog.checks import CATALOG_KEYS, CATALOG_TEXT, NEEDS_INPUT
 from services.onboarding.read import ERROR_CHARS, plain_text
 from services.onboarding.result import RULE_KEYS
 
-PICKED_TRACES = 20
-MORE_TRACES = 20
-# The picking tags that say a trace shows something the traces shown before did not.
-NEW_TAGS = ("tools+", "error", "agents", "entry")
-# How many tools the follow-up's recap of the first input names.
-MAX_RECAP_TOOLS = 60
-MAX_STEPS = 20
-# The input's budget: one trace's outline, all the outlines of one prompt together
-# (fewer traces are shown rather than each cut further), and the tool table.
-TRACE_CHARS = 1_200
-TRACES_CHARS = 24_000
-TOOLS_CHARS = 6_000
 STEP_CHARS = 120
-ASK_CHARS = 300
-# How much of a retrieval step's first document an outline shows.
-DOCUMENT_CHARS = 120
-# Tools past the most-called MAX_TOOL_LINES are listed by name and count only.
-MAX_TOOL_LINES = 25
 MAX_SYSTEM_PROMPTS = 2
 SYSTEM_PROMPT_CHARS = 600
 MAX_TOOL_DESCRIPTIONS = 60
 TOOL_DESCRIPTION_CHARS = 160
 MAX_MODELS = 3
-MAX_AGENT_NAMES = 10
 MAX_AGENT_DESCRIPTIONS = 10
 AGENT_DESCRIPTION_CHARS = 300
 # How much of a trace's first ask tells two asks apart when picking.
 ASK_KEY_CHARS = 120
-# Kinds of step whose presence alone says something about the agent.
-NOTED_KINDS = ("RETRIEVER", "EMBEDDING", "RERANKER")
 # Kinds of step that check the agent's traffic: checks it already runs, never tools.
 CHECK_KINDS = ("GUARDRAIL", "EVALUATOR")
 # Kinds that are never a tool step, whatever their attributes name.
 NOT_TOOL_KINDS = ("LLM", "AGENT", "RETRIEVER", "EMBEDDING", "RERANKER", *CHECK_KINDS)
 MAX_CHECK_NAMES = 10
-# What the checks already in place say they check: at most this many names.
-MAX_CHECKED_NAMES = 20
 # A step of another kind whose name says it is a guard or a rail: a check the agent
 # already runs, recorded as a chain or an agent.
 _GUARD_NAME = re.compile(r"guard|(?:^|[^a-z])rails?(?:[^a-z]|$)", re.I)
-# The attributes in which a check names what it checks: its validators, its rails, the
-# validator that failed.
-_CHECKED_KEYS = ("validators", "validator", "failed_validator", "rails", "rail")
-# The most common distinct error messages the activity lists, and an outline shows.
-MAX_ERRORS = 3
 NO_KIND = "(none)"
 
 # A tool that hands the work to another agent (`handoff to Billing`, `transfer_to_x`,
@@ -92,25 +59,14 @@ _MARKED = (
 # Span names that wrap a tool's name only when the span is already a tool step: `x.run`.
 _WRAPPED = (*_MARKED, re.compile(r"^(.+)\.run$"))
 
-# Catalog items only the organization can set up, from its own examples or lists:
-# whether one fits is not something traces show, so the model is not asked about them.
-ORGANIZATION_ONLY = tuple(key for key in CATALOG_KEYS if key in NEEDS_INPUT)
+# Why a catalog item only the organization can set up, from its own examples or
+# lists, is not decided from the traces.
 ORGANIZATION_ONLY_REASON = (
     "Only your organization can set this up: it needs your own examples or lists of "
     "what to flag."
 )
 
 STRENGTHS = ("recommended", "consider", "not_needed")
-
-# Said instead of a description when the traces record nothing to read.
-NOT_ENOUGH_ACTIVITY = (
-    "Not enough recorded activity to tell: the traces read hold no request, answer, "
-    "tool or instructions."
-)
-
-# Said when the first answer is not sure and no trace not shown yet adds a tool, an
-# error, an agent path or an entry point: no follow-up runs, and that is said plainly.
-NO_FURTHER_TRACES = "Not sure, and no further traces would help."
 
 UNDERSTANDING_FIELDS = (
     ("what_it_does", "What it does"),
@@ -411,212 +367,6 @@ def ask_key(given: Any) -> str:
     return " ".join(text.lower().split())[:ASK_KEY_CHARS]
 
 
-def activity_text(t: Tallies) -> str:
-    """The counts, a line each. No trace content."""
-    lines = [t.window] if t.window else []
-    lines += [
-        f"{t.traces} traces, {t.spans} steps, {t.sessions} sessions "
-        f"({t.returning_sessions} with more than one trace), {t.users} users",
-        "kinds of step: "
-        + (", ".join(f"{k} {n}" for k, n in t.kinds.most_common()) or "none"),
-        f"traces with a failed step: {len(t.failing_traces)} of {t.traces}",
-        f"traces that use no tool: {t.no_tool_traces} of {t.traces}",
-    ]
-    if t.empty_traces:
-        lines.append(
-            f"traces with no content at all: {len(t.empty_traces)} of {t.traces}",
-        )
-    if t.agent_names:
-        names = [name for name, _ in t.agent_names.most_common(MAX_AGENT_NAMES)]
-        lines.append("agent names: " + ", ".join(names))
-    if t.errors:
-        lines.append(
-            "most common errors: "
-            + "; ".join(
-                f'"{message}" ({n})' for message, n in t.errors.most_common(MAX_ERRORS)
-            ),
-        )
-    if t.handoffs:
-        lines.append(
-            "hands work to: "
-            + ", ".join(f"{name} {n}" for name, n in t.handoffs.most_common()),
-        )
-    if t.checks:
-        lines.append(
-            "checks the agent already runs: "
-            + ", ".join(
-                f"{name} ({kind.lower()}, {n} steps)"
-                for (name, kind), n in t.checks.most_common(MAX_CHECK_NAMES)
-            ),
-        )
-    noted = [k.lower() for k in NOTED_KINDS if t.kinds.get(k)]
-    lines.append("also seen: " + (", ".join(f"{k} steps" for k in noted) or "nothing"))
-    if t.tokens or t.cost:
-        lines.append(f"tokens: {t.tokens}, cost: {t.cost:.2f}")
-    return "\n".join(lines)
-
-
-def tools_text(t: Tallies) -> str:
-    """The tool table: a full line for each of the MAX_TOOL_LINES most-called tools,
-    then names and counts only."""
-    handoffs = (
-        "hands work to: "
-        + ", ".join(f"{name} {n}" for name, n in t.handoffs.most_common())
-        if t.handoffs
-        else ""
-    )
-    if not t.tools:
-        return "\n".join(filter(None, ["(no tool calls seen)", handoffs]))
-    ranked = t.ranked_tools
-    lines = [f"{len(ranked)} tools, {t.tool_calls} calls"]
-    # Half the budget at most for full lines, so the rest can still be named.
-    room = TOOLS_CHARS // 2 - len(handoffs)
-    full = 0
-    for name, tool in ranked[:MAX_TOOL_LINES]:
-        line = f"  {name}  {tool.calls} calls, {tool.failed} failed"
-        if tool.median_ms is not None:
-            line += f", median {tool.median_ms:.0f} ms"
-        if tool.example:
-            line += f"  in: {tool.example[0]}  out: {tool.example[1]}"
-        if full and sum(len(x) + 1 for x in lines) + len(line) > room:
-            break
-        lines.append(line)
-        full += 1
-    rest = ranked[full:]
-    if rest:
-        room = TOOLS_CHARS - sum(len(x) + 1 for x in lines) - len(handoffs) - 40
-        named: list[str] = []
-        for name, tool in rest:
-            if sum(len(x) + 2 for x in named) + len(name) + 8 > room:
-                break
-            named.append(f"{name} {tool.calls}")
-        left = len(rest) - len(named)
-        lines.append(
-            f"  and {len(rest)} more: "
-            + ", ".join(named)
-            + (f", and {left} more not named" if left else ""),
-        )
-    if handoffs:
-        lines.append(handoffs)
-    return "\n".join(lines)
-
-
-# ---------------------------------------------------------------- picking
-
-
-def choose(
-    t: Tallies,
-    n: int = PICKED_TRACES,
-    already: Iterable[str] = (),
-) -> list[tuple[str, str]]:
-    """At most `n` traces to outline, none of `already`, each with why it was picked:
-
-    - `tools+k`: greedy cover of the tools, each next the trace that adds the most
-      tools not shown yet (`already`'s count as shown), a failing then a newer trace
-      first among equals;
-    - then, while there is room: `error`, one failing trace per distinct error
-      message, the most common first; `agents`, one per distinct path through the
-      sub-agents; `entry`, one per distinct root span name; `longest` and
-      `shortest`, by steps; `session`, one per session, sessions with several traces
-      first; `newest`, the newest left, a trace whose first ask is not shown yet
-      before one whose ask is.
-
-    A trace with no content at all is never picked, unless every trace is one."""
-    empty = t.empty_traces if len(t.empty_traces) < t.traces else set()
-    taken = set(already)
-    pool = [i for i in t.order if i not in empty]
-    place = {trace_id: i for i, trace_id in enumerate(t.order)}
-    picked: list[tuple[str, str]] = []
-
-    def free() -> list[str]:
-        return [i for i in pool if i not in taken]
-
-    def take(trace_id: str, why: str) -> None:
-        picked.append((trace_id, why))
-        taken.add(trace_id)
-
-    shown = set().union(*(t.tools_of.get(i, set()) for i in taken))
-    while len(picked) < n and free():
-        best = max(
-            free(),
-            key=lambda i: (
-                len(t.tools_of.get(i, set()) - shown),
-                i in t.failing_traces,
-                -place[i],
-            ),
-        )
-        gain = len(t.tools_of.get(best, set()) - shown)
-        if not gain:
-            break
-        take(best, f"tools+{gain}")
-        shown |= t.tools_of.get(best, set())
-
-    def one_each(why: str, key: Any, candidates: list[str]) -> None:
-        covered = {key(i) for i in taken}
-        for trace_id in candidates:
-            if len(picked) >= n:
-                return
-            k = key(trace_id)
-            if trace_id in taken or not k or k in covered:
-                continue
-            take(trace_id, why)
-            covered.add(k)
-
-    # Failing traces, by their most common error first.
-    rank = {m: i for i, (m, _) in enumerate(t.errors.most_common())}
-    failing = sorted(
-        (i for i in free() if i in t.failing_traces),
-        key=lambda i: min(
-            (rank.get(m, len(rank)) for m in t.errors_of.get(i, [])), default=len(rank)
-        ),
-    )
-    covered_errors = {m for i in taken for m in t.errors_of.get(i, [])}
-    for trace_id in failing:
-        if len(picked) >= n:
-            break
-        messages = set(t.errors_of.get(trace_id, [])) or {"(no message)"}
-        if messages - covered_errors:
-            take(trace_id, "error")
-            covered_errors |= messages
-    one_each("agents", lambda i: t.agents_path.get(i), free())
-    one_each("entry", lambda i: t.root_name.get(i), free())
-    if free() and len(picked) < n:
-        take(min(free(), key=lambda i: (-t.steps_of[i], place[i])), "longest")
-    if free() and len(picked) < n:
-        take(min(free(), key=lambda i: (t.steps_of[i], place[i])), "shortest")
-    per_session = Counter(t.session_of.get(i) for i in t.order if t.session_of.get(i))
-    one_each(
-        "session",
-        lambda i: t.session_of.get(i),
-        sorted(free(), key=lambda i: (-per_session[t.session_of.get(i)], place[i])),
-    )
-    asked = {t.ask_of.get(i) for i in taken} - {None}
-    for trace_id in free():
-        if len(picked) >= n:
-            break
-        ask = t.ask_of.get(trace_id)
-        if ask and ask not in asked:
-            take(trace_id, "newest")
-            asked.add(ask)
-    for trace_id in free()[: max(n - len(picked), 0)]:
-        take(trace_id, "newest")
-    return picked
-
-
-def more_to_show(
-    t: Tallies,
-    shown: Iterable[str],
-    n: int = MORE_TRACES,
-) -> list[tuple[str, str]]:
-    """The traces for the follow-up, chosen as `choose` does after the `shown` ones;
-    none when not one of them adds a tool, an error, a path through the agents or an
-    entry point the shown traces do not have: more of the same would not help."""
-    chosen = choose(t, n, shown)
-    if not any(why.startswith(NEW_TAGS) for _, why in chosen):
-        return []
-    return chosen
-
-
 # ---------------------------------------------------------------- whole traces
 
 
@@ -816,20 +566,6 @@ def _model(span: Mapping[str, Any]) -> str:
         _at(attributes, "llm.model_name"),
         _at(attributes, "gen_ai.request.model"),
         _at(attributes, "gen_ai.response.model"),
-    )
-
-
-def _tool_io(span: Mapping[str, Any]) -> tuple[Any, Any]:
-    """A tool step's input and output: the engine's fields, else the OpenTelemetry
-    GenAI call arguments and result."""
-    attributes = _attributes(span)
-    return (
-        span.get("input_content")
-        or _at(attributes, "gen_ai.tool.call.arguments")
-        or _ending(attributes, "tool.call.arguments"),
-        span.get("output_content")
-        or _at(attributes, "gen_ai.tool.call.result")
-        or _ending(attributes, "tool.call.result"),
     )
 
 
@@ -1046,85 +782,7 @@ def read_declared(whole_traces: Iterable[Sequence[Mapping[str, Any]]]) -> Declar
     return declared
 
 
-# ---------------------------------------------------------------- outline
-
-
-def _tool_line(name: str, ok: bool, given: Any, returned: Any) -> str:
-    if routing(name):
-        return f"HANDS WORK TO  {name}  in: {one_line(given, STEP_CHARS)}"
-    return (
-        f"TOOL  {name}  {'ok' if ok else 'FAILED'}  "
-        f"in: {one_line(given, STEP_CHARS)}  out: {one_line(returned, STEP_CHARS)}"
-    )
-
-
-def _model_line(calls: Sequence[tuple[str, str, str]]) -> str:
-    if calls:
-        return "LLM   -> calls " + ", ".join(name for _, name, _ in calls)
-    return "LLM   -> answers"
-
-
-def _history(span: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """The conversation a model call was given, without its system messages."""
-    return [m for m in _input_messages(span) if m.get("role") != "system"]
-
-
-def error_text(span: Mapping[str, Any]) -> str:
-    """Why a whole trace's span failed, as it recorded it: its status message, else
-    its first exception event's message; cut to ERROR_CHARS."""
-    raw = span.get("raw_data")
-    raw = raw if isinstance(raw, dict) else {}
-    message = _named(_at(raw.get("status"), "message"), span.get("status_message"))
-    for event in raw.get("events") or []:
-        if message:
-            break
-        if isinstance(event, dict) and event.get("name") == "exception":
-            message = _named(_at(event.get("attributes"), "exception.message"))
-    return one_line(message, ERROR_CHARS)
-
-
-def _failed_steps(spans: Sequence[Mapping[str, Any]]) -> set[str]:
-    """The keys of the tool steps that failed: by their status, by an output that says
-    so, or by a step they called (the server side of an MCP call, the wrapped
-    function) that failed."""
-    names = tool_names(spans)
-    failing_parents = {s.get("parent_span_id") for s in spans if failed(s)}
-    return {
-        key
-        for i, s in enumerate(spans)
-        if (key := _key(s, i)) in names
-        and (
-            failed(s)
-            or marks_error(_tool_io(s)[1])
-            or (s.get("span_id") and s.get("span_id") in failing_parents)
-        )
-    }
-
-
-def _error_lines(spans: Sequence[Mapping[str, Any]]) -> list[str]:
-    """Why the trace's steps failed: at most MAX_ERRORS distinct messages, each with
-    the step it came from."""
-    names = tool_names(spans)
-    lines: list[str] = []
-    for i, s in enumerate(spans):
-        message = error_text(s) if failed(s) else ""
-        if not message:
-            continue
-        line = (
-            f"error:  {names.get(_key(s, i)) or s.get('span_name') or '?'}: {message}"
-        )
-        if line not in lines:
-            lines.append(line)
-    return lines[:MAX_ERRORS]
-
-
-def this_turn(history: Sequence[dict[str, Any]]) -> tuple[int, list[dict[str, Any]]]:
-    """A conversation split at its last user message: how many user messages came
-    before it (earlier turns), and the messages after it, which are this trace's."""
-    users = [i for i, m in enumerate(history) if m.get("role") == "user"]
-    if not users:
-        return 0, list(history)
-    return len(users) - 1, list(history[users[-1] + 1 :])
+# ---------------------------------------------------------------- span text
 
 
 _AGENT_WRAPPER = re.compile(r"^(?:invoke_agent|create_agent)\s+", re.I)
@@ -1136,138 +794,6 @@ def agent_name(span: Mapping[str, Any]) -> str:
     name = _named(_at(_attributes(span), "gen_ai.agent.name"))
     name = name or _AGENT_WRAPPER.sub("", str(span.get("span_name") or "")).strip()
     return "" if "guardrail" in name.lower() else name
-
-
-def agents_of(spans: Sequence[Mapping[str, Any]]) -> dict[str, str]:
-    """Each span's agent, by key: its own when it is an AGENT span, else its nearest
-    AGENT ancestor's; "" when it has none."""
-    by_id = {s.get("span_id"): s for s in spans if s.get("span_id")}
-    out: dict[str, str] = {}
-    for i, s in enumerate(spans):
-        name, seen = "", set()
-        at: Optional[Mapping[str, Any]] = s
-        while at is not None and id(at) not in seen:
-            seen.add(id(at))
-            if kind_of(at) == "AGENT" and agent_name(at):
-                name = agent_name(at)
-                break
-            at = by_id.get(at.get("parent_span_id"))
-        out[_key(s, i)] = name
-    return out
-
-
-def _call_id(span: Mapping[str, Any]) -> str:
-    attributes = _attributes(span)
-    return str(
-        _at(attributes, "tool_call.id") or _at(attributes, "gen_ai.tool.call.id") or ""
-    )
-
-
-def _steps_from_history(
-    last_llm: Mapping[str, Any],
-    spans: Sequence[Mapping[str, Any]],
-    names: Mapping[str, str],
-) -> list[str]:
-    """The steps as the last model call's message history tells them. Whether a tool
-    failed comes from the tool steps of the trace, matched by call id, else by the
-    tool's resolved name in order."""
-    by_id: dict[str, bool] = {}
-    by_name: dict[str, list[bool]] = {}
-    failing = _failed_steps(spans)
-    for i, s in enumerate(spans):
-        if _key(s, i) not in names:
-            continue
-        ok = _key(s, i) not in failing
-        if _call_id(s):
-            by_id[_call_id(s)] = ok
-        by_name.setdefault(names[_key(s, i)], []).append(ok)
-    steps: list[str] = []
-    pending: list[tuple[str, str, str]] = []
-    for message in [*this_turn(_history(last_llm))[1], *_output_messages(last_llm)]:
-        role = message.get("role")
-        if role in ("assistant", "model"):
-            pending = _tool_calls(message)
-            steps.append(_model_line(pending))
-        elif role == "tool":
-            call_id = str(message.get("tool_call_id") or "")
-            call = next((c for c in pending if call_id and c[0] == call_id), None)
-            call = call or (pending[0] if pending else ("", "", ""))
-            if call in pending:
-                pending.remove(call)
-            name = (call[1] if call[1] != "?" else "") or _named(message.get("name"))
-            name = name or "?"
-            known = by_name.get(name) or []
-            ok = known.pop(0) if known else True
-            if call[0] and call[0] in by_id:
-                ok = by_id[call[0]]
-            # The result the model was given can say so too.
-            ok = ok and not marks_error(_message_text(message))
-            steps.append(_tool_line(name, ok, call[2], _message_text(message)))
-    return steps
-
-
-def _steps_from_spans(
-    spans: Sequence[Mapping[str, Any]],
-    names: Mapping[str, str],
-    skip: Optional[Mapping[str, Any]] = None,
-    agents: Optional[Mapping[str, str]] = None,
-) -> list[str]:
-    """The steps in start order; with `agents`, each labelled with its agent."""
-    steps: list[str] = []
-    failing = _failed_steps(spans)
-    for i, s in enumerate(spans):
-        if s is skip:
-            continue
-        before = len(steps)
-        kind = kind_of(s)
-        name = str(s.get("span_name") or "")
-        if kind == "LLM":
-            calls = [c for m in _output_messages(s) for c in _tool_calls(m)]
-            steps.append(_model_line(calls))
-        elif _key(s, i) in names:
-            steps.append(
-                _tool_line(names[_key(s, i)], _key(s, i) not in failing, *_tool_io(s)),
-            )
-        elif kind in CHECK_KINDS:
-            steps.append(
-                f"CHECK {name}  {'ok' if not failed(s) else 'FAILED'}  "
-                f"in: {one_line(s.get('input_content'), STEP_CHARS)}",
-            )
-        elif kind == "RETRIEVER":
-            steps.append(
-                f"{kind}  {name}  in: {one_line(s.get('input_content'), STEP_CHARS)}"
-                + _documents(s),
-            )
-        elif kind == "AGENT":
-            steps.append(
-                f"{kind}  {name}  in: {one_line(s.get('input_content'), STEP_CHARS)}",
-            )
-        if agents and len(steps) > before and agents.get(_key(s, i)):
-            steps[-1] = f"[{agents[_key(s, i)]}] {steps[-1]}"
-    return steps
-
-
-def _documents(span: Mapping[str, Any]) -> str:
-    """What a retrieval step found: how many documents, and the start of the first."""
-    documents = _loaded_json(_at(_attributes(span), "retrieval.documents"))
-    if not isinstance(documents, list):
-        return ""
-    first = documents[0] if documents else None
-    text = _at(first, "document.content") if isinstance(first, dict) else first
-    text = one_line(text if isinstance(text, str) else "", DOCUMENT_CHARS)
-    return f"  documents: {len(documents)}" + (f", first: {text}" if text else "")
-
-
-def _capped(steps: list[str], room: int = TRACE_CHARS) -> list[str]:
-    """At most MAX_STEPS steps in about `room` characters: the first ones and the
-    last one, how many were left out between them said. How a trace ends says most."""
-    if len(steps) <= MAX_STEPS and sum(len(x) + 3 for x in steps) <= room:
-        return steps
-    for first in range(min(MAX_STEPS - 1, len(steps) - 1), 0, -1):
-        kept = [*steps[:first], f"(+{len(steps) - first - 1} more steps)", steps[-1]]
-        if sum(len(x) + 3 for x in kept) <= room:
-            return kept
-    return [steps[0], f"(+{len(steps) - 2} more steps)", steps[-1]]
 
 
 # The fields an ask or an answer wrapped in JSON keeps its text in, first found first.
@@ -1318,315 +844,11 @@ def unwrapped_text(value: Any, depth: int = 3) -> str:
     return value if isinstance(value, str) else json.dumps(value, default=str)
 
 
-def _content(span: Mapping[str, Any], side: str) -> Any:
-    """A span's input or output value: the engine's field, else the attribute."""
-    return span.get(f"{side}_content") or _at(_attributes(span), f"{side}.value")
-
-
 def _usable(text: str) -> str:
     return "" if text.strip().lower() in _NO_CONTENT else text
 
 
-def _first_ask(llm_spans: Sequence[Mapping[str, Any]]) -> str:
-    """The first user message the first model call was given."""
-    for span in llm_spans[:1]:
-        for message in _input_messages(span):
-            if message.get("role") == "user":
-                return _message_text(message)
-    return ""
-
-
-def _last_answer(llm_spans: Sequence[Mapping[str, Any]]) -> str:
-    """The last assistant message the last model call gave that has text."""
-    for span in llm_spans[-1:]:
-        for message in reversed(_output_messages(span)):
-            if message.get("role") in ("assistant", "model", None):
-                text = _message_text(message)
-                if _usable(text):
-                    return text
-    return ""
-
-
-def _ask_and_answer(spans: Sequence[Mapping[str, Any]]) -> tuple[Any, str, str]:
-    """The span holding the trace's turn, if any, and its ask and answer: the root's;
-    when it has none, the model calls'."""
-    ids = {s.get("span_id") for s in spans}
-    with_content = [s for s in spans if _content(s, "input")]
-    turn = next(
-        (s for s in with_content if s.get("parent_span_id") not in ids),
-        next((s for s in with_content if s.get("span_kind") == "CHAIN"), None),
-    )
-    llm_spans = [s for s in spans if kind_of(s) == "LLM"]
-    ask = _usable(unwrapped_text(_content(turn, "input"))) if turn else ""
-    answer = _usable(unwrapped_text(_content(turn, "output") or "")) if turn else ""
-    ask = one_line(ask or unwrapped_text(_first_ask(llm_spans)), ASK_CHARS)
-    answer = one_line(answer or _last_answer(llm_spans), ASK_CHARS)
-    return turn, ask, answer
-
-
-def has_content(spans: Sequence[Mapping[str, Any]]) -> bool:
-    """Whether a whole trace records anything to read: an ask, an answer, a tool
-    step, a span with an input or output, or a model call's messages."""
-    _, ask, answer = _ask_and_answer(spans)
-    return bool(
-        ask
-        or answer
-        or tool_names(spans)
-        or any(_content(s, "input") or _content(s, "output") for s in spans)
-        or any(_input_messages(s) or _output_messages(s) for s in spans)
-    )
-
-
-def nothing_to_show(
-    t: Tallies,
-    declared: Declared,
-    whole_traces: Sequence[Sequence[Mapping[str, Any]]],
-) -> bool:
-    """Whether the outline would show a model nothing: no tools, no instructions or
-    tool descriptions, and no trace with content. A model name alone says nothing
-    about what the agent does."""
-    return not (
-        t.tools
-        or t.handoffs
-        or declared.system_prompts
-        or declared.tool_descriptions
-        or declared.agent_descriptions
-        or any(has_content(spans) for spans in whole_traces)
-    )
-
-
-CUT_SHORT = "  (cut short)"
-
-
-def hard_cut(text: str, limit: int = TRACE_CHARS) -> str:
-    """`text` at most `limit` characters: when longer, cut at the last whole line that
-    fits with CUT_SHORT after it, or mid-line when no whole line does."""
-    if len(text) <= limit:
-        return text
-    room = limit - len(CUT_SHORT) - 1
-    end = text.rfind("\n", 0, room + 1)
-    kept = text[:end] if end > 0 else text[:room]
-    return f"{kept}\n{CUT_SHORT}"[:limit]
-
-
-def outline(
-    number: int,
-    spans: Sequence[Mapping[str, Any]],
-    why: str = "",
-    limit: int = TRACE_CHARS,
-) -> str:
-    """One whole trace as its ask, its answer and its steps, at most `limit`
-    characters. When its AGENT spans name
-    more than one agent, the steps are the spans in start order, each labelled with its
-    agent. Otherwise, when the last model call carries the conversation so far (more
-    than one message besides the system prompt), the steps come from that history from
-    its last user message on, and the earlier turns are counted; otherwise from the
-    spans in start order."""
-    turn, ask, answer = _ask_and_answer(spans)
-    llm_spans = [s for s in spans if kind_of(s) == "LLM"]
-    names = tool_names(spans)
-    agents = agents_of(spans)
-    earlier = 0
-    if len({a for a in agents.values() if a}) > 1:
-        # Sub-agents: the last model call is only the last agent's; walk them all.
-        steps = _steps_from_spans(spans, names, skip=turn, agents=agents)
-    elif llm_spans and len(_history(llm_spans[-1])) > 1:
-        earlier = this_turn(_history(llm_spans[-1]))[0]
-        steps = _steps_from_history(llm_spans[-1], spans, names)
-    else:
-        steps = _steps_from_spans(spans, names, skip=turn)
-    head = [
-        f"TRACE {number}" + (f"  (picked: {why})" if why else ""),
-        f"ask:    {ask}",
-        f"answer: {answer}",
-        *([f"earlier turns in this conversation: {earlier}"] if earlier else []),
-        *_error_lines(spans),
-        "steps:",
-    ]
-    room = limit - sum(len(x) + 1 for x in head)
-    # The steps are fitted to the room the head leaves; the cut makes the limit hard
-    # when the head alone, or the fewest steps kept, are longer.
-    return hard_cut(
-        "\n".join(
-            [
-                *head,
-                *(
-                    f"  {step}"
-                    for step in _capped(steps, room) or ["(no steps recorded)"]
-                ),
-            ],
-        ),
-        limit,
-    )
-
-
-def fit_outlines(
-    whole_traces: Iterable[Sequence[Mapping[str, Any]]],
-    first_number: int = 1,
-    reasons: Sequence[str] = (),
-    budget: int = TRACES_CHARS,
-) -> list[str]:
-    """The outlines, numbered on from `first_number`, each with why it was picked and
-    at most TRACE_CHARS long, in the order given, as many as `budget` characters hold
-    (at least one): when it is reached, the traces after are left out rather than each
-    cut further."""
-    texts: list[str] = []
-    used = 0
-    for i, spans in enumerate(whole_traces):
-        text = outline(first_number + i, spans, reasons[i] if i < len(reasons) else "")
-        if texts and used + len(text) + 2 > budget:
-            break
-        texts.append(text)
-        used += len(text) + 2
-    return texts
-
-
-def _left_out(picked: int, shown: int) -> str:
-    return (
-        f"; {picked - shown} more were picked but left out to keep this short"
-        if picked > shown
-        else ""
-    )
-
-
 # ---------------------------------------------------------------- blanks
-
-
-PICKED_HOW = (
-    "picked to show every tool at least once, then failures with different errors, "
-    "different paths through the agents, entry points, the longest and the shortest, "
-    "and different sessions"
-)
-
-
-def understand_blanks(
-    t: Tallies,
-    declared: Declared,
-    whole_traces: Sequence[Sequence[Mapping[str, Any]]],
-    reasons: Sequence[str] = (),
-) -> dict[str, str]:
-    """The four blanks of the Understand prompt; `reasons` says why each trace was
-    picked. The traces past what TRACES_CHARS holds are left out, and said to be."""
-    texts = fit_outlines(whole_traces, reasons=reasons)
-    return {
-        "declared": declared.text(),
-        "activity": activity_text(t),
-        "tools": tools_text(t),
-        "traces": (
-            f"{len(texts)} of {t.traces} traces, {PICKED_HOW} "
-            f"({len(t.tool_sets)} different sets of tools exist"
-            f"{_left_out(len(whole_traces), len(texts))})\n" + "\n\n".join(texts)
-        ),
-    }
-
-
-def shown_text(t: Tallies, shown: int) -> str:
-    """A short recap of the first input, for the follow-up: counts and tool names only,
-    no trace content."""
-    lines = [
-        f"{shown} of {t.traces} traces outlined, {t.spans} steps counted, "
-        f"{len(t.failing_traces)} traces with a failed step",
-    ]
-    ranked = t.ranked_tools
-    if ranked:
-        named = ", ".join(
-            f"{name} {tool.calls}" for name, tool in ranked[:MAX_RECAP_TOOLS]
-        )
-        more = len(ranked) - MAX_RECAP_TOOLS
-        lines.append(
-            f"tools seen, with calls: {named}"
-            + (f", and {more} more" if more > 0 else ""),
-        )
-    else:
-        lines.append("tools seen: none")
-    if t.agent_names:
-        lines.append(
-            "agent names: "
-            + ", ".join(name for name, _ in t.agent_names.most_common(MAX_AGENT_NAMES)),
-        )
-    return "\n".join(lines)
-
-
-def understand_input_text(blanks: Mapping[str, str]) -> str:
-    """The first input as one text, for the follow-up's `first_input` blank."""
-    return (
-        f"WHAT THE AGENT SAYS ABOUT ITSELF\n{blanks['declared']}\n\n"
-        f"ACTIVITY\n{blanks['activity']}\n\n"
-        f"TOOLS SEEN\n{blanks['tools']}\n\n"
-        f"TRACES\n{blanks['traces']}"
-    )
-
-
-def more_traces_text(
-    whole_traces: Sequence[Sequence[Mapping[str, Any]]],
-    already: int,
-    reasons: Sequence[str] = (),
-) -> str:
-    """The follow-up's `more_traces` blank, numbered on from the traces sent first,
-    under the same budget as the first."""
-    texts = fit_outlines(whole_traces, already + 1, reasons)
-    left_out = _left_out(len(whole_traces), len(texts))
-    return f"{len(texts)} more traces{f' ({left_out[2:]})' if left_out else ''}\n" + (
-        "\n\n".join(texts)
-    )
-
-
-def understand_more_blanks(
-    t: Tallies,
-    shown: int,
-    first_answer: str,
-    whole_traces: Sequence[Sequence[Mapping[str, Any]]],
-    reasons: Sequence[str] = (),
-) -> dict[str, str]:
-    """The three blanks of the follow-up prompt: a recap of what was shown first (not
-    the first input again), the first answer, and the new traces, numbered on from the
-    `shown` ones."""
-    return {
-        "first_shown": shown_text(t, shown),
-        "first_answer": first_answer,
-        "more_traces": more_traces_text(whole_traces, shown, reasons),
-    }
-
-
-def understanding_text(understanding: Mapping[str, Any]) -> str:
-    """The understanding as labelled sentences, for the recommendation."""
-    lines = [
-        f"{label}: {' '.join(str(understanding.get(key) or 'Not known.').split())}"
-        for key, label in UNDERSTANDING_FIELDS
-    ]
-    lines += [
-        f"{label}: {' '.join(str(understanding[key]).split())}"
-        for key, label in REASONING_FIELDS
-        if understanding.get(key)
-    ]
-    relied_on = understanding.get("answers_rely_on") or []
-    lines.append(
-        (
-            "Retrieved text its answers rely on: " + ", ".join(relied_on)
-            if relied_on
-            else "Retrieved text its answers rely on: none."
-        ),
-    )
-    if understanding.get("not_sure_about"):
-        # Sure or not: what traces cannot show is said even when the model is sure.
-        unsure = " ".join(str(understanding["not_sure_about"]).split())
-        lines.append(f"Still not sure about: {unsure}")
-    return "\n".join(lines)
-
-
-def counts_text(t: Tallies) -> str:
-    """Counts for the recommendation: the activity lines and each tool's calls and
-    failures, with no example input or output."""
-    lines = [activity_text(t)]
-    if t.tools:
-        lines.append(
-            "tools: "
-            + ", ".join(
-                f"{name} ({tool.calls} calls, {tool.failed} failed)"
-                for name, tool in t.ranked_tools[:MAX_TOOL_LINES]
-            ),
-        )
-    return "\n".join(lines)
 
 
 def can_block_text(calls_validate: bool) -> str:
@@ -1641,117 +863,13 @@ def can_block_text(calls_validate: bool) -> str:
     )
 
 
-def _checked_names(value: Any, out: list[str]) -> None:
-    """The names under a check's `_CHECKED_KEYS` attributes, wherever they nest."""
-    if isinstance(value, dict):
-        for key, inner in value.items():
-            if str(key).split(".")[-1] in _CHECKED_KEYS:
-                names = _loaded_json(inner)
-                for name in names if isinstance(names, list) else [names]:
-                    if isinstance(name, str) and name.strip() and name not in out:
-                        out.append(name.strip())
-            else:
-                _checked_names(inner, out)
-
-
-def checked_names(whole_traces: Iterable[Sequence[Mapping[str, Any]]]) -> list[str]:
-    """What the checks in the whole traces say they check: the validators and rails
-    their attributes name, and the validator their output says failed."""
-    out: list[str] = []
-    for spans in whole_traces:
-        for s in spans:
-            if not (kind_of(s) in CHECK_KINDS or guard_step(s)):
-                continue
-            _checked_names(_attributes(s), out)
-            output = _loaded_json(_content(s, "output"))
-            _checked_names(output if isinstance(output, dict) else {}, out)
-    return out[:MAX_CHECKED_NAMES]
-
-
-def _filter_categories(results: Any) -> tuple[list[str], bool]:
-    """A content-filter result's categories (`{"jailbreak": {"filtered": false}}`), and
-    whether any of them stopped or flagged the text."""
-    if not isinstance(results, dict):
-        return [], False
-    names = [str(c) for c, v in results.items() if isinstance(v, dict)]
-    flagged = any(
-        v.get("filtered") is True or v.get("detected") is True
-        for v in results.values()
-        if isinstance(v, dict)
-    )
-    return names, flagged
-
-
-def model_call_filters(
-    whole_traces: Iterable[Sequence[Mapping[str, Any]]],
-) -> tuple[list[str], list[str], int, int, int]:
-    """The content filters the model's provider recorded on the model calls read, in
-    the call's own metadata (`metadata.prompt_filter_results[].content_filter_results`
-    on what the model was given, `metadata.content_filter_results` on what it answered):
-    the categories on each side, the model calls read, those carrying a filter, and
-    those a filter stopped or flagged."""
-    given: list[str] = []
-    answered: list[str] = []
-    calls = carrying = flagged = 0
-    for spans in whole_traces:
-        for s in spans:
-            if kind_of(s) != "LLM":
-                continue
-            calls += 1
-            meta = _loaded_json(_at(_attributes(s), "metadata"))
-            if not isinstance(meta, dict):
-                continue
-            seen = stopped = False
-            prompt_results = _loaded_json(meta.get("prompt_filter_results"))
-            for result in prompt_results if isinstance(prompt_results, list) else []:
-                names, hit = _filter_categories(
-                    (
-                        _loaded_json(result.get("content_filter_results"))
-                        if isinstance(result, dict)
-                        else None
-                    ),
-                )
-                given += [n for n in names if n not in given]
-                seen, stopped = seen or bool(names), stopped or hit
-            names, hit = _filter_categories(
-                _loaded_json(meta.get("content_filter_results")),
-            )
-            answered += [n for n in names if n not in answered]
-            seen, stopped = seen or bool(names), stopped or hit
-            carrying += seen
-            flagged += stopped
-    return sorted(given), sorted(answered), calls, carrying, flagged
-
-
-def model_call_filters_text(
-    whole_traces: Iterable[Sequence[Mapping[str, Any]]],
-) -> str:
-    """The content filters recorded on the model calls, as one line of the checks
-    already in place; "" when none is."""
-    given, answered, calls, carrying, flagged = model_call_filters(whole_traces)
-    if not carrying:
-        return ""
-    sides = [
-        f"on what the model is given: {', '.join(given)}" if given else "",
-        f"on what it answers: {', '.join(answered)}" if answered else "",
-    ]
-    return (
-        "content filters the model's provider runs, recorded on its model calls ("
-        + "; ".join(x for x in sides if x)
-        + f"); on {carrying} of {calls} model calls read, {flagged} stopped or flagged"
-    )
-
-
 def already_in_place_text(
     t: Tallies,
     rules: Iterable[Mapping[str, Any]] = (),
-    whole_traces: Iterable[Sequence[Mapping[str, Any]]] = (),
 ) -> str:
-    """The checks the agent already runs, as the job and the harness both tell them:
-    its guardrail and evaluator steps, its guard or rail steps recorded as other kinds,
-    what those checks say they check (validators, rails), the content filters recorded
-    on its model calls, and the task's own rules in Arthur that are on, by name, type
-    and catalog key."""
+    """The checks the agent already runs, as the tool loop is told them: its guardrail
+    and evaluator steps, its guard or rail steps recorded as other kinds, and the
+    task's own rules in Arthur that are on, by name, type and catalog key."""
     lines = []
     if t.checks:
         lines.append(
@@ -1769,13 +887,6 @@ def already_in_place_text(
                 for (name, kind), _ in t.guard_steps.most_common(MAX_CHECK_NAMES)
             ),
         )
-    whole_traces = [list(spans) for spans in whole_traces]
-    checked = checked_names(whole_traces)
-    if checked:
-        lines.append("what those steps say they check: " + ", ".join(checked))
-    filters = model_call_filters_text(whole_traces)
-    if filters:
-        lines.append(filters)
     on = [
         r
         for r in rules
@@ -1792,27 +903,6 @@ def already_in_place_text(
             ),
         )
     return "\n".join(lines) or "(none)"
-
-
-def recommend_blanks(
-    understanding: Mapping[str, Any],
-    t: Tallies,
-    calls_validate: bool,
-    policies: str,
-    rules: Iterable[Mapping[str, Any]] = (),
-    whole_traces: Iterable[Sequence[Mapping[str, Any]]] = (),
-) -> dict[str, str]:
-    """The six blanks of the recommendation prompt; `rules` are the task's own rules
-    in the engine and `whole_traces` the traces read whole, for the checks already in
-    place."""
-    return {
-        "understanding": understanding_text(understanding),
-        "counts": counts_text(t),
-        "can_block": can_block_text(calls_validate),
-        "already_in_place": already_in_place_text(t, rules, whole_traces),
-        "catalog": CATALOG_TEXT,
-        "policies": policies or "(none)",
-    }
 
 
 # ---------------------------------------------------------------- answers
