@@ -70,7 +70,7 @@ from repositories.model_provider_repository import ModelProviderRepository
 from repositories.span_repository import SpanRepository
 from repositories.tasks_metrics_repository import TasksMetricsRepository
 from schemas.agentic_prompt_schemas import AgenticPrompt
-from schemas.internal_schemas import Task
+from schemas.internal_schemas import Span, Task
 from schemas.onboarding_schemas import (
     AnalysisWindow,
     Finding,
@@ -165,6 +165,7 @@ from services.trace.internal_trace_service import (
     InternalTraceService,
     TraceSpanBuilder,
 )
+from services.trace.tree_building_service import TreeBuildingService
 from utils.constants import ARTHUR_SYSTEM_TASK_ID, SYSTEM_ORG_ID
 from utils.sse_events import format_sse
 
@@ -329,7 +330,7 @@ class AnalysisEngine(Protocol):
 
     def default_model(self) -> Optional[DefaultModel]: ...
 
-    def task_rules(self, task_id: str) -> list[dict[str, Any]]: ...
+    def task_rules(self, task_id: Optional[str]) -> list[dict[str, Any]]: ...
 
     def run_prompt_variables(
         self,
@@ -440,7 +441,7 @@ class OnboardingAnalysis:
     def __init__(
         self,
         engine: AnalysisEngine,
-        task_id: str,
+        task_id: Optional[str],
         logger: logging.Logger,
         tracer: Optional[InternalTraceService] = None,
         now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
@@ -878,7 +879,12 @@ class OnboardingAnalysis:
             read.span_tools,
             understanding.get("answers_rely_on") or [],
         )
-        gaps = span_gaps(spans, read.calls_validate, read.model_call_outputs)
+        gaps = span_gaps(
+            spans,
+            read.calls_validate,
+            read.model_call_outputs,
+            stored=self.task_id is not None,
+        )
         return [
             Finding(
                 kind="profile",
@@ -1133,6 +1139,89 @@ class TaskTraceReader:
         )
 
 
+class ExternalTraceReader:
+    """Reads an external agent's traces, which the ML engine sends in the request."""
+
+    def __init__(self, traces: list[dict[str, Any]]) -> None:
+        self.traces = sorted(
+            ({k: v for k, v in trace.items() if k != "spans"} for trace in traces),
+            key=lambda trace: self._time(trace.get("start_time")),
+            reverse=True,
+        )
+        self.spans = sorted(
+            (
+                Span.model_validate(span)
+                for trace in traces
+                for span in trace.get("spans") or []
+            ),
+            key=lambda span: span.start_time,
+            reverse=True,
+        )
+
+    def get(self, path: str, params: Mapping[str, Any]) -> Any:
+        if path not in (TRACES_PATH, SPANS_PATH):
+            return self._trace(path, params)
+        unknown = set(params) - _QUERY_PARAMS
+        if unknown:
+            raise ValueError(f"The analysis does not filter on {sorted(unknown)}.")
+        start = self._time(params.get("start_time"))
+        end = self._time(params.get("end_time"), default=datetime.max)
+        if path == TRACES_PATH:
+            traces = [
+                trace
+                for trace in self.traces
+                if start <= self._time(trace.get("start_time")) <= end
+                and self._matches(trace["trace_id"], params)
+            ]
+            return {
+                "count": len(traces),
+                "traces": [
+                    {k: v for k, v in trace.items() if v is not None}
+                    for trace in self._page(traces, params)
+                ],
+            }
+        spans = [span for span in self.spans if start <= span.start_time <= end]
+        return SpanListResponse(
+            count=len(spans),
+            spans=[
+                span._to_metadata_response_model() for span in self._page(spans, params)
+            ],
+        ).model_dump(mode="json", exclude_none=True)
+
+    def _trace(self, path: str, params: Mapping[str, Any]) -> dict[str, Any]:
+        match = _TRACE_PATH.match(path)
+        if match is None or params:
+            raise ValueError(f"The analysis does not read {path}.")
+        spans = [span for span in self.spans if span.trace_id == match.group(1)]
+        if not spans:
+            raise LookupError("Trace not found in the traces analysed.")
+        [trace] = TreeBuildingService().group_spans_into_traces(
+            spans,
+            PaginationSortMethod.DESCENDING,
+        )
+        return trace.model_dump(mode="json", exclude_none=True)
+
+    def _time(self, value: Any, default: datetime = datetime.min) -> datetime:
+        if not value:
+            return default.replace(tzinfo=timezone.utc)
+        moment = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+    def _matches(self, trace_id: str, params: Mapping[str, Any]) -> bool:
+        spans = [span for span in self.spans if span.trace_id == trace_id]
+        if params.get("status_code") and not any(
+            span.status_code == params["status_code"] for span in spans
+        ):
+            return False
+        return not params.get("span_types") or any(
+            span.span_kind == params["span_types"] for span in spans
+        )
+
+    def _page(self, rows: list[Any], params: Mapping[str, Any]) -> list[Any]:
+        page, page_size = int(params.get("page", 0)), int(params["page_size"])
+        return rows[page * page_size : (page + 1) * page_size]
+
+
 def recorded_input_messages(
     renderer: ChatCompletionService,
     messages: list[OpenAIMessage],
@@ -1156,20 +1245,27 @@ def recorded_input_messages(
 
 class InProcessEngine:
     """The analysis's engine, in the engine itself: the task's traces
-    (`TaskTraceReader`), the default model, the task's rules, and the saved prompts of
-    the Arthur system task, each run recorded as an LLM span under `parent`."""
+    (`TaskTraceReader`), or the traces sent with the request when there is no task
+    (`ExternalTraceReader`), the default model, the task's rules, and the saved prompts
+    of the Arthur system task, each run recorded as an LLM span under `parent`."""
 
     def __init__(
         self,
         db_session: Session,
-        task: Task,
+        task: Optional[Task],
         tracer: InternalTraceService,
         versions: Optional[Mapping[str, str]] = None,
+        reader: Optional[TaskTraceReader | ExternalTraceReader] = None,
     ) -> None:
+        if reader is None:
+            if task is None:
+                raise ValueError("The analysis reads a task's traces or traces sent.")
+            reader = TaskTraceReader(db_session, task)
+
         self.db_session = db_session
         self.task = task
         self.tracer = tracer
-        self.reader = TaskTraceReader(db_session, task)
+        self.reader = reader
         self.prompts = AgenticPromptRepository(db_session)
         self.chat_completion_service = ChatCompletionService()
         # The version or tag to run, by prompt name; `production` for any not named.
@@ -1188,9 +1284,11 @@ class InProcessEngine:
             model_name=default.model_name,
         )
 
-    def task_rules(self, task_id: str) -> list[dict[str, Any]]:
+    def task_rules(self, task_id: Optional[str]) -> list[dict[str, Any]]:
         """The task's own rules (type, enabled, where it applies): what the agent
-        already runs through validate."""
+        already runs through validate. None for an external agent, which has no task."""
+        if self.task is None:
+            return []
         return [
             rule.model_dump(mode="json")
             for rule in self.task._to_response_model().rules
@@ -1444,11 +1542,18 @@ def job_logger(
 
 
 class OnboardingAnalysisService:
-    """Runs the analysis of `task` for one request and streams it."""
+    """Runs the analysis of `task`, or of the traces sent with the request when the
+    agent's traces are in another tool, for one request and streams it."""
 
-    def __init__(self, db_session: Session, task: Task) -> None:
+    def __init__(
+        self,
+        db_session: Session,
+        task: Optional[Task],
+        traces: Optional[list[dict[str, Any]]] = None,
+    ) -> None:
         self.db_session = db_session
         self.task = task
+        self.reader = ExternalTraceReader(traces) if traces is not None else None
 
     def analysis(
         self,
@@ -1467,8 +1572,9 @@ class OnboardingAnalysisService:
                 self.task,
                 tracer,
                 versions=request.prompt_versions,
+                reader=self.reader,
             ),
-            self.task.id,
+            self.task.id if self.task else None,
             logger,
             tracer=tracer,
             cancelled=cancelled,
