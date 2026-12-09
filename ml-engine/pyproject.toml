@@ -39,7 +39,7 @@ dependencies = [
   "datasketches==5.2.0",
   "numpy==2.3.2",
   "types-croniter==6.2.4.20261122",
-  "types-psutil==7.2.2.20261122",
+  "types-psutil==7.2.2.20261206",
   "types-requests==2.33.0.20261030",
   "psutil==7.2.2",
   "pyarrow==26.0.1",
@@ -51,7 +51,7 @@ dependencies = [
   "snowflake-sqlalchemy==2.1.0",
   "databricks-sqlalchemy>=2.0,<3",
   "databricks-sdk>=0.84.0,<1",
-  "arthur-client==1.4.3168",
+  "arthur-client==1.4.3173",
 ]
 
 [dependency-groups]

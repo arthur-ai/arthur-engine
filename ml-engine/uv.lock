@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = "==3.13.*"
 resolution-markers = [
     "sys_platform == 'win32'",
@@ -8,7 +8,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-12-06T16:09:36.255796162Z"
+exclude-newer = "0001-01-01T00:00:00Z" # This has no effect and is included for backwards compatibility when using relative exclude-newer values.
 exclude-newer-span = "P3D"
 
 [options.exclude-newer-package]
@@ -160,7 +160,7 @@ wheels = [
 
 [[package]]
 name = "arthur-client"
-version = "1.4.3168"
+version = "1.4.3173"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "authlib" },
@@ -173,9 +173,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "urllib3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b0/bc/d0789dcac1c2b226f6cf11c726781fdad74d9b101ca745fd5f4348d3f154/arthur_client-1.4.3168.tar.gz", hash = "sha256:c60d545b5984a03e4a60bbea65531925c91515cefbc3af7c81e0fb59b475c082", size = 640313, upload-time = "2026-12-09T08:10:45.524Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/37/26/fd0fa0cf61dd8ed0c98684d4a9ce0bccc37f4577ac76bf8c13a8cf264e11/arthur_client-1.4.3173.tar.gz", hash = "sha256:ea2d22ddaf7634227ac425be2fdf3c53b145270a51cc71583907506138b93f9b", size = 640303, upload-time = "2026-12-09T15:13:08.057Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/44/85/839cb0d71a766b7f976d295eba1ae5d0015fa909f80c420e11fa0a2ba461/arthur_client-1.4.3168-py3-none-any.whl", hash = "sha256:8ff3d9140093a8e34ebe893b988854b7f6f6f859af02952302cf28cfa1f17240", size = 2146968, upload-time = "2026-12-09T08:10:48.313Z" },
+    { url = "https://files.pythonhosted.org/packages/92/86/5b11cf7dff6d390c9a1eb78aa3d7ec3d2a5cec499f66349095a4a6c57523/arthur_client-1.4.3173-py3-none-any.whl", hash = "sha256:b9fa5d15db49a513605c319b6e4310571acfa007a7b4531fc2b11dc15c8867df", size = 2146967, upload-time = "2026-12-09T15:13:05.099Z" },
 ]
 
 [[package]]
@@ -1620,7 +1620,7 @@ linters = [
 [package.metadata]
 requires-dist = [
     { name = "adlfs", specifier = "==2026.8.0" },
-    { name = "arthur-client", specifier = "==1.4.3168" },
+    { name = "arthur-client", specifier = "==1.4.3173" },
     { name = "arthur-common", specifier = "==2.4.120" },
     { name = "azure-ai-projects", specifier = "==2.4.0" },
     { name = "azure-identity", specifier = "==1.27.1" },
@@ -1655,7 +1655,7 @@ requires-dist = [
     { name = "snowflake-sqlalchemy", specifier = "==2.1.0" },
     { name = "sqlalchemy", specifier = "==2.0.59" },
     { name = "types-croniter", specifier = "==6.2.4.20261122" },
-    { name = "types-psutil", specifier = "==7.2.2.20261122" },
+    { name = "types-psutil", specifier = "==7.2.2.20261206" },
     { name = "types-requests", specifier = "==2.33.0.20261030" },
 ]
 
@@ -2685,11 +2685,11 @@ wheels = [
 
 [[package]]
 name = "types-psutil"
-version = "7.2.2.20261122"
+version = "7.2.2.20261206"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/af/c3/f2b13b3a78628887c407bee49eed3e8bfb5e23e2e8407c31146269226215/types_psutil-7.2.2.20261122.tar.gz", hash = "sha256:30879c88d871c99f4a632cb17826ce8ec55de2c4884ed84e4f8f293b91c6439e", size = 27671, upload-time = "2026-11-22T09:00:03.397Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a5/8f/0c4152199af64069de1d2ff8d45f7b5833190216535a20136ce31265e72d/types_psutil-7.2.2.20261206.tar.gz", hash = "sha256:a65f97235ac33751c85cee0c5679f6aa4e70fb874b2913f6ded27e44a8b0c6b7", size = 27694, upload-time = "2026-12-06T09:35:58.279Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/78/da/cc4e00f377450ebc69075f10eea90dce14a534e789426367347e1a1a64b2/types_psutil-7.2.2.20261122-py3-none-any.whl", hash = "sha256:ee60d47cddb6ecace68aeb5326bce47fef706a00f728df7ec27dae31d4ed8472", size = 33505, upload-time = "2026-11-22T09:00:02.507Z" },
+    { url = "https://files.pythonhosted.org/packages/f9/cd/e16fe171243bc3b1a6dbbeb9feb1ad841ce56a8ed07cf6fb28d0a0e57ca2/types_psutil-7.2.2.20261206-py3-none-any.whl", hash = "sha256:fbcc8aae1e196d4c46d6f71d65af7a43b457be92fe51fb5360d72794c648c4e5", size = 33478, upload-time = "2026-12-06T09:35:57.358Z" },
 ]
 
 [[package]]
