@@ -1,14 +1,16 @@
-from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import StreamingResponse
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, HTTPException, Path, status
 from sqlalchemy.orm import Session
 
 from dependencies import get_db_session, get_validated_task
+from repositories.onboarding_analysis_repository import OnboardingAnalysisRepository
 from routers.route_handler import GenaiEngineRoute
 from routers.v2 import multi_validator
 from schemas.enums import PermissionLevelsEnum
 from schemas.internal_schemas import Task, User
-from schemas.onboarding_schemas import OnboardingAnalysisRequest
-from services.onboarding.analysis_service import OnboardingAnalysisService
+from schemas.onboarding_schemas import OnboardingAnalysisRequest, OnboardingAnalysisRun
+from services.onboarding.analysis_executor import OnboardingAnalysisExecutor
 from utils.users import enforce_org_scope, permission_checker
 
 onboarding_routes = APIRouter(
@@ -16,55 +18,63 @@ onboarding_routes = APIRouter(
     route_class=GenaiEngineRoute,
 )
 
-# A proxy that buffers the stream would hold the progress lines and heartbeats back
-# until it ends, and the job would go quiet.
-STREAM_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
-
 
 @onboarding_routes.post(
-    "/tasks/{task_id}/onboarding/analysis",
-    summary="Stream an onboarding analysis of the task's traces",
-    description="Reads the task's recent traces and runs the onboarding analysis "
-    "prompts of the Arthur system task on the default model, recording the run as one "
-    "trace in the system task. Streams server-sent events: `progress` lines and "
-    "`heartbeat` lines while it runs, then one `result` (an onboarding analysis "
-    "result) or one `error` naming only the exception's type.",
-    responses={
-        200: {
-            "description": "A stream of server-sent events.",
-            "content": {
-                "text/event-stream": {
-                    "schema": {
-                        "type": "string",
-                        "example": (
-                            "event: progress\n"
-                            'data: {"line": "Working out what your agent does.", '
-                            '"level": "info"}\n\n'
-                            "event: heartbeat\n"
-                            'data: {"line": "Working out what your agent does. '
-                            '(still working, 0:08)"}\n\n'
-                            "event: result\n"
-                            'data: {"outcome": "completed", "report": {}}\n\n'
-                        ),
-                    },
-                },
-            },
-        },
-    },
+    "/tasks/{task_id}/onboarding/analyses",
+    summary="Start an onboarding analysis of the task's traces",
+    description="Stores a new onboarding analysis of the task and starts it in the "
+    "background, then returns it at once, queued. The analysis reads the task's recent "
+    "traces and runs the onboarding analysis prompts of the Arthur system task on the "
+    "default model, recording the run as one trace in the system task. Read it by its "
+    "ID for its state, every progress line it has said and, once completed, its result.",
+    response_model=OnboardingAnalysisRun,
+    status_code=status.HTTP_200_OK,
     tags=["Onboarding"],
 )
 @permission_checker(permissions=PermissionLevelsEnum.TASK_WRITE.value)
 @enforce_org_scope()
-async def stream_onboarding_analysis(
+def start_onboarding_analysis(
     body: OnboardingAnalysisRequest,
     db_session: Session = Depends(get_db_session),
     current_user: User | None = Depends(multi_validator.validate_api_multi_auth),
     task: Task = Depends(get_validated_task),
-) -> StreamingResponse:
+) -> OnboardingAnalysisRun:
     if not current_user:
         raise HTTPException(status_code=401, detail="Unauthorized")
-    return StreamingResponse(
-        OnboardingAnalysisService(db_session, task).stream(body),
-        media_type="text/event-stream",
-        headers=STREAM_HEADERS,
+    analysis_id = str(uuid4())
+    analysis = OnboardingAnalysisRepository(db_session).create_analysis(
+        task_id=task.id,
+        analysis_id=analysis_id,
+    )
+    # Kick off async execution of the analysis
+    OnboardingAnalysisExecutor(task).execute_analysis_async(analysis_id, body)
+    return analysis
+
+
+@onboarding_routes.get(
+    "/tasks/{task_id}/onboarding/analyses/{analysis_id}",
+    summary="Get an onboarding analysis",
+    description="Returns an onboarding analysis of the task: its state (queued, "
+    "running, completed or failed), every progress line it has said in order, its result once "
+    "completed, and only the type of the error when it failed.",
+    response_model=OnboardingAnalysisRun,
+    tags=["Onboarding"],
+)
+@permission_checker(permissions=PermissionLevelsEnum.TASK_READ.value)
+@enforce_org_scope()
+def get_onboarding_analysis(
+    analysis_id: str = Path(
+        ...,
+        description="The ID of the analysis to retrieve",
+        title="Analysis ID",
+    ),
+    db_session: Session = Depends(get_db_session),
+    current_user: User | None = Depends(multi_validator.validate_api_multi_auth),
+    task: Task = Depends(get_validated_task),
+) -> OnboardingAnalysisRun:
+    if not current_user:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    return OnboardingAnalysisRepository(db_session).get_analysis(
+        task_id=task.id,
+        analysis_id=analysis_id,
     )

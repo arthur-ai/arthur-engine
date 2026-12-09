@@ -7,10 +7,6 @@ fake provider client, so each call is recorded as the LLM span a real one would 
 
 import json
 import logging
-import re
-import threading
-import time
-from types import MethodType
 from typing import Any, Generator, Optional
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
@@ -32,18 +28,13 @@ from repositories.system_task_repository import SystemTaskRepository
 from schemas.agentic_prompt_schemas import AgenticPrompt
 from schemas.onboarding_schemas import OnboardingAnalysisRequest, OnboardingOutcome
 from services.internal_agent.internal_tools import InternalToolSet
-from services.onboarding import analysis_service
 from services.onboarding.analysis_explore import EXPLORE_ATTEMPTS, EXPLORE_NAME
 from services.onboarding.analysis_service import (
     ANALYSIS_NAME,
-    CALLER_DISCONNECTED,
-    AnalysisCancelled,
     OnboardingAnalysis,
     OnboardingAnalysisService,
-    Progress,
     TaskTraceReader,
 )
-from services.onboarding.result import PLAN_LINE
 from services.trace.internal_trace_service import InternalTraceService
 from services.trace_tools.catalog_tools import catalog_tools
 from tests.clients.base_test_client import override_get_db_session
@@ -110,13 +101,12 @@ class _Analysis:
     def __init__(self, db_session: Session, rows: list[dict[str, Any]]) -> None:
         self.db_session = db_session
         self.session_id = f"onboarding_analysis:{uuid4()}"
-        self.cancelled = threading.Event()
         self.logger = logging.Logger("test-onboarding-trace", level=logging.INFO)
         task = MagicMock(id=TASK_ID)
         self.analysis: OnboardingAnalysis = OnboardingAnalysisService(
             db_session,
             task,
-        ).analysis(self.request(), self.logger, self.cancelled)
+        ).analysis(self.request(), self.logger)
         self.analysis.now = lambda: NOW
         fake = FakeEngine(rows)
         engine = self.analysis.engine
@@ -127,17 +117,6 @@ class _Analysis:
 
     def request(self) -> OnboardingAnalysisRequest:
         return OnboardingAnalysisRequest(session_id=self.session_id)
-
-    def cancel_when(self, line_starts: str) -> None:
-        """Stop listening once the analysis says a line starting so."""
-        cancelled = self.cancelled
-
-        class Cancel(logging.Handler):
-            def emit(self, record: logging.LogRecord) -> None:
-                if record.getMessage().startswith(line_starts):
-                    cancelled.set()
-
-        self.logger.addHandler(Cancel())
 
     def run(self) -> Any:
         with (
@@ -331,23 +310,6 @@ def test_a_failure_ends_the_root_with_its_type_and_still_writes_the_trace(
     assert _attributes(root)["output"]["value"]["outcome"] == "failed"
 
 
-def test_a_caller_that_stops_listening_after_the_read_stops_the_analysis(
-    analysis: _Analysis,
-) -> None:
-    analysis.cancel_when(READ_LINE_START)
-    flushes = MagicMock(wraps=analysis.analysis.tracer.flush)  # type: ignore[union-attr]
-    analysis.analysis.tracer.flush = flushes  # type: ignore[union-attr, method-assign]
-
-    with pytest.raises(AnalysisCancelled):
-        analysis.run()
-
-    analysis.client.completion.assert_not_called()  # type: ignore[attr-defined]
-    flushes.assert_called_once()
-    [root] = analysis.spans()
-    assert root.status_code == "Error"
-    assert CALLER_DISCONNECTED in json.dumps(root.raw_data)
-
-
 def test_the_reader_reads_only_the_task_it_was_started_for(
     db_session: Session,
 ) -> None:
@@ -403,108 +365,3 @@ def test_a_trace_reader_answers_with_the_trace_routes_json(
     assert listed["traces"][0]["trace_id"] == trace_id
     assert [s["span_name"] for s in spans["spans"]] == ["support_agent"]
     assert [s["span_name"] for s in whole["root_spans"]] == ["support_agent"]
-
-
-def _streamed_by(analysis: _Analysis) -> OnboardingAnalysisService:
-    """A service whose stream runs `analysis`, told the stream's logger and signal."""
-
-    def prepared(
-        _: OnboardingAnalysisService,
-        request: OnboardingAnalysisRequest,
-        logger: logging.Logger,
-        cancelled: threading.Event,
-    ) -> OnboardingAnalysis:
-        for handler in analysis.logger.handlers:
-            logger.addHandler(handler)
-        analysis.analysis.logger = logger
-        analysis.analysis.cancelled = cancelled
-        analysis.cancelled = cancelled
-        return analysis.analysis
-
-    service = OnboardingAnalysisService(analysis.db_session, MagicMock(id=TASK_ID))
-    service.analysis = MethodType(prepared, service)  # type: ignore[method-assign]
-    return service
-
-
-def _events(chunks: list[str]) -> list[tuple[str, dict[str, Any]]]:
-    events = []
-    for chunk in chunks:
-        kind, data = chunk.strip().split("\n")
-        events.append((kind.removeprefix("event: "), json.loads(data[len("data: ") :])))
-    return events
-
-
-@pytest.mark.asyncio
-async def test_the_stream_says_each_line_beats_while_a_read_is_slow_then_the_result(
-    analysis: _Analysis,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    serve = analysis.analysis.engine.get
-
-    def slow(path: str, params: Any) -> Any:
-        time.sleep(0.06)
-        return serve(path, params)
-
-    analysis.analysis.engine.get = slow  # type: ignore[method-assign]
-    real_progress = Progress
-    monkeypatch.setattr(
-        analysis_service,
-        "Progress",
-        lambda logger: real_progress(logger, every=0.02),
-    )
-    service = _streamed_by(analysis)
-
-    with (
-        patch(GET_CLIENT, return_value=analysis.client),
-        patch.object(
-            AgenticPromptRepository,
-            "_with_resolved_model",
-            _on_default_model,
-        ),
-    ):
-        events = _events([c async for c in service.stream(analysis.request())])
-
-    kinds = [kind for kind, _ in events]
-    assert kinds[0] == "progress" and events[0][1] == {
-        "line": PLAN_LINE,
-        "level": "info",
-    }
-    assert kinds[-1] == "result"
-    assert events[-1][1]["outcome"] == "completed"
-    assert "heartbeat" in kinds
-    said = [data["line"] for kind, data in events if kind == "progress"]
-    for kind, data in events:
-        if kind == "heartbeat":
-            line, _, mark = data["line"].rpartition(" (still working, ")
-            assert line in said and re.fullmatch(r"\d+:\d\d\)", mark), data
-    assert said[-1] == "Done."
-
-
-@pytest.mark.asyncio
-async def test_a_caller_that_goes_stops_the_streamed_analysis_before_any_model_call(
-    analysis: _Analysis,
-) -> None:
-    serve = analysis.analysis.engine.get
-    service = _streamed_by(analysis)
-
-    def held(path: str, params: Any) -> Any:
-        # The read waits until the caller has gone.
-        assert analysis.cancelled.wait(5)
-        return serve(path, params)
-
-    analysis.analysis.engine.get = held  # type: ignore[method-assign]
-    flushes = MagicMock(wraps=analysis.analysis.tracer.flush)  # type: ignore[union-attr]
-    analysis.analysis.tracer.flush = flushes  # type: ignore[union-attr, method-assign]
-
-    with patch(GET_CLIENT, return_value=analysis.client):
-        stream = service.stream(analysis.request())
-        [(kind, data)] = _events([await anext(stream)])
-        # The caller goes: the stream is closed, and returns once the analysis has.
-        await stream.aclose()
-
-    assert (kind, data["line"]) == ("progress", PLAN_LINE)
-    analysis.client.completion.assert_not_called()  # type: ignore[attr-defined]
-    flushes.assert_called_once()
-    root = _root(analysis.spans())
-    assert root.status_code == "Error"
-    assert CALLER_DISCONNECTED in json.dumps(root.raw_data)

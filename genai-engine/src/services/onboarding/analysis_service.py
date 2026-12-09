@@ -23,12 +23,11 @@ A run is recorded as one trace in the Arthur system task, as the chatbot records
 an AGENT root span for the whole analysis, with an LLM span per model call and a TOOL
 span per tool call under it, written once when the analysis ends.
 
-`OnboardingAnalysisService.stream` runs it in a worker thread and streams its progress
-lines, its heartbeats and its result as server-sent events. The ML engine's job relays
-them to the Platform: the lines are what the wizard shows.
+`OnboardingAnalysisExecutor` (`analysis_executor`) runs it in the background on a
+database session of its own, and stores every progress line and its result on the
+analysis's row, which the caller reads: the lines are what the wizard shows.
 """
 
-import asyncio
 import copy
 import json
 import logging
@@ -38,9 +37,8 @@ import threading
 import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
-from typing import Any, AsyncIterator, Callable, Iterator, Mapping, Optional, Protocol
+from typing import Any, Callable, Iterator, Mapping, Optional, Protocol
 
-import anyio
 import litellm
 from arthur_common.models.common_schemas import (
     PaginationParameters,
@@ -76,13 +74,9 @@ from schemas.internal_schemas import Task
 from schemas.onboarding_schemas import (
     AnalysisWindow,
     Finding,
-    OnboardingAnalysisEventType,
     OnboardingAnalysisRequest,
     OnboardingAnalysisResult,
-    OnboardingErrorEvent,
-    OnboardingHeartbeatEvent,
     OnboardingOutcome,
-    OnboardingProgressEvent,
     OnboardingReport,
     SampleSummary,
     SkippedInsight,
@@ -156,23 +150,15 @@ from services.trace.internal_trace_service import (
 )
 from services.trace_tools.catalog_tools import trace_and_catalog_tool_set
 from utils.constants import ARTHUR_SYSTEM_TASK_ID, SYSTEM_ORG_ID
-from utils.sse_events import format_sse
 
 # The saved prompt whose model and settings the tool loop runs on.
 RECOMMENDATION_PROMPT = "onboarding_recommendation"
 # The name of the analysis's root span and agent in the system task.
 ANALYSIS_NAME = "onboarding_analysis"
-# The root span's status message when the caller stopped listening.
-CALLER_DISCONNECTED = "caller disconnected"
 
 # What the engine logs about a run, apart from the lines the job is told.
 engine_logger = logging.getLogger(__name__)
 
-# The wizard shows the newest line the job logged, and the Platform times out an
-# analysis whose job goes quiet, so the analysis says something at least this often
-# while it works: a line per page read, before and after each step, and a heartbeat
-# while one call or page runs long.
-HEARTBEAT_SECONDS = 8.0
 # The tool loop's first message when the traces show no check step and the task has
 # no rule on.
 NONE_IN_PLACE = (
@@ -194,37 +180,22 @@ _MODEL_CALLS = threading.BoundedSemaphore(
 _RETRYABLE_CLIENT_ERRORS = {408, 413, 429}
 
 
-def heartbeat_line(line: str, seconds: float) -> str:
-    """`line` again, marked as the job still on it after `seconds`: never the same text
-    twice, and the wizard strips the mark to keep showing the line it has."""
-    minutes, secs = divmod(int(seconds), 60)
-    return f"{line} (still working, {minutes}:{secs:02d})"
-
-
 class Progress:
-    """The job's progress lines, and the heartbeat that keeps a long wait from going
-    silent. A line equal to the last one said is not said again, and a heartbeat repeats
-    the last line with how long the job has been on it, so no line logged is the same as
-    the one before it. Lines from any thread go through `logger`, at info; a heartbeat
-    is marked `heartbeat` on its record."""
+    """The job's progress lines. A line equal to the last one said is not said again.
+    Lines from any thread go through `logger`, at info."""
 
     def __init__(
         self,
         logger: logging.Logger,
-        every: float = HEARTBEAT_SECONDS,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.logger = logger
-        self.every = every
         self.clock = clock
-        self.last = clock()
         # (seconds since the analysis started, line): for the measurement report.
         self.lines: list[tuple[float, str]] = []
-        self._started = self.last
-        # The last line said and when: what a heartbeat repeats.
+        self._started = clock()
+        # The last line said.
         self._said: str | None = None
-        self._said_at = self.last
-        self._beat_line: str | None = None
         self._lock = threading.Lock()
 
     def say(self, line: str) -> None:
@@ -233,42 +204,10 @@ class Progress:
             # the same words: the line is already showing.
             if line == self._said:
                 return
-            self.last = self._said_at = self.clock()
             self._said = line
-            self.lines.append((round(self.last - self._started, 1), line))
-            # Logged under the lock, as the heartbeat is: the log, whose last line the
-            # wizard shows, keeps the order the lines were said in.
+            self.lines.append((round(self.clock() - self._started, 1), line))
+            # Logged under the lock: the lines are stored in the order they were said.
             self.logger.info(line)
-
-    def _beat(self) -> None:
-        with self._lock:
-            if self._said is None or self.clock() - self.last < self.every:
-                return
-            line = heartbeat_line(self._said, self.clock() - self._said_at)
-            # Under a second after the last heartbeat it reads the same: nothing new.
-            if line == self._beat_line:
-                return
-            self.last = self.clock()
-            self._beat_line = line
-            self.logger.info(line, extra={"heartbeat": True})
-
-    @contextmanager
-    def waiting(self) -> Iterator[None]:
-        """While the block runs, logs a heartbeat each time `every` seconds pass
-        without a line."""
-        stop = threading.Event()
-
-        def beat() -> None:
-            while not stop.wait(min(1.0, self.every)):
-                self._beat()
-
-        thread = threading.Thread(target=beat, daemon=True)
-        thread.start()
-        try:
-            yield
-        finally:
-            stop.set()
-            thread.join()
 
 
 class PromptCompletion(BaseModel):
@@ -302,13 +241,6 @@ class CallFailed(Exception):
     was not what the prompt asks for."""
 
 
-class AnalysisCancelled(BaseException):
-    """The caller stopped listening: the analysis stops at the next step or call.
-
-    A BaseException, like asyncio's CancelledError, so that the steps that go on past a
-    failed call (the follow-up's `except Exception`) do not go on past this."""
-
-
 class AnalysisEngine(Protocol):
     """What the analysis reads and runs: the agent task's traces through the addresses
     `read` takes and as a trace source for the tools, the default model, the task's
@@ -340,13 +272,10 @@ class Calls:
     def __init__(
         self,
         engine: AnalysisEngine,
-        check: Callable[[], None] = lambda: None,
         attempts: int = REQUIRED_ATTEMPTS,
         sleep: Optional[Callable[[float], None]] = None,
     ) -> None:
         self.engine = engine
-        # Raises AnalysisCancelled when the caller is gone: no call is started then.
-        self.check = check
         self.attempts = attempts
         # Waits out a retry's backoff; time.sleep, looked up when needed, by default.
         self.sleep = sleep
@@ -376,7 +305,6 @@ class Calls:
         """Run one model call of the tool loop named `prompt`; with `answer_only`, one
         that may call none of `tools`."""
         for attempt in range(self.attempts):
-            self.check()
             try:
                 with _MODEL_CALLS:
                     completion = self.engine.run_tools(
@@ -419,7 +347,6 @@ class OnboardingAnalysis:
         logger: logging.Logger,
         tracer: Optional[InternalTraceService] = None,
         now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
-        cancelled: Optional[threading.Event] = None,
     ) -> None:
         self.engine = engine
         self.task_id = task_id
@@ -428,13 +355,8 @@ class OnboardingAnalysis:
         self.logger = logger
         self.tracer = tracer
         self.now = now
-        self.cancelled = cancelled or threading.Event()
         self._calls: Optional[Calls] = None
         self._root: Optional[TraceSpanBuilder] = None
-
-    def _check(self) -> None:
-        if self.cancelled.is_set():
-            raise AnalysisCancelled()
 
     def run(self, request: OnboardingAnalysisRequest) -> OnboardingAnalysisResult:
         """Run the analysis, recorded as one trace written once it ends, however it
@@ -454,14 +376,7 @@ class OnboardingAnalysis:
             return result
         except BaseException as e:
             if tracer is not None and self._root is not None:
-                tracer.end_span_with_error(
-                    self._root,
-                    (
-                        CALLER_DISCONNECTED
-                        if isinstance(e, AnalysisCancelled)
-                        else type(e).__name__
-                    ),
-                )
+                tracer.end_span_with_error(self._root, type(e).__name__)
             raise
         finally:
             if tracer is not None and self._root is not None:
@@ -494,9 +409,7 @@ class OnboardingAnalysis:
 
     @contextmanager
     def _step(self, name: str) -> Iterator[dict[str, Any]]:
-        """One step, with the counts the caller adds. The caller being gone stops the
-        analysis here."""
-        self._check()
+        """One step, with the counts the caller adds."""
         counts: dict[str, Any] = {}
         if self.tracer is not None and self._root is not None:
             # The tool loop's run is one agent turn: its model calls and tool calls
@@ -513,7 +426,7 @@ class OnboardingAnalysis:
         self._steps = {}
         progress = self._progress = Progress(self.logger)
         progress.say(PLAN_LINE)
-        with progress.waiting(), self._step("read") as step:
+        with self._step("read") as step:
             read = ThreeStepRead.of(
                 self.engine.get,
                 self.task_id,
@@ -606,7 +519,7 @@ class OnboardingAnalysis:
             self.logger.info(NEEDS_MODEL_REASON)
             return [], needs_model, declared
 
-        calls = self._calls = Calls(client, self._check, attempts=EXPLORE_ATTEMPTS)
+        calls = self._calls = Calls(client, attempts=EXPLORE_ATTEMPTS)
         progress = getattr(self, "_progress", None) or Progress(self.logger)
         policies = list(request.policies)[:MAX_POLICIES_OFFERED]
         aliases = [p.alias for p in policies]
@@ -776,7 +689,6 @@ class OnboardingAnalysis:
 
         # No step of its own: the model calls and the tool calls sit directly under
         # the run's AGENT span, as a chatbot turn's and a coding agent's do.
-        self._check()
         self.engine.parent = self._root
         loop = InternalAgentLoop(
             tools=tools,
@@ -796,27 +708,26 @@ class OnboardingAnalysis:
             # The trace source opens a database session per read (`trace_source`).
             parallel_tools=EXPLORE_PARALLEL_TOOLS,
         )
-        with progress.waiting():
-            before = calls.counts()
-            outcome = loop.run(messages, variables)
-            step.update(_spent(before, calls.counts()))
-            step["tool_rounds"] = outcome.tool_rounds
-            step["tool_calls"] = outcome.tool_calls
-            step["traces_opened"] = len(tools.read_trace_ids)
-            step["sent_back"] = outcome.sent_back
-            step["ended_on_failed_call"] = outcome.ended_on_failure
-            step["partial"] = outcome.partial
-            step["ended_by"] = outcome.ended_by.value if outcome.ended_by else None
-            step["repeated_calls"] = outcome.repeated_calls
-            step["cleared_results"] = outcome.cleared_results
-            if outcome.answer is None:
-                raise CallFailed(
-                    f"{EXPLORE_NAME} gave no answer in {outcome.model_calls} model calls",
-                )
-            understanding, parsed = outcome.answer
-            step["sure"] = understanding["sure"]
-            checked = three_step_checked(*parsed)
-            step["missing"] = len(checked.missing)
+        before = calls.counts()
+        outcome = loop.run(messages, variables)
+        step.update(_spent(before, calls.counts()))
+        step["tool_rounds"] = outcome.tool_rounds
+        step["tool_calls"] = outcome.tool_calls
+        step["traces_opened"] = len(tools.read_trace_ids)
+        step["sent_back"] = outcome.sent_back
+        step["ended_on_failed_call"] = outcome.ended_on_failure
+        step["partial"] = outcome.partial
+        step["ended_by"] = outcome.ended_by.value if outcome.ended_by else None
+        step["repeated_calls"] = outcome.repeated_calls
+        step["cleared_results"] = outcome.cleared_results
+        if outcome.answer is None:
+            raise CallFailed(
+                f"{EXPLORE_NAME} gave no answer in {outcome.model_calls} model calls",
+            )
+        understanding, parsed = outcome.answer
+        step["sure"] = understanding["sure"]
+        checked = three_step_checked(*parsed)
+        step["missing"] = len(checked.missing)
         whole = list(tools.read_traces.values())
         read.add_model_calls(whole)
         read.add_read_lookups(whole)
@@ -1186,42 +1097,9 @@ def _as_route_answers(error: Exception) -> Exception:
     return error
 
 
-class _EventHandler(logging.Handler):
-    """Turns what the analysis tells the job into the stream's events."""
-
-    def __init__(self, emit: Callable[[OnboardingAnalysisEventType, BaseModel], None]):
-        super().__init__(level=logging.INFO)
-        self.emit_event = emit
-
-    def emit(self, record: logging.LogRecord) -> None:
-        line = record.getMessage()
-        if getattr(record, "heartbeat", False):
-            self.emit_event(
-                OnboardingAnalysisEventType.HEARTBEAT,
-                OnboardingHeartbeatEvent(line=line),
-            )
-            return
-        self.emit_event(
-            OnboardingAnalysisEventType.PROGRESS,
-            OnboardingProgressEvent(
-                line=line,
-                level="warning" if record.levelno >= logging.WARNING else "info",
-            ),
-        )
-
-
-def job_logger(
-    emit: Callable[[OnboardingAnalysisEventType, BaseModel], None],
-) -> logging.Logger:
-    """A logger of its own for one run, whose lines become the stream's events."""
-    logger = logging.Logger(ANALYSIS_NAME, level=logging.INFO)
-    logger.propagate = False
-    logger.addHandler(_EventHandler(emit))
-    return logger
-
-
 class OnboardingAnalysisService:
-    """Runs the analysis of `task` for one request and streams it."""
+    """Builds the analysis of `task` for one request, on `db_session`, which the
+    analysis uses until it ends: the session of the thread that runs it."""
 
     def __init__(self, db_session: Session, task: Task) -> None:
         self.db_session = db_session
@@ -1231,7 +1109,6 @@ class OnboardingAnalysisService:
         self,
         request: OnboardingAnalysisRequest,
         logger: logging.Logger,
-        cancelled: Optional[threading.Event] = None,
     ) -> OnboardingAnalysis:
         tracer = InternalTraceService(
             self.db_session,
@@ -1248,50 +1125,4 @@ class OnboardingAnalysisService:
             self.task.id,
             logger,
             tracer=tracer,
-            cancelled=cancelled,
         )
-
-    async def stream(self, request: OnboardingAnalysisRequest) -> AsyncIterator[str]:
-        """The analysis as server-sent events: `progress` and `heartbeat` lines as they
-        come, then one `result`, or one `error` naming only the exception's type.
-
-        It runs in a worker thread, since its reads and model calls block. When the
-        caller stops listening, the analysis stops at its next step or call, records
-        its trace as ended by the caller, and the stream ends once it has."""
-        loop = asyncio.get_running_loop()
-        events: asyncio.Queue[tuple[OnboardingAnalysisEventType, BaseModel] | None] = (
-            asyncio.Queue()
-        )
-
-        def emit(kind: OnboardingAnalysisEventType, payload: BaseModel) -> None:
-            loop.call_soon_threadsafe(events.put_nowait, (kind, payload))
-
-        cancelled = threading.Event()
-        analysis = self.analysis(request, job_logger(emit), cancelled)
-
-        def work() -> None:
-            try:
-                emit(OnboardingAnalysisEventType.RESULT, analysis.run(request))
-            except AnalysisCancelled:
-                engine_logger.info("Onboarding analysis stopped: caller disconnected")
-            except Exception as e:
-                engine_logger.exception("Onboarding analysis failed")
-                emit(
-                    OnboardingAnalysisEventType.ERROR,
-                    OnboardingErrorEvent(message=type(e).__name__),
-                )
-            finally:
-                loop.call_soon_threadsafe(events.put_nowait, None)
-
-        worker = threading.Thread(target=work, name=ANALYSIS_NAME, daemon=True)
-        worker.start()
-        try:
-            while (event := await events.get()) is not None:
-                kind, payload = event
-                yield format_sse(kind, payload.model_dump_json())
-        finally:
-            cancelled.set()
-            # The analysis uses the request's database session until it ends, so the
-            # request waits for it, even when its caller has gone.
-            with anyio.CancelScope(shield=True):
-                await anyio.to_thread.run_sync(worker.join)

@@ -1,19 +1,35 @@
-import json
+import logging
 import random
+from typing import Any
+from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
 
 from db_models.telemetry_models import DatabaseSpan, DatabaseTraceMetadata
+from schemas.onboarding_schemas import OnboardingAnalysisRequest
+from services.onboarding.analysis_executor import OnboardingAnalysisExecutor
+from services.onboarding.analysis_service import OnboardingAnalysisService
 from services.onboarding.result import PLAN_LINE
 from tests.clients.base_test_client import (
     GenaiEngineTestClientBase,
     override_get_db_session,
 )
+from tests.unit.routes.conftest import setup_db_session_context_mock
+
+EXECUTE_ASYNC = (
+    "services.onboarding.analysis_executor.OnboardingAnalysisExecutor"
+    ".execute_analysis_async"
+)
+SESSION_CONTEXT = "services.onboarding.analysis_executor.db_session_context"
 
 
-def _analysis_path(task_id: str) -> str:
-    return f"/api/v1/tasks/{task_id}/onboarding/analysis"
+def _analyses_path(task_id: str) -> str:
+    return f"/api/v1/tasks/{task_id}/onboarding/analyses"
+
+
+def _analysis_path(task_id: str, analysis_id: str) -> str:
+    return f"{_analyses_path(task_id)}/{analysis_id}"
 
 
 def _delete_trace(session_id: str) -> None:
@@ -36,39 +52,111 @@ def _delete_trace(session_id: str) -> None:
         db_session.close()
 
 
-@pytest.mark.unit_tests
-def test_an_analysis_of_a_task_with_no_traces_streams_its_lines_then_its_result(
-    client: GenaiEngineTestClientBase,
+def _run_now(
+    self: OnboardingAnalysisExecutor,
+    analysis_id: str,
+    request: OnboardingAnalysisRequest,
 ) -> None:
+    # Run the analysis synchronously so there's no background thread race
+    self._execute_analysis(analysis_id, request)
+
+
+def _create_task(client: GenaiEngineTestClientBase) -> Any:
     status_code, task = client.create_task(
         f"onboarding_task_{random.random()}",
         is_agentic=True,
     )
     assert status_code == 200
+    return task
+
+
+@pytest.mark.unit_tests
+@patch(SESSION_CONTEXT)
+@patch(EXECUTE_ASYNC, autospec=True)
+def test_an_analysis_is_queued_then_running_with_its_lines_then_completed(
+    mock_execute_async: MagicMock,
+    mock_db_session_context: MagicMock,
+    client: GenaiEngineTestClientBase,
+) -> None:
+    setup_db_session_context_mock(mock_db_session_context)
+    task = _create_task(client)
     session_id = f"onboarding_analysis:{uuid4()}"
     try:
         response = client.base_client.post(
-            _analysis_path(task.id),
+            _analyses_path(task.id),
             json={"session_id": session_id},
             headers=client.authorized_user_api_key_headers,
         )
 
         assert response.status_code == 200
-        assert "text/event-stream" in response.headers["content-type"]
-        assert response.headers["cache-control"] == "no-cache"
-        assert response.headers["x-accel-buffering"] == "no"
-        events = [
-            (
-                chunk.split("\n")[0].removeprefix("event: "),
-                json.loads(chunk.split("\n")[1].removeprefix("data: ")),
-            )
-            for chunk in response.text.strip().split("\n\n")
+        started = response.json()
+        assert started["task_id"] == task.id
+        assert started["status"] == "queued"
+        assert started["result"] is None
+        assert started["error_type"] is None
+        analysis_id = started["id"]
+        [(executor, called_id, request)] = [
+            c.args for c in mock_execute_async.call_args_list
         ]
-        assert [kind for kind, _ in events] == ["progress", "progress", "result"]
-        assert events[0][1] == {"line": PLAN_LINE, "level": "info"}
-        assert events[1][1]["line"] == "Found no traces from the last 365 days."
-        result = events[2][1]
+        assert called_id == analysis_id
+        assert request.session_id == session_id
+
+        response = client.base_client.get(
+            _analysis_path(task.id, analysis_id),
+            headers=client.authorized_user_api_key_headers,
+        )
+        assert response.status_code == 200
+        assert response.json()["status"] == "queued"
+
+        # Read the analysis through the route as it says its first line.
+        seen: list[dict[str, Any]] = []
+        real_analysis = OnboardingAnalysisService.analysis
+
+        def observed(
+            service: OnboardingAnalysisService,
+            request: OnboardingAnalysisRequest,
+            logger: logging.Logger,
+        ) -> Any:
+            class Read(logging.Handler):
+                def emit(self, record: logging.LogRecord) -> None:
+                    if not seen:
+                        seen.append(
+                            client.base_client.get(
+                                _analysis_path(task.id, analysis_id),
+                                headers=client.authorized_user_api_key_headers,
+                            ).json(),
+                        )
+
+            # After the handler that stores the line.
+            logger.addHandler(Read())
+            return real_analysis(service, request, logger)
+
+        with patch.object(OnboardingAnalysisService, "analysis", observed):
+            executor._execute_analysis(analysis_id, request)
+
+        [running] = seen
+        assert running["status"] == "running"
+        assert running["progress"] == [{"line": PLAN_LINE, "level": "info"}]
+        assert running["result"] is None
+        assert running["finished_at"] is None
+
+        response = client.base_client.get(
+            _analysis_path(task.id, analysis_id),
+            headers=client.authorized_user_api_key_headers,
+        )
+        assert response.status_code == 200
+        completed = response.json()
+        assert completed["status"] == "completed"
+        assert completed["progress"][0] == {"line": PLAN_LINE, "level": "info"}
+        assert completed["progress"][-1] == {
+            "line": "Found no traces from the last 365 days.",
+            "level": "info",
+        }
+        assert completed["error_type"] is None
+        assert completed["finished_at"] is not None
+        result = completed["result"]
         assert result["outcome"] == "insufficient_traces"
+        assert result["error"] is None
         assert result["report"]["totals"]["traces"] == 0
     finally:
         _delete_trace(session_id)
@@ -76,17 +164,61 @@ def test_an_analysis_of_a_task_with_no_traces_streams_its_lines_then_its_result(
 
 
 @pytest.mark.unit_tests
-def test_an_analysis_accepts_a_request_with_fields_it_no_longer_reads(
+@patch(SESSION_CONTEXT)
+@patch(EXECUTE_ASYNC, autospec=True)
+def test_a_failed_analysis_names_only_the_type_of_its_error(
+    mock_execute_async: MagicMock,
+    mock_db_session_context: MagicMock,
     client: GenaiEngineTestClientBase,
 ) -> None:
-    _, task = client.create_task(
-        f"onboarding_task_{random.random()}",
-        is_agentic=True,
-    )
+    setup_db_session_context_mock(mock_db_session_context)
+    mock_execute_async.side_effect = _run_now
+    task = _create_task(client)
+    session_id = f"onboarding_analysis:{uuid4()}"
+    try:
+        with patch(
+            "services.onboarding.analysis_service.ThreeStepRead.of",
+            side_effect=RuntimeError("customer text from a trace"),
+        ):
+            response = client.base_client.post(
+                _analyses_path(task.id),
+                json={"session_id": session_id},
+                headers=client.authorized_user_api_key_headers,
+            )
+        assert response.status_code == 200
+
+        response = client.base_client.get(
+            _analysis_path(task.id, response.json()["id"]),
+            headers=client.authorized_user_api_key_headers,
+        )
+
+        assert response.status_code == 200
+        failed = response.json()
+        assert failed["status"] == "failed"
+        assert failed["error_type"] == "RuntimeError"
+        assert failed["result"] is None
+        assert failed["finished_at"] is not None
+        assert "customer text" not in response.text
+    finally:
+        _delete_trace(session_id)
+        client.delete_task(task.id)
+
+
+@pytest.mark.unit_tests
+@patch(SESSION_CONTEXT)
+@patch(EXECUTE_ASYNC, autospec=True)
+def test_an_analysis_accepts_a_request_with_fields_it_no_longer_reads(
+    mock_execute_async: MagicMock,
+    mock_db_session_context: MagicMock,
+    client: GenaiEngineTestClientBase,
+) -> None:
+    setup_db_session_context_mock(mock_db_session_context)
+    mock_execute_async.side_effect = _run_now
+    task = _create_task(client)
     session_id = f"onboarding_analysis:{uuid4()}"
     try:
         response = client.base_client.post(
-            _analysis_path(task.id),
+            _analyses_path(task.id),
             json={
                 "session_id": session_id,
                 "min_traces": 10,
@@ -97,20 +229,79 @@ def test_an_analysis_accepts_a_request_with_fields_it_no_longer_reads(
             },
             headers=client.authorized_user_api_key_headers,
         )
+        assert response.status_code == 200
+
+        response = client.base_client.get(
+            _analysis_path(task.id, response.json()["id"]),
+            headers=client.authorized_user_api_key_headers,
+        )
 
         assert response.status_code == 200
-        assert "event: result" in response.text
+        assert response.json()["status"] == "completed"
     finally:
         _delete_trace(session_id)
         client.delete_task(task.id)
 
 
 @pytest.mark.unit_tests
+def test_an_analysis_that_does_not_exist_is_not_found(
+    client: GenaiEngineTestClientBase,
+) -> None:
+    task = _create_task(client)
+    try:
+        response = client.base_client.get(
+            _analysis_path(task.id, str(uuid4())),
+            headers=client.authorized_user_api_key_headers,
+        )
+
+        assert response.status_code == 404
+    finally:
+        client.delete_task(task.id)
+
+
+@pytest.mark.unit_tests
+@patch(EXECUTE_ASYNC, autospec=True)
+def test_an_analysis_of_another_task_is_not_found(
+    mock_execute_async: MagicMock,
+    client: GenaiEngineTestClientBase,
+) -> None:
+    task = _create_task(client)
+    other = _create_task(client)
+    try:
+        response = client.base_client.post(
+            _analyses_path(task.id),
+            json={},
+            headers=client.authorized_user_api_key_headers,
+        )
+        assert response.status_code == 200
+        analysis_id = response.json()["id"]
+
+        response = client.base_client.get(
+            _analysis_path(other.id, analysis_id),
+            headers=client.authorized_user_api_key_headers,
+        )
+        assert response.status_code == 404
+
+        response = client.base_client.get(
+            _analysis_path(task.id, analysis_id),
+            headers=client.authorized_user_api_key_headers,
+        )
+        assert response.status_code == 200
+    finally:
+        client.delete_task(task.id)
+        client.delete_task(other.id)
+
+
+@pytest.mark.unit_tests
 def test_an_analysis_needs_a_caller_who_signed_in(
     client: GenaiEngineTestClientBase,
 ) -> None:
-    response = client.base_client.post(_analysis_path(str(uuid4())), json={})
+    task_id = str(uuid4())
 
+    response = client.base_client.post(_analyses_path(task_id), json={})
+    assert response.status_code == 401
+
+    response = client.base_client.get(_analysis_path(task_id, str(uuid4())))
     assert response.status_code == 401
 
 
@@ -118,12 +309,19 @@ def test_an_analysis_needs_a_caller_who_signed_in(
 def test_an_analysis_of_a_task_that_does_not_exist_is_not_found(
     client: GenaiEngineTestClientBase,
 ) -> None:
+    task_id = str(uuid4())
+
     response = client.base_client.post(
-        _analysis_path(str(uuid4())),
+        _analyses_path(task_id),
         json={},
         headers=client.authorized_user_api_key_headers,
     )
+    assert response.status_code == 404
 
+    response = client.base_client.get(
+        _analysis_path(task_id, str(uuid4())),
+        headers=client.authorized_user_api_key_headers,
+    )
     assert response.status_code == 404
 
 
@@ -131,13 +329,10 @@ def test_an_analysis_of_a_task_that_does_not_exist_is_not_found(
 def test_an_analysis_refuses_a_request_it_does_not_know(
     client: GenaiEngineTestClientBase,
 ) -> None:
-    _, task = client.create_task(
-        f"onboarding_task_{random.random()}",
-        is_agentic=True,
-    )
+    task = _create_task(client)
     try:
         response = client.base_client.post(
-            _analysis_path(task.id),
+            _analyses_path(task.id),
             json={"session_id": "x" * 129},
             headers=client.authorized_user_api_key_headers,
         )

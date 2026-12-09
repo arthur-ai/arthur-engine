@@ -9,7 +9,6 @@ import re
 import subprocess
 import sys
 import threading
-import time
 import uuid
 from datetime import datetime, timedelta
 from typing import Any
@@ -35,7 +34,6 @@ from services.onboarding.analysis_service import (
     Progress,
     PromptCompletion,
     PromptRejected,
-    heartbeat_line,
 )
 from services.onboarding.report import (
     NO_LLM_SPANS,
@@ -776,42 +774,6 @@ def test_nothing_read_leaves_the_read_as_it_was() -> None:
 # --- Progress ----------------------------------------------------------------------------
 
 
-def test_a_long_wait_repeats_the_last_line_marked_a_short_one_says_nothing() -> None:
-    said: list[str] = []
-    # Released once per line, so the test waits for the worker, not for the scheduler.
-    heard = threading.Semaphore(0)
-
-    def hear(line: str) -> None:
-        said.append(line)
-        heard.release()
-
-    job_logger = MagicMock()
-    job_logger.info.side_effect = lambda line, **_: hear(line)
-    now = [0.0]
-    progress = Progress(
-        job_logger,
-        every=0.05,
-        clock=lambda: now[0],
-    )
-    progress.say("Matching Arthur's checks.")
-
-    with progress.waiting():
-        pass
-    assert said == ["Matching Arthur's checks."]
-
-    assert heard.acquire(timeout=5)  # the line said above
-    with progress.waiting():
-        now[0] = 8.0
-        assert heard.acquire(timeout=5)
-        now[0] = 16.0
-        assert heard.acquire(timeout=5)
-    assert said == [
-        "Matching Arthur's checks.",
-        "Matching Arthur's checks. (still working, 0:08)",
-        "Matching Arthur's checks. (still working, 0:16)",
-    ]
-
-
 def test_a_line_equal_to_the_last_one_said_is_not_said_again() -> None:
     said: list[str] = []
     job_logger = MagicMock()
@@ -827,74 +789,6 @@ def test_a_line_equal_to_the_last_one_said_is_not_said_again() -> None:
         progress.say(line)
 
     assert said == ["About a third.", "About halfway.", "About a third."]
-
-
-def test_a_heartbeat_never_lands_after_a_newer_line() -> None:
-    said: list[str] = []
-    now = [0.0]
-    job_logger = MagicMock()
-    progress = Progress(job_logger, clock=lambda: now[0])
-    progress.say("Reading your traces.")
-    now[0] = 8.0
-    newer = threading.Thread(target=progress.say, args=("Matching Arthur's checks.",))
-
-    def info(line: str, **_: Any) -> None:
-        if "still working" in line:
-            # The next stage is said while this heartbeat is on its way to the log.
-            newer.start()
-            newer.join(0.3)
-        said.append(line)
-
-    job_logger.info.side_effect = info
-    progress._beat()
-    newer.join(5)
-
-    # The wizard shows the last line logged: the newer stage, not the old one's beat.
-    assert said == [
-        "Reading your traces. (still working, 0:08)",
-        "Matching Arthur's checks.",
-    ]
-
-
-def test_a_heartbeat_counts_from_when_its_line_was_said() -> None:
-    assert (
-        heartbeat_line("Matching your policies.", 75.9)
-        == "Matching your policies. (still working, 1:15)"
-    )
-
-
-def test_a_slow_read_keeps_the_job_talking_and_never_logs_a_line_twice_in_a_row(
-    monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    rows = [_agent_trace(_days_ago(i / 4)) for i in range(12)]
-    run = _Run(rows)
-    serve = run.engine.get
-
-    def slow(path: str, params: Any) -> Any:
-        time.sleep(0.06)
-        return serve(path, params)
-
-    run.engine.get = slow  # type: ignore[method-assign]
-    real_progress = Progress
-    monkeypatch.setattr(
-        analysis_service,
-        "Progress",
-        lambda logger: real_progress(logger, every=0.02),
-    )
-    caplog.set_level(logging.INFO, logger=logger.name)
-
-    run()
-
-    lines = [r.getMessage() for r in caplog.records if r.name == logger.name]
-    beats = [line for line in lines if "(still working, " in line]
-    assert beats, lines
-    for before, after in zip(lines, lines[1:]):
-        assert before != after, lines
-    # Each heartbeat repeats a line already said, marked.
-    plain = [line for line in lines if line not in beats]
-    for beat in beats:
-        assert beat.rsplit(" (still working, ", 1)[0] in plain, beat
 
 
 def _window_totals(traces: int, sessions: int, end_users: int) -> Any:

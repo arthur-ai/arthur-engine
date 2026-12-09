@@ -1,0 +1,133 @@
+"""Runs a stored onboarding analysis in the background, as the experiment executors run
+an experiment: on a daemon thread with a database session of its own, recording on the
+analysis's row that it is running, every progress line in order, and how it ended.
+"""
+
+import logging
+import threading
+
+from sqlalchemy.orm import Session
+
+from dependencies import db_session_context
+from repositories.onboarding_analysis_repository import OnboardingAnalysisRepository
+from schemas.internal_schemas import Task
+from schemas.onboarding_schemas import OnboardingAnalysisRequest
+from services.onboarding.analysis_service import (
+    ANALYSIS_NAME,
+    OnboardingAnalysisService,
+)
+
+logger = logging.getLogger(__name__)
+
+
+class _ProgressHandler(logging.Handler):
+    """Adds each line the analysis tells its job to the analysis's stored lines, at
+    the level it was told.
+
+    Lines can come from the analysis's worker threads, so each is written on a session
+    of its own, not the run's. A line equal to the one last stored is not added
+    again."""
+
+    def __init__(self, analysis_id: str) -> None:
+        super().__init__(level=logging.INFO)
+        self.analysis_id = analysis_id
+        self._stored: tuple[str, str] | None = None
+
+    def emit(self, record: logging.LogRecord) -> None:
+        # `handle` holds the handler's lock around this: one line is stored at a time.
+        line = record.getMessage()
+        level = "warning" if record.levelno >= logging.WARNING else "info"
+        if (line, level) == self._stored:
+            return
+        try:
+            with db_session_context() as db_session:
+                OnboardingAnalysisRepository(db_session).add_progress(
+                    self.analysis_id,
+                    line,
+                    level,
+                )
+        except Exception:
+            # A line that could not be stored does not stop the analysis.
+            logger.exception(
+                f"Failed to store progress of onboarding analysis {self.analysis_id}",
+            )
+            return
+        self._stored = (line, level)
+
+
+def progress_logger(analysis_id: str) -> logging.Logger:
+    """A logger of its own for one run, whose lines are stored on the analysis."""
+    job_logger = logging.Logger(ANALYSIS_NAME, level=logging.INFO)
+    job_logger.propagate = False
+    job_logger.addHandler(_ProgressHandler(analysis_id))
+    return job_logger
+
+
+class OnboardingAnalysisExecutor:
+    """Handles asynchronous execution of the onboarding analysis of `task`"""
+
+    def __init__(self, task: Task) -> None:
+        self.task = task
+
+    def execute_analysis_async(
+        self,
+        analysis_id: str,
+        request: OnboardingAnalysisRequest,
+    ) -> None:
+        """
+        Start asynchronous execution of an analysis in a background thread.
+
+        This method returns immediately after spawning the background thread.
+
+        Args:
+            analysis_id: ID of the stored analysis to run
+            request: What the analysis was asked
+        """
+        thread = threading.Thread(
+            target=self._execute_analysis,
+            args=(analysis_id, request),
+            name=ANALYSIS_NAME,
+            daemon=True,
+        )
+        thread.start()
+        logger.info(
+            f"Started background execution for onboarding analysis {analysis_id}"
+        )
+
+    def _execute_analysis(
+        self,
+        analysis_id: str,
+        request: OnboardingAnalysisRequest,
+    ) -> None:
+        """Execute an analysis in the background with its own database session."""
+        with db_session_context() as db_session:
+            self._execute_analysis_with_session(db_session, analysis_id, request)
+
+    def _execute_analysis_with_session(
+        self,
+        db_session: Session,
+        analysis_id: str,
+        request: OnboardingAnalysisRequest,
+    ) -> None:
+        """Execute an analysis using the provided database session, which the analysis
+        reads the task's traces and writes its own trace on until it ends."""
+        repo = OnboardingAnalysisRepository(db_session)
+        try:
+            repo.mark_running(analysis_id)
+            analysis = OnboardingAnalysisService(db_session, self.task).analysis(
+                request,
+                progress_logger(analysis_id),
+            )
+            repo.mark_completed(analysis_id, analysis.run(request))
+        except Exception as e:
+            logger.exception(f"Onboarding analysis {analysis_id} failed")
+            try:
+                # A failed flush or commit leaves the session unusable until it is
+                # rolled back; without this the FAILED mark below fails too.
+                db_session.rollback()
+                # The type only: a message can quote the traces read.
+                repo.mark_failed(analysis_id, type(e).__name__)
+            except Exception:
+                logger.exception(
+                    f"Failed to mark onboarding analysis {analysis_id} as failed",
+                )

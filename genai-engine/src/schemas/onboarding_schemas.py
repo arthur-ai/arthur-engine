@@ -1,4 +1,4 @@
-"""The onboarding analysis's request, the result it streams back, and its stream's events.
+"""The onboarding analysis's request, its result, and the stored run that holds both.
 
 The result mirrors the Platform's `PutOnboardingAnalysisResult`, which refuses any field
 it does not declare: the ML engine uploads it there as it is, and an undeclared field is
@@ -244,7 +244,7 @@ class OnboardingReport(_EngineReport):
 
 
 class OnboardingAnalysisResult(_EngineReport):
-    """The one result a run streams back: how it ended, and what it found unless it
+    """The one result a run hands back: how it ended, and what it found unless it
     failed."""
 
     outcome: OnboardingOutcome
@@ -263,32 +263,52 @@ class OnboardingAnalysisResult(_EngineReport):
         return self
 
 
-class OnboardingAnalysisEventType(str, Enum):
-    """The events of an onboarding analysis's stream, in the order they can come:
-    progress lines and heartbeats while it runs, then one result or one error."""
+class OnboardingAnalysisStatus(str, Enum):
+    """Where a stored onboarding analysis is: queued when started, running once its
+    background run has begun, then completed with a result or failed."""
 
-    PROGRESS = "progress"
-    HEARTBEAT = "heartbeat"
-    RESULT = "result"
-    ERROR = "error"
-
-
-class OnboardingProgressEvent(BaseModel):
-    """A line for the job's log, at the level the job logs it."""
-
-    line: str
-    level: Literal["info", "warning"] = "info"
+    QUEUED = "queued"
+    RUNNING = "running"
+    COMPLETED = "completed"
+    FAILED = "failed"
 
 
-class OnboardingHeartbeatEvent(BaseModel):
-    """The last progress line again, marked as the analysis still on it after a while:
-    `<line> (still working, M:SS)`."""
+class OnboardingProgressLine(BaseModel):
+    """One line an onboarding analysis said about what it is doing, at the level a
+    caller should log it."""
 
-    line: str
+    line: str = Field(description="The line, in plain words")
+    level: Literal["info", "warning"] = Field(
+        default="info",
+        description="The level to log the line at",
+    )
 
 
-class OnboardingErrorEvent(BaseModel):
-    """The analysis failed. Names only the exception's type: a message can quote the
-    traces read."""
+class OnboardingAnalysisRun(BaseModel):
+    """A stored onboarding analysis of a task: its state, every line it said in order,
+    and the result once it has completed."""
 
-    message: str
+    id: str = Field(description="ID of the analysis")
+    task_id: str = Field(description="ID of the task analysed")
+    status: OnboardingAnalysisStatus = Field(description="Where the analysis is")
+    progress: list[OnboardingProgressLine] = Field(
+        default_factory=list,
+        description="Every progress line the analysis has said so far, oldest first. "
+        "Lines are only ever added, so a caller that has shown the first N shows the "
+        "rest",
+    )
+    result: OnboardingAnalysisResult | None = Field(
+        default=None,
+        description="The analysis's result, once it has completed",
+    )
+    error_type: str | None = Field(
+        default=None,
+        description="When the analysis failed, the type of the error that ended it, "
+        "and nothing else: a message can quote the traces read",
+    )
+    created_at: datetime = Field(description="When the analysis was started")
+    updated_at: datetime = Field(description="When the analysis last changed")
+    finished_at: datetime | None = Field(
+        default=None,
+        description="When the analysis completed or failed",
+    )

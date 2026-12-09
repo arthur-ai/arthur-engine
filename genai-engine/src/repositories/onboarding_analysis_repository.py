@@ -1,0 +1,148 @@
+import logging
+from datetime import datetime, timedelta
+
+from fastapi import HTTPException
+from sqlalchemy.orm import Session
+
+from db_models.onboarding_models import DatabaseOnboardingAnalysis
+from schemas.onboarding_schemas import (
+    OnboardingAnalysisResult,
+    OnboardingAnalysisRun,
+    OnboardingAnalysisStatus,
+    OnboardingProgressLine,
+)
+
+logger = logging.getLogger(__name__)
+
+# A queued or running analysis that has not changed for this long is read as failed:
+# its background thread is gone, most likely with the process that ran it. A live run
+# writes its row when it starts, at each progress line and when it ends, and the
+# limits of its tool loop end it well within this.
+STALE_AFTER = timedelta(hours=3)
+# The error type of an analysis read as failed that way: no exception was caught.
+ANALYSIS_LOST = "AnalysisLost"
+
+
+class OnboardingAnalysisRepository:
+    def __init__(self, db_session: Session):
+        self.db_session = db_session
+
+    def _get_db_analysis(
+        self,
+        analysis_id: str,
+        task_id: str | None = None,
+    ) -> DatabaseOnboardingAnalysis:
+        """Get database analysis by ID, of the task when one is given, or raise 404"""
+        q = self.db_session.query(DatabaseOnboardingAnalysis).filter(
+            DatabaseOnboardingAnalysis.id == analysis_id,
+        )
+        if task_id is not None:
+            q = q.filter(DatabaseOnboardingAnalysis.task_id == task_id)
+        db_analysis = q.first()
+        if not db_analysis:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Onboarding analysis {analysis_id} not found.",
+            )
+        return db_analysis
+
+    @staticmethod
+    def _db_analysis_to_schema(
+        db_analysis: DatabaseOnboardingAnalysis,
+    ) -> OnboardingAnalysisRun:
+        return OnboardingAnalysisRun(
+            id=db_analysis.id,
+            task_id=db_analysis.task_id,
+            status=OnboardingAnalysisStatus(db_analysis.status),
+            progress=[
+                OnboardingProgressLine.model_validate(said)
+                for said in db_analysis.progress or []
+            ],
+            result=(
+                OnboardingAnalysisResult.model_validate(db_analysis.result)
+                if db_analysis.result is not None
+                else None
+            ),
+            error_type=db_analysis.error_type,
+            created_at=db_analysis.created_at,
+            updated_at=db_analysis.updated_at,
+            finished_at=db_analysis.finished_at,
+        )
+
+    def create_analysis(self, task_id: str, analysis_id: str) -> OnboardingAnalysisRun:
+        """Create a new analysis, queued"""
+        now = datetime.now()
+        db_analysis = DatabaseOnboardingAnalysis(
+            id=analysis_id,
+            task_id=task_id,
+            status=OnboardingAnalysisStatus.QUEUED,
+            progress=[],
+            created_at=now,
+            updated_at=now,
+        )
+        self.db_session.add(db_analysis)
+        self.db_session.commit()
+        self.db_session.refresh(db_analysis)
+        return self._db_analysis_to_schema(db_analysis)
+
+    def get_analysis(self, task_id: str, analysis_id: str) -> OnboardingAnalysisRun:
+        """Get the task's analysis by ID. One left queued or running past
+        `STALE_AFTER` is marked failed first."""
+        db_analysis = self._get_db_analysis(analysis_id, task_id=task_id)
+        if (
+            db_analysis.status
+            in (OnboardingAnalysisStatus.QUEUED, OnboardingAnalysisStatus.RUNNING)
+            and datetime.now() - db_analysis.updated_at > STALE_AFTER
+        ):
+            logger.warning(
+                f"Marking onboarding analysis {analysis_id} as failed: unchanged "
+                f"since {db_analysis.updated_at}.",
+            )
+            self._finish(db_analysis, OnboardingAnalysisStatus.FAILED, ANALYSIS_LOST)
+        return self._db_analysis_to_schema(db_analysis)
+
+    def mark_running(self, analysis_id: str) -> None:
+        db_analysis = self._get_db_analysis(analysis_id)
+        db_analysis.status = OnboardingAnalysisStatus.RUNNING
+        db_analysis.updated_at = datetime.now()
+        self.db_session.commit()
+
+    def add_progress(self, analysis_id: str, line: str, level: str) -> None:
+        """Add `line` after the progress lines the analysis has already said."""
+        db_analysis = self._get_db_analysis(analysis_id)
+        # A new list, not an append: a JSON column is saved only when reassigned.
+        db_analysis.progress = [
+            *(db_analysis.progress or []),
+            {"line": line, "level": level},
+        ]
+        db_analysis.updated_at = datetime.now()
+        self.db_session.commit()
+
+    def mark_completed(
+        self,
+        analysis_id: str,
+        result: OnboardingAnalysisResult,
+    ) -> None:
+        db_analysis = self._get_db_analysis(analysis_id)
+        db_analysis.result = result.model_dump(mode="json")
+        self._finish(db_analysis, OnboardingAnalysisStatus.COMPLETED)
+
+    def mark_failed(self, analysis_id: str, error_type: str) -> None:
+        """Mark the analysis failed, naming only the type of the error that ended
+        it."""
+        db_analysis = self._get_db_analysis(analysis_id)
+        self._finish(db_analysis, OnboardingAnalysisStatus.FAILED, error_type)
+
+    def _finish(
+        self,
+        db_analysis: DatabaseOnboardingAnalysis,
+        status: OnboardingAnalysisStatus,
+        error_type: str | None = None,
+    ) -> None:
+        now = datetime.now()
+        db_analysis.status = status
+        db_analysis.error_type = error_type
+        db_analysis.updated_at = now
+        db_analysis.finished_at = now
+        self.db_session.commit()
+        logger.info(f"Marked onboarding analysis {db_analysis.id} as {status.value}.")

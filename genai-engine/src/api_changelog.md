@@ -3,6 +3,12 @@ The intention of this changelog is to document API changes as they happen to eff
 ---
 
 # 12/09/2026
+- **BREAKING CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analysis  api path removed without deprecation
+- **CHANGE**  a breaking change was detected but the version is still `2.1.1173`
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analyses  endpoint added
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analyses/{analysis_id}  endpoint added
+
+# 12/09/2026
 - **CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analysis  removed the request property `connector_id`
 - **CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analysis  removed the request property `conversation`
 - **CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analysis  removed the request property `explore`
