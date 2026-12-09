@@ -2,66 +2,109 @@
 
 The job runs before the application exists, so it loads no model and computes, uploads
 or queues no metrics. The analysis itself runs in the GenAI Engine that holds the
-agent's traces (`POST /api/v1/tasks/{task_id}/onboarding/analysis`): it reads the
-traces in-process, one tool-using model decides what more to read and recommends, and
-it streams its progress lines, heartbeats and one result. This job:
+agent's traces: it reads the traces in-process, one tool-using model decides what more
+to read and recommends, and the engine stores the run with every progress line it has
+said and, at the end, its result or the type of the exception it failed with. This job:
 
-1. Validates the spec and asks the engine for the analysis (`HttpEngineClient`).
-2. Logs each progress line and heartbeat the engine streams, as it comes: the job's
-   logger sends what it logs to the Platform, and the wizard shows the newest line.
-3. Validates the result against the model the Platform takes and uploads it.
+1. Validates the spec and starts the analysis in the engine
+   (`POST /api/v1/tasks/{task_id}/onboarding/analyses`, through the generated
+   `OnboardingApi`).
+2. Reads the run every `POLL_SECONDS`
+   (`GET /api/v1/tasks/{task_id}/onboarding/analyses/{analysis_id}`) and logs each
+   progress line it has not logged yet, in order: the job's logger sends what it logs
+   to the Platform, and the wizard shows the newest line. When no new line has come
+   for `HEARTBEAT_SECONDS`, it logs the last line again with how long the analysis has
+   been on it, so the wizard does not go quiet.
+3. Uploads the result once the run is completed.
 
-An `error` event, a stream that ends without a result, or a connection that drops all
-end the run as any failure does: a failed result naming only the exception's type is
-uploaded and the job fails. The run is not retried here.
+A run the engine marks failed, a start that is refused, reads that keep failing, or a
+wait longer than `WAIT_CEILING` all end the job as any failure does: a failed result
+naming only the exception's type is uploaded and the job fails. The run is not retried
+here.
 
 FETCH_RAW_DATA_ENABLED does not stop the analysis: the traces are read and analysed in
 the engine, and only the result, which carries no trace content, goes to the Platform.
 
-The job spec and the result are modelled here, not taken from arthur-client: the
-client's models lack fields the analysis sends (`eval_paths`, the report's `spans` and
-`lookup_tools`). The upload goes through `OnboardingResultUploader`; its Platform
-implementation looks the result route up in the installed client when it runs, so this
-module still loads under a client without it, and the engine declares the kind on
-dequeue only when it is there.
+The job spec is modelled here, not taken from arthur-client: the client's model lacks
+`eval_paths`. The request and the result are the generated GenAI Engine client's
+models. The upload goes through `OnboardingResultUploader`; its Platform implementation
+looks the result route up in the installed client when it runs, so this module still
+loads under a client without it, and the engine declares the kind on dequeue only when
+it is there.
 """
 
 import logging
-from datetime import date, datetime, timedelta, timezone
-from enum import Enum
-from typing import Any, Literal, Protocol, Self
+import os
+import time
+from datetime import datetime, timedelta, timezone
+from typing import Any, Callable, Protocol
 
 import arthur_client.api_bindings as api_bindings
 from arthur_client.api_bindings import ApiClient
-from pydantic import (
-    BaseModel,
-    ConfigDict,
-    Field,
-    field_validator,
-    model_serializer,
-    model_validator,
+from genai_client import (
+    OnboardingAnalysisRequest,
+    OnboardingAnalysisResult,
+    OnboardingAnalysisRun,
+    OnboardingAnalysisStatus,
+    OnboardingApi,
+    OnboardingError,
+    OnboardingErrorCode,
+    OnboardingOutcome,
 )
+from genai_client import OnboardingPolicy as EngineOnboardingPolicy
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from arthur_client_support import (
     ONBOARDING_RESULT_API,
     ONBOARDING_RESULT_METHOD,
     ONBOARDING_RESULT_MODEL,
 )
-from job_executors.onboarding_engine_client import (
-    EngineClient,
-    OnboardingErrorEvent,
-    OnboardingHeartbeatEvent,
-    OnboardingProgressEvent,
-    prompt_versions,
-)
 
 ONBOARDING_WINDOW = timedelta(days=30)
-# The first line the analysis says, which the engine streams first. Logged here only
-# when the job fails before it asks the engine, so the wizard still shows the plan.
+# The first line the analysis says, which the engine records first. Logged here only
+# when the job fails before it starts the analysis, so the wizard still shows the plan.
 PLAN_LINE = (
     "Finding your agent's recent traces, working out what it does from a few of them, "
     "then matching Arthur's checks and your policies."
 )
+# Which version of a system-task prompt runs, when not `production`: comma-separated
+# `prompt_name=version` pairs, the version a number or a tag, so a candidate version can
+# be tried on one engine without tagging it production. Empty by default. The analysis
+# reads only `onboarding_recommendation`: its agent runs on that prompt's saved model
+# and config.
+PROMPT_VERSIONS_ENV = "ONBOARDING_PROMPT_VERSIONS"
+# How often the job reads the run.
+POLL_SECONDS = 2.0
+# The wizard shows the newest line the job logged, and the Platform times out an
+# analysis whose job goes quiet: with no new line for this long, the last line is
+# logged again, marked with how long the analysis has been on it.
+HEARTBEAT_SECONDS = 8.0
+# (connect, read) for the start and each read. Both answer at once: the analysis runs
+# in the engine's background, not in the request.
+REQUEST_TIMEOUT_SECONDS = (10.0, 30.0)
+# Reads that may fail in a row, a network blip or an engine restarting, before the job
+# gives up. A read that succeeds resets the count.
+MAX_CONSECUTIVE_READ_FAILURES = 5
+# The longest the job waits for the run to end. The engine marks a run failed once it
+# has not changed for three hours, so a run still going after this is one the job
+# cannot follow any more.
+WAIT_CEILING = timedelta(hours=3, minutes=15)
+
+
+def prompt_versions() -> dict[str, str]:
+    pairs = (
+        p.partition("=") for p in os.environ.get(PROMPT_VERSIONS_ENV, "").split(",")
+    )
+    return {
+        name.strip(): v.strip() for name, _, v in pairs if name.strip() and v.strip()
+    }
+
+
+def heartbeat_line(line: str, seconds: float) -> str:
+    """`line` again, marked as the analysis still on it after `seconds`: never the same
+    text twice, and the wizard strips the mark to keep showing the line it has."""
+    minutes, secs = divmod(int(seconds), 60)
+    return f"{line} (still working, {minutes}:{secs:02d})"
 
 
 class OnboardingAddress(BaseModel):
@@ -126,196 +169,6 @@ class OnboardingAnalysisJobSpec(BaseModel):
         return start, end
 
 
-class OnboardingAnalysisRequest(BaseModel):
-    """The body of the GenAI Engine's onboarding analysis route: the spec's window,
-    policies and eval paths, and the session the engine's trace of the run records.
-    """
-
-    # Names the run in the engine's trace: one per run of the job, so a retried run is
-    # a trace of its own.
-    session_id: str
-    start_timestamp: datetime | None = None
-    end_timestamp: datetime | None = None
-    policies: list[OnboardingPolicy] = Field(default_factory=list)
-    eval_paths: list[str] = Field(default_factory=list)
-    # The version or tag of a saved system-task prompt, by name, when not `production`.
-    prompt_versions: dict[str, str] = Field(default_factory=dict)
-
-
-# The result below mirrors the Platform's `PutOnboardingAnalysisResult`, which refuses
-# any field it does not declare: the result is saved on the Platform, and an undeclared
-# field is the easiest way for trace content to reach it. A field added here must be
-# added there first.
-
-
-class _EngineReport(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-
-class OnboardingOutcome(str, Enum):
-    COMPLETED = "completed"
-    INSUFFICIENT_TRACES = "insufficient_traces"
-    FAILED = "failed"
-
-
-class OnboardingErrorCode(str, Enum):
-    PROVIDER_ERROR = "provider_error"
-    INTERNAL = "internal"
-
-
-class OnboardingError(_EngineReport):
-    code: OnboardingErrorCode
-    message: str
-
-
-class AnalysisWindow(_EngineReport):
-    start: datetime
-    end: datetime
-
-
-class TracesOnDay(_EngineReport):
-    date: date
-    traces: int
-
-
-class TracesInHour(_EngineReport):
-    hour_utc: int
-    traces: float
-
-
-class Totals(_EngineReport):
-    """Counts over every trace read in the window."""
-
-    basis: Literal["window"] = "window"
-    traces: int
-    sessions: int
-    end_users: int
-    error_rate: float | None
-    p95_latency_ms: float | None
-    token_cost: float | None
-    # TODO: the currency the engine reports; agentic data retrieval does not carry it yet,
-    # and the analysis must never assume USD.
-    currency: str | None = None
-    traces_per_day: list[TracesOnDay]
-    traces_per_hour_avg: list[TracesInHour]
-    quietest_hour_utc: int | None
-
-
-class SampleSummary(_EngineReport):
-    basis: Literal["sample"] = "sample"
-    traces: int
-
-
-class Finding(_EngineReport):
-    kind: str
-    title: str
-    detail: str | None = None
-    basis: Literal["window", "sample"]
-    values: dict[str, float] = Field(default_factory=dict)
-
-
-class SkippedInsight(_EngineReport):
-    kind: str
-    reason: str
-
-
-class SpanPath(_EngineReport):
-    """On how many of the traces holding a span the first span of that name, which is
-    the one a transform reads, carries an attribute path."""
-
-    path: str
-    present: int
-    total: int
-
-
-class SpanProfile(_EngineReport):
-    """A span name with its kind and its average place in a trace by start time (0
-    for the first span), so the Platform can wire a transform to, say, the agent's
-    last LLM span. Names and kinds only, never content."""
-
-    name: str
-    kind: str
-    position: float
-    traces: int
-    # A TOOL or RETRIEVER span whose output comes from outside the organization, which
-    # prompt injection reads. The analysis does not tell this, so it is never set; the
-    # Platform still takes the field.
-    reaches_outside: bool = False
-    # A retriever: reference material the answer can be checked against, which
-    # hallucination and groundedness read.
-    reference: bool = False
-    # A tool span the model said the agent's answers rely on, and not reference
-    # material: a look-up (a snow report, a product, a bill) whose result an answer may
-    # repeat. The report lists them (`lookup_tools`) for the user to tick at Create; the
-    # flag itself stays in the analysis.
-    lookup: bool = Field(default=False, exclude=True)
-    # Kind LLM, or a span of another kind whose attributes record a model call (a
-    # framework that records its model calls as CHAIN spans): what the trace checks and
-    # evals read. The Platform's catalog must read the same field.
-    model_call: bool = False
-    # Kind TOOL, or another kind the analysis found recording a tool step (an UNKNOWN
-    # span whose attributes name the tool): what tool selection reads.
-    tool_call: bool = False
-    # Per path the job spec named, how many of the traces holding the span carry it.
-    # None when the spec named none: the Platform then wires as before.
-    paths: list[SpanPath] | None = None
-
-    @model_serializer(mode="wrap")
-    def _no_paths_key_without_counts(self, handler: Any) -> Any:
-        # A Platform that sends no paths refuses any field it does not declare, a null
-        # one included: without counts, the key is left out.
-        data = handler(self)
-        if isinstance(data, dict) and data.get("paths") is None:
-            data.pop("paths", None)
-        return data
-
-
-class LookupTool(_EngineReport):
-    """A look-up tool the user can tick at Create, so hallucination or groundedness
-    checks each answer against what it returned: the tools a TOOL span records, and
-    the span's name, which the check reads."""
-
-    name: str
-    span_name: str
-    # What the tool declares it does, for the tick list; None when it declares nothing
-    # or the analysis withheld it.
-    description: str | None = None
-
-
-class OnboardingReport(_EngineReport):
-    """The facts a run found. Nothing here is trace content."""
-
-    window: AnalysisWindow
-    totals: Totals
-    sample: SampleSummary | None = None
-    calls_validate: bool | None = None
-    span_names: list[str] = Field(default_factory=list)
-    spans: list[SpanProfile] = Field(default_factory=list)
-    findings: list[Finding] = Field(default_factory=list)
-    skipped: list[SkippedInsight] = Field(default_factory=list)
-    baselines: dict[str, dict[str, dict[str, float]]] = Field(default_factory=dict)
-    lookup_tools: list[LookupTool] = Field(default_factory=list)
-
-
-class OnboardingAnalysisResult(_EngineReport):
-    """The one result a run uploads: how it ended, and what it found unless it failed."""
-
-    outcome: OnboardingOutcome
-    error: OnboardingError | None = None
-    report: OnboardingReport | None = None
-
-    @model_validator(mode="after")
-    def matches_outcome(self) -> Self:
-        failed = self.outcome == OnboardingOutcome.FAILED
-        if failed != (self.error is not None):
-            raise ValueError("error is set when, and only when, outcome is failed.")
-        if failed != (self.report is None):
-            raise ValueError(
-                f"A {self.outcome.value} result {'carries no' if failed else 'needs a'} report.",
-            )
-        return self
-
-
 class OnboardingResultUploader(Protocol):
     def upload(
         self,
@@ -359,9 +212,10 @@ class PlatformOnboardingResultUploader:
                 "the onboarding analysis result cannot be uploaded.",
             )
         # The client's model keeps only the fields it declares: a report field newer
-        # than the installed client is left out of what is sent, without an error.
+        # than the installed client, or any field the Platform does not declare, is
+        # left out of what is sent, without an error.
         try:
-            body = body_model.from_dict(result.model_dump(mode="json"))
+            body = body_model.from_dict(result.to_dict())
         except Exception as e:
             raise OnboardingResultNotSent(type(e).__name__) from e
         getattr(result_api(self.api_client), ONBOARDING_RESULT_METHOD)(
@@ -377,15 +231,19 @@ class OnboardingEngineMissing(Exception):
 
 
 class OnboardingAnalysisError(Exception):
-    """The engine's analysis failed: its `error` event names the exception's type."""
+    """The engine's analysis failed: the run names the exception's type."""
 
     def __init__(self, type_name: str) -> None:
         super().__init__(type_name)
         self.type_name = type_name
 
 
-class OnboardingStreamEnded(Exception):
-    """The engine's stream ended without a result or an error."""
+class OnboardingResultMissing(Exception):
+    """The engine marked the run completed without a result."""
+
+
+class OnboardingAnalysisTimedOut(Exception):
+    """The run did not end within `WAIT_CEILING`."""
 
 
 class OnboardingAnalysisExecutor:
@@ -393,13 +251,17 @@ class OnboardingAnalysisExecutor:
         self,
         uploader: OnboardingResultUploader,
         logger: logging.Logger,
-        engine_client: EngineClient | None = None,
+        onboarding_api: OnboardingApi | None = None,
+        sleep: Callable[[float], None] = time.sleep,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.uploader = uploader
         self.logger = logger
-        # The GenAI Engine the analysis runs in (`HttpEngineClient`); None when this
-        # engine has none configured, and the analysis then fails.
-        self.engine_client = engine_client
+        # The GenAI Engine the analysis runs in; None when this engine has none
+        # configured, and the analysis then fails.
+        self.onboarding_api = onboarding_api
+        self.sleep = sleep
+        self.clock = clock
 
     def execute(
         self,
@@ -469,32 +331,104 @@ class OnboardingAnalysisExecutor:
             raise NotImplementedError(
                 "Onboarding analysis reads only traces in a GenAI Engine task so far.",
             )
-        if self.engine_client is None:
+        if self.onboarding_api is None:
             self.logger.info(PLAN_LINE)
             raise OnboardingEngineMissing()
         request = OnboardingAnalysisRequest(
             session_id=f"onboarding_analysis:{job_id}:{job_run_id}",
             start_timestamp=spec.start_timestamp,
             end_timestamp=spec.end_timestamp,
-            policies=spec.policies,
+            policies=[
+                EngineOnboardingPolicy.model_validate(p.model_dump())
+                for p in spec.policies
+            ],
             eval_paths=spec.eval_paths,
             prompt_versions=prompt_versions(),
         )
-        for event in self.engine_client.analyse(str(spec.address.task_id), request):
-            match event.event:
-                case "progress":
-                    progress = OnboardingProgressEvent.model_validate_json(event.data)
-                    level = (
-                        logging.WARNING if progress.level == "warning" else logging.INFO
+        task_id = str(spec.address.task_id)
+        run = self.onboarding_api.start_onboarding_analysis_api_v1_tasks_task_id_onboarding_analyses_post(
+            task_id,
+            request,
+            _request_timeout=REQUEST_TIMEOUT_SECONDS,
+        )
+        return _RunFollower(self, self.onboarding_api, task_id, run.id).follow(run)
+
+
+class _RunFollower:
+    """Reads one run until it ends, logging its lines as they come and a heartbeat
+    while none do."""
+
+    def __init__(
+        self,
+        executor: OnboardingAnalysisExecutor,
+        api: OnboardingApi,
+        task_id: str,
+        analysis_id: str,
+    ) -> None:
+        self.api = api
+        self.logger = executor.logger
+        self.sleep = executor.sleep
+        self.clock = executor.clock
+        self.task_id = task_id
+        self.analysis_id = analysis_id
+        self.started = self.clock()
+        # How many of the run's lines are logged: lines are only ever added, so the
+        # ones after these are the new ones.
+        self.logged = 0
+        # The last line logged, and when it came: what a heartbeat repeats.
+        self.last_line: str | None = None
+        self.last_line_at = self.started
+        # When the job last logged anything, a line or a heartbeat.
+        self.said_at = self.started
+
+    def follow(self, started: OnboardingAnalysisRun) -> OnboardingAnalysisResult:
+        """The run's result once it is completed. Raises once it has failed, after
+        `MAX_CONSECUTIVE_READ_FAILURES` reads in a row raise, or after `WAIT_CEILING`.
+        """
+        # None after a read that raised: nothing new is known.
+        run: OnboardingAnalysisRun | None = started
+        failures = 0
+        while True:
+            if run is not None:
+                # Logged before the status is acted on: lines can come with the end.
+                self._log_new_lines(run)
+                if run.status == OnboardingAnalysisStatus.COMPLETED:
+                    if run.result is None:
+                        raise OnboardingResultMissing()
+                    return run.result
+                if run.status == OnboardingAnalysisStatus.FAILED:
+                    raise OnboardingAnalysisError(
+                        run.error_type or OnboardingAnalysisError.__name__,
                     )
-                    self.logger.log(level, progress.line)
-                case "heartbeat":
-                    # The last line again, marked: logged as any line, for the wizard.
-                    beat = OnboardingHeartbeatEvent.model_validate_json(event.data)
-                    self.logger.info(beat.line)
-                case "result":
-                    return OnboardingAnalysisResult.model_validate_json(event.data)
-                case "error":
-                    error = OnboardingErrorEvent.model_validate_json(event.data)
-                    raise OnboardingAnalysisError(error.message)
-        raise OnboardingStreamEnded()
+            self._heartbeat()
+            if self.clock() - self.started >= WAIT_CEILING.total_seconds():
+                raise OnboardingAnalysisTimedOut()
+            self.sleep(POLL_SECONDS)
+            try:
+                run = self.api.get_onboarding_analysis_api_v1_tasks_task_id_onboarding_analyses_analysis_id_get(
+                    self.analysis_id,
+                    self.task_id,
+                    _request_timeout=REQUEST_TIMEOUT_SECONDS,
+                )
+                failures = 0
+            except Exception:
+                failures += 1
+                if failures >= MAX_CONSECUTIVE_READ_FAILURES:
+                    raise
+                run = None
+
+    def _log_new_lines(self, run: OnboardingAnalysisRun) -> None:
+        lines = run.progress or []
+        for progress in lines[self.logged :]:
+            level = logging.WARNING if progress.level == "warning" else logging.INFO
+            self.logger.log(level, progress.line)
+            self.last_line = progress.line
+            self.last_line_at = self.said_at = self.clock()
+        self.logged = max(self.logged, len(lines))
+
+    def _heartbeat(self) -> None:
+        now = self.clock()
+        if self.last_line is None or now - self.said_at < HEARTBEAT_SECONDS:
+            return
+        self.logger.info(heartbeat_line(self.last_line, now - self.last_line_at))
+        self.said_at = now

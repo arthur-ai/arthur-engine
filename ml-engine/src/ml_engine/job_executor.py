@@ -41,6 +41,9 @@ from arthur_common.models.task_job_specs import (
     FetchModelTaskJobSpec,
     UpdateModelTaskRulesJobSpec,
 )
+from genai_client import ApiClient as GenaiApiClient
+from genai_client import Configuration as GenaiConfiguration
+from genai_client import OnboardingApi
 from pydantic import StrictBytes
 
 from arthur_client_support import (
@@ -77,7 +80,6 @@ from job_executors.onboarding_analysis_executor import (
     OnboardingAnalysisExecutor,
     PlatformOnboardingResultUploader,
 )
-from job_executors.onboarding_engine_client import HttpEngineClient
 from job_executors.schedule_jobs_executor import ScheduleJobsExecutor
 from job_executors.schema_inference_executor import SchemaInferenceExecutor
 from job_executors.task_management_job_executors import (
@@ -465,7 +467,7 @@ class JobExecutor:
                                 self.jobs_client.api_client,
                             ),
                             self.logger,
-                            engine_client=self._onboarding_engine_client(),
+                            onboarding_api=self._onboarding_api(),
                         ).execute(
                             job.id,
                             job_run.id,
@@ -528,7 +530,7 @@ class JobExecutor:
                 )
                 return JobState.FAILED
 
-    def _onboarding_engine_client(self) -> HttpEngineClient | None:
+    def _onboarding_api(self) -> OnboardingApi | None:
         """The GenAI Engine the onboarding analysis runs in, or None, and the analysis
         then fails."""
         host = Config.settings.GENAI_ENGINE_INTERNAL_HOST
@@ -539,7 +541,12 @@ class JobExecutor:
                 "the traces.",
             )
             return None
-        return HttpEngineClient(host, api_key)
+        # A trailing slash would double the one each route path starts with.
+        return OnboardingApi(
+            GenaiApiClient(
+                GenaiConfiguration(host=host.rstrip("/"), access_token=api_key),
+            ),
+        )
 
     def _genai_engine_config(self) -> tuple[str, str]:
         """The GenAI Engine a discovery job talks to, from this engine's environment."""

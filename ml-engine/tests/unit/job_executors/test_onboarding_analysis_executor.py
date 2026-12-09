@@ -1,50 +1,56 @@
-"""The ONBOARDING_ANALYSIS job: it relays the GenAI Engine's analysis stream to the
-job's log, uploads the result, and on any failure uploads a failed one.
+"""The ONBOARDING_ANALYSIS job: it starts the analysis in the GenAI Engine, reads the
+run until it ends while logging each new progress line to the job's log, uploads the
+result, and on any failure uploads a failed one.
 
-The engine is a fake that plays back a recorded stream (`FakeEngine`); the upload
-tests run the Platform uploader against a stub transport."""
+The engine is a fake with the generated `OnboardingApi`'s two methods that plays back
+recorded reads of a run (`FakeEngine`), on a fake clock that `sleep` moves, so nothing
+waits; the upload tests run the Platform uploader against a stub transport."""
 
-import json
+import copy
 import logging
-from datetime import date, datetime, timedelta, timezone
-from typing import Any, Iterator
+from datetime import datetime, timedelta, timezone
+from typing import Any
 from unittest.mock import MagicMock
 
 import arthur_client.api_bindings as api_bindings
 import pytest
-import requests
 from arthur_client.api_bindings import ApiClient, Configuration
-from pydantic import BaseModel, ValidationError
-
-from arthur_client_support import ONBOARDING_ANALYSIS_SUPPORTED
-from job_executors import onboarding_analysis_executor
-from job_executors.onboarding_analysis_executor import (
-    PLAN_LINE,
-    AnalysisWindow,
-    Finding,
-    OnboardingAnalysisError,
-    OnboardingAnalysisExecutor,
-    OnboardingAnalysisJobSpec,
+from genai_client import ApiClient as GenaiApiClient
+from genai_client import Configuration as GenaiConfiguration
+from genai_client import (
+    OnboardingAnalysisRequest,
     OnboardingAnalysisResult,
-    OnboardingEngineMissing,
+    OnboardingAnalysisRun,
+    OnboardingApi,
     OnboardingError,
     OnboardingErrorCode,
     OnboardingOutcome,
-    OnboardingReport,
-    OnboardingResultNotSent,
-    OnboardingStreamEnded,
-    PlatformOnboardingResultUploader,
-    SampleSummary,
-    SkippedInsight,
-    SpanProfile,
-    Totals,
-    TracesInHour,
-    TracesOnDay,
 )
-from job_executors.onboarding_engine_client import HttpEngineClient, StreamEvent
+from pydantic import ValidationError
+
+from arthur_client_support import ONBOARDING_ANALYSIS_SUPPORTED
+from job_executors.onboarding_analysis_executor import (
+    HEARTBEAT_SECONDS,
+    MAX_CONSECUTIVE_READ_FAILURES,
+    PLAN_LINE,
+    POLL_SECONDS,
+    REQUEST_TIMEOUT_SECONDS,
+    WAIT_CEILING,
+    OnboardingAnalysisError,
+    OnboardingAnalysisExecutor,
+    OnboardingAnalysisJobSpec,
+    OnboardingAnalysisTimedOut,
+    OnboardingEngineMissing,
+    OnboardingResultMissing,
+    OnboardingResultNotSent,
+    PlatformOnboardingResultUploader,
+    heartbeat_line,
+    prompt_versions,
+)
 
 NOW = datetime(2026, 11, 17, 12, 0, 0, tzinfo=timezone.utc)
 TASK_ID = "1f6e3c52-6d0c-4f7e-9a51-3c1d1e2a9b10"
+ANALYSIS_ID = "5b0d8a7e-2c4f-4a59-9d0e-6f3b1c2a4e71"
 POLICIES = [
     {
         "alias": "P1",
@@ -58,66 +64,108 @@ READ_LINE = (
 )
 OUTLINE_LINE = "Reading a few of them in full to work out what your agent does."
 UNDERSTAND_LINE = "Working out what your agent does."
+MATCH_LINE = "Matching your policies."
+
+# A completed result as the engine's read route returns it, nulls written out: spans
+# with and without attribute path counts, look-up tools, a skipped insight, and
+# optionals both set and null.
+COMPLETED_JSON: dict[str, Any] = {
+    "outcome": "completed",
+    "error": None,
+    "report": {
+        "window": {
+            "start": (NOW - timedelta(days=30)).isoformat(),
+            "end": NOW.isoformat(),
+        },
+        "totals": {
+            "basis": "window",
+            "traces": 24,
+            "sessions": 8,
+            "end_users": 6,
+            "error_rate": None,
+            "p95_latency_ms": 4000.0,
+            "token_cost": 0.48,
+            "currency": None,
+            "traces_per_day": [{"date": "2026-11-16", "traces": 24}],
+            "traces_per_hour_avg": [{"hour_utc": 0, "traces": 0.8}],
+            "quietest_hour_utc": 0,
+        },
+        "sample": {"basis": "sample", "traces": 24},
+        "calls_validate": False,
+        "span_names": ["ChatOpenAI", "lookup_order", "support_agent"],
+        "spans": [
+            {
+                "name": "support_agent",
+                "kind": "AGENT",
+                "position": 0.0,
+                "traces": 24,
+                "reaches_outside": False,
+                "reference": False,
+                "model_call": False,
+                "tool_call": False,
+            },
+            {
+                "name": "lookup_order",
+                "kind": "TOOL",
+                "position": 2.0,
+                "traces": 20,
+                "reaches_outside": False,
+                "reference": False,
+                "model_call": False,
+                "tool_call": True,
+                "paths": [
+                    {"path": "attributes.input.value", "present": 3, "total": 20},
+                ],
+            },
+        ],
+        "findings": [
+            {
+                "kind": "profile",
+                "title": "Agent profile",
+                "detail": "Answers questions about orders.",
+                "basis": "sample",
+                "values": {},
+            },
+            {
+                "kind": "policy.match.P1",
+                "title": "No personal data",
+                "detail": None,
+                "basis": "sample",
+                "values": {"strength": 2.0},
+            },
+        ],
+        "skipped": [{"kind": "eval.tool_selection", "reason": "x"}],
+        "baselines": {"latency": {"support_agent": {"p95": 4000.0}}},
+        "lookup_tools": [
+            {
+                "name": "lookup_order",
+                "span_name": "lookup_order",
+                "description": "Finds an order by its number.",
+            },
+            {
+                "name": "lookup_refund",
+                "span_name": "lookup_refund",
+                "description": None,
+            },
+        ],
+    },
+}
 
 
 def _completed_result() -> OnboardingAnalysisResult:
-    """A completed result shaped as the engine's analysis makes one."""
-    return OnboardingAnalysisResult(
-        outcome=OnboardingOutcome.COMPLETED,
-        report=OnboardingReport(
-            window=AnalysisWindow(start=NOW - timedelta(days=30), end=NOW),
-            totals=Totals(
-                traces=24,
-                sessions=8,
-                end_users=6,
-                error_rate=0.0,
-                p95_latency_ms=4000.0,
-                token_cost=0.48,
-                traces_per_day=[TracesOnDay(date=date(2026, 11, 16), traces=24)],
-                traces_per_hour_avg=[TracesInHour(hour_utc=0, traces=0.8)],
-                quietest_hour_utc=0,
-            ),
-            sample=SampleSummary(traces=24),
-            calls_validate=False,
-            span_names=["ChatOpenAI", "lookup_order", "support_agent"],
-            spans=[
-                SpanProfile(name="support_agent", kind="AGENT", position=0, traces=24),
-                SpanProfile(
-                    name="ChatOpenAI",
-                    kind="LLM",
-                    position=1,
-                    traces=24,
-                    model_call=True,
-                ),
-            ],
-            findings=[
-                Finding(
-                    kind="profile",
-                    title="Agent profile",
-                    detail="Answers questions about orders.",
-                    basis="sample",
-                ),
-                Finding(
-                    kind="policy.match.P1",
-                    title="No personal data",
-                    basis="sample",
-                    values={"strength": 2.0},
-                ),
-            ],
-            skipped=[SkippedInsight(kind="eval.tool_selection", reason="x")],
-        ),
-    )
+    result = OnboardingAnalysisResult.from_dict(copy.deepcopy(COMPLETED_JSON))
+    assert result is not None
+    return result
 
 
-def _insufficient_result() -> OnboardingAnalysisResult:
-    result = _completed_result()
-    assert result.report is not None
-    return OnboardingAnalysisResult(
-        outcome=OnboardingOutcome.INSUFFICIENT_TRACES,
-        report=OnboardingReport(
-            window=result.report.window, totals=result.report.totals
-        ),
-    )
+def _insufficient_json() -> dict[str, Any]:
+    return {
+        "outcome": "insufficient_traces",
+        "report": {
+            "window": COMPLETED_JSON["report"]["window"],
+            "totals": COMPLETED_JSON["report"]["totals"],
+        },
+    }
 
 
 def _failed_result() -> OnboardingAnalysisResult:
@@ -130,73 +178,142 @@ def _failed_result() -> OnboardingAnalysisResult:
     )
 
 
-def progress(line: str, level: str = "info") -> StreamEvent:
-    return StreamEvent(
-        event="progress",
-        data=f'{{"line": {_json(line)}, "level": "{level}"}}',
-    )
+def _run_json(
+    status: str,
+    lines: list[str | tuple[str, str]],
+    result: dict[str, Any] | None = None,
+    error_type: str | None = None,
+) -> dict[str, Any]:
+    return {
+        "id": ANALYSIS_ID,
+        "task_id": TASK_ID,
+        "status": status,
+        "progress": [
+            (
+                {"line": line, "level": "info"}
+                if isinstance(line, str)
+                else {"line": line[0], "level": line[1]}
+            )
+            for line in lines
+        ],
+        "result": copy.deepcopy(result),
+        "error_type": error_type,
+        "created_at": NOW.isoformat(),
+        "updated_at": NOW.isoformat(),
+    }
 
 
-def heartbeat(line: str) -> StreamEvent:
-    return StreamEvent(event="heartbeat", data=f'{{"line": {_json(line)}}}')
+def read(
+    status: str,
+    lines: list[str | tuple[str, str]],
+    result: dict[str, Any] | None = None,
+    error_type: str | None = None,
+) -> OnboardingAnalysisRun:
+    """A read of the run, as the generated client returns it."""
+    run = OnboardingAnalysisRun.from_dict(_run_json(status, lines, result, error_type))
+    assert run is not None
+    return run
 
 
-def result_event(result: OnboardingAnalysisResult) -> StreamEvent:
-    return StreamEvent(event="result", data=result.model_dump_json())
-
-
-def _json(text: str) -> str:
-    return json.dumps(text)
-
-
-# A stream as the engine sends it for an analysis that completes: its lines, a
-# heartbeat while understanding runs long, "Done.", then the result.
-RECORDED = [
-    progress(PLAN_LINE),
-    progress(READ_LINE),
-    progress(OUTLINE_LINE),
-    progress(UNDERSTAND_LINE),
-    heartbeat(f"{UNDERSTAND_LINE} (still working, 0:08)"),
-    progress("Matching your policies."),
-    progress("Done."),
-    result_event(_completed_result()),
+QUEUED = read("queued", [])
+ALL_LINES: list[str | tuple[str, str]] = [
+    PLAN_LINE,
+    READ_LINE,
+    OUTLINE_LINE,
+    UNDERSTAND_LINE,
+    MATCH_LINE,
+    "Done.",
+]
+# Reads of an analysis that completes: some lines at a time, a read with nothing new,
+# and the last lines arriving with the result.
+RECORDED: list[OnboardingAnalysisRun | Exception] = [
+    read("running", ALL_LINES[:1]),
+    read("running", ALL_LINES[:3]),
+    read("running", ALL_LINES[:3]),
+    read("running", ALL_LINES[:4]),
+    read("completed", ALL_LINES, COMPLETED_JSON),
 ]
 
 
+class FakeClock:
+    """Seconds that pass only when the job sleeps."""
+
+    def __init__(self) -> None:
+        self.now = 1000.0
+        self.slept: list[float] = []
+
+    def __call__(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.slept.append(seconds)
+        self.now += seconds
+
+
 class FakeEngine:
-    """Plays back `events` as the engine's stream, recording what it was asked."""
+    """The generated `OnboardingApi`'s two methods: the start answers `started`, and
+    each read answers the next of `reads` (raising it when it is an exception), the
+    last one again once they run out. Records what it was asked."""
 
-    def __init__(self, events: list[StreamEvent], error: Exception | None = None):
-        self.events = events
-        self.error = error
-        self.asked: list[tuple[str, dict[str, Any]]] = []
+    def __init__(
+        self,
+        reads: list[OnboardingAnalysisRun | Exception],
+        started: OnboardingAnalysisRun | Exception = QUEUED,
+    ) -> None:
+        self.started = started
+        self.reads = list(reads)
+        self.asked: list[tuple[str, OnboardingAnalysisRequest]] = []
+        self.read_calls: list[tuple[str, str]] = []
+        self.timeouts: list[Any] = []
 
-    def analyse(self, task_id: str, body: BaseModel) -> Iterator[StreamEvent]:
-        self.asked.append((task_id, body.model_dump(mode="json")))
-        yield from self.events
-        if self.error is not None:
-            raise self.error
+    def start_onboarding_analysis_api_v1_tasks_task_id_onboarding_analyses_post(
+        self,
+        task_id: str,
+        onboarding_analysis_request: OnboardingAnalysisRequest,
+        _request_timeout: Any = None,
+    ) -> OnboardingAnalysisRun:
+        self.asked.append((task_id, onboarding_analysis_request))
+        self.timeouts.append(_request_timeout)
+        if isinstance(self.started, Exception):
+            raise self.started
+        return self.started
+
+    def get_onboarding_analysis_api_v1_tasks_task_id_onboarding_analyses_analysis_id_get(
+        self,
+        analysis_id: str,
+        task_id: str,
+        _request_timeout: Any = None,
+    ) -> OnboardingAnalysisRun:
+        self.read_calls.append((analysis_id, task_id))
+        self.timeouts.append(_request_timeout)
+        answer = self.reads.pop(0) if len(self.reads) > 1 else self.reads[0]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
 
 
 class _Run:
-    """One run of the job over a `FakeEngine`, with a mock uploader and the job's
-    logger recording each line it is told, with its level."""
+    """One run of the job over a `FakeEngine` and a `FakeClock`, with a mock uploader
+    and the job's logger recording each line it is told, with its level."""
 
     job_id = "job-1"
 
     def __init__(
         self,
-        events: list[StreamEvent] | None = None,
-        error: Exception | None = None,
+        reads: list[OnboardingAnalysisRun | Exception] | None = None,
+        started: OnboardingAnalysisRun | Exception = QUEUED,
     ) -> None:
-        self.engine = FakeEngine(RECORDED if events is None else events, error)
+        self.engine = FakeEngine(RECORDED if reads is None else reads, started)
+        self.clock = FakeClock()
         self.uploader = MagicMock()
         self.logger = logging.getLogger(f"test-onboarding-job-{id(self)}")
         self.logger.setLevel(logging.DEBUG)
         self.executor = OnboardingAnalysisExecutor(
             self.uploader,
             self.logger,
-            engine_client=self.engine,
+            onboarding_api=self.engine,  # type: ignore[arg-type]
+            sleep=self.clock.sleep,
+            clock=self.clock,
         )
 
     def spec(self, **fields: Any) -> dict[str, Any]:
@@ -212,6 +329,14 @@ class _Run:
     def uploaded(self) -> list[OnboardingAnalysisResult]:
         return [c.args[2] for c in self.uploader.upload.call_args_list]
 
+    def failure_message(self) -> str:
+        [result] = self.uploaded()
+        assert result.outcome == OnboardingOutcome.FAILED
+        assert result.report is None
+        assert result.error is not None
+        assert result.error.code == OnboardingErrorCode.INTERNAL
+        return result.error.message
+
 
 def _lines(caplog: pytest.LogCaptureFixture, run: _Run) -> list[tuple[str, str]]:
     return [
@@ -224,7 +349,7 @@ def _lines(caplog: pytest.LogCaptureFixture, run: _Run) -> list[tuple[str, str]]
 # --- The relay -----------------------------------------------------------------------------
 
 
-def test_the_job_logs_each_line_of_the_stream_verbatim_in_order_then_uploads(
+def test_each_line_is_logged_once_in_order_across_reads_then_the_result_uploaded(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     run = _Run()
@@ -239,42 +364,116 @@ def test_the_job_logs_each_line_of_the_stream_verbatim_in_order_then_uploads(
         ("INFO", READ_LINE),
         ("INFO", OUTLINE_LINE),
         ("INFO", UNDERSTAND_LINE),
-        ("INFO", f"{UNDERSTAND_LINE} (still working, 0:08)"),
-        ("INFO", "Matching your policies."),
+        # These two came with the completed status: logged before the job returns.
+        ("INFO", MATCH_LINE),
         ("INFO", "Done."),
-        # As before the analysis moved: the one line after "Done.", before the upload.
         ("INFO", "Onboarding analysis job-1 ended completed"),
     ]
     assert result == _completed_result()
     assert run.uploaded() == [_completed_result()]
+    assert order == ["upload"]
+    # One start, then one read per poll until the run ended, each a poll apart.
+    assert len(run.engine.asked) == 1
+    assert run.engine.read_calls == [(ANALYSIS_ID, TASK_ID)] * len(RECORDED)
+    assert run.clock.slept == [POLL_SECONDS] * len(RECORDED)
 
 
-def test_a_heartbeat_is_logged_as_its_whole_line_never_as_a_bare_heartbeat(
+def test_both_calls_are_bounded_by_a_timeout() -> None:
+    run = _Run()
+
+    run()
+
+    assert run.engine.timeouts == [REQUEST_TIMEOUT_SECONDS] * (1 + len(RECORDED))
+
+
+def test_lines_already_in_the_started_run_are_logged(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    beat = "Matching your policies. (still working, 1:15)"
-    run = _Run([heartbeat(beat), result_event(_insufficient_result())])
+    run = _Run(
+        [read("completed", [PLAN_LINE, "Done."], _insufficient_json())],
+        started=read("running", [PLAN_LINE]),
+    )
     caplog.set_level(logging.DEBUG)
 
     run()
 
-    [first, _ended] = _lines(caplog, run)
-    assert first == ("INFO", beat)
-    # The format the wizard strips to keep showing the line it has.
-    assert first[1].endswith(" (still working, 1:15)")
-    assert "heartbeat" not in first[1]
+    assert [line for _, line in _lines(caplog, run)][:2] == [PLAN_LINE, "Done."]
 
 
 def test_a_warning_line_is_logged_as_a_warning(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     line = "The follow-up could not run (ConnectionError); the first answer stands."
-    run = _Run([progress(line, "warning"), result_event(_insufficient_result())])
+    run = _Run([read("completed", [(line, "warning")], _insufficient_json())])
     caplog.set_level(logging.DEBUG)
 
     run()
 
     assert _lines(caplog, run)[0] == ("WARNING", line)
+
+
+def test_a_silence_is_filled_with_the_last_line_marked_every_heartbeat(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # One read per poll: the understanding line, then nothing new for nine reads (18
+    # seconds), then the last lines with the result.
+    quiet = read("running", [PLAN_LINE, UNDERSTAND_LINE])
+    run = _Run(
+        [quiet] * 10
+        + [
+            read(
+                "completed", [PLAN_LINE, UNDERSTAND_LINE, "Done."], _insufficient_json()
+            )
+        ],
+    )
+    caplog.set_level(logging.DEBUG)
+
+    run()
+
+    assert POLL_SECONDS == 2.0 and HEARTBEAT_SECONDS == 8.0
+    assert _lines(caplog, run) == [
+        ("INFO", PLAN_LINE),
+        ("INFO", UNDERSTAND_LINE),
+        # 8 seconds without a new line, then 8 more since that heartbeat.
+        ("INFO", f"{UNDERSTAND_LINE} (still working, 0:08)"),
+        ("INFO", f"{UNDERSTAND_LINE} (still working, 0:16)"),
+        ("INFO", "Done."),
+        ("INFO", "Onboarding analysis job-1 ended insufficient_traces"),
+    ]
+
+
+def test_a_heartbeat_follows_a_warning_line_at_info(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    line = "One page could not be read; going on without it."
+    quiet = read("running", [(line, "warning")])
+    run = _Run(
+        [quiet] * 5 + [read("completed", [(line, "warning")], _insufficient_json())]
+    )
+    caplog.set_level(logging.DEBUG)
+
+    run()
+
+    assert _lines(caplog, run)[:2] == [
+        ("WARNING", line),
+        ("INFO", f"{line} (still working, 0:08)"),
+    ]
+
+
+def test_no_heartbeat_before_the_first_line(caplog: pytest.LogCaptureFixture) -> None:
+    run = _Run([QUEUED] * 10 + [read("completed", [], _insufficient_json())])
+    caplog.set_level(logging.DEBUG)
+
+    run()
+
+    assert _lines(caplog, run) == [
+        ("INFO", "Onboarding analysis job-1 ended insufficient_traces"),
+    ]
+
+
+def test_the_heartbeat_line_reads_minutes_and_seconds() -> None:
+    assert heartbeat_line("Reading.", 75.9) == "Reading. (still working, 1:15)"
+    assert heartbeat_line("Reading.", 8) == "Reading. (still working, 0:08)"
 
 
 def test_the_request_carries_the_spec_and_a_session_per_run(
@@ -295,80 +494,124 @@ def test_the_request_carries_the_spec_and_a_session_per_run(
 
     [(task_id, body), (_, retry)] = run.engine.asked
     assert task_id == TASK_ID
-    assert body == {
+    assert body.to_dict() == {
         "session_id": "onboarding_analysis:job-1:run-1",
-        "start_timestamp": "2026-11-10T00:00:00Z",
+        "start_timestamp": datetime(2026, 11, 10, tzinfo=timezone.utc),
         "end_timestamp": None,
         "policies": [{**POLICIES[0], "description": None}],
         "eval_paths": ["attributes.input.value"],
         "prompt_versions": {"onboarding_recommendation": "3"},
     }
     # A retried run is a trace of its own in the engine.
-    assert retry["session_id"] == "onboarding_analysis:job-1:run-2"
+    assert retry.session_id == "onboarding_analysis:job-1:run-2"
+    assert retry.policies == [] and retry.eval_paths == []
 
 
-@pytest.mark.parametrize(
-    ("events", "error", "raised", "message"),
-    [
-        # The engine's analysis failed: the type it named, never its message.
-        (
-            [
-                progress(PLAN_LINE),
-                StreamEvent(event="error", data='{"message": "RuntimeError"}'),
-            ],
-            None,
-            OnboardingAnalysisError,
-            "The analysis failed (RuntimeError).",
-        ),
-        # The stream ended without a result or an error.
-        (
-            [progress(PLAN_LINE), progress(READ_LINE)],
-            None,
-            OnboardingStreamEnded,
-            "The analysis failed (OnboardingStreamEnded).",
-        ),
-        # The connection dropped mid-stream.
-        (
-            [progress(PLAN_LINE)],
-            requests.exceptions.ChunkedEncodingError("gone"),
-            requests.exceptions.ChunkedEncodingError,
-            "The analysis failed (ChunkedEncodingError).",
-        ),
-    ],
-)
-def test_a_stream_that_fails_or_ends_early_uploads_a_failed_result_and_fails(
-    events: list[StreamEvent],
-    error: Exception | None,
-    raised: type[Exception],
-    message: str,
+def test_prompt_versions_are_read_from_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    run = _Run(events, error)
-
-    with pytest.raises(raised):
-        run()
-
-    # One attempt: the engine was asked once, and one failed result was sent.
-    assert len(run.engine.asked) == 1
-    [result] = run.uploaded()
-    assert result.outcome == OnboardingOutcome.FAILED
-    assert result.report is None
-    assert result.error is not None
-    assert result.error.code == OnboardingErrorCode.INTERNAL
-    assert result.error.message == message
-
-
-def test_a_result_that_breaks_the_platform_model_is_not_uploaded_as_it_is() -> None:
-    bad = StreamEvent(
-        event="result",
-        data='{"outcome": "completed", "report": null, "trace_text": "x"}',
+    monkeypatch.setenv(
+        "ONBOARDING_PROMPT_VERSIONS",
+        " onboarding_recommendation=3 , a_candidate_prompt=candidate,broken",
     )
-    run = _Run([bad])
 
-    with pytest.raises(ValidationError):
+    assert prompt_versions() == {
+        "onboarding_recommendation": "3",
+        "a_candidate_prompt": "candidate",
+    }
+
+
+# --- How a run fails -----------------------------------------------------------------------
+
+
+def test_a_failed_run_logs_its_lines_and_uploads_only_the_type_it_names(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    run = _Run(
+        [
+            read("running", [PLAN_LINE]),
+            read("failed", [PLAN_LINE, READ_LINE], error_type="RuntimeError"),
+        ],
+    )
+    caplog.set_level(logging.DEBUG)
+
+    with pytest.raises(OnboardingAnalysisError) as raised:
         run()
 
-    [result] = run.uploaded()
-    assert result.outcome == OnboardingOutcome.FAILED
+    assert raised.value.type_name == "RuntimeError"
+    assert [line for _, line in _lines(caplog, run)][:2] == [PLAN_LINE, READ_LINE]
+    assert run.failure_message() == "The analysis failed (RuntimeError)."
+
+
+def test_a_completed_run_without_a_result_fails() -> None:
+    run = _Run([read("completed", [PLAN_LINE])])
+
+    with pytest.raises(OnboardingResultMissing):
+        run()
+
+    assert run.failure_message() == "The analysis failed (OnboardingResultMissing)."
+
+
+def test_a_refused_start_uploads_a_failed_result() -> None:
+    run = _Run([], started=ConnectionError("refused"))
+
+    with pytest.raises(ConnectionError):
+        run()
+
+    assert run.engine.read_calls == []
+    assert run.failure_message() == "The analysis failed (ConnectionError)."
+
+
+def test_reads_that_fail_fewer_times_in_a_row_than_the_limit_are_waited_out(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    blips: list[OnboardingAnalysisRun | Exception] = [
+        ConnectionError("blip"),
+    ] * (MAX_CONSECUTIVE_READ_FAILURES - 1)
+    run = _Run(
+        blips
+        + [read("running", [PLAN_LINE])]
+        + blips
+        + [read("completed", [PLAN_LINE, "Done."], _insufficient_json())],
+    )
+    caplog.set_level(logging.DEBUG)
+
+    result = run()
+
+    assert result.outcome == OnboardingOutcome.INSUFFICIENT_TRACES
+    # Each line once; the heartbeat goes on while the reads fail.
+    assert _lines(caplog, run) == [
+        ("INFO", PLAN_LINE),
+        ("INFO", f"{PLAN_LINE} (still working, 0:08)"),
+        ("INFO", "Done."),
+        ("INFO", "Onboarding analysis job-1 ended insufficient_traces"),
+    ]
+    assert len(run.engine.read_calls) == 2 * MAX_CONSECUTIVE_READ_FAILURES
+
+
+def test_reads_that_keep_failing_end_the_run() -> None:
+    run = _Run(
+        [read("running", [PLAN_LINE])]
+        + [TimeoutError("gone")] * MAX_CONSECUTIVE_READ_FAILURES
+        + [read("completed", [PLAN_LINE], _insufficient_json())],
+    )
+
+    with pytest.raises(TimeoutError):
+        run()
+
+    assert len(run.engine.read_calls) == 1 + MAX_CONSECUTIVE_READ_FAILURES
+    assert run.failure_message() == "The analysis failed (TimeoutError)."
+
+
+def test_a_run_that_does_not_end_within_the_ceiling_fails() -> None:
+    run = _Run([read("running", [PLAN_LINE])])
+
+    with pytest.raises(OnboardingAnalysisTimedOut):
+        run()
+
+    assert sum(run.clock.slept) == WAIT_CEILING.total_seconds()
+    assert WAIT_CEILING > timedelta(hours=3)
+    assert run.failure_message() == "The analysis failed (OnboardingAnalysisTimedOut)."
 
 
 def test_a_provider_project_is_not_read_yet(caplog: pytest.LogCaptureFixture) -> None:
@@ -385,13 +628,20 @@ def test_a_provider_project_is_not_read_yet(caplog: pytest.LogCaptureFixture) ->
     assert result.outcome == OnboardingOutcome.FAILED
 
 
-def test_without_a_genai_engine_the_analysis_fails() -> None:
+def test_without_a_genai_engine_the_analysis_fails(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     uploader = MagicMock()
-    executor = OnboardingAnalysisExecutor(uploader, logging.getLogger("test"))
+    logger = logging.getLogger("test-onboarding-no-engine")
+    executor = OnboardingAnalysisExecutor(uploader, logger)
+    caplog.set_level(logging.DEBUG)
 
     with pytest.raises(OnboardingEngineMissing):
         executor.execute("job-1", "run-1", _Run().spec())
 
+    assert [r.getMessage() for r in caplog.records if r.name == logger.name] == [
+        PLAN_LINE,
+    ]
     [result] = [c.args[2] for c in uploader.upload.call_args_list]
     assert result.outcome == OnboardingOutcome.FAILED
     assert result.error is not None
@@ -407,26 +657,48 @@ def test_a_malformed_spec_uploads_a_failed_result_and_fails() -> None:
         run.executor.execute(run.job_id, "run-1", raw_spec)
 
     assert run.engine.asked == []
-    [result] = run.uploaded()
-    assert result.outcome == OnboardingOutcome.FAILED
-    assert result.error is not None
-    assert result.error.message == "The analysis failed (ValidationError)."
+    assert run.failure_message() == "The analysis failed (ValidationError)."
+
+
+def test_the_generated_client_reaches_the_engine_routes(httpserver: Any) -> None:
+    # The real generated `OnboardingApi` over HTTP: the paths, the key and the bodies.
+    base = f"/api/v1/tasks/{TASK_ID}/onboarding/analyses"
+    auth = {"Authorization": "Bearer engine-key"}
+    httpserver.expect_ordered_request(
+        base,
+        method="POST",
+        headers=auth,
+    ).respond_with_json(_run_json("queued", []))
+    httpserver.expect_ordered_request(
+        f"{base}/{ANALYSIS_ID}",
+        method="GET",
+        headers=auth,
+    ).respond_with_json(_run_json("running", [PLAN_LINE]))
+    httpserver.expect_ordered_request(
+        f"{base}/{ANALYSIS_ID}",
+        method="GET",
+        headers=auth,
+    ).respond_with_json(_run_json("completed", [PLAN_LINE, "Done."], COMPLETED_JSON))
+    run = _Run()
+    run.executor.onboarding_api = OnboardingApi(
+        GenaiApiClient(
+            GenaiConfiguration(
+                host=httpserver.url_for("/").rstrip("/"),
+                access_token="engine-key",
+            ),
+        ),
+    )
+
+    result = run(policies=POLICIES)
+
+    httpserver.check_assertions()
+    sent = httpserver.log[0][0].get_json()
+    assert sent["session_id"] == "onboarding_analysis:job-1:run-1"
+    assert sent["policies"][0]["alias"] == "P1"
+    assert result == _completed_result()
 
 
 # --- The result and its upload -----------------------------------------------------------
-
-
-def test_the_result_refuses_undeclared_fields() -> None:
-    # As the Platform's model does: an undeclared field could carry trace content.
-    with pytest.raises(ValidationError):
-        SampleSummary(traces=1, trace_ids=["t1"])  # type: ignore[call-arg]
-
-
-def test_the_result_matches_its_outcome() -> None:
-    with pytest.raises(ValidationError):
-        OnboardingAnalysisResult(outcome=OnboardingOutcome.COMPLETED)
-    with pytest.raises(ValidationError):
-        OnboardingAnalysisResult(outcome=OnboardingOutcome.FAILED)
 
 
 def _unreachable_client() -> ApiClient:
@@ -434,7 +706,7 @@ def _unreachable_client() -> ApiClient:
 
 
 class _FakeResultBody:
-    """Stands in for the client's PutOnboardingAnalysisResult: keeps the JSON it was
+    """Stands in for the client's PutOnboardingAnalysisResult: keeps the dict it was
     built from."""
 
     def __init__(self, data: dict[str, Any]) -> None:
@@ -445,9 +717,9 @@ class _FakeResultBody:
         return cls(data)
 
 
-def test_the_upload_puts_the_result_on_this_attempt(
+def _fake_result_route(
     monkeypatch: pytest.MonkeyPatch,
-) -> None:
+) -> list[tuple[ApiClient, dict[str, Any]]]:
     calls: list[tuple[ApiClient, dict[str, Any]]] = []
 
     class FakeOnboardingApi:
@@ -463,6 +735,13 @@ def test_the_upload_puts_the_result_on_this_attempt(
     monkeypatch.setattr(
         api_bindings, "PutOnboardingAnalysisResult", _FakeResultBody, raising=False
     )
+    return calls
+
+
+def test_the_upload_puts_the_result_on_this_attempt(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = _fake_result_route(monkeypatch)
     client = _unreachable_client()
     result = _failed_result()
 
@@ -472,10 +751,92 @@ def test_the_upload_puts_the_result_on_this_attempt(
     assert used_client is client
     assert kwargs["job_id"] == "job-1"
     assert kwargs["job_run_id"] == "run-1"
-    # The body is exactly the JSON the result dumps to, nothing added or dropped.
-    assert kwargs["put_onboarding_analysis_result"].data == result.model_dump(
-        mode="json"
+    assert kwargs["put_onboarding_analysis_result"].data == {
+        "outcome": OnboardingOutcome.FAILED,
+        "error": {
+            "code": OnboardingErrorCode.INTERNAL,
+            "message": "The analysis failed (ValueError).",
+        },
+    }
+
+
+def test_a_completed_result_reaches_the_upload_as_the_engine_sent_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Engine JSON -> generated run -> the job's result -> the dict the Platform
+    # client's body model is built from: every field the engine sent, spans,
+    # look-up tools, skipped insights and nulls included, and nothing added.
+    calls = _fake_result_route(monkeypatch)
+    run = _Run([read("completed", ["Done."], COMPLETED_JSON)])
+    run.executor.uploader = PlatformOnboardingResultUploader(_unreachable_client())
+
+    run()
+
+    [(_, kwargs)] = calls
+    sent = kwargs["put_onboarding_analysis_result"].data
+    assert _unreachable_client().sanitize_for_serialization(sent) == COMPLETED_JSON
+
+
+@pytest.mark.skipif(
+    not ONBOARDING_ANALYSIS_SUPPORTED,
+    reason="this arthur-client cannot run onboarding analysis jobs",
+)
+def test_a_completed_result_is_a_valid_platform_upload() -> None:
+    # Building the client's own body model from a completed result checks the two
+    # sides still agree.
+    result = _completed_result()
+    assert result.report is not None
+
+    body = api_bindings.PutOnboardingAnalysisResult.from_dict(result.to_dict())
+
+    assert body.outcome.value == "completed"
+    assert body.report.totals.traces == 24
+    assert body.report.totals.error_rate is None
+    assert body.report.span_names == result.report.span_names
+    assert [f.kind for f in body.report.findings] == [
+        f.kind for f in result.report.findings or []
+    ]
+    assert [s.kind for s in body.report.skipped] == ["eval.tool_selection"]
+    if hasattr(body.report, "spans"):
+        assert [s.name for s in body.report.spans] == [
+            s["name"] for s in result.report.spans or []
+        ]
+    if hasattr(body.report, "lookup_tools"):
+        assert [t.name for t in body.report.lookup_tools] == [
+            "lookup_order",
+            "lookup_refund",
+        ]
+
+
+@pytest.mark.skipif(
+    not ONBOARDING_ANALYSIS_SUPPORTED,
+    reason="this arthur-client cannot run onboarding analysis jobs",
+)
+def test_a_field_the_platform_does_not_declare_is_not_sent() -> None:
+    # An undeclared field could carry trace content: the Platform client's model
+    # leaves it out of the body.
+    engine_json = copy.deepcopy(COMPLETED_JSON)
+    engine_json["trace_text"] = "x"
+    engine_json["report"]["findings"][0]["trace_text"] = "x"
+    engine_json["report"]["spans"][0]["trace_text"] = "x"
+    result = OnboardingAnalysisResult.from_dict(engine_json)
+    assert result is not None
+
+    body = api_bindings.PutOnboardingAnalysisResult.from_dict(result.to_dict())
+
+    assert "trace_text" not in str(
+        _unreachable_client().sanitize_for_serialization(body)
     )
+
+
+def test_a_failed_result_is_a_valid_upload_body() -> None:
+    assert _failed_result().to_dict() == {
+        "outcome": OnboardingOutcome.FAILED,
+        "error": {
+            "code": OnboardingErrorCode.INTERNAL,
+            "message": "The analysis failed (ValueError).",
+        },
+    }
 
 
 def test_a_result_the_client_rejects_is_not_sent(
@@ -620,7 +981,7 @@ def test_the_engine_does_not_take_jobs_it_cannot_upload() -> None:
 
 
 def test_a_result_not_sent_is_replaced_by_a_failed_one() -> None:
-    run = _Run([result_event(_insufficient_result())])
+    run = _Run([read("completed", [], _insufficient_json())])
     run.uploader.upload.side_effect = [OnboardingResultNotSent("ValueError"), None]
 
     with pytest.raises(OnboardingResultNotSent):
@@ -631,59 +992,3 @@ def test_a_result_not_sent_is_replaced_by_a_failed_one() -> None:
     assert second.outcome == OnboardingOutcome.FAILED
     assert second.error is not None
     assert second.error.message == "The analysis failed (OnboardingResultNotSent)."
-
-
-@pytest.mark.skipif(
-    not ONBOARDING_ANALYSIS_SUPPORTED,
-    reason="this arthur-client cannot run onboarding analysis jobs",
-)
-def test_a_completed_result_is_a_valid_platform_upload() -> None:
-    # The Platform refuses any field it does not declare. Building the client's own
-    # body model from a completed result checks the two sides still agree.
-    result = _completed_result()
-    assert result.report is not None
-
-    body = api_bindings.PutOnboardingAnalysisResult.from_dict(
-        result.model_dump(mode="json")
-    )
-
-    assert body.outcome.value == "completed"
-    assert body.report.totals.traces == 24
-    assert body.report.span_names == result.report.span_names
-    assert [f.kind for f in body.report.findings] == [
-        f.kind for f in result.report.findings
-    ]
-    if hasattr(body.report, "spans"):
-        assert [s.name for s in body.report.spans] == [
-            s.name for s in result.report.spans
-        ]
-
-
-def test_a_recorded_sse_stream_from_the_engine_is_logged_line_for_line(
-    httpserver: Any,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    # The bytes the engine's route writes, as `format_sse` writes them.
-    body = "".join(f"event: {e.event}\ndata: {e.data}\n\n" for e in RECORDED).encode()
-    httpserver.expect_request(
-        f"/api/v1/tasks/{TASK_ID}/onboarding/analysis",
-        method="POST",
-        headers={"Authorization": "Bearer engine-key"},
-    ).respond_with_data(body, content_type="text/event-stream; charset=utf-8")
-    run = _Run()
-    run.executor.engine_client = HttpEngineClient(httpserver.url_for("/"), "engine-key")
-    caplog.set_level(logging.DEBUG)
-
-    result = run()
-
-    assert [line for _, line in _lines(caplog, run)] == [
-        PLAN_LINE,
-        READ_LINE,
-        OUTLINE_LINE,
-        UNDERSTAND_LINE,
-        f"{UNDERSTAND_LINE} (still working, 0:08)",
-        "Matching your policies.",
-        "Done.",
-        "Onboarding analysis job-1 ended completed",
-    ]
-    assert run.uploaded() == [result] == [_completed_result()]

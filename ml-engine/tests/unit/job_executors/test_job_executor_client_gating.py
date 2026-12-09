@@ -101,7 +101,7 @@ def test_an_onboarding_failure_reaches_the_job_log_like_any_other_job(
     onboarding.return_value.execute.side_effect = ValueError("user jo@example.com said")
     monkeypatch.setattr(job_executor, "OnboardingAnalysisExecutor", onboarding)
     executor.jobs_client.api_client = MagicMock()  # type: ignore[attr-defined]
-    executor._onboarding_engine_client = MagicMock(return_value=None)  # type: ignore[method-assign]
+    executor._onboarding_api = MagicMock(return_value=None)  # type: ignore[method-assign]
 
     state = _run_job_of_kind(executor, ONBOARDING_ANALYSIS_JOB_KIND)
 
@@ -178,10 +178,11 @@ def test_an_onboarding_job_runs_on_the_configured_engine(
     monkeypatch.setattr(settings, "GENAI_ENGINE_INTERNAL_HOST", "http://engine/")
     monkeypatch.setattr(settings, "GENAI_ENGINE_INTERNAL_API_KEY", "key")
 
-    client = executor._onboarding_engine_client()
+    api = executor._onboarding_api()
 
-    assert client is not None
-    assert client.host == "http://engine"
-    assert client.headers["Authorization"] == "Bearer key"
+    assert isinstance(api, job_executor.OnboardingApi)
+    configuration = api.api_client.configuration
+    assert configuration.host == "http://engine"
+    assert configuration.auth_settings()["API Key"]["value"] == "Bearer key"
     monkeypatch.setattr(settings, "GENAI_ENGINE_INTERNAL_API_KEY", "")
-    assert executor._onboarding_engine_client() is None
+    assert executor._onboarding_api() is None
