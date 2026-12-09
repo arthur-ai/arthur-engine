@@ -466,6 +466,7 @@ class JobExecutor:
                             ),
                             self.logger,
                             engine_client=self._onboarding_engine_client(),
+                            connector_constructor=self.connector_constructor,
                         ).execute(
                             job.id,
                             job_run.id,

@@ -114,6 +114,15 @@ class OnboardingAnalysisRequest(BaseModel):
         return start, end
 
 
+class ExternalOnboardingAnalysisRequest(OnboardingAnalysisRequest):
+    """Onboarding Analysis for Traces from External Service Providers (e.g GCP, AWS, etc.)"""
+
+    traces: list[dict[str, Any]] = Field(
+        description="The traces to analyse, as the ML engine's connectors return them: "
+        "one AGENTIC_TRACE_SCHEMA row a trace, its spans flat under `spans`.",
+    )
+
+
 class _EngineReport(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

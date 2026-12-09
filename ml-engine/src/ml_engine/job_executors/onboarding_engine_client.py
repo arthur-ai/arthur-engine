@@ -14,6 +14,8 @@ import requests
 from pydantic import BaseModel
 
 ANALYSIS_PATH = "/api/v1/tasks/{task_id}/onboarding/analysis"
+# Analysis route for external agents (e.g. GCP), which have no GenAI Engine task
+EXTERNAL_ANALYSIS_PATH = "/api/v1/onboarding/analysis/external"
 # Which version of a system-task prompt runs, when not `production`: comma-separated
 # `prompt_name=version` pairs, the version a number or a tag, so a candidate version can
 # be tried on one engine without tagging it production. Empty by default.
@@ -80,6 +82,8 @@ def parse_events(lines: Iterable[str]) -> Iterator[StreamEvent]:
 class EngineClient(Protocol):
     def analyse(self, task_id: str, body: BaseModel) -> Iterator[StreamEvent]: ...
 
+    def analyse_external(self, body: BaseModel) -> Iterator[StreamEvent]: ...
+
 
 class HttpEngineClient:
     """The GenAI Engine's onboarding analysis route, called over plain HTTP: it is newer
@@ -96,8 +100,15 @@ class HttpEngineClient:
     def analyse(self, task_id: str, body: BaseModel) -> Iterator[StreamEvent]:
         """The analysis of `task_id`, its events as they arrive. A refused call, a
         connection that drops or a stream gone quiet raises."""
+        return self._stream(ANALYSIS_PATH.format(task_id=task_id), body)
+
+    def analyse_external(self, body: BaseModel) -> Iterator[StreamEvent]:
+        """Analyze traces from an external provider"""
+        return self._stream(EXTERNAL_ANALYSIS_PATH, body)
+
+    def _stream(self, path: str, body: BaseModel) -> Iterator[StreamEvent]:
         with requests.post(
-            f"{self.host}{ANALYSIS_PATH.format(task_id=task_id)}",
+            f"{self.host}{path}",
             headers=self.headers,
             data=body.model_dump_json(),
             stream=True,

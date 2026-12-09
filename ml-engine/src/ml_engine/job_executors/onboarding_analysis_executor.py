@@ -6,7 +6,10 @@ agent's traces (`POST /api/v1/tasks/{task_id}/onboarding/analysis`): it reads th
 traces in-process, runs the three saved onboarding prompts on the engine's default
 model, and streams its progress lines, heartbeats and one result. This job:
 
-1. Validates the spec and asks the engine for the analysis (`HttpEngineClient`).
+1. Validates the spec and asks the engine for the analysis (`HttpEngineClient`). For an
+   agent whose traces are in another tool, the job reads them through the provider's
+   connector and sends them with the request
+   (`POST /api/v1/onboarding/analysis/external`): the engine holds no task for it.
 2. Logs each progress line and heartbeat the engine streams, as it comes: the job's
    logger sends what it logs to the Platform, and the wizard shows the newest line.
 3. Validates the result against the model the Platform takes and uploads it.
@@ -30,7 +33,13 @@ from enum import Enum
 from typing import Any, Literal, Protocol, Self
 
 import arthur_client.api_bindings as api_bindings
-from arthur_client.api_bindings import ApiClient
+from arthur_client.api_bindings import (
+    ApiClient,
+    AvailableDataset,
+    DatasetLocator,
+    DatasetLocatorField,
+)
+from arthur_common.models.connectors import ConnectorPaginationOptions
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -52,8 +61,11 @@ from job_executors.onboarding_engine_client import (
     OnboardingProgressEvent,
     prompt_versions,
 )
+from tools.connector_constructor import ConnectorConstructor
 
 ONBOARDING_WINDOW = timedelta(days=30)
+# The max amount of traces an agent is analysed on
+PROVIDER_TRACES_MAX = 500
 # The first line the analysis says, which the engine streams first. Logged here only
 # when the job fails before it asks the engine, so the wizard still shows the plan.
 PLAN_LINE = (
@@ -148,6 +160,12 @@ class OnboardingAnalysisRequest(BaseModel):
     eval_paths: list[str] = Field(default_factory=list)
     # The version or tag of a saved prompt to run, by name, when not `production`.
     prompt_versions: dict[str, str] = Field(default_factory=dict)
+
+
+class ExternalOnboardingAnalysisRequest(OnboardingAnalysisRequest):
+    """Request the ML engine sends to analyse an external agent"""
+
+    traces: list[dict[str, Any]]
 
 
 # The result below mirrors the Platform's `PutOnboardingAnalysisResult`, which refuses
@@ -402,12 +420,15 @@ class OnboardingAnalysisExecutor:
         uploader: OnboardingResultUploader,
         logger: logging.Logger,
         engine_client: EngineClient | None = None,
+        connector_constructor: ConnectorConstructor | None = None,
     ) -> None:
         self.uploader = uploader
         self.logger = logger
         # The GenAI Engine the analysis runs in (`HttpEngineClient`); None when this
         # engine has none configured, and the analysis then fails.
         self.engine_client = engine_client
+        # Builds the job's connector, which reads an agent's traces from another tool
+        self.connector_constructor = connector_constructor
 
     def execute(
         self,
@@ -470,13 +491,8 @@ class OnboardingAnalysisExecutor:
         job_run_id: str,
         spec: OnboardingAnalysisJobSpec,
     ) -> OnboardingAnalysisResult:
-        """The engine's analysis of the spec's task, its lines logged as they come."""
-        if spec.address.task_id is None:
-            self.logger.info(PLAN_LINE)
-            # TODO: read a provider's project.
-            raise NotImplementedError(
-                "Onboarding analysis reads only traces in a GenAI Engine task so far.",
-            )
+        """The engine's analysis of the spec's task, or of the provider's traces the job
+        reads, its lines logged as they come."""
         if self.engine_client is None:
             self.logger.info(PLAN_LINE)
             raise OnboardingEngineMissing()
@@ -491,7 +507,16 @@ class OnboardingAnalysisExecutor:
             eval_paths=spec.eval_paths,
             prompt_versions=prompt_versions(),
         )
-        for event in self.engine_client.analyse(str(spec.address.task_id), request):
+        if spec.address.task_id is not None:
+            events = self.engine_client.analyse(str(spec.address.task_id), request)
+        else:
+            events = self.engine_client.analyse_external(
+                ExternalOnboardingAnalysisRequest(
+                    **request.model_dump(),
+                    traces=self._read_provider_traces(spec),
+                ),
+            )
+        for event in events:
             match event.event:
                 case "progress":
                     progress = OnboardingProgressEvent.model_validate_json(event.data)
@@ -509,3 +534,46 @@ class OnboardingAnalysisExecutor:
                     error = OnboardingErrorEvent.model_validate_json(event.data)
                     raise OnboardingAnalysisError(error.message)
         raise OnboardingStreamEnded()
+
+    def _read_provider_traces(
+        self,
+        spec: OnboardingAnalysisJobSpec,
+    ) -> list[dict[str, Any]]:
+        if self.connector_constructor is None:
+            raise ValueError("The job cannot build its connector to read the traces.")
+        connector = self.connector_constructor.get_connector_from_spec(
+            spec.connector_id,
+        )
+        if not connector.provider_project_field:
+            raise ValueError(
+                f"Connector {spec.connector_id} cannot read a trace provider's project.",
+            )
+        now = datetime.now(timezone.utc)
+        start, end = spec.window(now)
+
+        dataset = AvailableDataset(
+            id=spec.connector_id,
+            created_at=now,
+            updated_at=now,
+            connector_id=spec.connector_id,
+            project_id="",
+            data_plane_id="",
+            dataset_locator=DatasetLocator(
+                fields=[
+                    DatasetLocatorField(
+                        key=connector.provider_project_field,
+                        value=spec.address.provider_project,
+                    ),
+                ],
+            ),
+        )
+        rows = connector.read(
+            dataset,
+            start,
+            end,
+            pagination_options=ConnectorPaginationOptions(
+                page=1,
+                page_size=min(spec.sample_size, PROVIDER_TRACES_MAX),
+            ),
+        )
+        return rows if isinstance(rows, list) else rows.to_dict(orient="records")

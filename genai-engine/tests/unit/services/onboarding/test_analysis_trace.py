@@ -35,6 +35,8 @@ from services.onboarding.analysis_service import (
     ANALYSIS_NAME,
     CALLER_DISCONNECTED,
     AnalysisCancelled,
+    ExternalTraceReader,
+    InProcessEngine,
     OnboardingAnalysis,
     OnboardingAnalysisService,
     Progress,
@@ -414,6 +416,133 @@ def test_a_trace_reader_answers_with_the_trace_routes_json(
     assert listed["traces"][0]["trace_id"] == trace_id
     assert [s["span_name"] for s in spans["spans"]] == ["support_agent"]
     assert [s["span_name"] for s in whole["root_spans"]] == ["support_agent"]
+
+
+def external_trace(
+    trace_id: str,
+    start: str,
+    spans: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """A trace as the ML engine's connectors return it: its spans flat."""
+    return {
+        "trace_id": trace_id,
+        "session_id": "session-1",
+        "start_time": start,
+        "end_time": start,
+        "span_count": len(spans),
+        "spans": [
+            {
+                "id": span["span_id"],
+                "trace_id": trace_id,
+                "session_id": "session-1",
+                "raw_data": {},
+                "created_at": span["start_time"],
+                "updated_at": span["end_time"],
+                **span,
+            }
+            for span in spans
+        ],
+    }
+
+
+EXTERNAL_TRACES = [
+    external_trace(
+        "trace-new",
+        "2026-12-08T12:00:00+00:00",
+        [
+            {
+                "span_id": "agent",
+                "parent_span_id": None,
+                "span_kind": "AGENT",
+                "span_name": "invoke_agent order_helper",
+                "status_code": "Unset",
+                "start_time": "2026-12-08T12:00:00+00:00",
+                "end_time": "2026-12-08T12:00:03+00:00",
+            },
+            {
+                "span_id": "tool",
+                "parent_span_id": "agent",
+                "span_kind": "TOOL",
+                "span_name": "execute_tool get_order_status",
+                "status_code": "Error",
+                "start_time": "2026-12-08T12:00:01+00:00",
+                "end_time": "2026-12-08T12:00:02+00:00",
+                "raw_data": {"attributes": {"tool": {"name": "get_order_status"}}},
+            },
+        ],
+    ),
+    external_trace(
+        "trace-old",
+        "2026-10-01T12:00:00+00:00",
+        [
+            {
+                "span_id": "old",
+                "parent_span_id": None,
+                "span_kind": "AGENT",
+                "span_name": "invoke_agent order_helper",
+                "status_code": "Unset",
+                "start_time": "2026-10-01T12:00:00+00:00",
+                "end_time": "2026-10-01T12:00:01+00:00",
+            },
+        ],
+    ),
+]
+
+
+def test_an_external_reader_answers_the_trace_routes_from_the_traces_sent() -> None:
+    reader = ExternalTraceReader(EXTERNAL_TRACES)
+    window = {
+        "task_ids": "",
+        "page": 0,
+        "page_size": 10,
+        "start_time": "2026-12-01T00:00:00.000000Z",
+        "end_time": "2026-12-09T00:00:00.000000Z",
+    }
+
+    listed = reader.get("/api/v1/traces", window)
+    spans = reader.get("/api/v1/traces/spans", window)
+    whole = reader.get("/api/v1/traces/trace-new", {})
+
+    assert listed["count"] == 1
+    assert [t["trace_id"] for t in listed["traces"]] == ["trace-new"]
+    assert "spans" not in listed["traces"][0]
+    # A trace matches a filter when one of its spans does
+    assert (
+        reader.get("/api/v1/traces", {**window, "status_code": "Error"})["count"] == 1
+    )
+    assert reader.get("/api/v1/traces", {**window, "span_types": "LLM"})["count"] == 0
+    # Newest first, without raw data, with what the span list derives
+    assert [s["span_id"] for s in spans["spans"]] == ["tool", "agent"]
+    assert "raw_data" not in spans["spans"][0]
+    assert spans["spans"][0]["tool_name"] == "get_order_status"
+    assert spans["spans"][0]["duration_ms"] == 1000.0
+    assert spans["spans"][0]["session_id"] == "session-1"
+    [root] = whole["root_spans"]
+    assert root["span_id"] == "agent"
+    assert [child["span_id"] for child in root["children"]] == ["tool"]
+
+
+def test_an_external_reader_refuses_what_the_analysis_does_not_read() -> None:
+    reader = ExternalTraceReader(EXTERNAL_TRACES)
+
+    with pytest.raises(ValueError):
+        reader.get("/api/v1/traces", {"page": 0, "page_size": 10, "user_ids": "u"})
+    with pytest.raises(LookupError):
+        reader.get("/api/v1/traces/trace-missing", {})
+    with pytest.raises(ValueError):
+        reader.get("/api/v1/tasks", {})
+
+
+def test_traces_sent_with_the_request_have_no_task_rules(db_session: Session) -> None:
+    engine = InProcessEngine(
+        db_session,
+        None,
+        MagicMock(),
+        reader=ExternalTraceReader(EXTERNAL_TRACES),
+    )
+
+    assert engine.task_rules("") == []
+    assert engine.get("/api/v1/traces/trace-old", {})["trace_id"] == "trace-old"
 
 
 def _streamed_by(analysis: _Analysis) -> OnboardingAnalysisService:

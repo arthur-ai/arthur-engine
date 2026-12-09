@@ -8,6 +8,7 @@ from connectors.big_query_connector import BigQueryConnector
 from connectors.connector import Connector
 from connectors.databricks_connector import DatabricksConnector
 from connectors.gcs_connector import GCSConnector
+from connectors.google_cloud_trace_connector import GoogleCloudTraceConnector
 from connectors.odbc_connector import ODBCConnector
 from connectors.s3_connector import S3Connector
 from connectors.shield_connector import EngineInternalConnector, ShieldConnector
@@ -50,8 +51,10 @@ class ConnectorConstructor:
                 return SnowflakeConnector(connector_config, self.scope_logger)
             case ConnectorType.DATABRICKS:
                 return DatabricksConnector(connector_config, self.scope_logger)
-            case ConnectorType.AZURE_BLOB:
+            case ConnectorType.AZUREBLOB:
                 return AzureBlobConnector(connector_config, self.scope_logger)
+            case ConnectorType.GOOGLE_CLOUD_TRACE:
+                return GoogleCloudTraceConnector(connector_config, self.scope_logger)
             case _:
                 raise NotImplementedError(
                     f"Connector not available for type {connector_config.connector_type}",

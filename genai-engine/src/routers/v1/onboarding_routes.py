@@ -7,7 +7,10 @@ from routers.route_handler import GenaiEngineRoute
 from routers.v2 import multi_validator
 from schemas.enums import PermissionLevelsEnum
 from schemas.internal_schemas import Task, User
-from schemas.onboarding_schemas import OnboardingAnalysisRequest
+from schemas.onboarding_schemas import (
+    ExternalOnboardingAnalysisRequest,
+    OnboardingAnalysisRequest,
+)
 from services.onboarding.analysis_service import OnboardingAnalysisService
 from utils.users import enforce_org_scope, permission_checker
 
@@ -65,6 +68,33 @@ async def stream_onboarding_analysis(
         raise HTTPException(status_code=401, detail="Unauthorized")
     return StreamingResponse(
         OnboardingAnalysisService(db_session, task).stream(body),
+        media_type="text/event-stream",
+        headers=STREAM_HEADERS,
+    )
+
+
+@onboarding_routes.post(
+    "/onboarding/analysis/external",
+    summary="Stream an onboarding analysis of traces sent with the request",
+    description="Runs the onboarding analysis on traces from external service providers (e.g GCP, AWS, etc.)",
+    responses={
+        200: {
+            "description": "A stream of server-sent events.",
+            "content": {"text/event-stream": {"schema": {"type": "string"}}},
+        },
+    },
+    tags=["Onboarding"],
+)
+@permission_checker(permissions=PermissionLevelsEnum.TASK_WRITE.value)
+async def stream_external_onboarding_analysis(
+    body: ExternalOnboardingAnalysisRequest,
+    db_session: Session = Depends(get_db_session),
+    current_user: User | None = Depends(multi_validator.validate_api_multi_auth),
+) -> StreamingResponse:
+    if not current_user:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    return StreamingResponse(
+        OnboardingAnalysisService(db_session, None, body.traces).stream(body),
         media_type="text/event-stream",
         headers=STREAM_HEADERS,
     )
