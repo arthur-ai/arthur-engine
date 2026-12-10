@@ -268,7 +268,8 @@ class ShieldBaseConnector(Connector, ABC):
                         **filter_params,  # Only the validated filter parameters
                     )
                     rest_response = genai_client.rest.RESTResponse(raw)
-                    rest_response.read()
+                    # The generated client's RESTResponse.read has no annotations.
+                    rest_response.read()  # type: ignore[no-untyped-call]
                     # Raises the client's ApiException on an error status, as before.
                     resp = self._genai_client.response_deserialize(
                         response_data=rest_response,

@@ -221,7 +221,11 @@ def answer_extras(said: str) -> AnswerExtras:
     try:
         return AnswerExtras(
             items=(
-                [i for i in items if isinstance(i, dict)]
+                [
+                    _ItemConfidence.model_validate(i)
+                    for i in items
+                    if isinstance(i, dict)
+                ]
                 if isinstance(items, list)
                 else []
             ),

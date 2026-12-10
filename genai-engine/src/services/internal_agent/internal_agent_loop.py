@@ -58,10 +58,14 @@ TOOL_CALL_ID = "tool_call.id"
 
 
 class ModelTurn(Protocol):
-    """One model reply: its text and the tool calls it made."""
+    """One model reply: its text and the tool calls it made. Both are read-only, so a
+    reply that holds its calls in a list satisfies the protocol."""
 
-    content: str
-    tool_calls: Sequence[ToolCall]
+    @property
+    def content(self) -> str: ...
+
+    @property
+    def tool_calls(self) -> Sequence[ToolCall]: ...
 
 
 class LoopLimit(str, Enum):

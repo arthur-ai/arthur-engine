@@ -638,9 +638,9 @@ class ThreeStepRead:
         added.sort(key=lambda p: (-p.traces, p.name))
         room = MAX_SPAN_NAMES - max(len(self.spans), len(self.span_names))
         added = added[: max(room, 0)]
-        for s in added:
-            if s.name in tools:
-                self.span_tools[s.name] = tools[s.name]
+        for profile in added:
+            if profile.name in tools:
+                self.span_tools[profile.name] = tools[profile.name]
         mark_model_calls(added, self.model_call_names, set(self.span_tools))
         mark_retrievers(added)
         self.spans += added

@@ -423,7 +423,7 @@ class OnboardingAnalysis:
         (`ThreeStepRead`). That read is report data only: the model sees nothing taken
         from it, and reads the traces through its tools."""
         start, end = request.window(self.now())
-        self._steps = {}
+        self._steps: dict[str, dict[str, Any]] = {}
         progress = self._progress = Progress(self.logger)
         progress.say(PLAN_LINE)
         with self._step("read") as step:
@@ -642,7 +642,8 @@ class OnboardingAnalysis:
             OpenAIMessage(role=MessageRole.SYSTEM, content=EXPLORE_SYSTEM_PROMPT),
             OpenAIMessage(role=MessageRole.USER, content=EXPLORE_USER_MESSAGE),
         ]
-        step = self._explored = {}
+        self._explored: dict[str, Any] = {}
+        step = self._explored
 
         def accept(content: str) -> Optional[tuple[dict[str, Any], Any]]:
             said = answer_of(content)
@@ -964,7 +965,9 @@ class InProcessEngine:
                 # No answer format on the request: a client that turns one into a
                 # forced tool call would keep the model from calling these tools.
                 # The answer's shape is asked for in the prompt and checked here.
-                "config": (saved.config or LLMConfigSettings()).model_copy(
+                "config": (
+                    saved.config or LLMConfigSettings.model_validate({})
+                ).model_copy(
                     update={
                         "response_format": None,
                         **({"tool_choice": ToolChoiceEnum.NONE} if answer_only else {}),
