@@ -4,12 +4,8 @@ Revision ID: f2b7d4c9e1a6
 Revises: c3e8a1f5d7b2
 Create Date: 2026-12-09 12:00:00.000000
 
-Stores each onboarding analysis of a task, which now runs in the background: started
-by one request and read by later ones. A row holds the run's state, every line it
-said in order, and its result or, when it failed, the type of the error only.
-
-The table and its index are created only when missing, and dropped only when present,
-so the revision can be run again over a database that already has them.
+Stores each onboarding analysis of a task: its state, every line it said in order, and
+its result or, when it failed, the type of the error only.
 """
 
 import sqlalchemy as sa
@@ -39,29 +35,22 @@ def upgrade() -> None:
         sa.Column("finished_at", sa.TIMESTAMP(), nullable=True),
         sa.ForeignKeyConstraint(["task_id"], ["tasks.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
-        if_not_exists=True,
     )
     op.create_index(
         op.f("ix_onboarding_analyses_id"),
         TABLE,
         ["id"],
         unique=False,
-        if_not_exists=True,
     )
     op.create_index(
         op.f("ix_onboarding_analyses_task_id"),
         TABLE,
         ["task_id"],
         unique=False,
-        if_not_exists=True,
     )
 
 
 def downgrade() -> None:
-    op.drop_index(
-        op.f("ix_onboarding_analyses_task_id"),
-        table_name=TABLE,
-        if_exists=True,
-    )
-    op.drop_index(op.f("ix_onboarding_analyses_id"), table_name=TABLE, if_exists=True)
-    op.drop_table(TABLE, if_exists=True)
+    op.drop_index(op.f("ix_onboarding_analyses_task_id"), table_name=TABLE)
+    op.drop_index(op.f("ix_onboarding_analyses_id"), table_name=TABLE)
+    op.drop_table(TABLE)

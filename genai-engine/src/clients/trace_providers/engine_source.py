@@ -1,11 +1,15 @@
 from collections import Counter
 from contextlib import contextmanager
 from typing import Callable, ContextManager, Iterator, Optional
+from uuid import UUID
 
 from arthur_common.models.common_schemas import PaginationParameters
 from arthur_common.models.enums import PaginationSortMethod, StatusCodeEnum
 from arthur_common.models.request_schemas import TraceQueryRequest
-from arthur_common.models.response_schemas import TraceResponse
+from arthur_common.models.response_schemas import (
+    NestedSpanWithMetricsResponse,
+    TraceResponse,
+)
 from openinference.semconv.trace import SpanAttributes
 
 from clients.trace_providers.trace_source import (
@@ -106,9 +110,11 @@ class EngineSource(TraceSource):
     def __init__(
         self,
         task_id: str,
+        org_id: UUID,
         repository: RepositoryFactory = engine_span_repository,
     ) -> None:
         self.task_id = task_id
+        self.org_id = org_id
         self.repository = repository
 
     def capabilities(self) -> SourceCapabilities:
@@ -209,18 +215,40 @@ class EngineSource(TraceSource):
 
     def get_trace(self, trace_id: str) -> Optional[TraceResponse]:
         """The trace with the metrics already computed for it, none computed here; None
-        when it is unknown or belongs to another task."""
+        when it is unknown or its trace record belongs to another task or org. Spans of
+        other tasks that share the trace id are left out."""
         with self.repository() as repo:
+            owned, _ = repo.get_traces_metadata(
+                filters=self._filters(TraceQuery()).model_copy(
+                    update={"trace_ids": [trace_id]},
+                ),
+                pagination_parameters=_pagination(0, 1),
+            )
+            if not owned:
+                return None
             trace = repo.get_trace_by_id(
                 trace_id=trace_id,
                 include_metrics=True,
                 compute_new_metrics=False,
+                org_scope=self.org_id,
             )
-        if trace is None or not any(
-            span.task_id == self.task_id for span in trace.root_spans
-        ):
+        if trace is None:
             return None
-        return trace
+        roots = [kept for span in trace.root_spans for kept in self._own(span)]
+        if not roots:
+            return None
+        return trace.model_copy(update={"root_spans": roots})
+
+    def _own(
+        self,
+        span: NestedSpanWithMetricsResponse,
+    ) -> list[NestedSpanWithMetricsResponse]:
+        """The span with only this task's spans below it; a span of another task is
+        replaced by its own descendants of this task."""
+        children = [kept for child in span.children for kept in self._own(child)]
+        if span.task_id != self.task_id:
+            return children
+        return [span.model_copy(update={"children": children})]
 
     def list_tool_calls(
         self,

@@ -177,7 +177,7 @@ def test_a_failed_analysis_names_only_the_type_of_its_error(
     session_id = f"onboarding_analysis:{uuid4()}"
     try:
         with patch(
-            "services.onboarding.analysis_service.ThreeStepRead.of",
+            "services.onboarding.analysis_service.TraceRead.of",
             side_effect=RuntimeError("customer text from a trace"),
         ):
             response = client.base_client.post(

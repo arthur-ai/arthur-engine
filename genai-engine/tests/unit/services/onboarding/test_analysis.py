@@ -39,7 +39,7 @@ from services.onboarding.report import (
     NO_LLM_SPANS,
     NO_RETRIEVAL_SPANS,
     NO_TOOL_SPANS,
-    ThreeStepRead,
+    TraceRead,
     lookup_caps,
     lookup_tools,
     mark_relied_on,
@@ -655,8 +655,8 @@ def test_only_actions_and_no_reference_leave_groundedness_unavailable() -> None:
     assert lookup_tools(spans, {}) == []
 
 
-def _light_read(rows: list[dict[str, Any]]) -> ThreeStepRead:
-    return ThreeStepRead.of(
+def _light_read(rows: list[dict[str, Any]]) -> TraceRead:
+    return TraceRead.of(
         FakeEngine(rows).get,
         TASK_ID,
         _days_ago(30),
@@ -828,7 +828,7 @@ def test_a_busy_agents_read_line_says_only_the_newest_were_looked_at_closely(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    monkeypatch.setattr(onboarding_report, "THREE_STEP_TRACES", 5)
+    monkeypatch.setattr(onboarding_report, "READ_TRACES", 5)
     caplog.set_level(logging.INFO, logger=logger.name)
 
     _Run([_agent_trace(_days_ago(i / 4)) for i in range(12)])()

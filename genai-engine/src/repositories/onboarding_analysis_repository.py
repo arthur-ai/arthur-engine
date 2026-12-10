@@ -1,5 +1,6 @@
 import logging
 from datetime import datetime, timedelta
+from typing import Any
 
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
@@ -16,11 +17,13 @@ logger = logging.getLogger(__name__)
 
 # A queued or running analysis that has not changed for this long is read as failed:
 # its background thread is gone, most likely with the process that ran it. A live run
-# writes its row when it starts, at each progress line and when it ends, and the
-# limits of its tool loop end it well within this.
-STALE_AFTER = timedelta(hours=3)
+# writes its row when it starts, at each progress line and when it ends, and its tool
+# loop stops at 40 tool rounds or 1 USD of model calls, well within this.
+STALE_AFTER = timedelta(minutes=30)
 # The error type of an analysis read as failed that way: no exception was caught.
 ANALYSIS_LOST = "AnalysisLost"
+# The states an analysis can still leave; once completed or failed, it stays so.
+UNFINISHED = (OnboardingAnalysisStatus.QUEUED, OnboardingAnalysisStatus.RUNNING)
 
 
 class OnboardingAnalysisRepository:
@@ -90,8 +93,7 @@ class OnboardingAnalysisRepository:
         `STALE_AFTER` is marked failed first."""
         db_analysis = self._get_db_analysis(analysis_id, task_id=task_id)
         if (
-            db_analysis.status
-            in (OnboardingAnalysisStatus.QUEUED, OnboardingAnalysisStatus.RUNNING)
+            db_analysis.status in UNFINISHED
             and datetime.now() - db_analysis.updated_at > STALE_AFTER
         ):
             logger.warning(
@@ -102,10 +104,13 @@ class OnboardingAnalysisRepository:
         return self._db_analysis_to_schema(db_analysis)
 
     def mark_running(self, analysis_id: str) -> None:
+        """Mark the analysis running, unless it has already finished."""
         db_analysis = self._get_db_analysis(analysis_id)
-        db_analysis.status = OnboardingAnalysisStatus.RUNNING
-        db_analysis.updated_at = datetime.now()
-        self.db_session.commit()
+        self._update_unfinished(
+            db_analysis,
+            status=OnboardingAnalysisStatus.RUNNING.value,
+            updated_at=datetime.now(),
+        )
 
     def add_progress(self, analysis_id: str, line: str, level: str) -> None:
         """Add `line` after the progress lines the analysis has already said."""
@@ -123,13 +128,18 @@ class OnboardingAnalysisRepository:
         analysis_id: str,
         result: OnboardingAnalysisResult,
     ) -> None:
+        """Store the result and mark the analysis completed, unless it has already
+        finished."""
         db_analysis = self._get_db_analysis(analysis_id)
-        db_analysis.result = result.model_dump(mode="json")
-        self._finish(db_analysis, OnboardingAnalysisStatus.COMPLETED)
+        self._finish(
+            db_analysis,
+            OnboardingAnalysisStatus.COMPLETED,
+            result=result.model_dump(mode="json"),
+        )
 
     def mark_failed(self, analysis_id: str, error_type: str) -> None:
         """Mark the analysis failed, naming only the type of the error that ended
-        it."""
+        it, unless it has already finished."""
         db_analysis = self._get_db_analysis(analysis_id)
         self._finish(db_analysis, OnboardingAnalysisStatus.FAILED, error_type)
 
@@ -138,11 +148,42 @@ class OnboardingAnalysisRepository:
         db_analysis: DatabaseOnboardingAnalysis,
         status: OnboardingAnalysisStatus,
         error_type: str | None = None,
+        result: dict[str, Any] | None = None,
     ) -> None:
         now = datetime.now()
-        db_analysis.status = status
-        db_analysis.error_type = error_type
-        db_analysis.updated_at = now
-        db_analysis.finished_at = now
+        if self._update_unfinished(
+            db_analysis,
+            status=status.value,
+            error_type=error_type,
+            result=result,
+            updated_at=now,
+            finished_at=now,
+        ):
+            logger.info(
+                f"Marked onboarding analysis {db_analysis.id} as {status.value}."
+            )
+        else:
+            logger.warning(
+                f"Onboarding analysis {db_analysis.id} had already finished as "
+                f"{db_analysis.status}; not marked {status.value}.",
+            )
+
+    def _update_unfinished(
+        self,
+        db_analysis: DatabaseOnboardingAnalysis,
+        **values: Any,
+    ) -> bool:
+        """Write `values` to the analysis in one update that applies only while it is
+        queued or running; False when it had already finished and nothing changed."""
+        columns: dict[Any, Any] = dict(values)
+        changed = (
+            self.db_session.query(DatabaseOnboardingAnalysis)
+            .filter(
+                DatabaseOnboardingAnalysis.id == db_analysis.id,
+                DatabaseOnboardingAnalysis.status.in_([s.value for s in UNFINISHED]),
+            )
+            .update(columns, synchronize_session=False)
+        )
         self.db_session.commit()
-        logger.info(f"Marked onboarding analysis {db_analysis.id} as {status.value}.")
+        self.db_session.refresh(db_analysis)
+        return changed > 0

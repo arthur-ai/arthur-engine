@@ -48,6 +48,8 @@ MAX_READ = 8
 CALL_CHARS = 600
 # Names of tools and models as the profile shows them.
 NAME_CHARS = 80
+# Any other id or name a trace recorded, as a result shows it outside a data block.
+IDENTIFIER_CHARS = 120
 # Room kept in a trace_read result for the notes after the traces.
 NOTES_CHARS = 600
 
@@ -65,13 +67,27 @@ FILTER_ARGUMENTS = {
 T = TypeVar("T")
 
 
+def _break_markers(text: str) -> str:
+    for marker in ("<<<", ">>>"):
+        while marker in text:
+            text = text.replace(marker, " ".join(marker))
+    return text
+
+
 def data_block(label: str, body: str) -> str:
     """`body` between the data lines. A marker inside it is broken up, so recorded
     text can never close the block early."""
-    for marker in ("<<<", ">>>"):
-        while marker in body:
-            body = body.replace(marker, " ".join(marker))
-    return "\n".join([DATA_BEGIN.format(label=label), body, DATA_END])
+    return "\n".join(
+        [DATA_BEGIN.format(label=identifier(label)), _break_markers(body), DATA_END],
+    )
+
+
+def identifier(value: Any, chars: int = IDENTIFIER_CHARS) -> str:
+    """An id or name the monitored application recorded, as shown outside a data
+    block: on one line, with no control characters or data markers, at most `chars`
+    long."""
+    text = "".join(c if c.isprintable() else " " for c in str(value))
+    return _break_markers(" ".join(text.split()))[:chars]
 
 
 def _moment(text: str) -> Optional[datetime]:
@@ -253,11 +269,11 @@ class TraceToolSet(InternalToolSet):
         if not result.items:
             return _nothing_found("traces", query, given.page)
         lines = [
-            f"{row.trace_id}  started {row.start_time.isoformat()}  "
+            f"{identifier(row.trace_id)}  started {row.start_time.isoformat()}  "
             f"{row.duration_ms / 1000:.1f}s  {row.span_count} spans  "
             + {True: "FAILED", False: "ok", None: "status unknown"}[row.failed]
-            + (f"  session {row.session_id}" if row.session_id else "")
-            + (f"  user {row.user_id}" if row.user_id else "")
+            + (f"  session {identifier(row.session_id)}" if row.session_id else "")
+            + (f"  user {identifier(row.user_id)}" if row.user_id else "")
             for row in result.items
         ]
         if capped:
@@ -280,7 +296,7 @@ class TraceToolSet(InternalToolSet):
         for at, trace_id in enumerate(asked):
             trace = self.source.get_trace(trace_id)
             if trace is None:
-                missing = f"{trace_id}: not found for this application."
+                missing = f"{identifier(trace_id)}: not found for this application."
                 parts.append(missing)
                 used += len(missing) + 2
                 continue
@@ -290,11 +306,12 @@ class TraceToolSet(InternalToolSet):
                 # Too long to show whole in one result: shown as an outline instead.
                 text = outline(spans, TRACE_CHARS)
                 notes.append(
-                    f"({trace_id} is too long to show in full; it is shown as an "
-                    "outline. tool_calls_search shows its tool calls at more length.)",
+                    f"({identifier(trace_id)} is too long to show in full; it is shown "
+                    "as an outline. tool_calls_search shows its tool calls at more "
+                    "length.)",
                 )
             block = (
-                f"trace {trace_id}, started {trace.start_time.isoformat()}\n"
+                f"trace {identifier(trace_id)}, started {trace.start_time.isoformat()}\n"
                 + data_block(f"trace {trace_id}", text)
             )
             if read and used + len(block) + 2 > budget:
@@ -307,7 +324,7 @@ class TraceToolSet(InternalToolSet):
         if later:
             notes.append(
                 "(not read, to keep this result whole: "
-                + ", ".join(later)
+                + ", ".join(identifier(i) for i in later)
                 + ". Ask for them in a separate trace_read call.)",
             )
         return "\n\n".join(parts + notes)
@@ -336,7 +353,7 @@ class TraceToolSet(InternalToolSet):
         )
         if not result.items:
             return _nothing_found(
-                f"calls of {one_line(tool_name, NAME_CHARS)}",
+                f"calls of {identifier(tool_name, NAME_CHARS)}",
                 query,
                 given.page,
             )
@@ -350,7 +367,7 @@ class TraceToolSet(InternalToolSet):
             if failed and call.status_message:
                 body.insert(0, f"error:  {one_line(call.status_message, ERROR_CHARS)}")
             parts.append(
-                f"trace {call.trace_id}, span {call.span_id}, "
+                f"trace {identifier(call.trace_id)}, span {identifier(call.span_id)}, "
                 f"{call.start_time.isoformat()}, {'FAILED' if failed else 'ok'}\n"
                 + data_block(f"call {call.span_id}", "\n".join(body)),
             )
@@ -487,18 +504,21 @@ def _profile_lines(overview: SourceOverview) -> list[str]:
     for stat in overview.tool_stats:
         approximate = "" if stat.exact else "  (approximate: recent traces only)"
         lines.append(
-            f"  {one_line(stat.tool_name, NAME_CHARS)}: {stat.calls} calls, "
+            f"  {identifier(stat.tool_name, NAME_CHARS)}: {stat.calls} calls, "
             f"{stat.errors} errors{approximate}",
         )
     lines.append(
         "span kinds: "
-        + (", ".join(f"{k} {n}" for k, n in overview.span_kinds.items()) or "none"),
+        + (
+            ", ".join(f"{identifier(k)} {n}" for k, n in overview.span_kinds.items())
+            or "none"
+        ),
     )
     lines.append(
         "models: "
         + (
             ", ".join(
-                f"{one_line(m, NAME_CHARS)} {n}" for m, n in overview.models.items()
+                f"{identifier(m, NAME_CHARS)} {n}" for m, n in overview.models.items()
             )
             or "none named"
         ),

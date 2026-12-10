@@ -407,6 +407,9 @@ class FakeEngine:
         [row] = [r for r in self.rows if r["trace_id"] == trace_id]
         return {"root_spans": row["spans"]}
 
+    def task_rules(self, task_id: str) -> list[dict[str, Any]]:
+        return []
+
     def trace_source(self) -> FakeTraceSource:
         return FakeTraceSource([_as_trace(r) for r in self.rows])
 

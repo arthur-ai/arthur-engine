@@ -2,9 +2,8 @@
 
 A tool is a name, a description written for the model, the arguments it takes (a
 pydantic model, which is also what validates a call) and the function that answers it.
-`InternalToolSet` turns a set of them into what a model request carries (`definitions`) and
-into what a Model Context Protocol server lists (`mcp_definitions`), and answers a
-model's calls (`call`, `call_all`).
+`InternalToolSet` turns a set of them into what a model request carries (`definitions`)
+and answers a model's calls (`call`).
 
 What a tool gives back is text for the model to read. A call never raises: a call to
 an unknown tool, arguments that do not fit, and a tool that fails are each answered
@@ -13,7 +12,6 @@ itself within the loop.
 """
 
 import json
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any, Callable, Sequence
 
@@ -21,7 +19,6 @@ from arthur_common.models.llm_model_providers import (
     JsonPropertySchema,
     JsonSchema,
     LLMTool,
-    ToolCall,
     ToolFunction,
 )
 from pydantic import BaseModel, ValidationError
@@ -124,23 +121,6 @@ class InternalToolSet:
             )
         return definitions
 
-    def mcp_definitions(self) -> list[dict[str, Any]]:
-        """The tools as a Model Context Protocol server lists them."""
-        return [
-            {
-                "name": tool.name,
-                "description": tool.description,
-                "inputSchema": tool.input_schema(),
-                "annotations": {
-                    "readOnlyHint": tool.read_only,
-                    "destructiveHint": not tool.read_only,
-                    "idempotentHint": tool.read_only,
-                    "openWorldHint": False,
-                },
-            }
-            for tool in self.tools.values()
-        ]
-
     def call(self, name: str, arguments: str) -> InternalToolResult:
         """Answer one call; `arguments` is the JSON the model wrote."""
         tool = self.tools.get(name)
@@ -181,24 +161,3 @@ class InternalToolSet:
             note = CUT_NOTE.format(limit=self.result_chars)
             content = content[: self.result_chars - len(note)] + note
         return InternalToolResult(content=content)
-
-    def call_all(
-        self,
-        calls: Sequence[ToolCall],
-        parallel: bool = False,
-    ) -> list[InternalToolResult]:
-        """Answer the calls of one model reply, in the order asked. `parallel` runs
-        the read-only ones beside each other: only for tools that share nothing that
-        one thread at a time must hold, such as a database session."""
-
-        def one(call: ToolCall) -> InternalToolResult:
-            return self.call(call.function.name, call.function.arguments)
-
-        beside = parallel and all(
-            (tool := self.tools.get(call.function.name)) is None or tool.read_only
-            for call in calls
-        )
-        if not beside or len(calls) < 2:
-            return [one(call) for call in calls]
-        with ThreadPoolExecutor(max_workers=min(len(calls), 8)) as pool:
-            return list(pool.map(one, calls))

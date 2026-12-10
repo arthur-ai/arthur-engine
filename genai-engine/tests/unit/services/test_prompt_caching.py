@@ -359,11 +359,16 @@ UNSUPPORTED_MODELS = [
 
 # A family of prompts asked of the same traces in a batch, each with its own question
 # after them: they share one cache up to the end of the traces.
-BATCH_SYSTEM_PROMPT = "You review a sample of traces from one AI agent and answer one question."
+BATCH_SYSTEM_PROMPT = (
+    "You review a sample of traces from one AI agent and answer one question."
+)
 
 
 def _batch_templates(kind: str) -> list[str]:
-    return [BATCH_SYSTEM_PROMPT, f"{{{{ traces }}}}\n\nQuestion kind: {kind}\nQuestion: is it?"]
+    return [
+        BATCH_SYSTEM_PROMPT,
+        f"{{{{ traces }}}}\n\nQuestion kind: {kind}\nQuestion: is it?",
+    ]
 
 
 def _batch_params(kind: str) -> dict:
@@ -408,8 +413,8 @@ def test_static_template_suffix(template, expected):
 
 @pytest.mark.unit_tests
 def test_system_prompt_cache_key_is_stable_per_family():
-    key = system_prompt_cache_key("onboarding_understand")
-    assert key == system_prompt_cache_key("onboarding_understand")
+    key = system_prompt_cache_key("onboarding_recommendation")
+    assert key == system_prompt_cache_key("onboarding_recommendation")
     assert key != system_prompt_cache_key("__chatbot_prompt__")
     assert key.startswith("arthur-system-")
     assert len(key) <= 64

@@ -291,7 +291,7 @@ class InternalAgentLoop(Generic[Answer]):
             # Once a limit is reached, a reply is read as an answer whatever it calls.
             if answering or not reply.tool_calls:
                 try:
-                    outcome.answer = self.accept(reply.content)
+                    accepted = self.accept(reply.content)
                 except SendBack as back:
                     outcome.answer = back.answer
                     if outcome.sent_back >= self.limits.send_backs:
@@ -313,7 +313,11 @@ class InternalAgentLoop(Generic[Answer]):
                         ),
                     ]
                     continue
-                if outcome.answer is not None or corrections >= self.limits.corrections:
+                if accepted is not None:
+                    outcome.answer = accepted
+                    return outcome
+                # A reply that is not an answer keeps any answer sent back before it.
+                if corrections >= self.limits.corrections:
                     return outcome
                 corrections += 1
                 messages += [

@@ -315,6 +315,21 @@ def test_an_answer_held_survives_a_model_call_that_fails_afterwards() -> None:
         ).run([], {})
 
 
+@pytest.mark.unit_tests
+def test_an_answer_held_survives_replies_after_it_that_are_not_answers() -> None:
+    def accept(content: str) -> Optional[int]:
+        number = _number(content)
+        if number == 5:
+            raise SendBack("Look once more.", number)
+        return number
+
+    model = _Model([_Turn("5"), _Turn("not sure"), _Turn("still not sure")])
+
+    outcome = InternalAgentLoop(tools=_tools(), ask=model, accept=accept).run([], {})
+
+    assert (outcome.answer, outcome.sent_back, outcome.model_calls) == (5, 1, 3)
+
+
 class _Counted:
     """sums_add that keeps the arguments of each call it ran."""
 

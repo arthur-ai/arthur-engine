@@ -4,7 +4,7 @@ It reads the agent task's recent traces in-process, once, and hands one result b
 
 1. Read the window (the last 30 days unless the request says otherwise; a wider one when
    that held no traces): the trace list for the totals, and the light span rows of the
-   newest traces for the tallies, the span names and the span profile (`ThreeStepRead`).
+   newest traces for the tallies, the span names and the span profile (`TraceRead`).
 2. With no traces, end `insufficient_traces`, still with the totals and the span
    names seen, so transforms can be built.
 3. Recommendations, from one model (that of the saved `onboarding_recommendation`
@@ -114,8 +114,9 @@ from services.onboarding.outline import (
 from services.onboarding.report import (
     MAX_POLICIES_OFFERED,
     MODEL_KEYS,
-    ThreeStepRead,
+    TraceRead,
     catalog_findings,
+    checked_from,
     coverage_notes,
     lookup_caps,
     lookup_tools,
@@ -123,7 +124,6 @@ from services.onboarding.report import (
     read_line,
     session_verdict,
     span_gaps,
-    three_step_checked,
     understanding_summary,
 )
 from services.onboarding.result import (
@@ -357,6 +357,10 @@ class OnboardingAnalysis:
         self.now = now
         self._calls: Optional[Calls] = None
         self._root: Optional[TraceSpanBuilder] = None
+        self._progress = Progress(self.logger)
+        # What each step counted, and what the tool loop's run counted: on the root.
+        self._steps: dict[str, dict[str, Any]] = {}
+        self._explored: dict[str, Any] = {}
 
     def run(self, request: OnboardingAnalysisRequest) -> OnboardingAnalysisResult:
         """Run the analysis, recorded as one trace written once it ends, however it
@@ -403,8 +407,8 @@ class OnboardingAnalysis:
             ],
             "llm_calls": self._calls.calls if self._calls else 0,
             "cost_usd": round(self._calls.cost_usd if self._calls else 0.0, 4),
-            **getattr(self, "_explored", {}),
-            **getattr(self, "_steps", {}),
+            **self._explored,
+            **self._steps,
         }
 
     @contextmanager
@@ -420,14 +424,14 @@ class OnboardingAnalysis:
 
     def _analyse(self, request: OnboardingAnalysisRequest) -> OnboardingAnalysisResult:
         """Every number the result carries comes from one read of the task's traces
-        (`ThreeStepRead`). That read is report data only: the model sees nothing taken
+        (`TraceRead`). That read is report data only: the model sees nothing taken
         from it, and reads the traces through its tools."""
         start, end = request.window(self.now())
-        self._steps: dict[str, dict[str, Any]] = {}
+        # Started with the run: its lines are timed from here, on the current logger.
         progress = self._progress = Progress(self.logger)
         progress.say(PLAN_LINE)
         with self._step("read") as step:
-            read = ThreeStepRead.of(
+            read = TraceRead.of(
                 self.engine.get,
                 self.task_id,
                 start,
@@ -460,7 +464,7 @@ class OnboardingAnalysis:
                     spans=read.spans,
                 ),
             )
-        findings, skipped, declared = self._three_step(
+        findings, skipped, declared = self._recommend(
             request,
             read,
             window,
@@ -486,10 +490,10 @@ class OnboardingAnalysis:
             ),
         )
 
-    def _three_step(
+    def _recommend(
         self,
         request: OnboardingAnalysisRequest,
-        read: ThreeStepRead,
+        read: TraceRead,
         window: Optional[AnalysisWindow] = None,
         widened: bool = False,
     ) -> tuple[list[Finding], list[SkippedInsight], OutlineDeclared]:
@@ -520,7 +524,7 @@ class OnboardingAnalysis:
             return [], needs_model, declared
 
         calls = self._calls = Calls(client, attempts=EXPLORE_ATTEMPTS)
-        progress = getattr(self, "_progress", None) or Progress(self.logger)
+        progress = self._progress
         policies = list(request.policies)[:MAX_POLICIES_OFFERED]
         aliases = [p.alias for p in policies]
         try:
@@ -557,7 +561,7 @@ class OnboardingAnalysis:
 
     def _findings(
         self,
-        read: ThreeStepRead,
+        read: TraceRead,
         understanding: dict[str, Any],
         checked: Any,
         rules: list[dict[str, Any]],
@@ -596,7 +600,7 @@ class OnboardingAnalysis:
 
     def _explore(
         self,
-        read: ThreeStepRead,
+        read: TraceRead,
         calls: Calls,
         progress: Progress,
         policies: list[Any],
@@ -622,7 +626,7 @@ class OnboardingAnalysis:
         client = self.engine
         tools = trace_and_catalog_tool_set(client.trace_source())
         definitions = tools.definitions()
-        rules = client.task_rules(self.task_id) if hasattr(client, "task_rules") else []
+        rules = client.task_rules(self.task_id)
         in_place = already_in_place_text(read.tallies, rules)
         variables = first_message(
             window.start,
@@ -642,7 +646,6 @@ class OnboardingAnalysis:
             OpenAIMessage(role=MessageRole.SYSTEM, content=EXPLORE_SYSTEM_PROMPT),
             OpenAIMessage(role=MessageRole.USER, content=EXPLORE_USER_MESSAGE),
         ]
-        self._explored: dict[str, Any] = {}
         step = self._explored
 
         def accept(content: str) -> Optional[tuple[dict[str, Any], Any]]:
@@ -727,7 +730,7 @@ class OnboardingAnalysis:
             )
         understanding, parsed = outcome.answer
         step["sure"] = understanding["sure"]
-        checked = three_step_checked(*parsed)
+        checked = checked_from(*parsed)
         step["missing"] = len(checked.missing)
         whole = list(tools.read_traces.values())
         read.add_model_calls(whole)
@@ -934,7 +937,7 @@ class InProcessEngine:
     def trace_source(self) -> TraceSource:
         """The task's traces as the tool loop reads them: each read opens its own
         database session, so the tools may run beside one another."""
-        return EngineSource(self.task.id)
+        return EngineSource(self.task.id, self.task.org_id)
 
     def run_tools(
         self,

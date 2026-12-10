@@ -8,13 +8,6 @@ The intention of this changelog is to document API changes as they happen to eff
 - **CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analyses  endpoint added
 - **CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analyses/{analysis_id}  endpoint added
 
-# 12/09/2026
-- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analysis  removed the request property `connector_id`
-- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analysis  removed the request property `conversation`
-- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analysis  removed the request property `explore`
-- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analysis  removed the request property `min_traces`
-- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analysis  removed the request property `sample_size`
-
 # 12/07/2026
 - **CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analysis  added the new optional request property `conversation`
 - **CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analysis  added the new optional request property `explore`

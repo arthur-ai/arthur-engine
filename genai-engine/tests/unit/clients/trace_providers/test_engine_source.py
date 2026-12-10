@@ -9,7 +9,10 @@ from typing import Any, Iterator, Optional
 import pytest
 from arthur_common.models.common_schemas import PaginationParameters
 from arthur_common.models.request_schemas import TraceQueryRequest
-from arthur_common.models.response_schemas import TraceResponse
+from arthur_common.models.response_schemas import (
+    NestedSpanWithMetricsResponse,
+    TraceResponse,
+)
 
 from clients.trace_providers import (
     EngineSource,
@@ -27,6 +30,8 @@ from tests.unit.clients.trace_providers.contract import (
 
 TASK_ID = "task-1"
 OTHER_TASK_ID = "task-2"
+ORG_ID = uuid.UUID("00000000-0000-0000-0000-000000000001")
+OTHER_ORG_ID = uuid.UUID("00000000-0000-0000-0000-000000000002")
 BASE_TIME = datetime(2026, 1, 1, 12, 0, 0)
 
 
@@ -101,7 +106,7 @@ def _trace(
     metadata = TraceMetadata(
         trace_id=trace_id,
         task_id=task_id,
-        org_id=uuid.uuid4(),
+        org_id=ORG_ID if task_id == TASK_ID else OTHER_ORG_ID,
         session_id=session_id,
         user_id=user_id,
         start_time=start,
@@ -260,18 +265,31 @@ class FakeSpanRepository:
                     "trace_id": trace_id,
                     "include_metrics": include_metrics,
                     "compute_new_metrics": compute_new_metrics,
+                    "org_scope": org_scope,
                 },
             ),
         )
         if trace_id not in self.metadata:
             return None
         m = self.metadata[trace_id]
-        root = self.spans[trace_id][0]
+        if org_scope is not None and m.org_id != org_scope:
+            return None
+        spans = self.spans[trace_id]
+
+        def nested(span: Span) -> NestedSpanWithMetricsResponse:
+            return span._to_nested_metrics_response_model(
+                children=[
+                    nested(child)
+                    for child in spans
+                    if child.parent_span_id == span.span_id
+                ],
+            )
+
         return TraceResponse(
             trace_id=trace_id,
             start_time=m.start_time,
             end_time=m.end_time,
-            root_spans=[root._to_nested_metrics_response_model()],
+            root_spans=[nested(s) for s in spans if s.parent_span_id is None],
         )
 
     def calls_to(self, method: str) -> list[dict[str, Any]]:
@@ -316,7 +334,7 @@ def source(repo: FakeSpanRepository, opened: list[int]) -> EngineSource:
         opened.append(1)
         yield repo
 
-    return EngineSource(TASK_ID, repository=factory)  # type: ignore[arg-type]
+    return EngineSource(TASK_ID, ORG_ID, repository=factory)  # type: ignore[arg-type]
 
 
 @pytest.mark.unit_tests
@@ -491,14 +509,85 @@ def test_get_trace_returns_the_trace_of_the_task(
     assert trace is not None
     assert trace.trace_id == "t3"
     assert repo.calls_to("get_trace_by_id") == [
-        {"trace_id": "t3", "include_metrics": True, "compute_new_metrics": False},
+        {
+            "trace_id": "t3",
+            "include_metrics": True,
+            "compute_new_metrics": False,
+            "org_scope": ORG_ID,
+        },
     ]
+    assert [s.span_id for s in trace.root_spans] == ["t3-root"]
+    assert [c.span_id for c in trace.root_spans[0].children] == ["t3-llm", "t3-tool"]
 
 
 @pytest.mark.unit_tests
 def test_get_trace_of_another_task_or_unknown_is_none(source: EngineSource) -> None:
     assert source.get_trace("t9") is None
     assert source.get_trace(UNKNOWN_TRACE_ID) is None
+
+
+@pytest.mark.unit_tests
+def test_get_trace_of_another_task_is_none_even_with_a_root_span_of_this_task() -> None:
+    """The trace record names the other task; a root span of this task in it does not
+    make the trace this task's."""
+    metadata, spans = _trace(9, task_id=OTHER_TASK_ID)
+    spans[0] = spans[0].model_copy(update={"task_id": TASK_ID})
+    source = EngineSource(
+        TASK_ID,
+        ORG_ID,
+        repository=_factory(FakeSpanRepository([(metadata, spans)])),
+    )
+
+    assert source.get_trace("t9") is None
+
+
+@pytest.mark.unit_tests
+def test_get_trace_of_another_org_is_none() -> None:
+    metadata, spans = _trace(3)
+    repo = FakeSpanRepository([(metadata, spans)])
+
+    assert (
+        EngineSource(TASK_ID, OTHER_ORG_ID, repository=_factory(repo)).get_trace(
+            "t3",
+        )
+        is None
+    )
+
+
+@pytest.mark.unit_tests
+def test_get_trace_shared_with_another_task_returns_only_this_tasks_spans() -> None:
+    """t3 is this task's; another task wrote a span under its root, with a span of
+    this task below that one."""
+    metadata, spans = _trace(3)
+    start = spans[0].start_time
+    spans += [
+        _span(
+            "t3",
+            "t3-foreign",
+            "AGENT",
+            "other",
+            start,
+            task_id=OTHER_TASK_ID,
+            parent="t3-root",
+        ),
+        _span("t3", "t3-under", "LLM", "chat", start, parent="t3-foreign"),
+        _span("t3", "t3-foreign-root", "AGENT", "other", start, task_id=OTHER_TASK_ID),
+    ]
+    source = EngineSource(
+        TASK_ID,
+        ORG_ID,
+        repository=_factory(FakeSpanRepository([(metadata, spans)])),
+    )
+
+    trace = source.get_trace("t3")
+
+    assert trace is not None
+    assert [s.span_id for s in trace.root_spans] == ["t3-root"]
+    assert [c.span_id for c in trace.root_spans[0].children] == [
+        "t3-llm",
+        "t3-tool",
+        "t3-under",
+    ]
 
 
 @pytest.mark.unit_tests
@@ -567,7 +656,9 @@ def test_overview_counts_errors_older_than_the_sample() -> None:
     traces = [_trace(n, tool_status="Error") for n in range(5)] + [
         _trace(n) for n in range(5, 105)
     ]
-    source = EngineSource(TASK_ID, repository=_factory(FakeSpanRepository(traces)))
+    source = EngineSource(
+        TASK_ID, ORG_ID, repository=_factory(FakeSpanRepository(traces))
+    )
 
     overview = source.overview(TraceQuery())
 
@@ -588,7 +679,7 @@ def test_overview_counts_only_the_most_called_tools_exactly() -> None:
         for n in range(25 + engine_source.OVERVIEW_EXACT_TOOLS)
     ]
     repo = FakeSpanRepository(traces)
-    source = EngineSource(TASK_ID, repository=_factory(repo))
+    source = EngineSource(TASK_ID, ORG_ID, repository=_factory(repo))
 
     overview = source.overview(TraceQuery())
 

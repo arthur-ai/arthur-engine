@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Generator
 from uuid import uuid4
 
@@ -197,4 +197,47 @@ def test_a_finished_analysis_is_never_read_as_lost(db_session: Session) -> None:
     read = repo.get_analysis(TASK_ID, analysis_id)
 
     assert read.status == OnboardingAnalysisStatus.COMPLETED
+    assert read.error_type is None
+
+
+@pytest.mark.unit_tests
+def test_a_lost_run_is_noticed_within_minutes() -> None:
+    assert STALE_AFTER == timedelta(minutes=30)
+
+
+@pytest.mark.unit_tests
+def test_an_analysis_read_as_lost_stays_failed(db_session: Session) -> None:
+    repo = OnboardingAnalysisRepository(db_session)
+    analysis_id = _created(repo)
+    repo.mark_running(analysis_id)
+    db_analysis = db_session.get(DatabaseOnboardingAnalysis, analysis_id)
+    assert db_analysis is not None
+    db_analysis.updated_at = datetime.now() - STALE_AFTER * 2
+    db_session.commit()
+    assert repo.get_analysis(TASK_ID, analysis_id).error_type == ANALYSIS_LOST
+
+    # The run that was read as lost reports in after all.
+    repo.mark_running(analysis_id)
+    repo.mark_completed(analysis_id, OnboardingAnalysisResult.model_validate(RESULT))
+    repo.mark_failed(analysis_id, "RuntimeError")
+
+    read = repo.get_analysis(TASK_ID, analysis_id)
+    assert read.status == OnboardingAnalysisStatus.FAILED
+    assert read.error_type == ANALYSIS_LOST
+    assert read.result is None
+
+
+@pytest.mark.unit_tests
+def test_a_completed_analysis_is_never_marked_again(db_session: Session) -> None:
+    repo = OnboardingAnalysisRepository(db_session)
+    analysis_id = _created(repo)
+    result = OnboardingAnalysisResult.model_validate(RESULT)
+    repo.mark_completed(analysis_id, result)
+
+    repo.mark_failed(analysis_id, "RuntimeError")
+    repo.mark_running(analysis_id)
+
+    read = repo.get_analysis(TASK_ID, analysis_id)
+    assert read.status == OnboardingAnalysisStatus.COMPLETED
+    assert read.result == result
     assert read.error_type is None

@@ -25,20 +25,16 @@ class _ProgressHandler(logging.Handler):
     the level it was told.
 
     Lines can come from the analysis's worker threads, so each is written on a session
-    of its own, not the run's. A line equal to the one last stored is not added
-    again."""
+    of its own, not the run's."""
 
     def __init__(self, analysis_id: str) -> None:
         super().__init__(level=logging.INFO)
         self.analysis_id = analysis_id
-        self._stored: tuple[str, str] | None = None
 
     def emit(self, record: logging.LogRecord) -> None:
         # `handle` holds the handler's lock around this: one line is stored at a time.
         line = record.getMessage()
         level = "warning" if record.levelno >= logging.WARNING else "info"
-        if (line, level) == self._stored:
-            return
         try:
             with db_session_context() as db_session:
                 OnboardingAnalysisRepository(db_session).add_progress(
@@ -51,8 +47,6 @@ class _ProgressHandler(logging.Handler):
             logger.exception(
                 f"Failed to store progress of onboarding analysis {self.analysis_id}",
             )
-            return
-        self._stored = (line, level)
 
 
 def progress_logger(analysis_id: str) -> logging.Logger:

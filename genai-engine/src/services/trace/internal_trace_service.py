@@ -184,22 +184,6 @@ class InternalTraceService:
         self.spans.append(span)
         return span
 
-    def start_chain_span(
-        self,
-        parent: TraceSpanBuilder,
-        name: str,
-    ) -> TraceSpanBuilder:
-        """A CHAIN span under `parent`: one step of the operation that is not a model
-        or tool call."""
-        span = TraceSpanBuilder(self.trace_id, parent.span_id)
-        span.name = name
-        span.set_attribute(
-            SpanAttributes.OPENINFERENCE_SPAN_KIND,
-            OpenInferenceSpanKindValues.CHAIN.value,
-        )
-        self.spans.append(span)
-        return span
-
     def start_prompt_span(
         self,
         parent: TraceSpanBuilder,

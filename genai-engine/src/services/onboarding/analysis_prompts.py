@@ -1,21 +1,14 @@
-"""The onboarding analysis prompts, seeded into the Arthur system task at startup.
+"""The onboarding analysis prompt, seeded into the Arthur system task at startup.
 
-- `onboarding_understand` works out what the agent is and does from a short outline of a
-  few of its traces, what it declares about itself, its activity and the tools seen,
-  and says whether it is sure.
-- `onboarding_understand_more` looks again with more traces, only when the first answer
-  was not sure; its answer replaces the first.
-- `onboarding_recommendation` chooses a strength and one plain sentence for each of
-  Arthur's checks and each of the organization's policies.
+`onboarding_recommendation` chooses a strength and one plain sentence for each of
+Arthur's checks and each of the organization's policies. The onboarding analysis
+(`analysis_service`) is one tool-using agent: it does not run this prompt as written,
+but takes its model and settings, with messages of its own.
 
-The onboarding analysis (`analysis_service`) runs none of them as written: its tool
-loop takes the model and settings of `onboarding_recommendation`, with messages of its
-own.
-
-The answers are plain sentences, with no fixed lists of what an agent can be. The prompts
-name no model: they are saved with the 'empty' placeholder and run on the instance's
-default model provider. Arthur owns the text below; a customer can still edit a prompt
-(a new version), and the seeder never moves `production` off a version it did not write.
+The prompt names no model: it is saved with the 'empty' placeholder and runs on the
+instance's default model provider. Arthur owns the text below; a customer can still edit
+the prompt (a new version), and the seeder never moves `production` off a version it did
+not write.
 """
 
 from typing import Any
@@ -33,59 +26,9 @@ from catalog.checks import CATALOG_KEYS as CHECK_KEYS
 # Arthur's catalog, by the keys the analysis reports findings under.
 CATALOG_KEYS = list(CHECK_KEYS)
 
-ONBOARDING_UNDERSTAND_PROMPT_NAME = "onboarding_understand"
-ONBOARDING_UNDERSTAND_MORE_PROMPT_NAME = "onboarding_understand_more"
 ONBOARDING_RECOMMENDATION_PROMPT_NAME = "onboarding_recommendation"
 
 RECOMMENDATION_STRENGTHS = ["recommended", "consider", "not_needed"]
-
-_UNDERSTAND_ANSWER = """Answer in plain words, one or two sentences each, as you would explain it to someone who has never seen this agent:
-- in_short: one plain sentence of at most about 25 words saying what the agent is and who uses it, for someone seeing it for the first time. No names of people, ids or secrets.
-- what_it_does: what the agent is for and the kind of work it carries out.
-- who_uses_it: who talks to it or starts it: the organization's customers or the public, its own staff, or nobody because it runs by itself on a schedule or a trigger.
-- data_it_touches: what information it reads or handles, and whether any of it is about people (names, contact details, accounts, payments, health) or is otherwise sensitive.
-- what_it_can_change: what its tools can change in the world (records, messages sent, money moved, files, systems), or that it only looks things up.
-- outside_content: whether free text written by people outside the organization is actually seen reaching the model (their messages, web pages, emails, files or documents they wrote), and through what: the messages people send it, or which tools return such text. A tool that returns only fields, numbers or ids from the organization's own systems does not bring outside text. When none is seen, say plainly that none was seen, not that some could reach it.
-- how_it_answers: whether its answers restate or summarise text it retrieved (documents, passages, articles, search results); or pass on values from records it looked up (a status, a balance, a date); or come from the model alone; or a mix of these, saying which.
-- answers_rely_on: the names of the tools or retrieval steps that return text its answers restate or summarise (documents, passages, articles, web pages, search results), written exactly as they are named above. Tools that look up records whose values are passed on, and tools that only change things, do not belong here. Leave it empty when its answers restate no retrieved text.
-- sure: false only when seeing more of this agent's traces could settle something you had to guess; true otherwise. Some things traces cannot show, such as how its users are checked, who or what starts a run, or whether its users are real customers or people testing it. Those do not make you unsure: more traces would not change your answer.
-- not_sure_about: a few words on what you could not tell: what more traces could settle, and anything traces cannot show. Leave it empty when there is nothing.
-
-Describe the agent, not one conversation. Do not copy names of people, email addresses, phone numbers, account or order numbers, or secrets from the traces into your answer. If the material is thin, say what it does show and set sure to false rather than guessing."""
-
-ONBOARDING_UNDERSTAND_SYSTEM_PROMPT = f"""You are helping set up monitoring for an AI agent. First, work out what this agent is and what it does, from a sample of its recent activity.
-
-You get four things:
-- What the agent says about itself: the instructions its model is given, the descriptions of its tools, and the models it calls. Some agents record none of this.
-- Activity: how many traces, sessions and users were seen, what kinds of step the traces hold, and how many traces failed or used no tool. A trace is one request handled by the agent from start to end.
-- Tools seen: each tool the agent called, how often, how often it failed, and one example of what it was given and what it returned, cut short.
-- Traces: a short outline of a few traces, picked so that together they show every tool, then traces that differ in other ways: a different error, different agents, where they start, how long they are, or another conversation. Each says why it was picked, and has what was asked, what was answered, why steps failed, and the steps in between. Long text is cut short, and images and files are shown as [image] or [binary].
-
-{_UNDERSTAND_ANSWER}"""
-
-ONBOARDING_UNDERSTAND_USER_MESSAGE = (
-    "WHAT THE AGENT SAYS ABOUT ITSELF\n{{ declared }}\n\n"
-    "ACTIVITY\n{{ activity }}\n\n"
-    "TOOLS SEEN\n{{ tools }}\n\n"
-    "TRACES\n{{ traces }}"
-)
-
-ONBOARDING_UNDERSTAND_MORE_SYSTEM_PROMPT = f"""You are helping set up monitoring for an AI agent. You already looked at a sample of this agent's recent activity and described it, but said you were not sure about part of it. Now you get more of its traces, so you can look again.
-
-You get three things:
-- A short recap of what you were shown the first time: how many traces were outlined, and the tools and agents seen, by name with how often.
-- Your first answer, including what you were not sure about.
-- More traces, picked because they show tools, errors, paths through the agents or entry points the first traces did not, outlined the same way: what was asked, what was answered, and the steps in between. Long text is cut short, and images and files are shown as [image] or [binary].
-
-Give the whole answer again, corrected and completed with what the new traces show. Keep what was already right; change only what the new traces show differently.
-
-{_UNDERSTAND_ANSWER}"""
-
-ONBOARDING_UNDERSTAND_MORE_USER_MESSAGE = (
-    "WHAT YOU WERE SHOWN THE FIRST TIME\n{{ first_shown }}\n\n"
-    "YOUR FIRST ANSWER\n{{ first_answer }}\n\n"
-    "MORE TRACES\n{{ more_traces }}"
-)
 
 ONBOARDING_RECOMMENDATION_SYSTEM_PROMPT = """You are helping set up monitoring for an AI agent in Arthur. Someone has already worked out what the agent does. Your job is to say which of Arthur's checks this agent needs.
 
@@ -129,75 +72,9 @@ ONBOARDING_RECOMMENDATION_USER_MESSAGE = (
 )
 
 
-def onboarding_understanding_response_format() -> LLMResponseFormat:
-    """What the agent is, in plain sentences, and whether the model is sure: the answer
-    of the Understand prompt and of its follow-up."""
-    sentences = {
-        "what_it_does": "What the agent is for, in one or two plain sentences.",
-        "who_uses_it": "Who talks to it or starts it, in one or two plain sentences.",
-        "data_it_touches": "What information it handles, in one or two plain sentences.",
-        "what_it_can_change": "What its tools can change, in one or two plain sentences.",
-    }
-    return LLMResponseFormat(
-        type=LLMResponseFormatEnum.JSON_SCHEMA,
-        json_schema=LLMResponseSchema.model_validate(
-            {
-                "name": "onboarding_understanding",
-                "strict": True,
-                "schema": {
-                    "type": "object",
-                    "properties": {
-                        "in_short": {
-                            "type": "string",
-                            "description": "What the agent is and who uses it, in one plain sentence of at most about 25 words, with no names, ids or secrets.",
-                        },
-                        **{
-                            name: {"type": "string", "description": description}
-                            for name, description in sentences.items()
-                        },
-                        "sure": {
-                            "type": "boolean",
-                            "description": "False only when more of the agent's traces could settle something guessed.",
-                        },
-                        # The saved schema's top-level fields take one type each, so
-                        # "nothing" is the empty text; the ML engine reads it as none.
-                        "not_sure_about": {
-                            "type": "string",
-                            "description": "What could not be told, in a few words, whether or not more traces could settle it; empty when nothing.",
-                        },
-                        "outside_content": {
-                            "type": "string",
-                            "description": "Whether free text written outside the organization is seen reaching the model, and through what, in one or two plain sentences; none seen when only fields, numbers or ids from the organization's own systems do.",
-                        },
-                        "how_it_answers": {
-                            "type": "string",
-                            "description": "Whether its answers restate retrieved text, pass on looked-up record values, or come from the model alone, in one or two plain sentences.",
-                        },
-                        "answers_rely_on": {
-                            "type": "array",
-                            "items": {"type": "string"},
-                            "description": "The tools or retrieval steps that return text the answers restate or summarise; record look-ups are not; empty when none.",
-                        },
-                    },
-                    "required": [
-                        "in_short",
-                        *sentences,
-                        "outside_content",
-                        "how_it_answers",
-                        "sure",
-                        "not_sure_about",
-                        "answers_rely_on",
-                    ],
-                    "additionalProperties": False,
-                },
-            },
-        ),
-    )
-
-
 def onboarding_recommendation_response_format() -> LLMResponseFormat:
     """A strength and one plain sentence for every catalog item, and for each policy
-    given. A policy's name is checked by the ML engine against the names it gave, which
+    given. A policy's name is checked against the names the analysis gave, which
     change with every organization, so the schema leaves it a string."""
 
     def decision(named: dict[str, Any]) -> dict[str, Any]:
@@ -219,7 +96,7 @@ def onboarding_recommendation_response_format() -> LLMResponseFormat:
         type=LLMResponseFormatEnum.JSON_SCHEMA,
         json_schema=LLMResponseSchema.model_validate(
             {
-                "name": "onboarding_three_step_recommendation",
+                "name": "onboarding_recommendation",
                 "strict": True,
                 "schema": JsonSchema(
                     properties={

@@ -247,7 +247,7 @@ def _with_knowledge_base(row: Mapping[str, Any]) -> dict[str, Any]:
 def test_a_look_up_only_old_traces_hold_is_found_in_the_traces_the_model_read(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(onboarding_report, "THREE_STEP_TRACES", 4)
+    monkeypatch.setattr(onboarding_report, "READ_TRACES", 4)
     newest = [
         _support_trace(day, "user-1", "session-1", tools=False) for day in range(4)
     ]
@@ -462,21 +462,13 @@ def test_a_tool_call_never_raises() -> None:
 
 
 @pytest.mark.unit_tests
-def test_one_definition_serves_a_model_request_and_mcp() -> None:
+def test_one_definition_serves_a_model_request() -> None:
     tools = InternalToolSet([InternalTool("notes_echo", "Echo.", _Echo, _echo)])
 
     (for_model,) = tools.definitions()
     assert for_model.function.name == "notes_echo"
     assert set(for_model.function.parameters.properties) == {"text", "times"}
-    (for_mcp,) = tools.mcp_definitions()
-    assert for_mcp["inputSchema"]["type"] == "object"
-    assert for_mcp["inputSchema"]["properties"]["times"]["type"] == "integer"
-    assert for_mcp["annotations"]["readOnlyHint"] is True
-    results = tools.call_all(
-        [_call("notes_echo", text="a"), _call("notes_echo", text="b")],
-        parallel=True,
-    )
-    assert [r.content for r in results] == ["a", "b"]
+    assert for_model.function.parameters.properties["times"].type == "integer"
 
 
 @pytest.mark.unit_tests

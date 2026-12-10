@@ -1,8 +1,8 @@
 """The onboarding analysis's report, from what it read and what the model said: the
-window's totals and span profile (`ThreeStepRead`), what Create can wire to the agent's
+window's totals and span profile (`TraceRead`), what Create can wire to the agent's
 spans (`span_gaps`), and a finding per catalog item and policy (`catalog_findings`).
 
-No model call and no I/O here: `ThreeStepRead.of` reads through the `get` it is given.
+No model call and no I/O here: `TraceRead.of` reads through the `get` it is given.
 """
 
 import re
@@ -22,9 +22,7 @@ from schemas.onboarding_schemas import (
 )
 from services.onboarding.outline import (
     ORGANIZATION_ONLY_REASON,
-)
-from services.onboarding.outline import Decision as ThreeStepDecision
-from services.onboarding.outline import (
+    Decision,
     Tallies,
     kind_of,
     readable_name,
@@ -32,7 +30,7 @@ from services.onboarding.outline import (
     span_row,
     tally,
 )
-from services.onboarding.read import MAX_TRACES as THREE_STEP_TRACES
+from services.onboarding.read import MAX_TRACES as READ_TRACES
 from services.onboarding.read import (
     count_traces,
     read_span_rows,
@@ -472,7 +470,7 @@ ROW_PATHS = {INPUT_PATH: "input_content", OUTPUT_PATH: "output_content"}
 
 
 @dataclass
-class ThreeStepRead:
+class TraceRead:
     """What the analysis reads, once, through the GenAI Engine's trace addresses, and
     every number its result carries:
 
@@ -480,7 +478,7 @@ class ThreeStepRead:
       the window asked for holds no traces (`read_widening_window`), with two counts
       of the same address filtered: traces with a span marked Error (the error rate)
       and traces with a GUARDRAIL span (whether the agent calls validate);
-    - the light span rows of the newest THREE_STEP_TRACES traces, for the tallies, the
+    - the light span rows of the newest READ_TRACES traces, for the tallies, the
       span names and the span profile.
 
     The span names and the span profile are counted over those newest traces, not over
@@ -515,10 +513,10 @@ class ThreeStepRead:
         start: datetime,
         end: datetime,
         eval_paths: Sequence[str] = (),
-    ) -> "ThreeStepRead":
+    ) -> "TraceRead":
         asked = start
         window_traces, count, start = read_widening_window(get, task_id, start, end)
-        traces = window_traces[:THREE_STEP_TRACES]
+        traces = window_traces[:READ_TRACES]
         rows = read_span_rows(get, task_id, traces, end) if traces else []
         failing = (
             count_traces(get, task_id, start, end, status_code="Error") if count else 0
@@ -769,9 +767,9 @@ def _kept_reason(reason: str) -> str:
 MODEL_KEYS = tuple(key for key in CATALOG_KEYS if key not in NEEDS_INPUT)
 
 
-def three_step_checked(
-    items: list[ThreeStepDecision],
-    policies: list[ThreeStepDecision],
+def checked_from(
+    items: list[Decision],
+    policies: list[Decision],
 ) -> Checked:
     """The recommendation as `catalog_findings` reads it: each item's strength and reason, a
     reason `leaks` flags withheld; a catalog item the model left out is missing.

@@ -33,7 +33,7 @@ from schemas.response_schemas import (
     AgenticPromptRunResponse,
     ModelProviderEvalDefaults,
 )
-from services.onboarding.analysis_prompts import ONBOARDING_UNDERSTAND_MORE_PROMPT_NAME
+from services.onboarding.analysis_prompts import ONBOARDING_RECOMMENDATION_PROMPT_NAME
 from tests.clients.base_test_client import override_get_db_session
 from utils.constants import DEFAULT_ORG_ID, EMPTY_MODEL_NAME, EMPTY_MODEL_PROVIDER
 
@@ -52,15 +52,18 @@ EVAL_DEFAULTS = (
 
 # What the seeded prompt below takes.
 VARIABLES = [
-    {"name": "first_shown", "value": "20 of 60 traces outlined"},
-    {"name": "first_answer", "value": "{}"},
-    {"name": "more_traces", "value": "TRACE 21"},
+    {"name": "understanding", "value": "It answers order questions."},
+    {"name": "counts", "value": "20 traces"},
+    {"name": "can_block", "value": "no"},
+    {"name": "already_in_place", "value": "(none)"},
+    {"name": "catalog", "value": "pii"},
+    {"name": "policies", "value": "(none)"},
 ]
 
 
 def _seeded() -> SeededPromptRequest:
     """A prompt as Arthur seeds it into the system task: a JSON schema, no model."""
-    return onboarding_analysis_prompts()[ONBOARDING_UNDERSTAND_MORE_PROMPT_NAME]
+    return onboarding_analysis_prompts()[ONBOARDING_RECOMMENDATION_PROMPT_NAME]
 
 
 @pytest.fixture

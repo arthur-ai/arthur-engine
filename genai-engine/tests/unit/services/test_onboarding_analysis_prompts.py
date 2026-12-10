@@ -1,5 +1,4 @@
-"""The onboarding analysis prompts: understand the agent from an outline of its traces,
-look again only when not sure, then recommend a strength and a plain sentence for each
+"""The onboarding analysis prompt: recommend a strength and a plain sentence for each
 of Arthur's checks and the organization's policies.
 """
 
@@ -20,10 +19,6 @@ from services.onboarding.analysis_prompts import (
     CATALOG_KEYS,
     ONBOARDING_RECOMMENDATION_PROMPT_NAME,
     ONBOARDING_RECOMMENDATION_SYSTEM_PROMPT,
-    ONBOARDING_UNDERSTAND_MORE_PROMPT_NAME,
-    ONBOARDING_UNDERSTAND_MORE_SYSTEM_PROMPT,
-    ONBOARDING_UNDERSTAND_PROMPT_NAME,
-    ONBOARDING_UNDERSTAND_SYSTEM_PROMPT,
     RECOMMENDATION_STRENGTHS,
 )
 from tests.clients.base_test_client import override_get_db_session
@@ -33,6 +28,7 @@ from utils.constants import (
     EMPTY_MODEL_PROVIDER,
     PRODUCTION_TAG,
 )
+
 
 @pytest.fixture
 def db_session() -> Generator[Session, None, None]:
@@ -55,12 +51,6 @@ def test_every_analysis_prompt_is_seeded_production_on_the_default_model(
     db_session: Session,
 ) -> None:
     variables = {
-        ONBOARDING_UNDERSTAND_PROMPT_NAME: ["activity", "declared", "tools", "traces"],
-        ONBOARDING_UNDERSTAND_MORE_PROMPT_NAME: [
-            "first_answer",
-            "first_shown",
-            "more_traces",
-        ],
         ONBOARDING_RECOMMENDATION_PROMPT_NAME: [
             "already_in_place",
             "can_block",
@@ -108,70 +98,6 @@ def test_no_analysis_prompt_sets_an_answer_limit(db_session: Session) -> None:
         assert saved.config.max_tokens is None, name
 
 
-THREE_STEP_PROMPTS = {
-    ONBOARDING_UNDERSTAND_PROMPT_NAME: ONBOARDING_UNDERSTAND_SYSTEM_PROMPT,
-    ONBOARDING_UNDERSTAND_MORE_PROMPT_NAME: ONBOARDING_UNDERSTAND_MORE_SYSTEM_PROMPT,
-    ONBOARDING_RECOMMENDATION_PROMPT_NAME: ONBOARDING_RECOMMENDATION_SYSTEM_PROMPT,
-}
-
-
-@pytest.mark.unit_tests
-def test_understand_and_its_follow_up_answer_in_plain_sentences_and_say_if_sure() -> (
-    None
-):
-    sentences = ["what_it_does", "who_uses_it", "data_it_touches", "what_it_can_change"]
-    for name in (
-        ONBOARDING_UNDERSTAND_PROMPT_NAME,
-        ONBOARDING_UNDERSTAND_MORE_PROMPT_NAME,
-    ):
-        schema = _schema(name)
-
-        assert schema.strict
-        assert schema.schema.required == [
-            "in_short",
-            *sentences,
-            "outside_content",
-            "how_it_answers",
-            "sure",
-            "not_sure_about",
-            "answers_rely_on",
-        ]
-        for decided in ("outside_content", "how_it_answers"):
-            assert schema.schema.properties[decided].type == "string"
-            assert schema.schema.properties[decided].enum is None
-        assert "none seen when only fields, numbers or ids" in str(
-            schema.schema.properties["outside_content"].description,
-        )
-        assert schema.schema.additionalProperties is False
-        for sentence in sentences:
-            # Free text: no fixed list of what an agent can be.
-            assert schema.schema.properties[sentence].type == "string"
-            assert schema.schema.properties[sentence].enum is None
-        # The line the wizard shows first: one short sentence.
-        assert schema.schema.properties["in_short"].type == "string"
-        assert "at most about 25 words" in str(
-            schema.schema.properties["in_short"].description,
-        )
-        assert schema.schema.properties["sure"].type == "boolean"
-        # One type a field: empty text stands for nothing to say.
-        assert schema.schema.properties["not_sure_about"].type == "string"
-        assert "empty when nothing" in str(
-            schema.schema.properties["not_sure_about"].description,
-        )
-        # The tools or retrieval steps the answers rest on, by name; none is empty.
-        relied_on = schema.schema.properties["answers_rely_on"]
-        assert relied_on.type == "array"
-        assert relied_on.items == {"type": "string"}
-    assert _schema(ONBOARDING_UNDERSTAND_PROMPT_NAME) == _schema(
-        ONBOARDING_UNDERSTAND_MORE_PROMPT_NAME,
-    )
-    for system in (
-        ONBOARDING_UNDERSTAND_SYSTEM_PROMPT,
-        ONBOARDING_UNDERSTAND_MORE_SYSTEM_PROMPT,
-    ):
-        assert "- in_short: one plain sentence of at most about 25 words" in system
-
-
 @pytest.mark.unit_tests
 def test_the_recommendation_decides_from_the_agent_and_consider_names_a_question() -> (
     None
@@ -216,7 +142,10 @@ def test_the_recommendation_decides_from_the_agent_and_consider_names_a_question
         "A check that answers are true to their sources follows how the agent answers"
         in prompt
     )
-    assert "pass on values from records it looked up, or come from the model alone, it is not needed" in prompt
+    assert (
+        "pass on values from records it looked up, or come from the model alone, it is not needed"
+        in prompt
+    )
     assert "A check already in place is not recommended again as new" in prompt
     assert "content filters its model's provider records on its model calls" in prompt
     assert "judged by what it says it checks, not by a word its name shares" in prompt
@@ -230,55 +159,14 @@ def test_the_recommendation_decides_from_the_agent_and_consider_names_a_question
     for named in ("customer support", "chatbot", "kubectl", "search_web"):
         assert named not in prompt.lower()
     item = _schema(ONBOARDING_RECOMMENDATION_PROMPT_NAME).schema.properties["items"]
-    assert "for consider, the open question" in item.items["properties"]["reason"][
-        "description"
-    ]
+    assert (
+        "for consider, the open question"
+        in item.items["properties"]["reason"]["description"]
+    )
 
 
 @pytest.mark.unit_tests
-def test_sure_means_more_traces_would_not_change_the_answer() -> None:
-    for prompt in (
-        ONBOARDING_UNDERSTAND_SYSTEM_PROMPT,
-        ONBOARDING_UNDERSTAND_MORE_SYSTEM_PROMPT,
-    ):
-        assert (
-            "- sure: false only when seeing more of this agent's traces could settle "
-            "something you had to guess" in prompt
-        )
-        # What traces cannot show is said, without being unsure about it.
-        assert "Those do not make you unsure" in prompt
-        assert "anything traces cannot show" in prompt
-
-
-@pytest.mark.unit_tests
-def test_understand_asks_in_plain_words_what_the_answers_rely_on() -> None:
-    for prompt in (
-        ONBOARDING_UNDERSTAND_SYSTEM_PROMPT,
-        ONBOARDING_UNDERSTAND_MORE_SYSTEM_PROMPT,
-    ):
-        assert "- answers_rely_on: the names of the tools or retrieval steps" in prompt
-        assert "return text its answers restate or summarise" in prompt
-        # Record look-ups whose values are passed on are not retrieved text.
-        assert "Tools that look up records whose values are passed on" in prompt
-        assert "Leave it empty when its answers restate no retrieved text" in prompt
-        assert (
-            "- outside_content: whether free text written by people outside the "
-            "organization is actually seen reaching the model" in prompt
-        )
-        # Fields, numbers or ids from the organization's own systems are not outside
-        # text, and nothing seen is said plainly rather than as a possibility.
-        assert (
-            "A tool that returns only fields, numbers or ids from the organization's "
-            "own systems does not bring outside text." in prompt
-        )
-        assert "say plainly that none was seen, not that some could reach it" in prompt
-        assert "- how_it_answers: whether its answers restate or summarise" in prompt
-
-
-@pytest.mark.unit_tests
-def test_the_three_step_recommendation_gives_a_strength_and_a_sentence_per_item() -> (
-    None
-):
+def test_the_recommendation_gives_a_strength_and_a_sentence_per_item() -> None:
     schema = _schema(ONBOARDING_RECOMMENDATION_PROMPT_NAME)
 
     assert schema.strict
@@ -301,21 +189,11 @@ def test_the_three_step_recommendation_gives_a_strength_and_a_sentence_per_item(
 
 
 @pytest.mark.unit_tests
-def test_the_three_step_prompts_use_plain_words_and_no_numbered_facts() -> None:
-    for name, system in THREE_STEP_PROMPTS.items():
-        # No fact ids to cite, no card of fixed choices, no jargon for a step.
-        assert not re.search(r"\bF\d+\b", system), name
-        for word in ("cannot_tell", "enum", "span", "(F"):
-            assert word not in system, (name, word)
-        user = str(onboarding_analysis_prompts()[name].messages[1].content)
-        assert "{{" in user
-
-
-@pytest.mark.unit_tests
-def test_the_follow_up_gets_a_recap_and_new_traces_not_the_first_input_again() -> None:
-    prompt = ONBOARDING_UNDERSTAND_MORE_SYSTEM_PROMPT
-    assert "A short recap of what you were shown the first time" in prompt
-    assert "picked because they show tools, errors, paths through the agents" in prompt
-    message = onboarding_analysis_prompts()[ONBOARDING_UNDERSTAND_MORE_PROMPT_NAME]
-    assert "first_input" not in str(message.messages)
-    assert "{{ first_shown }}" in str(message.messages)
+def test_the_recommendation_prompt_uses_plain_words_and_no_numbered_facts() -> None:
+    system = ONBOARDING_RECOMMENDATION_SYSTEM_PROMPT
+    # No fact ids to cite, no card of fixed choices, no jargon for a step.
+    assert not re.search(r"\bF\d+\b", system)
+    for word in ("cannot_tell", "enum", "span", "(F"):
+        assert word not in system, word
+    prompt = onboarding_analysis_prompts()[ONBOARDING_RECOMMENDATION_PROMPT_NAME]
+    assert "{{" in str(prompt.messages[1].content)

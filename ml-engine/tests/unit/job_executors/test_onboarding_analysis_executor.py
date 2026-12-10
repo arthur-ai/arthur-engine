@@ -610,7 +610,7 @@ def test_a_run_that_does_not_end_within_the_ceiling_fails() -> None:
         run()
 
     assert sum(run.clock.slept) == WAIT_CEILING.total_seconds()
-    assert WAIT_CEILING > timedelta(hours=3)
+    assert WAIT_CEILING == timedelta(minutes=35)
     assert run.failure_message() == "The analysis failed (OnboardingAnalysisTimedOut)."
 
 
@@ -892,10 +892,7 @@ def test_a_window_start_without_an_offset_is_read_as_utc() -> None:
         },
     )
 
-    start, end = spec.window(NOW)
-
-    assert start == datetime(2026, 11, 10, tzinfo=timezone.utc)
-    assert end - start == timedelta(days=7, hours=12)
+    assert spec.start_timestamp == datetime(2026, 11, 10, tzinfo=timezone.utc)
 
 
 @pytest.mark.parametrize(

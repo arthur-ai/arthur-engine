@@ -60,7 +60,6 @@ from arthur_client_support import (
     ONBOARDING_RESULT_MODEL,
 )
 
-ONBOARDING_WINDOW = timedelta(days=30)
 # The first line the analysis says, which the engine records first. Logged here only
 # when the job fails before it starts the analysis, so the wizard still shows the plan.
 PLAN_LINE = (
@@ -86,9 +85,9 @@ REQUEST_TIMEOUT_SECONDS = (10.0, 30.0)
 # gives up. A read that succeeds resets the count.
 MAX_CONSECUTIVE_READ_FAILURES = 5
 # The longest the job waits for the run to end. The engine marks a run failed once it
-# has not changed for three hours, so a run still going after this is one the job
+# has not changed for 30 minutes, so a run still going after this is one the job
 # cannot follow any more.
-WAIT_CEILING = timedelta(hours=3, minutes=15)
+WAIT_CEILING = timedelta(minutes=35)
 
 
 def prompt_versions() -> dict[str, str]:
@@ -162,11 +161,6 @@ class OnboardingAnalysisJobSpec(BaseModel):
         if value is not None and value.tzinfo is None:
             return value.replace(tzinfo=timezone.utc)
         return value
-
-    def window(self, now: datetime) -> tuple[datetime, datetime]:
-        end = self.end_timestamp or now
-        start = self.start_timestamp or end - ONBOARDING_WINDOW
-        return start, end
 
 
 class OnboardingResultUploader(Protocol):
