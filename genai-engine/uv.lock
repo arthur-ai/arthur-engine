@@ -151,7 +151,7 @@ wheels = [
 
 [[package]]
 name = "arthur-client"
-version = "1.4.3179"
+version = "1.4.3180"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "authlib" },
@@ -164,9 +164,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "urllib3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/d6/fe/c737e42e875fdb99b64ed10f1054edb4663ce7549c7c8ff33931f5147596/arthur_client-1.4.3179.tar.gz", hash = "sha256:c76d21af47b1f9b0b9f11cdda4b772e99d17c8d00ba10fd6f8a05c3d6484c732", size = 641665, upload-time = "2026-12-10T12:11:00.759Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/9c/a0/dec7f736085bf786e1d8494578a5f6f3227c3d9a0aa0c9ecd3f7fe353828/arthur_client-1.4.3180.tar.gz", hash = "sha256:ebf5b442798c1ad7a15f397931ab1aac7738edc946afcb6caa6cf155735a8b1f", size = 641658, upload-time = "2026-12-10T14:11:23.642Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/2c/32/aa0728292ab01be87390e1489fcacc7fc6f1abebaaa76b499a7234823a46/arthur_client-1.4.3179-py3-none-any.whl", hash = "sha256:db26d6a8878266e170830440abd522b40e61deb2a8ebcf8dd2475cf71638b93c", size = 2149710, upload-time = "2026-12-10T12:11:03.894Z" },
+    { url = "https://files.pythonhosted.org/packages/bc/d7/dd131fa5d304cae6efe953af6dcdcda1256f74d6bc497dd8e16203b567ee/arthur_client-1.4.3180-py3-none-any.whl", hash = "sha256:e1c06000f641c6c46c445b50c82863fba7b55ba3ef1e1eebf12aa7dbd37d363e", size = 2149710, upload-time = "2026-12-10T14:11:25.392Z" },
 ]
 
 [[package]]
@@ -290,7 +290,7 @@ performance = [
 requires-dist = [
     { name = "alembic", specifier = "==1.20.1" },
     { name = "amplitude-analytics", specifier = ">=1.1.5,<2" },
-    { name = "arthur-client", specifier = "==1.4.3179" },
+    { name = "arthur-client", specifier = "==1.4.3180" },
     { name = "arthur-common", specifier = "==2.4.121" },
     { name = "authlib", specifier = "==1.9.11" },
     { name = "azure-storage-blob", specifier = "==12.31.1" },
