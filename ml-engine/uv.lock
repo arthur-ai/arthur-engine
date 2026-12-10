@@ -8,7 +8,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-12-07T06:56:37.370682698Z"
+exclude-newer = "0001-01-01T00:00:00Z" # This has no effect and is included for backwards compatibility when using relative exclude-newer values.
 exclude-newer-span = "P3D"
 
 [options.exclude-newer-package]
@@ -160,7 +160,7 @@ wheels = [
 
 [[package]]
 name = "arthur-client"
-version = "1.4.3175"
+version = "1.4.3179"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "authlib" },
@@ -173,9 +173,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "urllib3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/fc/7d/640ea6c7d25ca51fd4360019202aa89a3c08464ce46ebd98af6e6904afcc/arthur_client-1.4.3175.tar.gz", hash = "sha256:4ee29465584cb694e9c9dbce8df0829bf1bd2387d831d79d4714121c7ae5021a", size = 640309, upload-time = "2026-12-10T04:10:58.327Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d6/fe/c737e42e875fdb99b64ed10f1054edb4663ce7549c7c8ff33931f5147596/arthur_client-1.4.3179.tar.gz", hash = "sha256:c76d21af47b1f9b0b9f11cdda4b772e99d17c8d00ba10fd6f8a05c3d6484c732", size = 641665, upload-time = "2026-12-10T12:11:00.759Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/71/19/100cdde937dc30930947d4361317d48555ee0cdba0957aa9796a471d91ad/arthur_client-1.4.3175-py3-none-any.whl", hash = "sha256:d108a659fb4f6ab93301ceab6e01c0d77a1445a34b45fd58259465c573b188cc", size = 2146968, upload-time = "2026-12-10T04:10:55.295Z" },
+    { url = "https://files.pythonhosted.org/packages/2c/32/aa0728292ab01be87390e1489fcacc7fc6f1abebaaa76b499a7234823a46/arthur_client-1.4.3179-py3-none-any.whl", hash = "sha256:db26d6a8878266e170830440abd522b40e61deb2a8ebcf8dd2475cf71638b93c", size = 2149710, upload-time = "2026-12-10T12:11:03.894Z" },
 ]
 
 [[package]]
@@ -1620,7 +1620,7 @@ linters = [
 [package.metadata]
 requires-dist = [
     { name = "adlfs", specifier = "==2026.8.0" },
-    { name = "arthur-client", specifier = "==1.4.3175" },
+    { name = "arthur-client", specifier = "==1.4.3179" },
     { name = "arthur-common", specifier = "==2.4.121" },
     { name = "azure-ai-projects", specifier = "==2.4.0" },
     { name = "azure-identity", specifier = "==1.27.1" },
