@@ -31,7 +31,7 @@ from arthur_common.models.connectors import (
     SHIELD_DATASET_TASK_ID_FIELD,
     ConnectorPaginationOptions,
 )
-from arthur_common.models.enums import TraceLevel
+from arthur_common.models.enums import TraceViewLevel
 from arthur_common.models.request_schemas import (
     AgentMetadata,
 )
@@ -183,7 +183,7 @@ class ShieldBaseConnector(Connector, ABC):
         end_time: datetime,
         filters: list[DataResultFilter] | None = None,
         pagination_options: ConnectorPaginationOptions | None = None,
-        level: TraceLevel = TraceLevel.TRACE,
+        level: TraceViewLevel = TraceViewLevel.TRACE,
     ) -> ConnectorReadResult:
         """
         Reads data from the shield /api/v1/inferences/query endpoint. By default, will fetch all data between start/end
@@ -206,7 +206,7 @@ class ShieldBaseConnector(Connector, ABC):
                 f"Dataset {dataset.id} has no dataset locator, cannot read from Shield.",
             )
 
-        if level != TraceLevel.TRACE:
+        if level != TraceViewLevel.TRACE:
             return self._read_trace_level(
                 dataset,
                 start_time,
@@ -323,7 +323,7 @@ class ShieldBaseConnector(Connector, ABC):
         end_time: datetime,
         filters: list[DataResultFilter] | None,
         pagination_options: ConnectorPaginationOptions | None,
-        level: TraceLevel,
+        level: TraceViewLevel,
     ) -> ConnectorReadResult:
         """Reads the span, session or user list of the dataset's task, with the engine's total count."""
         if dataset.kind != DatasetKind.TRACES:
@@ -338,15 +338,15 @@ class ShieldBaseConnector(Connector, ABC):
             SHIELD_DATASET_TASK_ID_FIELD
         ]
         fetch_page, key = {
-            TraceLevel.SPAN: (
+            TraceViewLevel.SPAN: (
                 self._spans_client.list_spans_metadata_api_v1_traces_spans_get_with_http_info,
                 "spans",
             ),
-            TraceLevel.SESSION: (
+            TraceViewLevel.SESSION: (
                 self._sessions_client.list_sessions_metadata_api_v1_traces_sessions_get_with_http_info,
                 "sessions",
             ),
-            TraceLevel.USER: (
+            TraceViewLevel.USER: (
                 self._users_client.list_users_metadata_api_v1_traces_users_get_with_http_info,
                 "users",
             ),

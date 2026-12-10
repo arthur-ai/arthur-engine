@@ -11,7 +11,7 @@ from arthur_client.api_bindings import (
 )
 from arthur_common.models.connectors import ConnectorPaginationOptions
 from arthur_common.models.datasets import DatasetJoinKind
-from arthur_common.models.enums import TraceLevel
+from arthur_common.models.enums import TraceViewLevel
 from arthur_common.models.schema_definitions import (
     STATIC_DATASET_TIMESTAMP_COL,
     DatasetSchema,
@@ -75,7 +75,7 @@ class DatasetLoader:
         end_time: datetime,
         filters: list[DataResultFilter] | None = None,
         pagination_options: ConnectorPaginationOptions | None = None,
-        level: TraceLevel = TraceLevel.TRACE,
+        level: TraceViewLevel = TraceViewLevel.TRACE,
         level_schema: DatasetSchema | None = None,
     ) -> str:
         if isinstance(dataset, Dataset):
@@ -98,7 +98,7 @@ class DatasetLoader:
             end_time,
             filters,
             pagination_options,
-            **({} if level == TraceLevel.TRACE else {"level": level}),
+            **({} if level == TraceViewLevel.TRACE else {"level": level}),
         )
         data = read_result.rows
         self.total_counts[dataset.id] = read_result.total_count
@@ -224,11 +224,11 @@ class DatasetLoader:
         end_time: datetime,
         filters: list[DataResultFilter] | None = None,
         pagination_options: ConnectorPaginationOptions | None = None,
-        level: TraceLevel = TraceLevel.TRACE,
+        level: TraceViewLevel = TraceViewLevel.TRACE,
     ) -> Tuple[DuckDBPyConnection, Set[str]]:
         conn = duckdb.connect()
         level_schema = (
-            agentic_schema_for_level(level) if level != TraceLevel.TRACE else None
+            agentic_schema_for_level(level) if level != TraceViewLevel.TRACE else None
         )
         physical_datasets = self._get_physical_datasets(dataset_ids)
         unloaded_datasets = set()

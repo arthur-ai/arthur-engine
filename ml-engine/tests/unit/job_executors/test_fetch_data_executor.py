@@ -15,7 +15,7 @@ from arthur_client.api_bindings import (
     DatasetLocatorField,
     FetchDataJobSpec,
     PutRetrievedData,
-    TraceLevel,
+    TraceViewLevel,
 )
 from arthur_client.api_bindings.exceptions import NotFoundException
 from arthur_common.models.schema_definitions import agentic_schema_for_level
@@ -158,7 +158,7 @@ def test_fetch_data_executor_span_level_stores_span_rows() -> None:
             operation_id=str(uuid4()),
             data_filters=[],
             pagination_options={"page": 1, "page_size": 25},
-            level=TraceLevel.SPAN,
+            level=TraceViewLevel.SPAN,
         ),
     )
 
@@ -171,7 +171,7 @@ def test_fetch_data_executor_span_level_stores_span_rows() -> None:
     assert sent.total_count == 42
     [row] = json.loads(sent.content)
     assert set(row) == {
-        c.source_name for c in agentic_schema_for_level(TraceLevel.SPAN).columns
+        c.source_name for c in agentic_schema_for_level(TraceViewLevel.SPAN).columns
     }
     assert row["span_name"] == "claude/claude-opus-5-5"
     assert row["total_token_count"] == 15

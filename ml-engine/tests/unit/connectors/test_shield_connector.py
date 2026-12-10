@@ -23,7 +23,7 @@ from arthur_client.api_bindings import (
     DatasetLocatorField,
 )
 from arthur_common.models.connectors import ConnectorPaginationOptions
-from arthur_common.models.enums import ModelProblemType, TraceLevel
+from arthur_common.models.enums import ModelProblemType, TraceViewLevel
 from arthur_common.models.request_schemas import NewRuleRequest
 from pydantic import ValidationError
 
@@ -1283,7 +1283,7 @@ def _user_row(start: datetime, end: datetime) -> dict[str, Any]:
     ("level", "path", "key", "row_factory", "filters", "filter_params"),
     [
         (
-            TraceLevel.SPAN,
+            TraceViewLevel.SPAN,
             "/api/v1/traces/spans",
             "spans",
             _span_row,
@@ -1297,7 +1297,7 @@ def _user_row(start: datetime, end: datetime) -> dict[str, Any]:
             {"span_types": "LLM"},
         ),
         (
-            TraceLevel.SESSION,
+            TraceViewLevel.SESSION,
             "/api/v1/traces/sessions",
             "sessions",
             _session_row,
@@ -1310,12 +1310,12 @@ def _user_row(start: datetime, end: datetime) -> dict[str, Any]:
             ],
             {"user_ids": "user-a"},
         ),
-        (TraceLevel.USER, "/api/v1/traces/users", "users", _user_row, [], {}),
+        (TraceViewLevel.USER, "/api/v1/traces/users", "users", _user_row, [], {}),
     ],
 )
 def test_level_read_calls_level_endpoint(
     urllib3_mock: Urllib3Mock,
-    level: TraceLevel,
+    level: TraceViewLevel,
     path: str,
     key: str,
     row_factory: Any,
@@ -1366,7 +1366,7 @@ def test_level_read_empty_page_reports_zero_count(urllib3_mock: Urllib3Mock) -> 
         start_time=start_timestamp,
         end_time=end_timestamp,
         pagination_options=ConnectorPaginationOptions(page=1, page_size=25),
-        level=TraceLevel.SPAN,
+        level=TraceViewLevel.SPAN,
     )
 
     assert result.rows == []
@@ -1397,7 +1397,7 @@ def test_level_read_without_pagination_stops_on_short_page(
             _trace_level_dataset(),
             start_time=start_timestamp,
             end_time=end_timestamp,
-            level=TraceLevel.SESSION,
+            level=TraceViewLevel.SESSION,
         )
 
     assert result.rows == first + second
@@ -1424,7 +1424,7 @@ def test_level_read_rejects_unsupported_filter(urllib3_mock: Urllib3Mock) -> Non
                     value="LLM",
                 ),
             ],
-            level=TraceLevel.SESSION,
+            level=TraceViewLevel.SESSION,
         )
     assert urllib3_mock._called_urls == []
 
@@ -1441,6 +1441,6 @@ def test_level_read_on_guardrails_dataset_raises(urllib3_mock: Urllib3Mock) -> N
             _trace_level_dataset(DatasetKind.GUARDRAILS.value),
             start_time=start_timestamp,
             end_time=end_timestamp,
-            level=TraceLevel.USER,
+            level=TraceViewLevel.USER,
         )
     assert urllib3_mock._called_urls == []

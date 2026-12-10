@@ -2,7 +2,7 @@ import logging
 from typing import Any, Dict, Optional
 
 from arthur_client.api_bindings import DataResultFilter, DataResultFilterOp
-from arthur_common.models.enums import ToolClassEnum, TraceLevel
+from arthur_common.models.enums import ToolClassEnum, TraceViewLevel
 from genai_client.models import AgenticAnnotationType, ContinuousEvalRunStatus
 
 logger = logging.getLogger(__name__)
@@ -55,9 +55,9 @@ AGENTIC_SUPPORTED_FIELDS = {
 } | AGENTIC_COUNT_FIELDS
 
 LEVEL_SUPPORTED_FIELDS = {
-    TraceLevel.SPAN: AGENTIC_SUPPORTED_FIELDS,
-    TraceLevel.SESSION: {"trace_ids", "session_ids", "user_ids"},
-    TraceLevel.USER: set(),
+    TraceViewLevel.SPAN: AGENTIC_SUPPORTED_FIELDS,
+    TraceViewLevel.SESSION: {"trace_ids", "session_ids", "user_ids"},
+    TraceViewLevel.USER: set(),
 }
 
 
@@ -103,7 +103,7 @@ def _to_count(field_name: str, value: Any) -> int:
 
 def _reject_unsupported_level_filters(
     filters: list[DataResultFilter],
-    level: TraceLevel,
+    level: TraceViewLevel,
 ) -> None:
     supported = LEVEL_SUPPORTED_FIELDS[level] | {SHIELD_SORT_FILTER}
     for f in filters:
@@ -186,14 +186,14 @@ def _filter_params_for(filter_item: DataResultFilter) -> Dict[str, Any]:
 
 def build_and_validate_agentic_filter_params(
     filters: list[DataResultFilter],
-    level: TraceLevel = TraceLevel.TRACE,
+    level: TraceViewLevel = TraceViewLevel.TRACE,
 ) -> Dict[str, Any]:
     """Build filter parameters for the GenAI Engine trace, span, session and user list APIs.
 
     Converts DataResultFilter objects to the format expected by the list
     endpoint of the given level. The API itself will handle validation.
     """
-    if level != TraceLevel.TRACE:
+    if level != TraceViewLevel.TRACE:
         _reject_unsupported_level_filters(filters, level)
 
     # Build filter parameters
@@ -212,7 +212,7 @@ def build_and_validate_agentic_filter_params(
         params = _filter_params_for(filter_item)
         if (
             not params
-            and level != TraceLevel.TRACE
+            and level != TraceViewLevel.TRACE
             and filter_item.field_name != SHIELD_SORT_FILTER
         ):
             raise ValueError(
