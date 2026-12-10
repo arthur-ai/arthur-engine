@@ -12,7 +12,7 @@ dependencies = [
   # re-resolve at all. Raise this only once litellm supports openai v3.
   "openai==2.54.0",
   "fastapi==0.165.2",
-  "uvicorn==0.55.0",
+  "uvicorn==0.56.0",
   "pydantic==2.14.4",
   "sse-starlette==3.7.1",
   "fastapi-sqlalchemy==0.2.1",
