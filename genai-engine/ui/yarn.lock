@@ -151,16 +151,16 @@ __metadata:
   linkType: hard
 
 "@amplitude/plugin-session-replay-browser@npm:^1.33.6":
-  version: 1.39.1
-  resolution: "@amplitude/plugin-session-replay-browser@npm:1.39.1"
+  version: 1.39.2
+  resolution: "@amplitude/plugin-session-replay-browser@npm:1.39.2"
   dependencies:
     "@amplitude/analytics-core": "npm:2.65.0"
     "@amplitude/analytics-types": "npm:2.11.1"
     "@amplitude/rrweb-plugin-console-record": "npm:2.1.8"
     "@amplitude/rrweb-record": "npm:2.1.8"
-    "@amplitude/session-replay-browser": "npm:1.55.1"
+    "@amplitude/session-replay-browser": "npm:1.55.2"
     tslib: "npm:^2.4.1"
-  checksum: 10c0/f2613ea290895c6b590dd6535dde0f15d47bac3927f2835088482826a1f9d38e7cdbef6af5f782486e7fcb9be86c2273b4ef60f6129b905a09e79ebc645aa000
+  checksum: 10c0/976b47ed584bac18367ee8605d4e55efaf1f3ebdda6ae01e3b84c4c27710b502fd3486d4122e7d46408541ad4743f57c2008f4edc1055b91ee320b443513c730
   languageName: node
   linkType: hard
 
@@ -242,9 +242,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@amplitude/session-replay-browser@npm:1.55.1":
-  version: 1.55.1
-  resolution: "@amplitude/session-replay-browser@npm:1.55.1"
+"@amplitude/session-replay-browser@npm:1.55.2":
+  version: 1.55.2
+  resolution: "@amplitude/session-replay-browser@npm:1.55.2"
   dependencies:
     "@amplitude/analytics-core": "npm:2.65.0"
     "@amplitude/analytics-types": "npm:2.11.1"
@@ -255,7 +255,7 @@ __metadata:
     "@amplitude/targeting": "npm:0.3.11"
     idb: "npm:8.0.0"
     tslib: "npm:^2.4.1"
-  checksum: 10c0/2d0ee5a6e1edd68736819b8a9330917351cdc6cbec0c01341cdbf5d0e2fa93b7a0712f96a23d6cd5a70f894c48f7a06113c950b111f441efa429321643c65186
+  checksum: 10c0/8cff3fc3625a1ccb3d88e759ada851e8d9ad706915e7eeab2eb5e3453f11568bc6a70cd9d5351146b35c48d66157b9d7f210ac2f18928a4618b4bedf1545e6c0
   languageName: node
   linkType: hard
 
@@ -2305,9 +2305,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@tanstack/eslint-plugin-query@npm:5.108.4":
-  version: 5.108.4
-  resolution: "@tanstack/eslint-plugin-query@npm:5.108.4"
+"@tanstack/eslint-plugin-query@npm:5.108.6":
+  version: 5.108.6
+  resolution: "@tanstack/eslint-plugin-query@npm:5.108.6"
   dependencies:
     "@typescript-eslint/utils": "npm:^8.71.0"
   peerDependencies:
@@ -2316,7 +2316,7 @@ __metadata:
   peerDependenciesMeta:
     typescript:
       optional: true
-  checksum: 10c0/3f12d5ed7f01ce7e2f86f21553818b958183f7f88a17b2b253e7bf4c6d665f2c83f6b0489397be9c57af4fb157a7371478e3f83bece164dc39fb380e0869f18d
+  checksum: 10c0/e53da1f5860d156d7833d772f1543e81b3fe8a6644fec941ef8cde86a6bbbb36f4e777babeb4feade2171d23102f4d60cddd5c3be13536cbec56365dc7b3f94c
   languageName: node
   linkType: hard
 
@@ -2373,6 +2373,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@tanstack/query-core@npm:5.108.6":
+  version: 5.108.6
+  resolution: "@tanstack/query-core@npm:5.108.6"
+  checksum: 10c0/5daf8b0b041c0abc37887a93f3e4ecaac02b3edad628ff35dfce25dda9a0dc7a8629181c49bd16df85b19ed4f6c178ad8c360f8b024ab0140a9c10083b8ec4d6
+  languageName: node
+  linkType: hard
+
 "@tanstack/query-devtools@npm:5.108.4":
   version: 5.108.4
   resolution: "@tanstack/query-devtools@npm:5.108.4"
@@ -2388,6 +2395,24 @@ __metadata:
     solid-transition-group: "npm:^0.2.3"
     superjson: "npm:^2.2.6"
   checksum: 10c0/cfddb244826d94fc58758f79aee0d984f37358ce77bee5d4dcb64212cc9c0625345f2891db4373315b3e9f334d4a88effa03cee92135cfad8a42cc5c30a6776a
+  languageName: node
+  linkType: hard
+
+"@tanstack/query-devtools@npm:5.108.6":
+  version: 5.108.6
+  resolution: "@tanstack/query-devtools@npm:5.108.6"
+  dependencies:
+    "@kobalte/core": "npm:^0.13.14"
+    "@solid-primitives/keyed": "npm:^1.5.3"
+    "@solid-primitives/resize-observer": "npm:^2.2.0"
+    "@solid-primitives/storage": "npm:^1.3.11"
+    "@tanstack/match-sorter-utils": "npm:^9.1.2"
+    "@tanstack/query-core": "npm:5.108.6"
+    "@tanstack/solid-virtual": "npm:^3.13.52"
+    solid-js: "npm:^1.9.20"
+    solid-transition-group: "npm:^0.2.3"
+    superjson: "npm:^2.2.6"
+  checksum: 10c0/fc4deff0a2502ebfc08431134be0bc1b70328787c30d66bbd68604051e4332ffa625ab0a06d5c4372260b6919b0d2a46356444e015e490cc9189c1a90806fcd4
   languageName: node
   linkType: hard
 
@@ -2450,6 +2475,22 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@tanstack/react-query-devtools@npm:5.108.6":
+  version: 5.108.6
+  resolution: "@tanstack/react-query-devtools@npm:5.108.6"
+  dependencies:
+    "@tanstack/query-devtools": "npm:5.108.6"
+  peerDependencies:
+    "@tanstack/react-query": ^5.108.6
+    "@types/react": ^18 || ^19
+    react: ^18 || ^19
+  peerDependenciesMeta:
+    "@types/react":
+      optional: true
+  checksum: 10c0/0d6813dcd95b72f33ff16e2fe1a78509c77aa8ac4c84e90f59f843162e580557ccf8e9f1ca4f93c8fc138ede5d2c821d4de7a58341f6febc02f04ff8e8251fc4
+  languageName: node
+  linkType: hard
+
 "@tanstack/react-query@npm:5.108.4":
   version: 5.108.4
   resolution: "@tanstack/react-query@npm:5.108.4"
@@ -2462,6 +2503,21 @@ __metadata:
     "@types/react":
       optional: true
   checksum: 10c0/63c2f6c4f99b0c023c26b4b851b25170c402d15001cb6d4c5821dd389a108ea7c1d7ffd91d8d833fde6d8ce011ef01a2dcd3f00a3b8a8870db4b933279a7756b
+  languageName: node
+  linkType: hard
+
+"@tanstack/react-query@npm:5.108.6":
+  version: 5.108.6
+  resolution: "@tanstack/react-query@npm:5.108.6"
+  dependencies:
+    "@tanstack/query-core": "npm:5.108.6"
+  peerDependencies:
+    "@types/react": ^18 || ^19
+    react: ^18 || ^19
+  peerDependenciesMeta:
+    "@types/react":
+      optional: true
+  checksum: 10c0/588b6c20bca36b3a94489bfb40925ca2b41bcbc336601c2b36e4b7b6de7c7fdec69038e9c933fdc6483fa8331adb93136fe25db8ba4f05d4dfd9e5688ec2f96e
   languageName: node
   linkType: hard
 
@@ -8725,11 +8781,11 @@ __metadata:
     "@mui/x-date-pickers": "npm:9.19.0"
     "@rollup/rollup-linux-x64-gnu": "npm:4.70.0"
     "@tailwindcss/vite": "npm:4.3.5"
-    "@tanstack/eslint-plugin-query": "npm:5.108.4"
+    "@tanstack/eslint-plugin-query": "npm:5.108.6"
     "@tanstack/react-form": "npm:1.33.6"
     "@tanstack/react-pacer": "npm:0.24.1"
-    "@tanstack/react-query": "npm:5.108.4"
-    "@tanstack/react-query-devtools": "npm:5.108.4"
+    "@tanstack/react-query": "npm:5.108.6"
+    "@tanstack/react-query-devtools": "npm:5.108.6"
     "@tanstack/react-table": "npm:9.3.1"
     "@testing-library/dom": "npm:^10.4.1"
     "@testing-library/react": "npm:^16.3.2"
