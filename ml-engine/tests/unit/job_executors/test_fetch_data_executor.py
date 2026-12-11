@@ -1,6 +1,7 @@
 import json
 import logging
 from datetime import date, datetime, timezone
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import Mock
 from uuid import uuid4
@@ -178,7 +179,11 @@ def test_fetch_data_executor_span_level_stores_span_rows() -> None:
     assert row["user_id"] is None
 
 
-def test_fetch_data_executor_without_level_reads_traces() -> None:
+@pytest.mark.parametrize("client_has_level", [True, False])
+def test_fetch_data_executor_without_level_reads_traces(
+    client_has_level: bool,
+) -> None:
+    """Covers a spec with no level set and one from a client whose spec has no level field."""
     dataset_id = str(uuid4())
     available_dataset = AvailableDataset.model_validate(
         {
@@ -213,16 +218,24 @@ def test_fetch_data_executor_without_level_reads_traces() -> None:
         logger=logging.getLogger(__name__),
     )
 
-    executor.execute(
-        FetchDataJobSpec(
-            available_dataset_id=dataset_id,
-            start_timestamp=datetime(2026, 12, 1, tzinfo=timezone.utc),
-            end_timestamp=datetime(2026, 12, 8, tzinfo=timezone.utc),
-            operation_id=str(uuid4()),
-            data_filters=[],
-            pagination_options={"page": 1, "page_size": 25},
-        ),
+    job_spec = FetchDataJobSpec(
+        available_dataset_id=dataset_id,
+        start_timestamp=datetime(2026, 12, 1, tzinfo=timezone.utc),
+        end_timestamp=datetime(2026, 12, 8, tzinfo=timezone.utc),
+        operation_id=str(uuid4()),
+        data_filters=[],
+        pagination_options={"page": 1, "page_size": 25},
     )
+    if not client_has_level:
+        job_spec = SimpleNamespace(
+            **{
+                name: getattr(job_spec, name)
+                for name in FetchDataJobSpec.model_fields
+                if name != "level"
+            },
+        )
+
+    executor.execute(job_spec)
 
     assert "level" not in connector.read_with_total_count.call_args.kwargs
     sent: PutRetrievedData = (

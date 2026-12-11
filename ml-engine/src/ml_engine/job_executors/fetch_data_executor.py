@@ -94,7 +94,8 @@ class FetchDataExecutor:
 
     def execute(self, job_spec: FetchDataJobSpec) -> None:
         dataset_id = self._dataset_id_from_job_spec(job_spec)
-        level = TraceViewLevel(job_spec.level or TraceViewLevel.TRACE)
+        # a client older than trace view levels has no level on its fetch spec
+        level = TraceViewLevel(getattr(job_spec, "level", None) or TraceViewLevel.TRACE)
         self.logger.info(f"Fetching data for dataset {dataset_id}")
         try:
             pagination_options = ConnectorPaginationOptions.model_validate(

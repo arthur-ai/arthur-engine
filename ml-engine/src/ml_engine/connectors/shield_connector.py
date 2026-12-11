@@ -378,7 +378,13 @@ class ShieldBaseConnector(Connector, ABC):
             rows.extend(page_rows)
             if total_count is None:
                 total_count = response_json["count"]
-            if pagination_options or len(page_rows) < page_size:
+            # the engine pages before dropping spans it cannot convert, so a short page
+            # does not mean the last one: stop once the pages cover the engine's count
+            if (
+                pagination_options
+                or not page_rows
+                or (page + 1) * page_size >= total_count
+            ):
                 break
             page += 1
 
