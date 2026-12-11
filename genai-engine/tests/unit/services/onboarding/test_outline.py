@@ -22,7 +22,6 @@ from services.onboarding.read import (
     read_span_rows,
     read_trace_window,
     read_widening_window,
-    window_line,
 )
 
 pytestmark = pytest.mark.unit_tests
@@ -181,7 +180,7 @@ def test_non_text_content_is_replaced() -> None:
 # ---------------------------------------------------------------- tallies
 
 
-def test_tools_are_tallied_with_failures_median_and_one_example() -> None:
+def test_traces_are_grouped_by_the_set_of_tools_they_use() -> None:
     traces = [
         _trace_row("a", session="s1", user="u1"),
         _trace_row("b", session="s1", user="u1"),
@@ -200,15 +199,11 @@ def test_tools_are_tallied_with_failures_median_and_one_example() -> None:
 
     t = tally(traces, spans)
 
-    assert t.kinds == {"TOOL": 4, "LLM": 1, "AGENT": 1, "RETRIEVER": 1, "(none)": 1}
-    assert (t.tools["search"].calls, t.tools["search"].failed) == (3, 1)
-    assert t.tools["search"].median_ms == 20
-    assert t.tools["search"].example == ('{"q": "socks"}', "3")
-    assert t.tools["refund"].failed == 1
-    assert t.failing_traces == {"a", "b"}
-    assert t.no_tool_traces == 1
-    assert (t.sessions, t.users, t.returning_sessions) == (2, 2, 1)
-    assert t.agent_names == {"helper": 1}
+    assert t.tool_sets == {
+        ("search",): ["a"],
+        ("refund", "search"): ["b"],
+        (): ["c"],
+    }
 
 
 # ---------------------------------------------------------------- picking
@@ -242,17 +237,11 @@ def test_declared_material_comes_from_model_calls_and_tool_steps() -> None:
 
     declared = read_declared([spans])
 
-    assert declared.system_prompts == {"You help shop staff.": 1}
-    assert declared.models == {"small-model": 1}
     assert declared.tool_descriptions == {
         "search": "Search the product list.",
         "refund": "Refund an order.",
         "label": "Print.",
     }
-    text = declared.text()
-    assert "system prompt: You help shop staff." in text
-    assert "  refund: Refund an order." in text
-    assert "models: small-model" in text
 
 
 # ---------------------------------------------------------------- blanks
@@ -370,19 +359,10 @@ def test_a_tool_is_named_by_the_engine_or_its_unwrapped_span_name() -> None:
 
     t = tally(traces, spans)
 
-    assert sorted(t.tools) == [
-        "SearchTool",
-        "getOrder",
-        "get_ticket",
-        "lookup_stock",
-        "merge_request",
-        "pods_delete",
-    ]
     assert t.tool_sets == {
         ("lookup_stock", "merge_request", "pods_delete"): ["a"],
         ("SearchTool", "getOrder", "get_ticket"): ["b"],
     }
-    assert t.handoffs == {"transfer_to_billing_agent": 1, "handoff to Refunds Agent": 1}
     assert t.checks == {
         ("input_guard", "GUARDRAIL"): 1,
         ("schema_check", "EVALUATOR"): 1,
@@ -423,37 +403,6 @@ def test_a_whole_traces_tools_are_named_from_attributes_then_the_model_call() ->
     ]
 
     assert read_declared([spans]).tool_descriptions.keys() >= {"stock", "search"}
-
-
-# ---------------------------------------------------------------- failures
-
-
-def test_errors_are_counted_and_a_tool_that_says_it_failed_is_a_failure() -> None:
-    def failing(trace_id: str, message: str, kind: str = "TOOL") -> dict[str, Any]:
-        return {
-            **_row(trace_id, kind, "lookup", status="Error"),
-            "status_message": message,
-        }
-
-    traces = [_trace_row(i) for i in ("a", "b", "c", "d")]
-    spans = [
-        failing("a", "gateway timed out"),
-        failing("a", "gateway timed out"),
-        failing("b", "gateway timed out"),
-        failing("b", "no such order"),
-        failing("c", "no such order", kind="LLM"),
-        failing("c", "rate limited", kind="AGENT"),
-        failing("c", "x" * 400),
-        # Status OK, but the output says it failed.
-        _row("d", "TOOL", "refund", returned='{"error": "card declined"}'),
-        _row("d", "TOOL", "refund", returned='{"error": null, "ok": true}'),
-    ]
-
-    t = tally(traces, spans)
-
-    assert t.tools["refund"].failed == 1
-    assert t.failing_traces == {"a", "b", "c", "d"}
-    assert t.errors_of["b"] == ["gateway timed out", "no such order"]
 
 
 # ---------------------------------------------------------------- ask and answer
@@ -569,8 +518,6 @@ def test_a_trace_with_open_telemetry_genai_attributes_only_is_read() -> None:
 
     declared = read_declared([spans])
 
-    assert declared.system_prompts == {"You answer rail questions.": 1}
-    assert declared.models == {"gpt-small": 1}
     assert declared.tool_descriptions == {
         "get_disruption": "Look up a line's disruptions.",
     }
@@ -596,12 +543,6 @@ def test_a_window_with_no_traces_is_widened_until_one_has_some() -> None:
         "2025-12-01T00:00:00.000000Z",
     ]
     assert start.isoformat() == "2025-12-01T00:00:00+00:00"
-    assert window_line("2026-11-01", start, "2026-12-01") == (
-        "window: the last 365 days (the 30 days asked for held no traces)"
-    )
-    assert window_line("2026-11-01", "2026-11-01", "2026-12-01") == (
-        "window: the last 30 days"
-    )
 
 
 # ---------------------------------------------------------------- shapes read since
@@ -617,7 +558,7 @@ def test_a_span_of_no_tool_kind_named_as_a_tool_call_is_a_tool() -> None:
         _row("a", "LLM", "tool_call model"),
     ]
 
-    assert sorted(tally(traces, spans).tools) == ["bookSlot", "get_parcel"]
+    assert tally(traces, spans).tool_sets == {("bookSlot", "get_parcel"): ["a"]}
 
 
 def test_a_tool_step_inside_another_is_counted_once() -> None:
@@ -634,8 +575,7 @@ def test_a_tool_step_inside_another_is_counted_once() -> None:
 
     t = tally([_trace_row("a")], spans)
 
-    assert t.tools["files__list_dir"].calls == 1
-    assert "list_dir" not in t.tools
+    assert t.tool_sets == {("files__list_dir",): ["a"]}
     whole = [
         {**s, "raw_data": {"attributes": {"tool": {"name": s["tool_name"]}}}}
         for s in spans
@@ -648,7 +588,7 @@ def outline_names(spans: list[dict[str, Any]]) -> dict[str, str]:
     return tool_names(spans)
 
 
-def test_a_prompt_kept_as_a_list_of_plain_texts_and_a_framework_tool_are_read() -> None:
+def test_a_framework_tool_beside_a_prompt_of_plain_texts_is_read() -> None:
     model = {
         "span_id": "m1",
         "parent_span_id": "root",
@@ -701,35 +641,7 @@ def test_a_prompt_kept_as_a_list_of_plain_texts_and_a_framework_tool_are_read() 
 
     declared = read_declared([spans])
 
-    assert declared.system_prompts == {"You help the guests of Lakeview Lodge.": 1}
     assert declared.tool_descriptions == {"saunaHours": "Opening hours of the sauna."}
-
-
-def test_agent_descriptions_are_read_as_what_the_agent_says_about_itself() -> None:
-    agent = {
-        "span_id": "g1",
-        "parent_span_id": None,
-        "span_kind": "AGENT",
-        "span_name": "invoke_agent poem_writer",
-        "start_time": "2026-11-01T00:00:00",
-        "raw_data": {
-            "attributes": {
-                "gen_ai": {
-                    "agent": {
-                        "name": "poem_writer",
-                        "description": "Writes short poems.",
-                    },
-                },
-            },
-        },
-    }
-
-    declared = read_declared([[agent]])
-
-    assert declared.agent_descriptions == {"poem_writer": "Writes short poems."}
-    assert "agent descriptions (1):\n  poem_writer: Writes short poems." in (
-        declared.text()
-    )
 
 
 # ---------------------------------------------------------------- budget

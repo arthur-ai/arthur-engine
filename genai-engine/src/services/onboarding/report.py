@@ -31,12 +31,7 @@ from services.onboarding.outline import (
     tally,
 )
 from services.onboarding.read import MAX_TRACES as READ_TRACES
-from services.onboarding.read import (
-    count_traces,
-    read_span_rows,
-    read_widening_window,
-    window_line,
-)
+from services.onboarding.read import count_traces, read_span_rows, read_widening_window
 from services.onboarding.result import (
     CATALOG_KEYS,
     LABELS,
@@ -514,7 +509,6 @@ class TraceRead:
         end: datetime,
         eval_paths: Sequence[str] = (),
     ) -> "TraceRead":
-        asked = start
         window_traces, count, start = read_widening_window(get, task_id, start, end)
         traces = window_traces[:READ_TRACES]
         rows = read_span_rows(get, task_id, traces, end) if traces else []
@@ -556,7 +550,6 @@ class TraceRead:
                 if r.get("span_kind") == LLM_SPAN_KIND and r.get("span_name")
             },
         )
-        read.tallies.window = window_line(asked, start, end)
         mark_model_calls(read.spans, read.model_call_names, set(span_tools))
         paths = [p for p in eval_paths if p in ROW_PATHS]
         mark_paths(read.spans, paths, _row_path_counts(rows, paths))

@@ -148,18 +148,6 @@ def read_widening_window(
     return rows, count, used
 
 
-def window_line(
-    asked: datetime | str, used: datetime | str, end: datetime | str
-) -> str:
-    """Which window the traces were read from, for the activity block."""
-    days = (_moment(end) - _moment(used)).total_seconds() / 86400
-    asked_days = (_moment(end) - _moment(asked)).total_seconds() / 86400
-    line = f"window: the last {days:g} days"
-    if _moment(used) < _moment(asked):
-        line += f" (the {asked_days:g} days asked for held no traces)"
-    return line
-
-
 def count_traces(
     get: Get,
     task_id: str,
