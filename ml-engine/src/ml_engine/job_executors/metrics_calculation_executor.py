@@ -12,6 +12,7 @@ from arthur_client.api_bindings import (
     CustomAggregationsV1Api,
     CustomAggregationTestsV1Api,
     Dataset,
+    DatasetKind,
     DatasetsV1Api,
     Job,
     JobsBatch,
@@ -40,7 +41,6 @@ from arthur_common.aggregations.functions.agentic_aggregations import (
 from arthur_common.aggregations.functions.ingest_bytes import (
     DatasetIngestBytesAggregationFunction,
 )
-from arthur_common.models.enums import ModelProblemType
 from arthur_common.models.metrics import (
     DatasetReference,
     Dimension,
@@ -103,7 +103,7 @@ def consumption_aggregation_spec(dataset: Dataset) -> InternalAggregationSpec | 
     datasets report the size of their rows. Guardrail (Shield) datasets and static
     datasets report nothing.
     """
-    if dataset.model_problem_type == ModelProblemType.AGENTIC_TRACE:
+    if dataset.kind == DatasetKind.TRACES:
         return InternalAggregationSpec(
             internal_aggregation_kind=InternalAggregationKind.DEFAULT,
             aggregation_id=str(AgenticIngestBytesAggregation.id()),
@@ -111,10 +111,7 @@ def consumption_aggregation_spec(dataset: Dataset) -> InternalAggregationSpec | 
             aggregation_args=[MetricsArgSpec(arg_key="dataset", arg_value=dataset.id)],
             aggregation_kind=AggregationKind.DEFAULT,
         )
-    if (
-        dataset.model_problem_type == ModelProblemType.ARTHUR_SHIELD
-        or dataset.is_static
-    ):
+    if dataset.kind == DatasetKind.GUARDRAILS or dataset.is_static:
         return None
 
     timestamp_col_id = primary_timestamp_col_id(dataset)

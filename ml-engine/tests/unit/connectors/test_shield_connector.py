@@ -18,21 +18,22 @@ from arthur_client.api_bindings import (
     ConnectorType,
     DataResultFilter,
     DataResultFilterOp,
+    DatasetKind,
     DatasetLocator,
     DatasetLocatorField,
 )
 from arthur_common.models.connectors import ConnectorPaginationOptions
 from arthur_common.models.enums import ModelProblemType
 from arthur_common.models.request_schemas import NewRuleRequest
+from pydantic import ValidationError
+
+from config.config import Config
 from connectors.shield_connector import (
     EngineInternalConnector,
     ShieldBaseConnector,
     ShieldConnector,
 )
-from pydantic import ValidationError
 from tools.agentic_filters import SHIELD_SORT_DESC, SHIELD_SORT_FILTER
-
-from config.config import Config
 
 logger = logging.getLogger("job_logger")
 
@@ -420,14 +421,16 @@ def test_shield_read_data(
         DataResultFilter(field_name=k, op="equals", value=v)
         for k, v in connector_params.items()
     ]
-    rows = conn.read(
+    result = conn.read_with_total_count(
         avail_dataset,
         start_time=start_timestamp,
         end_time=end_timestamp,
         filters=filters,
         pagination_options=connector_pagination_params,
     )
-    assert len(rows) == expected_total_rows
+    assert len(result.rows) == expected_total_rows
+    # inference queries don't ask the engine for a count
+    assert result.total_count is None
     urllib3_mock.assert_all_responses_called()
 
 
@@ -668,6 +671,7 @@ def test_agentic_dataset_validation_error_handling(urllib3_mock: Urllib3Mock):
         {
             **MOCK_SHIELD_AVAILABLE_DATASET,
             "model_problem_type": ModelProblemType.AGENTIC_TRACE.value,
+            "kind": DatasetKind.TRACES.value,
         },
     )
 
@@ -702,6 +706,45 @@ def test_agentic_dataset_validation_error_handling(urllib3_mock: Urllib3Mock):
     )  # Validation constraint
 
 
+@pytest.mark.parametrize("status", ["ERROR", "ok", "Failed"])
+def test_agentic_dataset_invalid_status_code_raises(
+    urllib3_mock: Urllib3Mock,
+    status: str,
+):
+    """Test that a status code the engine doesn't accept is rejected before the request."""
+    end_timestamp = datetime.now(timezone.utc)
+    start_timestamp = end_timestamp - timedelta(days=1)
+
+    agentic_dataset = AvailableDataset.model_validate(
+        {
+            **MOCK_SHIELD_AVAILABLE_DATASET,
+            "model_problem_type": ModelProblemType.AGENTIC_TRACE.value,
+            "kind": DatasetKind.TRACES.value,
+        },
+    )
+
+    spec = ConnectorSpec.model_validate(mock_shield_connector_spec(MOCK_SHIELD_HOST))
+    conn = ShieldConnector(spec, logger)
+
+    filters = [
+        DataResultFilter(
+            field_name="status_code",
+            op=DataResultFilterOp.IN,
+            value=[status],
+        ),
+    ]
+
+    with pytest.raises(ValidationError) as exc_info:
+        conn.read(
+            agentic_dataset,
+            start_time=start_timestamp,
+            end_time=end_timestamp,
+            filters=filters,
+        )
+
+    assert "status_code" in str(exc_info.value)
+
+
 @pytest.mark.parametrize(
     "connector_params,expected_params",
     [
@@ -728,6 +771,41 @@ def test_agentic_dataset_validation_error_handling(urllib3_mock: Urllib3Mock):
                 "span_types": ["LLM", "CHAIN"],
             },
         ),
+        (
+            {
+                "total_token_count": (DataResultFilterOp.GREATER_THAN_OR_EQUAL, 100),
+                "prompt_token_count": (DataResultFilterOp.LESS_THAN, "50"),
+                "completion_token_count": (DataResultFilterOp.EQUALS, 200.0),
+                "span_count": (DataResultFilterOp.LESS_THAN_OR_EQUAL, 5),
+            },
+            {
+                "total_token_count_gte": "100",
+                "prompt_token_count_lt": "50",
+                "completion_token_count_eq": "200",
+                "span_count_lte": "5",
+            },
+        ),
+        (
+            {
+                "status_code": (DataResultFilterOp.IN, ["Error", "Unset"]),
+            },
+            {
+                "status_code": ["Error", "Unset"],
+            },
+        ),
+        (
+            {
+                "continuous_eval_run_status": (
+                    DataResultFilterOp.IN,
+                    ["passed", "failed"],
+                ),
+            },
+            {"continuous_eval_run_status": ["passed", "failed"]},
+        ),
+        (
+            {"continuous_eval_run_status": (DataResultFilterOp.EQUALS, "passed")},
+            {"continuous_eval_run_status": ["passed"]},
+        ),
     ],
 )
 def test_agentic_dataset_filter_parameter_mapping(
@@ -743,6 +821,7 @@ def test_agentic_dataset_filter_parameter_mapping(
         {
             **MOCK_SHIELD_AVAILABLE_DATASET,
             "model_problem_type": ModelProblemType.AGENTIC_TRACE.value,
+            "kind": DatasetKind.TRACES.value,
         },
     )
 
@@ -789,6 +868,61 @@ def test_agentic_dataset_filter_parameter_mapping(
     )
 
     # Verify the correct URL was called
+    urllib3_mock.assert_all_responses_called()
+
+
+def test_agentic_read_reports_engine_trace_count(urllib3_mock: Urllib3Mock) -> None:
+    end_timestamp = datetime.now(timezone.utc)
+    start_timestamp = end_timestamp - timedelta(days=1)
+    agentic_dataset = AvailableDataset.model_validate(
+        {
+            **MOCK_SHIELD_AVAILABLE_DATASET,
+            "model_problem_type": ModelProblemType.AGENTIC_TRACE.value,
+            "kind": DatasetKind.TRACES.value,
+        },
+    )
+    spec = ConnectorSpec.model_validate(mock_shield_connector_spec(MOCK_SHIELD_HOST))
+    conn = ShieldConnector(spec, logger)
+
+    page_size = 25
+    traces = [
+        {
+            "trace_id": str(uuid4()),
+            "task_id": MOCK_SHIELD_TASK_ID,
+            "start_time": start_timestamp.isoformat(),
+            "end_time": end_timestamp.isoformat(),
+            "span_count": 1,
+            "duration_ms": 10.0,
+            "created_at": start_timestamp.isoformat(),
+            "updated_at": end_timestamp.isoformat(),
+        }
+        for _ in range(page_size)
+    ]
+    params = {
+        "task_ids": MOCK_SHIELD_TASK_ID,
+        "include_spans": "true",
+        "start_time": start_timestamp.strftime("%Y-%m-%dT%H:%M:%S.%f%z"),
+        "end_time": end_timestamp.strftime("%Y-%m-%dT%H:%M:%S.%f%z"),
+        "page": "1",
+        "page_size": str(page_size),
+        "sort": "desc",
+    }
+    urllib3_mock.add_response(
+        url=f"{MOCK_SHIELD_HOST}/api/v1/traces?" + parse.urlencode(params, doseq=True),
+        text=json.dumps({"count": 137, "traces": traces}),
+        method="GET",
+        status=200,
+    )
+
+    result = conn.read_with_total_count(
+        agentic_dataset,
+        start_time=start_timestamp,
+        end_time=end_timestamp,
+        pagination_options=ConnectorPaginationOptions(page=2, page_size=page_size),
+    )
+
+    assert len(result.rows) == page_size
+    assert result.total_count == 137
     urllib3_mock.assert_all_responses_called()
 
 
@@ -921,9 +1055,9 @@ def test_list_datasets_emits_both_datasets_per_task():
 
     available = result.available_datasets
     assert len(available) == 2
-    assert {(d.name, d.model_problem_type) for d in available} == {
-        ("my task - traces", ModelProblemType.AGENTIC_TRACE),
-        ("my task - guardrails", ModelProblemType.ARTHUR_SHIELD),
+    assert {(d.name, d.kind) for d in available} == {
+        ("my task - traces", DatasetKind.TRACES),
+        ("my task - guardrails", DatasetKind.GUARDRAILS),
     }
     for dataset in available:
         assert dataset.dataset_locator.fields[0].value == task.id

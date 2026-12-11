@@ -19,6 +19,7 @@ from discovery.endpoint.jamf.connector import _settings_from as jamf_settings_fr
 from standalone.discovery_config import (
     DISCOVERY_CONFIG_ENV_VAR,
     StandaloneConfigError,
+    config_fingerprint,
     load_config,
     standalone_config_path,
 )
@@ -184,7 +185,8 @@ def test_vertex_scan_is_what_the_connector_reads(full_config: Path) -> None:
 
     settings = settings_from(vertex.source_fields)
 
-    assert (settings.project_id, settings.location) == ("acme-prod", "europe-west4")
+    assert settings.projects.project_ids == ("acme-prod",)
+    assert settings.locations == ("europe-west4",)
     # Read from the file beside the config and trimmed, but otherwise intact.
     assert vertex.credentials == {"service_account_key": GCP_KEY.strip()}
     # 6.5 hours, rounded up as the Platform rounds a window when it dispatches it.
@@ -597,6 +599,8 @@ def test_http_destination_needs_an_explicit_opt_in(
         ('"3600"', None),  # a string with no unit is ambiguous
         ("6 hours", None),
         ("30s", None),  # under the minimum
+        ("99999999999d", None),  # past what a timedelta holds
+        ("1.0e+300", None),  # a YAML float of seconds, as large
     ],
 )
 def test_interval_formats(
@@ -760,3 +764,16 @@ def test_an_elasticsearch_credential_error_never_quotes_the_password(
     assert "not both" in message
     assert "es-passw0rd-value-0003" not in message
     assert "es-api-key-value-0005" not in message
+
+
+def test_an_alias_that_contains_itself_is_refused(tmp_path: Path) -> None:
+    text = "version: 1\nsources: &a [*a]\n"
+
+    assert "alias that contains itself" in load_error(tmp_path, text)
+    assert config_fingerprint(tmp_path / "discovery.yaml")
+
+
+def test_an_alias_used_twice_is_not_a_self_reference(tmp_path: Path) -> None:
+    text = minimal(sources=VERTEX_SOURCE + "x-again: &f {a: 1}\nx-more: *f\n")
+
+    assert "contains itself" not in load_error(tmp_path, text)

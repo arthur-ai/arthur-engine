@@ -12,6 +12,8 @@ to a SIEM, a webhook or a CSV file. In this mode it talks to no Arthur Platform 
 - [What the destination receives](#what-the-destination-receives)
 - [Running it](#running-it)
 - [How scans are scheduled](#how-scans-are-scheduled)
+- [Changing the config while it runs](#changing-the-config-while-it-runs)
+- [Asking for a scan now](#asking-for-a-scan-now)
 
 ## Turning it on
 
@@ -109,21 +111,67 @@ instead, like `gcp_vertex`, does not apply the window at all.
 
 #### `gcp_vertex` — Vertex AI Agent Engine
 
-Lists the Agent Engines in one project and region.
+Lists the Agent Engines in each of the source's projects, in each region.
 
 | Field | Secret | Required | Notes |
 |---|---|---|---|
-| `project_id` | no | yes | The project **ID**, not its number |
-| `location` | no | no | Region; defaults to `us-central1` |
+| `project_id` | no | one of three | Comma-separated project IDs. `project_ids` is read as well |
+| `organization_id` | no | one of three | The organization's number: every active project under it, folders walked |
+| `folder_ids` | no | one of three | Comma-separated folder numbers: every active project under each |
+| `exclude_project_ids` | no | no | Comma-separated project IDs (not numbers) to leave out, named or listed; exclude wins |
+| `exclude_folder_ids` | no | no | Comma-separated folder numbers to leave out, with everything under them, named subfolders included. A project the source names is still read |
+| `location` | no | no | Comma-separated region names; defaults to `us-central1`. A value that is not a region name is refused. Agent Engines are regional and there is no all-regions listing, so a scan makes one call per project per region |
 | `service_account_key` | yes | no | A service account JSON key. Without one, the engine uses Application Default Credentials only if `ARTHUR_ENGINE_GCP_VERTEX_ALLOW_ADC=true` is set |
 
 The service account needs permission to list Agent Engines
 (`aiplatform.reasoningEngines.list`, e.g. `roles/aiplatform.viewer`). Use
 `query: ""` and `query_language: none`.
 
+Under an organization or a folder it also needs `roles/browser` there, to list the
+projects, with `roles/aiplatform.viewer` granted there rather than per project. A listed
+project where the Vertex AI API is not enabled is counted in the scan log and passed
+over. A listed project and region the scan is refused is a denied scope in the scan's
+outcome and the scan reads the rest; refused every listing, the scan fails. A project
+the source names still fails the scan when it is refused.
+
 The lookback window is not applied: Google's list API is an inventory, so every scan
 reports every engine in the region whatever `lookback_window_seconds` says, and a short
 window misses nothing.
+
+#### `gcp_agent_registry` — Google Cloud Agent Registry MCP servers
+
+Lists the MCP servers registered in one Google Cloud project's Agent Registry. It
+reports [MCP servers](#what-the-destination-receives) and no agents, so it exists only
+in standalone mode.
+
+| Field | Secret | Required | Notes |
+|---|---|---|---|
+| `project_id` | no | yes | The project whose registry is read |
+| `locations` | no | no | Comma-separated registry locations, such as `us,europe-west1`. Empty reads every location the project lists. `global` is always read |
+| `service_account_key` | yes | no | The service account's JSON key. Without one, the engine uses its Application Default Credentials only if `ARTHUR_ENGINE_GCP_AGENT_REGISTRY_ALLOW_ADC=true` is set |
+
+The account needs `roles/agentregistry.viewer` on the project, and the project needs
+the Agent Registry API (`agentregistry.googleapis.com`) enabled; a scan of a project
+without it fails as `permission_denied` naming `SERVICE_DISABLED`. Use `query: ""` and
+`query_language: none`.
+
+The registry keeps servers per location, so the scan reads each one in turn. `global`
+holds the MCP servers Google runs for its own products, which appear there once a
+product's API is enabled on the project. Each registered server is one event with
+`detection: registered`. `external_id` is the server's resource name,
+`projects/{project}/locations/{location}/mcpServers/{id}`, `last_seen` is when its
+registration last changed, and `tools` lists the tools the registry holds for it. A
+server's addresses are in the same listing and are never read. The registry does not
+say who calls a server, so there is no `used_by`.
+
+The registry holds what was registered: Google's own servers, workloads on runtimes
+that register themselves, and servers someone added. An MCP server running on Cloud Run
+or GKE that nobody registered is not in it. Nor does it say whether IAM allows anyone to
+call a server it lists.
+
+The lookback window is not applied: the list is an inventory. A location the account
+cannot read is a warning and the rest of the scan goes on; a refused credential, or
+every location refused, fails the scan.
 
 #### `gcp_containers` — Cloud Run and GKE workloads
 
@@ -138,7 +186,11 @@ account cannot tell them apart), and lists the models that account called as
 
 | Field | Secret | Required | Notes |
 |---|---|---|---|
-| `project_ids` | no | yes | Comma-separated project **IDs**, not numbers |
+| `project_ids` | no | one of three | Comma-separated project **IDs**, not numbers |
+| `organization_id` | no | one of three | The organization's number: every active project under it, folders walked |
+| `folder_ids` | no | one of three | Comma-separated folder numbers: every active project under each |
+| `exclude_project_ids` | no | no | Comma-separated project IDs (not numbers) to leave out, named or listed; exclude wins |
+| `exclude_folder_ids` | no | no | Comma-separated folder numbers to leave out, with everything under them, named subfolders included. A project the source names is still read |
 | `regions` | no | no | Comma-separated regions to list Cloud Run jobs in. Empty asks Cloud Run for every region it serves, one call each, which takes most of a scan's time |
 | `report_all_workloads` | no | no | `true` to report every workload, not only catalog matches. Defaults to `false` |
 | `service_account_key` | yes | no | A service account JSON key. Without one, the engine uses Application Default Credentials only if `ARTHUR_ENGINE_GCP_CONTAINERS_ALLOW_ADC=true` is set |
@@ -151,6 +203,14 @@ Secrets. Selecting by AI caller also needs `roles/logging.privateLogViewer` and 
 Access audit logs on for `aiplatform.googleapis.com`; without them that project's
 workloads are selected by catalog image (or `report_all_workloads`) only. `query` is the
 catalog, as for Jamf; `query_language: none`.
+
+Under an organization or a folder the service account also needs `roles/browser` there,
+to list the projects, with the roles above granted there rather than per project. A
+listed project where the Cloud Run or GKE API is not enabled is counted in the scan log
+and passed over, since nothing can run there; in a project the source names, an API that
+is off is a denied scope. Cloud Run jobs are listed one region at a time in every
+project, so set `regions` on a large organization. Every project's workloads are
+collected before the first record is published.
 
 A GKE workload is its controller -- Deployment, StatefulSet, DaemonSet, CronJob -- or a
 Job or Pod no listed workload owns (a CronJob's Jobs, and the pods of a Deployment's
@@ -604,6 +664,8 @@ attributes. Deploying the collector is
 | `project_ids` | no | one of three | Comma-separated project **IDs**, not numbers |
 | `organization_id` | no | one of three | The organization's number: every active project under it, folders walked |
 | `folder_ids` | no | one of three | Comma-separated folder numbers: every active project under each |
+| `exclude_project_ids` | no | no | Comma-separated project IDs (not numbers) to leave out, named or listed; exclude wins |
+| `exclude_folder_ids` | no | no | Comma-separated folder numbers to leave out, with everything under them, named subfolders included. A project the source names is still read |
 | `include_labels` | no | no | Comma-separated `key=value` labels to limit the scan to |
 | `exclude_labels` | no | no | Comma-separated `key=value` labels to leave out; exclude wins |
 | `service_account_key` | yes | no | A service account JSON key. Without one, the engine uses Application Default Credentials only if `ARTHUR_ENGINE_GCP_COMPUTE_ENGINE_ALLOW_ADC=true` is set |
@@ -666,22 +728,25 @@ counted as `not-ssm-managed`, and a Windows instance as `unsupported-platform`.
 #### `aws_bedrock` — AWS Bedrock
 
 Lists the account's Bedrock agents and AgentCore agent runtimes, and reads CloudTrail
-for the IAM roles that call Bedrock's models.
+for the IAM roles that call Bedrock's models. Also lists AgentCore's gateways, as MCP
+servers.
 
 | Field | Secret | Required | Notes |
 |---|---|---|---|
 | `regions` | no | yes | Comma-separated regions, such as `us-east-1,us-west-2` |
-| `list_agents` | no | no | `true` (default) or `false`: list agents and agent runtimes |
+| `list_agents` | no | no | `true` (default) or `false`: list agents, agent runtimes and gateways |
 | `read_cloudtrail` | no | no | `true` (default) or `false`: read model callers from CloudTrail |
 | `access_key_id` | yes | no | As for `aws_ec2`; without one, the engine uses its own AWS credentials only if `ARTHUR_ENGINE_AWS_BEDROCK_ALLOW_DEFAULT_CREDENTIALS=true` is set |
 | `secret_access_key` | yes | no | Set with `access_key_id`, or neither |
 | `role_arn` | no | no | A role those credentials assume, as session `arthur-ai-discovery` |
 | `external_id` | no | no | The external ID the role's trust policy requires; only with `role_arn` |
 
-The credential needs `bedrock:ListAgents`, `bedrock-agentcore:ListAgentRuntimes` and
+The credential needs `bedrock:ListAgents`, `bedrock-agentcore:ListAgentRuntimes`,
+`bedrock-agentcore:ListGateways`, `bedrock-agentcore:ListGatewayTargets` and
 `cloudtrail:LookupEvents`. The connector never calls `GetAgentRuntime`, which returns a
-runtime's environment variables, or `GetAgent`, which returns its prompt. Use
-`query_language: none` and leave `query` empty.
+runtime's environment variables, `GetAgent`, which returns its prompt, or `GetGateway`
+and `GetGatewayTarget`, which return how each authorizes its callers and reaches what is
+behind it. Use `query_language: none` and leave `query` empty.
 
 Agents and runtimes are an inventory: the lookback is not applied to them. CloudTrail is
 read over the lookback, or the last seven days when it is `0`, for `Converse`,
@@ -695,6 +760,15 @@ call that was allowed and then failed in the model is still counted as that role
 part AWS refuses in a region, or a region AgentCore does not run in, is a
 warning and the rest of the scan goes on; a refused credential, or every part refused,
 fails the scan.
+
+Each AgentCore gateway is reported as an [MCP server](#what-the-destination-receives),
+not an agent, with `detection: registered` and its ARN as `external_id`. So is each of a
+gateway's targets whose type is `MCP_SERVER`, a server the gateway fronts, with
+`external_id` `{gateway ARN}/target/{target id}`. Targets of other types (a Lambda, an
+OpenAPI schema) are the gateway's own tools and are counted in the job log. A target
+AWS lists with no type is skipped with a job-log warning. The lists do not say who
+calls a gateway or which tools it serves, so these events carry no `used_by` and no
+`tools`. Like agents, gateways are an inventory: the lookback is not applied.
 
 #### `aws_containers` — ECS and EKS workloads
 
@@ -788,6 +862,38 @@ variables arrive in the same listing and are never copied into the record or log
 The lookback window is not applied: the list is an inventory, so every scan reports
 every agent in the project. If Foundry's paging repeats an agent or a page token, the scan fails
 rather than report a partial inventory.
+
+#### `azure_api_management` — Azure API Management MCP servers
+
+Lists the MCP servers that the API Management services in one Azure subscription expose.
+It reports [MCP servers](#what-the-destination-receives) and no agents, so it exists
+only in standalone mode. Only public Azure is supported.
+
+| Field | Secret | Required | Notes |
+|---|---|---|---|
+| `subscription_id` | no | yes | The subscription whose API Management services are read |
+| `tenant_id` | no | no | The service principal's Microsoft Entra tenant |
+| `client_id` | no | no | The service principal's application (client) ID |
+| `client_secret` | yes | no | The service principal's secret. Set all three of `tenant_id`, `client_id` and `client_secret`, or none; with none, the engine uses its `DefaultAzureCredential` only if `ARTHUR_ENGINE_AZURE_API_MANAGEMENT_ALLOW_DEFAULT_CREDENTIAL=true` is set |
+
+The principal needs the `API Management Service Reader Role` on the subscription. Use
+`query: ""` and `query_language: none`.
+
+The scan lists the subscription's API Management services, then each service's APIs,
+through Azure Resource Manager at API version `2025-09-01-preview`, the first that says
+which APIs are MCP servers. Each API of type `mcp` is one event with
+`detection: registered`. `external_id` is the API's Resource Manager id in lower case,
+and `last_seen` is when the API was last modified. `tools` lists the tools of a server
+that API Management built from a REST API; a server it passes through to keeps its
+tools upstream and has none in the event. The address of what is behind a server and its
+policies are never read. Nothing in API Management says who calls a server, so there is
+no `used_by`. An API's non-current revisions are skipped, and an MCP server Azure gives
+no modification time for is skipped with a job-log warning.
+
+The lookback window is not applied: the list is an inventory. A service the principal
+cannot read is a warning and the rest of the scan goes on; a refused credential, or
+every service refused, fails the scan. Azure API Center, which can also register MCP
+servers, is not read.
 
 #### `splunk_enterprise` — Splunk Enterprise
 
@@ -966,13 +1072,73 @@ Which caller a request is, strongest first:
 
 A request rejected for an invalid key is skipped and counted. A refused request (a model
 the key may not use) counts toward its key's `last_seen` but adds no model, and never
-makes a record of its own; neither does an MCP tool call, which adds its tool to its
-caller's record.
+makes a record of its own. An MCP tool call adds its tool to its caller's record. A key
+that only calls tools, such as a coding agent whose model requests go to the provider
+directly, is a caller too: a tool call that succeeded makes the record when no model
+request did, and that record has tools and no models. A failed tool call or a listing
+of tools never makes one.
+
+Each MCP server a tool call names is reported as an
+[MCP server event](#what-the-destination-receives), with the tools called on it and the
+callers that called it, as `detection: called`. A server is reported even when every
+call to it failed and so its caller has no record. The scan reads the server's name from
+the request log and never the call's arguments or result; a tool call that succeeded
+and names no server is counted in a job-log warning.
+
+A server registered on the proxy that nothing called in the window is reported too, as
+`detection: registered`, from `GET /v1/mcp/server`. It has the `external_id` it would
+have if called, so a server keeps one identity either way, and its `last_seen` is when
+it was last changed on the proxy. The scan reads only each server's name and that time,
+never its address or command. The list holds the servers the proxy shows the scan's
+key, which may be fewer than it has. When the proxy refuses the list or does not serve
+it, only called servers are reported and the job log says so.
+
+The proxy gives no time for a server defined in its config file. Such a server is
+reported with the scan's time as its `last_seen`, so that time moves on every scan and
+says when the server was seen registered, not when it last changed. The job log counts
+them.
 
 The key needs `proxy_admin_viewer`: the scan first calls `GET /user/list`, which answers a
 key without the role 403, then `GET /key/list` for the keys' agent bindings. It calls no
 write route and reads no request or response bodies. The proxy writes its request log
 20-60 s after each request, so a scan right after traffic may not see it yet.
+
+#### `kong` — Kong Gateway MCP servers
+
+Lists the MCP servers a self-hosted Kong Gateway serves or fronts, from its Admin API.
+It reports [MCP servers](#what-the-destination-receives) and no agents, so it exists
+only in standalone mode. Konnect is not read.
+
+| Field | Secret | Required | Notes |
+|---|---|---|---|
+| `base_url` | no | yes | Kong's Admin API, `https://host:port`; not its proxy port or Kong Manager |
+| `admin_token` | yes | yes | The RBAC token of a Kong admin with the `read-only` role in every workspace to scan. Sent as the `Kong-Admin-Token` header |
+| `ca_certificate` | no | no | As for `litellm` |
+| `tls_verification` | no | no | As for `litellm` |
+
+Use `query: ""` and `query_language: none`.
+
+The scan lists the workspaces, then every plugin in each, and reads the `ai-mcp-proxy`
+plugins. One whose mode is `passthrough-listener`, `conversion-listener` or `listener`
+is an MCP server and one event, with `detection: registered`. One whose mode is
+`conversion-only` only defines tools for a `listener` to serve, and is counted in the
+job log. So is a disabled plugin.
+
+`external_id` is `kong:{host}:{workspace}:mcp_server:{plugin id}`. The server is named
+by the plugin's instance name, else by its route's name, else by the plugin id.
+`last_seen` is when the plugin was last updated. `tools` lists the tools a
+`conversion-listener` defines, each by its `name` or else its `annotations.title`; a
+`passthrough-listener`'s tools are upstream and a `listener`'s belong to other plugins,
+so neither has any in its event, even where a `passthrough-listener` names some
+upstream tools to set access for them. Kong's Admin API does not record who called a
+server, so there is no `used_by`.
+
+A plugin's `config` also holds session-store passwords and the headers its tools send
+upstream. The scan reads the mode and the tools' names from it and nothing else.
+
+The lookback window is not applied: the list is an inventory. A workspace the token
+cannot read is a warning and the rest of the scan goes on; a rejected token, or every
+workspace refused, fails the scan.
 
 ### Destination
 
@@ -1122,6 +1288,35 @@ A discovered agent, one per agent per scan:
 }
 ```
 
+A discovered MCP server, one per server per scan, from a source that can see them
+(today `litellm`, `aws_bedrock`, `azure_api_management`, `gcp_agent_registry`, and
+`kong`). It is never sent as an agent, so a search or an alert on
+`arthur.discovery.agent` does not count servers:
+
+```json
+{
+  "event_type": "arthur.discovery.mcp_server",
+  "schema_version": 1,
+  "observed_at": "2026-10-07T18:00:00.123456+00:00",
+  "source": {"id": "6b0f…", "name": "llm-gateway", "vendor": "litellm", "config_name": "requests"},
+  "mcp_server": {
+    "external_id": "litellm:litellm.example.com:4000:mcp_server:github",
+    "name": "github",
+    "last_seen": "2026-10-07T17:58:12+00:00",
+    "detection": "called",
+    "tools": [{"name": "github-get_issue", "arguments": []}],
+    "used_by": ["litellm:litellm.example.com:4000:virtual_key:9f3b…"]
+  }
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `external_id` | The server where this source saw it. The same server behind two gateways is two events; dedupe on it with `source.id`, as for an agent |
+| `detection` | How the source knows the server is there. `called`: tool calls to it passed through the gateway. `registered`: it is in a gateway's or a registry's own list of servers, called or not |
+| `tools` | The tools the source saw on it, named as they are in an agent's `tools`. Left out when it saw none |
+| `used_by` | The `agent.external_id` of each agent in the same scan seen using the server. Left out when the source cannot name one |
+
 A scan's outcome, one per scan when `emit_scan_outcomes` is on, so a source that stops
 working is visible where its agents are:
 
@@ -1134,6 +1329,7 @@ working is visible where its agents are:
   "outcome": {
     "succeeded": true,
     "records_published": 12,
+    "mcp_servers_published": 3,
     "batches_published": 1,
     "records_failed": 0,
     "failed_records": [],
@@ -1146,9 +1342,9 @@ working is visible where its agents are:
 }
 ```
 
-`failed_records` lists each agent the destination refused on its own, as
+`failed_records` lists each agent or MCP server the destination refused on its own, as
 `{"external_id": "…", "reason": "document_parsing_exception", "detail": "…"}`, while
-the rest of the scan's agents were delivered. Only a destination that answers per event
+the rest of the scan's records were delivered. Only a destination that answers per event
 (`elasticsearch`) refuses one this way.
 
 `error_code` is one of `invalid_job`, `unsupported_vendor`, `not_configured`,
@@ -1209,7 +1405,8 @@ the destination dedupes on `agent.external_id` and `source.id` if it needs to.
 ### A CSV file
 
 A `csv` destination writes each discovered-agent event as one row, UTF-8, with these
-columns in this order:
+columns in this order. MCP server events are not written to the file; use a JSON
+destination to receive them.
 
 | Column | From the event |
 |---|---|
@@ -1290,3 +1487,87 @@ The health check on port `7492` (`GET /health`) works as it does in Platform mod
   engine waits up to 15 seconds before exiting. A scan still running then is abandoned
   without an outcome. Give the container more than that to stop — Docker's default is
   10 seconds, so use `--stop-timeout 30` or `stop_grace_period: 30s`.
+
+## Changing the config while it runs
+
+The engine checks its config file every 5 seconds, and with it every file a
+`{file: path}` reference reads, so a changed secret file counts too. A changed file is
+loaded and validated whole, as at startup.
+
+- **Sources apply at once.** A new (source, config) pair is scanned right away. A changed
+  one is scanned again right away, or on its next run if it is running. A removed one
+  that is running is told to stop.
+- **`schedule`, `destination` and `emit_scan_outcomes` need a restart.** The engine
+  logs that they changed and applies the file's sources anyway.
+- **A file it can't use is ignored.** The engine logs why and keeps scanning with what
+  it had, and tries again when the file next changes.
+- **Edit the file in place.** A single file bind-mounted into a container stays the
+  file the container started with if an editor saves by replacing it. Mount its folder
+  instead, or use an editor that writes in place.
+- **`.env` changes still need the container recreated.** A container's environment is
+  fixed when it is created, so a new `${NAME}` value isn't seen until then. A secret
+  in a `{file: path}` is seen at once.
+
+## Asking for a scan now
+
+Give the engine a token and it serves a small API for bringing a scan
+forward, for a dashboard's "Scan now" button. Without it there is no such API.
+
+| Variable | Default | |
+|---|---|---|
+| `ML_ENGINE_CONTROL_TOKEN` | unset: off | At least 32 characters; `openssl rand -hex 32` makes one |
+| `ML_ENGINE_CONTROL_TOKEN_FILE` | unset | A file holding the token instead, such as a mounted secret |
+| `ML_ENGINE_CONTROL_PORT` | `7494` | |
+| `ML_ENGINE_CONTROL_HOST` | `0.0.0.0` | Every interface, so another container can reach it |
+
+Every request needs `Authorization: Bearer <token>`.
+
+- `GET /scans` lists every (source, config) pair: `source_id` (the `source.id` in its
+  events), `source_name`, `vendor`, `config_name`, `status`, `last_started_at` and
+  `next_due_at`. `status` is `running`, `waiting` (due, waiting for a free
+  `max_concurrent_scans` slot), `scheduled`, or `stopping` (past `scan_timeout`, told to
+  stop, not ended yet).
+- `POST /scans/run` with `{"source_id": "...", "config_name": "..."}` makes the source's
+  pairs -- or only the one named -- due now, and answers `202` with each one's status.
+  `404` means no configured scan matches.
+
+- `GET /config` gives the config file the engine runs: `path`, `loaded_at`, `error`
+  (why the file as it is now couldn't be used, or `null`) and `restart_required` (the
+  sections changed that wait for a restart).
+- `POST /config/reload` applies the config file now if it has changed, rather than at
+  the engine's next check (every 5 s), and starts every scan that is due and has a free
+  slot. It answers with `config` (as `GET /config` gives it) and `scans` (as `GET /scans`
+  does), so a dashboard that has just added a source sees it `running`, or `waiting` for
+  a slot. A file the engine can't use is reported in `config.error`, as on a check.
+- `GET /source-types` gives each vendor's form, from the Platform's discovery source
+  types: its fields with their descriptions, which are secret and which are optional.
+  `scripts/snapshot_discovery_source_types.py` refreshes the snapshot it serves.
+- `POST /sources/test` with `{"source": {...}, "config_name": "...",
+  "keep_secrets_from": "..."}` runs Test Connection: the same bounded, redacted preview
+  the Platform's has, without publishing anything. `source` is a `sources` entry as the
+  config file holds one, but its values are taken as they are: a `${NAME}` is text, and
+  a `{file: path}` is refused. `keep_secrets_from` names a configured source of the same
+  vendor whose secrets fill the ones `source` leaves blank, and whose values fill any
+  field given as `null`, so a form that edits a source can test it without reading its
+  secrets back. A kept secret goes only where the configured source sends it: if
+  `source` changes a field that decides that (a URL, a CA certificate,
+  `tls_verification`), the test is refused until the secret is given again. A source with
+  none of its vendor's secrets would run as the engine's own identity where the engine
+  allows that, so it is tested only when a configured source of that vendor has no
+  secrets either and the same settings; otherwise save it and scan it.
+  `"validate_only": true` checks `source` as the config file's loader would, without
+  running a connector; the rule on kept secrets applies to it too.
+
+An asked-for scan is an ordinary run. It waits for a free slot, a pair already running is
+not started again (its status says `running`), and its next scheduled run is one
+`interval` after it starts. The API changes no config. The token's holder can scan the
+configured sources more often, and test a source with credentials it sends or with a
+configured source's own, sent only where that source sends them. Treat the token like
+those secrets, and publish the port only to what needs it: `ML_ENGINE_CONTROL_HOST=127.0.0.1`
+where the caller shares the engine's network. A connection idle for 30 seconds is closed.
+
+```bash
+curl -s -H "Authorization: Bearer $ML_ENGINE_CONTROL_TOKEN" \
+  -H 'Content-Type: application/json' -d '{"source_id": "..."}' \
+  http://localhost:7494/scans/run
+```

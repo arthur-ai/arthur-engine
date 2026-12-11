@@ -16,6 +16,7 @@ from arthur_client.api_bindings import (
     AlertCheckJobSpec,
     Dataset,
     DatasetColumn,
+    DatasetKind,
     DatasetObjectType,
     DatasetScalarType,
     DatasetSchema,
@@ -34,7 +35,6 @@ from arthur_common.aggregations.functions.agentic_aggregations import (
 from arthur_common.aggregations.functions.ingest_bytes import (
     DatasetIngestBytesAggregationFunction,
 )
-from arthur_common.models.enums import ModelProblemType
 from arthur_common.models.metrics import (
     DatasetReference,
     NumericMetric,
@@ -48,6 +48,7 @@ from mock_data.connector_helpers import (
 )
 from mock_data.mock_data_generator import random_model
 
+from connectors.connector import ConnectorReadResult
 from dataset_loader import DatasetLoader
 from job_executors.metrics_calculation_executor import (
     InternalAggregationKind,
@@ -206,10 +207,10 @@ def test_process_agg_args(
         filters=None,
         pagination_options=None,
     ):
-        return expected_data
+        return ConnectorReadResult(rows=expected_data, total_count=None)
 
     mock_connector = Mock()
-    mock_connector.read.side_effect = read_side_effect
+    mock_connector.read_with_total_count.side_effect = read_side_effect
     connector_constructor = Mock()
     connector_constructor.get_connector_from_spec.return_value = mock_connector
 
@@ -295,7 +296,10 @@ def test_metrics_calculation_timeout(mock_bigquery_client, caplog):
 
     # configure mock connector
     mock_connector = Mock()
-    mock_connector.read.return_value = expected_data
+    mock_connector.read_with_total_count.return_value = ConnectorReadResult(
+        rows=expected_data,
+        total_count=None,
+    )
     connector_constructor = Mock()
     connector_constructor.get_connector_from_spec.return_value = mock_connector
 
@@ -606,7 +610,10 @@ def test_process_agg_args_nested_columns(mock_bigquery_client) -> None:
 
     # configure connector mocks
     mock_connector = Mock()
-    mock_connector.read.return_value = expected_data
+    mock_connector.read_with_total_count.return_value = ConnectorReadResult(
+        rows=expected_data,
+        total_count=None,
+    )
     connector_constructor = Mock()
     connector_constructor.get_connector_from_spec.return_value = mock_connector
 
@@ -726,8 +733,8 @@ def _spec_ids(specs) -> list[str]:
 
 def test_consumption_aggregation_spec_per_dataset_kind():
     ml_dataset = _dataset_with()
-    agentic = _dataset_with(model_problem_type=ModelProblemType.AGENTIC_TRACE)
-    shield = _dataset_with(model_problem_type=ModelProblemType.ARTHUR_SHIELD)
+    agentic = _dataset_with(kind=DatasetKind.TRACES)
+    shield = _dataset_with(kind=DatasetKind.GUARDRAILS)
     static = _dataset_with(is_static=True)
 
     ml_spec = consumption_aggregation_spec(ml_dataset)
@@ -756,7 +763,7 @@ def test_with_consumption_aggregation_specs_replaces_configured_ones():
     """Configured consumption specs are dropped (they may sit on the wrong dataset)
     and exactly one built-in spec per applicable dataset is added."""
     ml_dataset = _dataset_with()
-    shield = _dataset_with(model_problem_type=ModelProblemType.ARTHUR_SHIELD)
+    shield = _dataset_with(kind=DatasetKind.GUARDRAILS)
     inference_count = InternalAggregationSpec(
         internal_aggregation_kind=InternalAggregationKind.DEFAULT,
         aggregation_id="00000000-0000-0000-0000-00000000000a",
@@ -839,7 +846,10 @@ def test_metrics_run_reports_ml_ingest_bytes_even_when_not_configured():
     ]
     dataset = Dataset.model_validate(MOCK_BQ_DATASET)
     connector = Mock()
-    connector.read.return_value = rows
+    connector.read_with_total_count.return_value = ConnectorReadResult(
+        rows=rows,
+        total_count=None,
+    )
     connector_constructor = Mock()
     connector_constructor.get_connector_from_spec.return_value = connector
     datasets_client = Mock()
@@ -858,10 +868,19 @@ def test_metrics_run_reports_ml_ingest_bytes_even_when_not_configured():
     executor, metrics_client = _consumption_executor([], dataset)
 
     with patch.object(executor, "_load_data", return_value=(conn, set())):
-        executor.execute(Mock(schedule_id=None), _job_spec(dataset, start, start + timedelta(hours=1)))
+        executor.execute(
+            Mock(schedule_id=None),
+            _job_spec(dataset, start, start + timedelta(hours=1)),
+        )
 
-    upload = metrics_client.post_model_metrics_by_version.call_args.kwargs["metrics_upload"]
-    ingest = [m.actual_instance for m in upload.metrics if m.actual_instance.name == "ingest_bytes"]
+    upload = metrics_client.post_model_metrics_by_version.call_args.kwargs[
+        "metrics_upload"
+    ]
+    ingest = [
+        m.actual_instance
+        for m in upload.metrics
+        if m.actual_instance.name == "ingest_bytes"
+    ]
     assert len(ingest) == 1
     series = ingest[0].numeric_series
     dimensions = {d.name: d.value for d in series[0].dimensions}
@@ -874,12 +893,15 @@ def test_consumption_failure_does_not_fail_the_metrics_job(caplog):
     """An agentic dataset whose loaded table has no ingest_bytes column (e.g. the
     Platform hasn't migrated its schema yet) logs a warning, and the job succeeds."""
     start = datetime(2024, 1, 1).astimezone(pytz.timezone("UTC"))
-    dataset = _dataset_with(model_problem_type=ModelProblemType.AGENTIC_TRACE)
+    dataset = _dataset_with(kind=DatasetKind.TRACES)
     conn = duckdb.connect()
     executor, metrics_client = _consumption_executor([], dataset)
 
     with patch.object(executor, "_load_data", return_value=(conn, set())):
-        executor.execute(Mock(schedule_id=None), _job_spec(dataset, start, start + timedelta(hours=1)))
+        executor.execute(
+            Mock(schedule_id=None),
+            _job_spec(dataset, start, start + timedelta(hours=1)),
+        )
 
     metrics_client.post_model_metrics_by_version.assert_called_once()
     assert any(
