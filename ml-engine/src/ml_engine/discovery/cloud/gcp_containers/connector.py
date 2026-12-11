@@ -45,6 +45,15 @@ goes on. Only when nothing at all could be listed does the scan
 fail, with the first refusal's status, so a key with no access reads as denied rather
 than as a project without workloads. A refused credential ends the scan at once.
 
+AN ORGANIZATION OR A FOLDER IS A ROSTER. A source names projects, or an organization or
+folders whose active projects Resource Manager lists, less the ones it excludes
+(`discovery.gcp_projects`). Most projects under an organization run no containers at
+all, so a LISTED project where the Cloud Run or GKE API is not enabled is counted and
+passed over: nothing can run there, and reporting each as a denied scope would bury the
+real refusals. A NAMED project with an API off is still a denied scope, as it was: the
+source asked for that project by name. A refused Resource Manager listing ends the scan,
+because that is the roster itself and not one project of it.
+
 EVERYTHING IS COLLECTED BEFORE THE FIRST BATCH. The default service account's email
 needs the project number, and the counts in the summary line need every listing; a
 scan is a few dozen list calls, so the cost is one delay rather than lost records. A
@@ -52,7 +61,7 @@ stop check that fires mid-scan yields what was collected.
 """
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Callable, ClassVar, Iterator, Mapping, Optional, Sequence
 
@@ -107,10 +116,16 @@ from discovery.cloud.gcp_vertex.audit import (
 )
 from discovery.endpoint.scope import parse_group_names
 from discovery.gcp_credentials import (
-    GCP_PROJECT_ID,
     SERVICE_ACCOUNT_KEY_FIELD,
     mark_refused_credential,
     service_account_credentials,
+)
+from discovery.gcp_projects import (
+    ProjectRoster,
+    ProjectScope,
+    named,
+    project_roster,
+    project_scope_from,
 )
 from job_executors.discovery_scan import (
     DENIED_PERMISSION,
@@ -121,8 +136,8 @@ from job_executors.discovery_scan import (
 
 VENDOR = "gcp_containers"
 
-# Non-sensitive source fields.
-PROJECT_IDS_FIELD = "project_ids"
+# Non-sensitive source fields, beside the ones that name the projects
+# (`discovery.gcp_projects`).
 REGIONS_FIELD = "regions"
 REPORT_ALL_FIELD = "report_all_workloads"
 
@@ -133,16 +148,24 @@ CLOUD_PLATFORM_SCOPE = "https://www.googleapis.com/auth/cloud-platform"
 
 BATCH_SIZE = 100
 
+# The two APIs a listed project may not have enabled, as the scope summary names them.
+CLOUD_RUN_API = "Cloud Run"
+GKE_API = "GKE"
+
 _TRUE = frozenset({"true", "1", "yes"})
 _FALSE = frozenset({"false", "0", "no", ""})
 
 
 @dataclass(frozen=True)
 class ContainersSettings:
-    project_ids: tuple[str, ...]
+    projects: ProjectScope = field(default_factory=ProjectScope)
     regions: tuple[str, ...] = ()
     """Regions to list Cloud Run jobs in. Empty is every region Cloud Run serves."""
     report_all_workloads: bool = False
+
+    @property
+    def project_ids(self) -> tuple[str, ...]:
+        return self.projects.project_ids
 
 
 def authorized_session(credentials: Optional[Credentials]) -> requests.Session:
@@ -168,15 +191,35 @@ class _Reads:
         self.succeeded = 0
         self.failures: list[GcpContainersError] = []
         self.denied: list[DeniedScope] = []
+        # The listed projects each API is not enabled in, by the API's name.
+        self.without_api: dict[str, list[str]] = {}
 
-    def failed(self, what: str, scope: str, e: GcpContainersError) -> None:
+    def failed(
+        self,
+        what: str,
+        scope: str,
+        e: GcpContainersError,
+        api_off: Optional[tuple[str, str]] = None,
+    ) -> bool:
+        """Records one listing's failure; True when it was only an API that is not
+        enabled in a listed project, which is neither a failure nor a denied scope.
+
+        `api_off` is (API name, project) for a listing in a project a parent listed,
+        and None in a project the source named, where an API that is off is reported
+        like any other refusal.
+        """
         if e.status_code == 401:
             raise e
+        if api_off is not None and e.api_not_enabled:
+            api, project = api_off
+            self.without_api.setdefault(api, []).append(project)
+            return True
         self._log.warning("%s not listed (%s); missing from this scan", what, e)
         self.failures.append(e)
         self.deny(
             scope, DENIED_PERMISSION if e.status_code == 403 else DENIED_UNREACHABLE
         )
+        return False
 
     def deny(self, scope: str, reason: str) -> None:
         if all(d.scope != scope for d in self.denied):
@@ -240,11 +283,43 @@ class GcpContainersConnector:
             logger,
             should_stop=self._should_stop,
         )
+
+        reads = _Reads(logger)
+        self._denied = reads.denied
+        workloads: list[Workload] = []
+        stopped = False
+        try:
+            # A refused Resource Manager listing is raised: the roster itself.
+            roster = project_roster(
+                settings.projects,
+                lambda parent: client.projects_under(
+                    parent,
+                    settings.projects.exclude_folder_ids,
+                ),
+            )
+        except ScanStopped:
+            stopped = True
+            roster = ProjectRoster()
+        projects = roster.projects
+        parents = settings.projects.parents
+
         logger.info(
-            "Cloud Run and GKE scan starting against project(s) %s, catalog %s, "
+            "Cloud Run and GKE scan starting against %s project(s)%s%s%s, catalog %s, "
             "using %s; reporting %s. Every workload is listed; the lookback bounds only "
             "the audit-log read of AI callers.",
-            ", ".join(settings.project_ids),
+            len(projects),
+            named(list(projects)),
+            (
+                f", {len(roster.enumerated)} under {', '.join(parents)}"
+                if parents
+                else ""
+            ),
+            (
+                f", {settings.projects.describe()} ({len(roster.excluded)} "
+                f"project(s) left out{named(roster.excluded)})"
+                if settings.projects.describe()
+                else ""
+            ),
             matcher.catalog_sha,
             (
                 "the source's service account key"
@@ -258,15 +333,25 @@ class GcpContainersConnector:
                 "account calls AI"
             ),
         )
+        if not projects and not stopped:
+            logger.warning(
+                "Cloud Run and GKE scan found no active project under %s%s. Nothing "
+                "can be read, so this is the parent, or the credential's view of it, "
+                "and not an estate without workloads.",
+                ", ".join(parents) or "its scope",
+                (
+                    f" once {len(roster.excluded)} excluded project(s) are left out"
+                    if roster.excluded
+                    else ""
+                ),
+            )
 
-        reads = _Reads(logger)
-        self._denied = reads.denied
-        workloads: list[Workload] = []
-        stopped = False
         try:
-            for project in settings.project_ids:
-                workloads.extend(_cloud_run(client, project, settings, reads, logger))
-                workloads.extend(_gke(client, project, reads, logger))
+            for project, listed in projects.items():
+                workloads.extend(
+                    _cloud_run(client, project, listed, settings, reads, logger),
+                )
+                workloads.extend(_gke(client, project, listed, reads, logger))
         except ScanStopped:
             stopped = True
             logger.info(
@@ -292,7 +377,7 @@ class GcpContainersConnector:
         callers: dict[str, set[str]] = {}
         if not stopped:
             callers = self._ai_callers(
-                settings.project_ids,
+                tuple(projects),
                 google_credentials,
                 lookback_hours,
                 reads,
@@ -309,6 +394,21 @@ class GcpContainersConnector:
             r for r in (record_for(s, logger, callers, sharing) for s in selected) if r
         ]
         _log_summary(workloads, selected, records, logger)
+        if parents:
+            run_off = reads.without_api.get(CLOUD_RUN_API, [])
+            gke_off = reads.without_api.get(GKE_API, [])
+            logger.info(
+                "Cloud Run and GKE scope: %s project(s) under %s; %s without the "
+                "Cloud Run API%s; %s without the GKE API%s; %s part(s) refused%s",
+                len(roster.enumerated),
+                ", ".join(parents),
+                len(run_off),
+                named(run_off),
+                len(gke_off),
+                named(gke_off),
+                len(reads.denied),
+                named([denied.scope for denied in reads.denied]),
+            )
 
         for start in range(0, len(records), BATCH_SIZE):
             yield records[start : start + BATCH_SIZE]
@@ -409,21 +509,28 @@ class GcpContainersConnector:
 def _cloud_run(
     client: GcpContainersClient,
     project: str,
+    listed: bool,
     settings: ContainersSettings,
     reads: _Reads,
     logger: logging.Logger,
 ) -> list[Workload]:
+    """One project's Cloud Run services and jobs. `listed` is whether a parent listed
+    the project rather than the source naming it: see `_Reads.failed`."""
+    api_off = (CLOUD_RUN_API, project) if listed else None
     out: list[Workload] = []
     try:
         services = list(client.cloud_run_services(project))
         reads.succeeded += 1
         out.extend(_cloud_run_workloads(project, services, CLOUD_RUN_SERVICE, logger))
     except GcpContainersError as e:
-        reads.failed(
+        if reads.failed(
             f"Cloud Run services in project {project}",
             f"projects/{project}/cloud-run-services",
             e,
-        )
+            api_off,
+        ):
+            # The same API serves the jobs, so there are none to ask for.
+            return out
 
     regions = settings.regions
     if not regions:
@@ -434,6 +541,7 @@ def _cloud_run(
                 f"Cloud Run regions (for jobs) in project {project}",
                 f"projects/{project}/cloud-run-jobs",
                 e,
+                api_off,
             )
             return out
     for region in regions:
@@ -442,11 +550,13 @@ def _cloud_run(
             reads.succeeded += 1
             out.extend(_cloud_run_workloads(project, jobs, CLOUD_RUN_JOB, logger))
         except GcpContainersError as e:
-            reads.failed(
+            if reads.failed(
                 f"Cloud Run jobs in {project}/{region}",
                 f"projects/{project}/locations/{region}/cloud-run-jobs",
                 e,
-            )
+                api_off,
+            ):
+                return out
     return out
 
 
@@ -473,6 +583,7 @@ def _cloud_run_workloads(
 def _gke(
     client: GcpContainersClient,
     project: str,
+    listed: bool,
     reads: _Reads,
     logger: logging.Logger,
 ) -> list[Workload]:
@@ -481,7 +592,10 @@ def _gke(
         reads.succeeded += 1
     except GcpContainersError as e:
         reads.failed(
-            f"GKE clusters in project {project}", f"projects/{project}/gke-clusters", e
+            f"GKE clusters in project {project}",
+            f"projects/{project}/gke-clusters",
+            e,
+            (GKE_API, project) if listed else None,
         )
         return []
 
@@ -684,20 +798,7 @@ def display_name(
 
 def settings_from(source_fields: Mapping[str, str]) -> ContainersSettings:
     """The projects, job regions and report-all toggle from the source's fields."""
-    projects = parse_group_names(source_fields.get(PROJECT_IDS_FIELD))
-    if not projects:
-        raise DiscoveryConfigurationError(
-            f"Cloud Run and GKE source is missing required field "
-            f"'{PROJECT_IDS_FIELD}'. It is a source field, not a secret.",
-        )
-    bad = [p for p in projects if not GCP_PROJECT_ID.match(p)]
-    if bad:
-        raise DiscoveryConfigurationError(
-            f"Cloud Run and GKE source's '{PROJECT_IDS_FIELD}' has value(s) that are "
-            f"not GCP project IDs: {', '.join(repr(p) for p in bad)}. A project ID is "
-            f"6 to 30 lowercase letters, digits and hyphens, not the project's name or "
-            f"number.",
-        )
+    projects = project_scope_from(source_fields, source="Cloud Run and GKE source")
     regions = parse_group_names(source_fields.get(REGIONS_FIELD))
     bad_regions = [r for r in regions if not _is_region(r)]
     if bad_regions:
@@ -712,7 +813,7 @@ def settings_from(source_fields: Mapping[str, str]) -> ContainersSettings:
             f"Cloud Run and GKE source's '{REPORT_ALL_FIELD}' must be true or false.",
         )
     return ContainersSettings(
-        project_ids=projects,
+        projects=projects,
         regions=regions,
         report_all_workloads=raw in _TRUE,
     )

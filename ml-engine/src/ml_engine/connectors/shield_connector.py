@@ -17,6 +17,7 @@ from arthur_client.api_bindings import (
     ContinuousEvalResponse,
     DataResultFilter,
     Dataset,
+    DatasetKind,
     DatasetLocator,
     DatasetLocatorField,
     Eval,
@@ -30,7 +31,6 @@ from arthur_common.models.connectors import (
     SHIELD_DATASET_TASK_ID_FIELD,
     ConnectorPaginationOptions,
 )
-from arthur_common.models.enums import ModelProblemType
 from arthur_common.models.request_schemas import (
     AgentMetadata,
 )
@@ -200,7 +200,7 @@ class ShieldBaseConnector(Connector, ABC):
                 f"Dataset {dataset.id} has no dataset locator, cannot read from Shield.",
             )
 
-        is_agentic = dataset.model_problem_type == ModelProblemType.AGENTIC_TRACE
+        is_agentic = dataset.kind == DatasetKind.TRACES
         key = "traces" if is_agentic else "inferences"
         paginated_data: list[dict[str, Any]] = []
         total_count: int | None = None
@@ -373,9 +373,9 @@ class ShieldBaseConnector(Connector, ABC):
                 # Post-consolidation every task exposes both datasets:
                 # trace/evals + inferences/guardrails, same task_id locator.
                 # Both carry the task's stats.
-                for name_suffix, model_problem_type in (
-                    ("traces", ModelProblemType.AGENTIC_TRACE),
-                    ("guardrails", ModelProblemType.ARTHUR_SHIELD),
+                for name_suffix, kind in (
+                    ("traces", DatasetKind.TRACES),
+                    ("guardrails", DatasetKind.GUARDRAILS),
                 ):
                     datasets.available_datasets.append(
                         PutAvailableDataset(
@@ -388,7 +388,7 @@ class ShieldBaseConnector(Connector, ABC):
                                     ),
                                 ],
                             ),
-                            model_problem_type=model_problem_type,
+                            kind=kind,
                             trace_count=trace_count,
                             inference_count=inference_count,
                             last_activity_at=last_activity_at,

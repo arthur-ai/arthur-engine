@@ -547,6 +547,10 @@
             },
             "required": ["enabled"]
         },
+        "genaiEngineLiteLLMOfflineMode": {
+            "type": "boolean",
+            "description": "(Optional) Air-gapped toggle for the LLM price list. false (default): download LiteLLM's model price list from GitHub at startup and every 8 hours. true: use the list bundled in the image and never attempt the download (sets LITELLM_OFFLINE_MODE + LITELLM_LOCAL_MODEL_COST_MAP; offline mode also skips LiteLLM's tokenizer downloads from Hugging Face)."
+        },
         "probes": {
             "type": "object",
             "description": "(Optional) Startup + readiness probes on GET /health. The startup probe tolerates slow first-boot model loading (especially from an EFS-backed PVC); readiness gates the load balancer until workers serve.",
