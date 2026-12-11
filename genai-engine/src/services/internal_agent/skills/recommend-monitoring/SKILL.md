@@ -20,7 +20,7 @@ One kind of tool is judged by what it can return, not only by what it returned i
 
 ## How much to read
 
-Match the reading to how many traces the overview shows. A few traces read by one reader stand for a small set, not for thousands.
+Your answer describes the whole application, so before you answer, each large part of its traces should have been sampled, by you or by a helper: the failed runs, each busy tool, and the unusually slow or long runs. Match the reading to how many traces the overview shows. A few traces read by one reader stand for a small set, not for thousands.
 
 - Up to about 200 traces: read them yourself. Helpers would cost more than they add.
 - About 200 to 2,000 traces: hand two or three slices to helpers in one reply, then read a few traces yourself where a report leaves a doubt.

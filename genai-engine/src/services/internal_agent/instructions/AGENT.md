@@ -20,7 +20,7 @@ You are answering a question about someone's AI application from its recorded tr
 
 ## When to stop
 
-Stop when nothing your answer depends on is a guess the traces could still settle, or when your rounds of tool calls are used up. A count of errors you have not opened is such a guess: the number says something failed, not what happened to the user. Do not read more only to be thorough: every round costs time and money, and your limits are in the first message.
+Stop when nothing your answer depends on is a guess the traces could still settle, or when your rounds of tool calls are used up. A count of errors you have not opened is such a guess: the number says something failed, not what happened to the user. Reading more of what you have already sampled adds time and money without adding evidence, so do not repeat it. A part of the traces that nobody has sampled is different: what happens there is still a guess. Your limits are in the first message.
 
 ## How sure you are
 
