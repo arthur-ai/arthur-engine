@@ -1,0 +1,772 @@
+"""The onboarding analysis as one model that investigates the traces with the trace and
+catalog tools."""
+
+import json
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any, Mapping
+
+import pytest
+from arthur_common.models.llm_model_providers import (
+    OpenAIMessage,
+    ToolCall,
+    ToolCallFunction,
+)
+from pydantic import BaseModel
+
+from catalog.checks import catalog_text
+from schemas.onboarding_schemas import (
+    OnboardingAnalysisResult,
+    OnboardingOutcome,
+    SpanProfile,
+)
+from services.internal_agent.internal_tools import (
+    InternalTool,
+    InternalToolFailed,
+    InternalToolSet,
+)
+from services.onboarding import report as onboarding_report
+from services.onboarding.analysis_explore import (
+    EXPLORE_LIMITS,
+    EXPLORE_SYSTEM_PROMPT,
+    EXPLORE_USER_MESSAGE,
+    STILL_OPEN,
+    UNREAD_CITED,
+    answer_of,
+    unread_cited,
+)
+from services.onboarding.outline import ORGANIZATION_ONLY_REASON
+from services.onboarding.report import mark_relied_on
+from services.onboarding.result import (
+    CATALOG_KEYS,
+    COULD_NOT_RUN_REASON,
+    NEEDS_INPUT,
+    PARTIAL_REASONS,
+)
+from tests.unit.services.onboarding.analysis_fixtures import (
+    POLICIES,
+    SURE,
+    FakeEngine,
+    _by_kind,
+    _recommendation,
+    _rows,
+    _Run,
+    _run,
+    _skipped,
+    _span,
+    _support_trace,
+    _trace,
+    summary,
+)
+
+
+def _call(name: str, **arguments: Any) -> ToolCall:
+    return ToolCall(
+        id=f"call_{name}_{len(arguments)}",
+        type="function",
+        function=ToolCallFunction(name=name, arguments=json.dumps(arguments)),
+    )
+
+
+def _roles(messages: list[OpenAIMessage]) -> list[str]:
+    return [str(getattr(m.role, "value", m.role)) for m in messages]
+
+
+def _notes(variables: Mapping[str, str]) -> list[str]:
+    return [v for k, v in variables.items() if k.startswith("note_")]
+
+
+def _results(variables: Mapping[str, str]) -> list[str]:
+    return [v for k, v in variables.items() if k.startswith("result_")]
+
+
+@pytest.mark.unit_tests
+def test_the_first_message_holds_no_trace_content() -> None:
+    rows = _rows()
+    engine = FakeEngine(rows)
+
+    result = _run(engine, rows)
+
+    # No trace is read in full before the model asks.
+    assert engine.whole_read == []
+    assert len(engine.sent) == 1
+    messages, variables, tools = engine.sent[0]
+    assert _roles(messages) == ["system", "user"]
+    assert messages[0].content == EXPLORE_SYSTEM_PROMPT
+    assert messages[1].content == EXPLORE_USER_MESSAGE
+    assert [t.function.name for t in tools] == [
+        "agent_profile",
+        "traces_search",
+        "trace_read",
+        "tool_calls_search",
+        "catalog_list",
+        "catalog_read",
+    ]
+    assert set(variables) == {
+        "source",
+        "window",
+        "already_in_place",
+        "catalog",
+        "policies",
+        "limits",
+    }
+    # The catalog is the text catalog_list returns.
+    assert variables["catalog"] == catalog_text()
+    assert "40 rounds of tool calls" in variables["limits"]
+    assert "$1.00 spent on model calls" in variables["limits"]
+    sent = "\n".join(variables.values())
+    for row in rows:
+        assert row["trace_id"] not in sent
+    for recorded in ("Refund order", "support agent", "lookup_order"):
+        assert recorded not in sent
+    assert result.outcome == OnboardingOutcome.COMPLETED
+    assert _by_kind(result)["profile"].detail == SURE["in_short"]
+    goal = _by_kind(result)["eval.goal_accuracy"]
+    assert goal.title == "Goal accuracy eval: recommended"
+
+
+@pytest.mark.unit_tests
+def test_no_traces_stop_before_any_model_call() -> None:
+    engine = FakeEngine([])
+
+    result = _run(engine, [])
+
+    assert engine.sent == []
+    assert result.outcome == OnboardingOutcome.INSUFFICIENT_TRACES
+
+
+@pytest.mark.unit_tests
+def test_a_few_traces_go_to_the_model() -> None:
+    rows = _rows(3)
+    engine = FakeEngine(rows)
+
+    result = _run(engine, rows)
+
+    assert len(engine.sent) == 1
+    assert result.outcome == OnboardingOutcome.COMPLETED
+
+
+@pytest.mark.unit_tests
+def test_tool_calls_of_one_reply_are_answered_together() -> None:
+    rows = _rows()
+    engine = FakeEngine(
+        rows,
+        [
+            [
+                _call("agent_profile"),
+                _call("tool_calls_search", tool_name="lookup_order"),
+            ],
+        ],
+    )
+
+    _run(engine, rows)
+
+    assert len(engine.sent) == 2
+    messages, variables, _ = engine.sent[1]
+    # One assistant turn with both calls, then one result for each, in order.
+    assert _roles(messages) == ["system", "user", "assistant", "tool", "tool"]
+    assert len(messages[2].tool_calls or []) == 2
+    profile, calls = (variables[str(m.content)[3:-3]] for m in messages[3:])
+    assert profile.startswith(f"traces: {len(rows)};")
+    assert "<<<data call" in calls and "of 24" in calls
+    # What a tool returned is never part of a template.
+    assert all(str(m.content).startswith("{{ result_") for m in messages[3:])
+
+
+@pytest.mark.unit_tests
+def test_an_answer_citing_a_trace_it_did_not_read_goes_back_once() -> None:
+    rows = _rows()
+    unread = rows[0]["trace_id"]
+    engine = FakeEngine(rows, said=f"Trace {unread} shows a refund.")
+
+    result = _run(engine, rows)
+
+    # Sent back once with what was read (nothing); the same answer again is taken.
+    assert len(engine.sent) == 2
+    [note] = _notes(engine.sent[1][1])
+    assert note == UNREAD_CITED.format(unread=unread, read="(none)")
+    assert result.outcome == OnboardingOutcome.COMPLETED
+
+
+@pytest.mark.unit_tests
+def test_an_answer_citing_a_trace_it_read_is_taken() -> None:
+    rows = _rows()
+    read = rows[0]["trace_id"]
+    engine = FakeEngine(
+        rows,
+        [[_call("trace_read", trace_ids=[read], detail="full")]],
+        said=f"Trace {read} shows a refund.",
+    )
+
+    result = _run(engine, rows)
+
+    assert len(engine.sent) == 2
+    assert _notes(engine.sent[1][1]) == []
+    [opened] = _results(engine.sent[1][1])
+    assert f"<<<data trace {read}>>>" in opened
+    output = summary(engine.tracer)["output"]
+    assert output["traces_opened"] == 1 and output["sent_back"] == 0
+    assert result.outcome == OnboardingOutcome.COMPLETED
+
+
+@pytest.mark.unit_tests
+def test_model_calls_of_other_kinds_are_found_in_the_traces_the_model_read() -> None:
+    rows = _rows()
+    for row in rows:
+        for span in row["spans"]:
+            if span["span_kind"] == "LLM":
+                span["span_kind"] = "CHAIN"
+
+    def pii(replies: list[list[ToolCall]]) -> str:
+        engine = FakeEngine(rows, replies)
+        return str(_by_kind(_run(engine, rows))["guardrail.pii"].title)
+
+    # The light read sees no model call; a trace the model read shows one.
+    assert pii([]).startswith("PII guardrail: unavailable")
+    read = [_call("trace_read", trace_ids=[rows[0]["trace_id"]])]
+    assert pii([read]) == "PII guardrail: recommended"
+
+
+def _with_knowledge_base(row: Mapping[str, Any]) -> dict[str, Any]:
+    """`row` with a `policy_kb` look-up after its other steps."""
+    root = row["spans"][0]
+    last = max(datetime.fromisoformat(s["start_time"]) for s in row["spans"])
+    kb = _span(
+        row["trace_id"],
+        "policy_kb",
+        "TOOL",
+        last + timedelta(seconds=1),
+        parent=root["span_id"],
+    )
+    return _trace(
+        row["trace_id"], [*row["spans"], kb], row["user_id"], row["session_id"]
+    )
+
+
+@pytest.mark.unit_tests
+def test_a_look_up_only_old_traces_hold_is_found_in_the_traces_the_model_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(onboarding_report, "READ_TRACES", 4)
+    newest = [
+        _support_trace(day, "user-1", "session-1", tools=False) for day in range(4)
+    ]
+    old = [
+        _with_knowledge_base(_support_trace(day, "user-2", "session-2", tools=False))
+        for day in (10, 11, 12)
+    ]
+
+    def grounding(rows: list[dict[str, Any]], replies: list[list[ToolCall]]) -> Any:
+        engine = FakeEngine(rows, replies)
+        engine.answer = {
+            **SURE,
+            "answers_rely_on": ["policy_kb"],
+            **json.loads(engine.recommendation),
+        }
+        result = _run(engine, rows)
+        by_kind = _by_kind(result)
+        keys = ("eval.groundedness", "guardrail.hallucination")
+        return (
+            [by_kind[k].title for k in keys],
+            [t.span_name for t in result.report.lookup_tools],
+        )
+
+    # The newest traces' light rows hold no look-up: both checks are unavailable.
+    titles, lookups = grounding(newest + old, [])
+    assert all(": unavailable" in title for title in titles) and lookups == []
+    # The model read an old trace that holds one: as for an agent whose newest traces
+    # hold it, the checks are worth considering and the look-up is listed to tick.
+    read = [_call("trace_read", trace_ids=[old[0]["trace_id"]])]
+    assert grounding(newest + old, [read]) == grounding(
+        [_with_knowledge_base(r) for r in newest] + old, []
+    )
+    titles, lookups = grounding(newest + old, [read])
+    assert all("worth considering" in title for title in titles)
+    assert lookups == ["policy_kb"]
+
+
+@pytest.mark.unit_tests
+def test_a_check_left_at_consider_goes_back_to_the_traces_once() -> None:
+    engine = FakeEngine(_rows())
+    engine.recommendation = _recommendation("consider")
+
+    result = _run(engine)
+
+    assert len(engine.sent) == 2
+    [note] = _notes(engine.sent[1][1])
+    assert note.startswith(STILL_OPEN.split("{open}")[0])
+    assert "catalog_read" in note
+    assert len(_by_kind(result)) > 1
+
+
+def _profiles(n: int) -> list[list[ToolCall]]:
+    """`n` replies that each ask for the profile from another minute: never the same
+    call."""
+    return [
+        [_call("agent_profile", start_time=f"2026-01-01T{m // 60:02d}:{m % 60:02d}Z")]
+        for m in range(n)
+    ]
+
+
+@pytest.mark.unit_tests
+def test_a_run_that_reaches_its_ceiling_answers_from_what_it_has_marked_partial() -> (
+    None
+):
+    rows = _rows()
+    engine = FakeEngine(rows, _profiles(EXPLORE_LIMITS.model_calls + 3))
+
+    result = _run(engine, rows)
+
+    # The cost of these calls (a cent each) never reaches the budget: the ceiling
+    # ends the run, and the model is asked once, with no tool to call, to answer.
+    assert EXPLORE_LIMITS.tool_rounds == 40
+    assert len(engine.sent) == EXPLORE_LIMITS.tool_rounds + 2
+    assert engine.answer_only == [False] * (EXPLORE_LIMITS.tool_rounds + 1) + [True]
+    messages, variables, tools = engine.sent[-1]
+    # The tools stay on the request, as on every call before it.
+    assert tools == engine.sent[0][2]
+    assert EXPLORE_LIMITS.rounds_used in variables.values()
+    assert result.outcome == OnboardingOutcome.COMPLETED
+    assert _by_kind(result)["profile"].detail == SURE["in_short"]
+    assert _skipped(result)[-1] == ("analysis_partial", PARTIAL_REASONS["tool_rounds"])
+    output = summary(engine.tracer)["output"]
+    assert (output["partial"], output["ended_by"]) == (True, "tool_rounds")
+    assert output["tool_rounds"] == EXPLORE_LIMITS.tool_rounds
+
+
+@pytest.mark.unit_tests
+def test_a_run_that_spends_its_budget_answers_from_what_it_has_marked_partial() -> None:
+    rows = _rows()
+
+    class Dear(FakeEngine):
+        def run_tools(self, *args: Any, **kwargs: Any) -> Any:
+            completion = super().run_tools(*args, **kwargs)
+            return completion.model_copy(update={"cost_usd": 0.3})
+
+    engine = Dear(rows, _profiles(10))
+
+    result = _run(engine, rows)
+
+    # 0.3 a call: the fourth call reaches the dollar and its calls are not run.
+    assert engine.answer_only == [False] * 4 + [True]
+    assert _skipped(result)[-1] == ("analysis_partial", PARTIAL_REASONS["budget"])
+    output = summary(engine.tracer)["output"]
+    assert (output["partial"], output["ended_by"], output["tool_rounds"]) == (
+        True,
+        "budget",
+        3,
+    )
+
+
+@pytest.mark.unit_tests
+def test_a_run_the_model_ends_itself_is_not_partial() -> None:
+    rows = _rows()
+    engine = FakeEngine(rows, _profiles(2))
+
+    result = _run(engine, rows)
+
+    assert engine.answer_only == [False] * 3
+    assert [s.kind for s in result.report.skipped] == []
+    output = summary(engine.tracer)["output"]
+    assert (output["partial"], output["ended_by"]) == (False, None)
+    assert (output["repeated_calls"], output["cleared_results"]) == (0, 0)
+
+
+@pytest.mark.unit_tests
+def test_a_partial_run_whose_answer_does_not_fit_could_not_run() -> None:
+    rows = _rows()
+    engine = FakeEngine(
+        rows,
+        _profiles(EXPLORE_LIMITS.model_calls + 3),
+        answer={"not": "a recommendation"},
+    )
+
+    result = _run(engine, rows)
+
+    assert [s.kind for s in result.report.skipped] == ["analysis_could_not_run"]
+    assert result.report.findings == []
+
+
+@pytest.mark.unit_tests
+def test_confidence_and_more_data_are_read_and_recorded_but_not_reported() -> None:
+    answer = {**SURE, **json.loads(_recommendation())}
+    answer["items"][0]["confidence"] = "low"
+    answer["items"][1]["confidence"] = "certain"
+    answer["more_data"] = "Traces where a refund fails."
+    engine = FakeEngine(_rows(), answer=answer)
+
+    result = _run(engine)
+
+    output = summary(engine.tracer)["output"]
+    # Only known values are kept; the text itself stays out of the run's root span.
+    assert output["confidence"] == {answer["items"][0]["key"]: "low"}
+    assert output["more_data_given"] is True
+    assert "Traces where a refund fails" not in json.dumps(output)
+    finding = _by_kind(result)[answer["items"][0]["key"]]
+    assert finding.title.endswith(": recommended")
+
+
+@pytest.mark.unit_tests
+def test_the_answer_is_what_is_between_the_tags() -> None:
+    reasoned = 'The calls show {"ok": true} only.\n<answer>{"sure": true}</answer>'
+    assert answer_of(reasoned) == '{"sure": true}'
+    assert answer_of('{"sure": true}') == '{"sure": true}'
+    # Two objects in a row, the first closed before the checks, are one answer.
+    split = '<answer>{"sure": true}\n,"items": []}</answer>'
+    assert json.loads(answer_of(split)) == {"sure": True, "items": []}
+
+
+@pytest.mark.unit_tests
+def test_cited_trace_ids_are_compared_with_those_read() -> None:
+    hex_id = "4bf92f3577b34da6a3ce929d0e0e4736"
+    uuid_id = "0f8fad5b-d9cb-469f-a165-70867728950e"
+    said = f"Read {hex_id.upper()}; {uuid_id} failed; {hex_id} again; order 4411."
+
+    assert unread_cited(said, []) == [hex_id, uuid_id]
+    assert unread_cited(said, [hex_id]) == [uuid_id]
+    assert unread_cited(said, [hex_id, uuid_id.upper()]) == []
+
+
+class _Echo(BaseModel):
+    text: str = ""
+    times: int = 1
+
+
+def _echo(given: _Echo) -> str:
+    if given.text == "fail":
+        raise InternalToolFailed("Nothing to echo. Give a text.")
+    if given.text == "boom":
+        raise RuntimeError("secret detail")
+    return given.text * given.times
+
+
+@pytest.mark.unit_tests
+def test_a_tool_call_never_raises() -> None:
+    tools = InternalToolSet(
+        [InternalTool("notes_echo", "Echo.", _Echo, _echo)], result_chars=300
+    )
+
+    assert tools.call("notes_echo", '{"text": "ab", "times": 2}').content == "abab"
+    unknown = tools.call("other", "{}")
+    assert unknown.is_error and "notes_echo" in unknown.content
+    bad = tools.call("notes_echo", '{"times": "many"}')
+    assert bad.is_error and "times" in bad.content
+    assert tools.call("notes_echo", "not json").is_error
+    told = tools.call("notes_echo", '{"text": "fail"}')
+    assert told.is_error and told.content == "Nothing to echo. Give a text."
+    # A failure's detail stays out of what the model reads.
+    broke = tools.call("notes_echo", '{"text": "boom"}')
+    assert broke.is_error and "secret detail" not in broke.content
+    long = tools.call("notes_echo", '{"text": "x", "times": 5000}')
+    assert len(long.content) <= 300 and "cut short" in long.content
+
+
+@pytest.mark.unit_tests
+def test_one_definition_serves_a_model_request() -> None:
+    tools = InternalToolSet([InternalTool("notes_echo", "Echo.", _Echo, _echo)])
+
+    (for_model,) = tools.definitions()
+    assert for_model.function.name == "notes_echo"
+    assert set(for_model.function.parameters.properties) == {"text", "times"}
+    assert for_model.function.parameters.properties["times"].type == "integer"
+
+
+@pytest.mark.unit_tests
+def test_tool_text_is_never_read_as_a_template() -> None:
+    assert EXPLORE_USER_MESSAGE.count("{{") == EXPLORE_USER_MESSAGE.count("}}") > 0
+    assert "{{" not in EXPLORE_SYSTEM_PROMPT and "{%" not in EXPLORE_SYSTEM_PROMPT
+
+
+def _answer(understanding: Mapping[str, Any], recommendation: str = "") -> Any:
+    """The model's answer: what the agent does and the checked recommendation."""
+    return {**understanding, **json.loads(recommendation or _recommendation())}
+
+
+@pytest.mark.unit_tests
+def test_a_sure_answer_gives_the_profile_and_a_finding_per_item_and_policy() -> None:
+    rows = _rows()
+    engine = FakeEngine(rows)
+
+    result = _run(engine, rows, policies=POLICIES)
+
+    [(_, variables, _)] = engine.sent
+    # No trace in these rows calls validate: a check cannot stop a message.
+    assert "Can a check stop a message as the agent runs: No." in (
+        variables["already_in_place"]
+    )
+    assert variables["policies"].startswith("P1 Sensitive Data Policy")
+    findings = _by_kind(result)
+    # The wizard's first line is the one short sentence.
+    assert findings["profile"].detail == SURE["in_short"]
+    assert findings["guardrail.pii"].title == "PII guardrail: recommended"
+    assert (
+        findings["guardrail.pii"].detail == "The agent changes records for customers."
+    )
+    assert findings["policy.match.P1"].title == "Your policy P1: worth considering"
+    assert summary(engine.tracer)["output"]["llm_calls"] == 1
+
+
+def _shape(result: OnboardingAnalysisResult) -> dict[str, Any]:
+    """The keys and value types of a result, findings by kind."""
+    data = result.model_dump(mode="json")
+    report = data["report"]
+    return {
+        "result": sorted(data),
+        "report": {k: type(v).__name__ for k, v in report.items()},
+        "findings": {
+            f["kind"]: (
+                {k: type(v).__name__ for k, v in f.items()},
+                sorted(f["values"]),
+            )
+            for f in report["findings"]
+        },
+    }
+
+
+_FINDING_FIELDS = {
+    "kind": "str",
+    "title": "str",
+    "detail": "str",
+    "basis": "str",
+    "values": "dict",
+}
+_ITEM_VALUES = ["fired", "strength", "traces_in_sample"]
+# The keys and value types of the result the Platform accepts
+# (`PutOnboardingAnalysisResult` refuses any field it does not declare), and of each
+# finding with its value names, on the fixture rows: an agent with a look-up and an
+# action tool and no retriever.
+EXPECTED_SHAPE = {
+    "result": ["error", "outcome", "report"],
+    "report": {
+        "window": "dict",
+        "totals": "dict",
+        "sample": "dict",
+        "calls_validate": "bool",
+        "span_names": "list",
+        "spans": "list",
+        "findings": "list",
+        "skipped": "list",
+        "baselines": "dict",
+        "lookup_tools": "list",
+    },
+    "findings": {
+        "profile": (_FINDING_FIELDS, []),
+        "guardrail.prompt_injection": (_FINDING_FIELDS, _ITEM_VALUES),
+        "guardrail.pii": (_FINDING_FIELDS, _ITEM_VALUES),
+        "guardrail.sensitive_data": (
+            _FINDING_FIELDS,
+            ["fired", "needs_input", "strength", "traces_in_sample"],
+        ),
+        # No retriever, and no tool the answers rely on: grounding has no span to read.
+        "guardrail.hallucination": (_FINDING_FIELDS, [*_ITEM_VALUES, "unavailable"]),
+        "guardrail.toxicity": (_FINDING_FIELDS, _ITEM_VALUES),
+        "guardrail.keyword_regex": (
+            _FINDING_FIELDS,
+            ["fired", "needs_input", "strength", "traces_in_sample"],
+        ),
+        "eval.goal_accuracy": (_FINDING_FIELDS, _ITEM_VALUES),
+        "eval.tool_selection": (_FINDING_FIELDS, _ITEM_VALUES),
+        "eval.groundedness": (_FINDING_FIELDS, [*_ITEM_VALUES, "unavailable"]),
+        "eval.response_relevance": (_FINDING_FIELDS, _ITEM_VALUES),
+        "policy.match.P1": (_FINDING_FIELDS, ["fired", "strength"]),
+    },
+}
+
+
+@pytest.mark.unit_tests
+def test_the_result_has_the_shape_the_platform_accepts() -> None:
+    rows = _rows()
+    result = _run(FakeEngine(rows), rows, policies=POLICIES)
+
+    assert _shape(result) == EXPECTED_SHAPE
+
+
+@pytest.mark.unit_tests
+def test_an_answer_that_is_not_a_recommendation_means_the_analysis_could_not_run() -> (
+    None
+):
+    rows = _rows()
+    engine = FakeEngine(rows, answer={"not": "a recommendation"})
+
+    result = _run(engine, rows)
+
+    assert _skipped(result)[0] == ("analysis_could_not_run", COULD_NOT_RUN_REASON)
+    assert _by_kind(result) == {}
+
+
+@pytest.mark.unit_tests
+def test_a_reason_that_leaks_is_withheld() -> None:
+    rows = _rows()
+    leaking = json.loads(_recommendation())
+    leaking["items"][0]["reason"] = "Write to help@example.com about it."
+    engine = FakeEngine(rows, recommendation=json.dumps(leaking))
+
+    finding = _by_kind(_run(engine, rows))[CATALOG_KEYS[0]]
+
+    assert finding.values["reason_withheld"] == 1.0
+    assert "example.com" not in (finding.detail or "")
+
+
+def _numbers(result: OnboardingAnalysisResult) -> dict[str, Any]:
+    """What the result says that is not the model's: the totals, the span names and
+    the span profile."""
+    report = result.model_dump(mode="json")["report"]
+    return {k: report[k] for k in ("totals", "calls_validate", "span_names", "spans")}
+
+
+# The totals, span names and span profile of `_rows(n=30)` and one trace with a
+# guardrail span, as counted over every trace's spans.
+EXPECTED_NUMBERS = json.loads(
+    (Path(__file__).parent / "fixtures" / "onboarding_read_numbers.json").read_text()
+)
+
+
+@pytest.mark.unit_tests
+def test_the_job_reads_once_through_the_engines_trace_addresses() -> None:
+    rows = _rows(n=30) + [
+        _support_trace(3, "user-9", "session-9", guardrail="input_guard")
+    ]
+    engine = FakeEngine(rows)
+
+    new = _Run(rows, engine_client=engine)(policies=POLICIES)
+
+    assert set(engine.asked) >= {"/api/v1/traces", "/api/v1/traces/spans"}
+    for key, value in EXPECTED_NUMBERS.items():
+        if key == "totals":
+            # Sums of floats in another order may differ in the last bit.
+            for field, total in value.items():
+                got = _numbers(new)["totals"][field]
+                if isinstance(total, float):
+                    assert got == pytest.approx(total), field
+                else:
+                    assert got == total, field
+            continue
+        assert _numbers(new)[key] == value, key
+    assert new.report is not None
+    assert new.report.totals.error_rate and new.report.calls_validate is True
+    assert new.report.sample is not None
+    assert new.report.sample.traces == len(rows)
+
+
+@pytest.mark.unit_tests
+def test_a_tool_the_answers_rely_on_makes_the_grounding_checks_available() -> None:
+    rows = _rows()
+    engine = FakeEngine(
+        rows,
+        answer=_answer({**SURE, "answers_rely_on": ["lookup_order"]}),
+    )
+
+    result = _run(engine, rows, policies=POLICIES)
+
+    findings = _by_kind(result)
+    assert "unavailable" not in findings["eval.groundedness"].values
+    # Nothing is ticked yet: at most worth considering until the tool is ticked.
+    assert findings["eval.groundedness"].title == "Groundedness eval: worth considering"
+    assert result.report is not None
+    assert [t.name for t in result.report.lookup_tools] == ["lookup_order"]
+
+
+@pytest.mark.unit_tests
+def test_answers_that_rely_on_nothing_leave_grounding_unavailable() -> None:
+    rows = _rows()
+    engine = FakeEngine(rows, answer=_answer({**SURE, "answers_rely_on": []}))
+
+    findings = _by_kind(_run(engine, rows))
+
+    assert findings["eval.groundedness"].values["unavailable"] == 1.0
+
+
+@pytest.mark.unit_tests
+def test_an_agent_that_went_quiet_is_read_from_a_wider_window() -> None:
+    rows = [
+        _support_trace(days, f"user-{i}", f"session-{i}")
+        for i, days in enumerate(range(45, 57))
+    ]
+    engine = FakeEngine(rows)
+
+    result = _run(engine, rows)
+
+    assert result.outcome == OnboardingOutcome.COMPLETED
+    assert result.report is not None and result.report.totals.traces == 12
+    window = result.report.window
+    assert round((window.end - window.start).total_seconds() / 86400) == 90
+    [(_, variables, _)] = engine.sent
+    assert "(90 days). The window asked for held no traces" in variables["window"]
+
+
+@pytest.mark.unit_tests
+def test_the_checks_already_in_place_are_told_to_the_model() -> None:
+    rows = _rows(n=12) + [
+        _support_trace(2, "user-1", "session-1", guardrail="input_guard")
+    ]
+
+    class WithRules(FakeEngine):
+        def task_rules(self, task_id: str) -> list[dict[str, Any]]:
+            return [
+                {"type": "PIIDataRule", "enabled": True},
+                {"type": "ToxicityRule", "enabled": False},
+            ]
+
+    engine = WithRules(rows)
+
+    result = _run(engine, rows)
+
+    [(_, variables, _)] = engine.sent
+    assert variables["already_in_place"].endswith(
+        "\nguardrail and evaluator steps it already runs: input_guard (guardrail)\n"
+        "rules already set on it in Arthur: PIIDataRule (PIIDataRule, guardrail.pii)"
+    )
+    # The rule stays in place in the findings, whatever the model said.
+    assert _by_kind(result)["guardrail.pii"].title == "PII guardrail: already in place"
+
+
+@pytest.mark.unit_tests
+def test_the_model_does_not_judge_items_that_need_the_organizations_input() -> None:
+    rows = _rows()
+    # Even a model that answers for them is not taken at its word.
+    engine = FakeEngine(rows, recommendation=_recommendation("not_needed"))
+
+    result = _run(engine, rows)
+
+    [(_, variables, _)] = engine.sent
+    for key in NEEDS_INPUT:
+        assert key not in variables["catalog"]
+    findings = _by_kind(result)
+    kinds = [f.kind for f in result.report.findings]
+    for key in NEEDS_INPUT:
+        finding = findings[key]
+        assert finding.values["needs_input"] == 1.0
+        assert finding.values["strength"] == 1.0
+        assert finding.title.endswith(": worth considering, needs your input")
+        assert finding.detail == ORGANIZATION_ONLY_REASON
+    # In their place among the catalog items, and not missing.
+    assert [k for k in kinds if k in CATALOG_KEYS] == list(CATALOG_KEYS)
+    assert not [s for s in result.report.skipped if s.kind in NEEDS_INPUT]
+    assert findings["guardrail.pii"].values["strength"] == 0.0
+
+
+@pytest.mark.unit_tests
+def test_a_tool_named_with_a_connector_id_is_matched_by_its_readable_name() -> None:
+    connector = "mcp__0e10915c-efab-48f7-9149-aad59f505a25__wiki_read_page"
+    spans = [
+        SpanProfile(name=connector, kind="TOOL", position=1.0, traces=3),
+        SpanProfile(name="update_ticket", kind="TOOL", position=2.0, traces=3),
+    ]
+
+    # The model's names come without ids (`parse_understanding`), the span's with one.
+    mark_relied_on(spans, {}, ["mcp__wiki_read_page"])
+
+    assert [s.lookup for s in spans] == [True, False]
+
+
+@pytest.mark.unit_tests
+def test_a_short_line_that_leaks_falls_back_to_the_first_sentence_of_what_it_does() -> (
+    None
+):
+    rows = _rows()
+    leaking = {**SURE, "in_short": "Support bot; write to help@example.com."}
+    engine = FakeEngine(rows, answer=_answer(leaking))
+
+    detail = _by_kind(_run(engine, rows))["profile"].detail
+
+    assert detail == "Answers questions from an online shop's customers about orders."

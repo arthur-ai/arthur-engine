@@ -1,5 +1,7 @@
+import json
 import logging
-from typing import Tuple
+from dataclasses import dataclass, field
+from typing import Any, Collection, Tuple
 
 import arthur_client
 import genai_client.exceptions
@@ -24,7 +26,9 @@ from arthur_client.api_bindings import (
     TasksV1Api,
     TraceTransformResponse,
 )
+from arthur_common.models.common_schemas import PIIConfig
 from arthur_common.models.connectors import SHIELD_DATASET_TASK_ID_FIELD
+from arthur_common.models.enums import RuleScope
 from arthur_common.models.request_schemas import NewMetricRequest, NewRuleRequest
 from arthur_common.models.response_schemas import (
     MetricResponse,
@@ -44,6 +48,61 @@ from connectors.shield_connector import ShieldBaseConnector
 from tools.api_client_type_converters import ScopeClientTypeConverter
 from tools.connector_constructor import ConnectorConstructor
 from tools.converters import common_to_client_put_dataset_schema
+
+# Whether a requested rule found switched off on the task is turned back on (and counted
+# as re-enabled), or left off (and the job fails naming it). Re-enabling overrides
+# whoever switched it off.
+REENABLE_DISABLED_RULES = True
+
+
+class RuleConflictException(Exception):
+    """Requested rules the task does not have, on, as requested: those with a different
+    definition, and those switched off and left off. The other rules went on."""
+
+    def __init__(
+        self,
+        task_id: str,
+        rule_names: list[str],
+        left_disabled_names: list[str] | None = None,
+    ) -> None:
+        self.rule_names = rule_names
+        self.left_disabled_names = left_disabled_names or []
+        reasons = []
+        if rule_names:
+            reasons.append(
+                f"Task {task_id} already has rules named {', '.join(rule_names)} "
+                f"with a different definition; they were left as they are",
+            )
+        if self.left_disabled_names:
+            reasons.append(
+                f"Task {task_id} has rules named "
+                f"{', '.join(self.left_disabled_names)} switched off; they were "
+                f"left off",
+            )
+        super().__init__(". ".join(reasons))
+
+
+@dataclass
+class RuleApplyOutcome:
+    """What happened to each requested rule, by name."""
+
+    added: list[str] = field(default_factory=list)
+    existing: list[str] = field(default_factory=list)
+    reenabled: list[str] = field(default_factory=list)
+    left_disabled: list[str] = field(default_factory=list)
+    conflicts: list[str] = field(default_factory=list)
+
+    def summary(self) -> str:
+        return (
+            f"{len(self.added)} added, {len(self.existing)} already there, "
+            f"{len(self.reenabled)} re-enabled, "
+            f"{len(self.left_disabled)} left disabled, "
+            f"{len(self.conflicts)} conflicts"
+        )
+
+    def raise_if_not_applied(self, task_id: str) -> None:
+        if self.conflicts or self.left_disabled:
+            raise RuleConflictException(task_id, self.conflicts, self.left_disabled)
 
 
 class InvalidConnectorException(Exception):
@@ -307,6 +366,27 @@ class TaskManagementJobExecutor:
 
 
 class _TaskRuleAdder:
+    """Adds rules to a task idempotently, keyed by rule name, then by rule type.
+
+    A requested rule whose name and definition match a task rule already on the
+    task is skipped, so the same job can run twice. A name may be on the task more
+    than once, from runs that added it twice: any rule of the name with the
+    definition will do, one switched on preferred. The name with only other
+    definitions is a conflict for that rule only: the other rules are still added,
+    and the conflicting names are returned in the outcome for the caller to report.
+
+    With no task rule of its name, a task rule of the same type stands in for the
+    requested one when it checks at least where the request would (prompt, response)
+    with the config the request sets: the platform's policy alerts and compliance
+    check read guardrail results by rule type, and a second rule of the type would run
+    the same check twice on every validate call. One switched on is preferred.
+
+    Being switched off on the task is not part of a rule's definition, but a switched
+    off rule checks nothing, so finding it is not "already there". With
+    REENABLE_DISABLED_RULES on, it is switched back on; with it off, it is left off
+    and returned for the caller to report.
+    """
+
     def __init__(self, connector: ShieldBaseConnector, logger: logging.Logger) -> None:
         self.connector = connector
         self.logger = logger
@@ -316,35 +396,251 @@ class _TaskRuleAdder:
         task_id: str,
         rules_to_add: list[NewRuleRequest],
         rollback_on_failure: bool = True,
-    ) -> None:
+        rule_ids_switched_off_or_removed: Collection[str] = (),
+        rule_ids_switched_on: Collection[str] = (),
+    ) -> RuleApplyOutcome:
+        # default rules are not the task's own, so a task rule may share their name.
+        # Rules the caller switches off or removes after this are not counted as
+        # there, and those it switches on count as on
+        task_rules = [
+            (
+                rule.model_copy(update={"enabled": True})
+                if rule.id in rule_ids_switched_on
+                else rule
+            )
+            for rule in self.connector.read_task(task_id=task_id).rules
+            if rule.scope == RuleScope.TASK
+            and rule.id not in rule_ids_switched_off_or_removed
+        ]
+        outcome = RuleApplyOutcome()
         created_rules = []
+        reenabled_rules = []
         try:
             for rule in rules_to_add:
+                same_name = [r for r in task_rules if r.name == rule.name]
+                by_type = not same_name
+                if by_type:
+                    existing_rule = self._rule_of_the_same_type(rule, task_rules)
+                else:
+                    existing_rule = self._prefer_enabled(
+                        [r for r in same_name if self._same_definition(rule, r)],
+                    )
+                if existing_rule is None and not by_type:
+                    self.logger.error(
+                        f"Rule {rule.name} is already on the task with a different "
+                        f"definition (rule id "
+                        f"{', '.join(str(r.id) for r in same_name)}), not adding it",
+                    )
+                    outcome.conflicts.append(rule.name)
+                    continue
+                if existing_rule is not None:
+                    # names the rule standing in for it, or gives its id
+                    where, rule_id = (
+                        (
+                            f" as {existing_rule.name} ({existing_rule.type.value}, "
+                            f"rule id {existing_rule.id})",
+                            "",
+                        )
+                        if by_type
+                        else ("", f" (rule id {existing_rule.id})")
+                    )
+                    if existing_rule.enabled is not False:
+                        self.logger.info(
+                            f"Rule {rule.name} is already on the task{where}, skipping",
+                        )
+                        outcome.existing.append(rule.name)
+                    elif not REENABLE_DISABLED_RULES:
+                        self.logger.error(
+                            f"Rule {rule.name} is on the task{where} but switched "
+                            f"off{rule_id}, leaving it off: it checks nothing until "
+                            f"it is switched on",
+                        )
+                        outcome.left_disabled.append(rule.name)
+                    else:
+                        self.logger.warning(
+                            f"Rule {rule.name} is on the task{where} but switched "
+                            f"off{rule_id}, re-enabling it",
+                        )
+                        self.connector.enable_task_rule(
+                            task_id=task_id,
+                            rule_id=str(existing_rule.id),
+                        )
+                        reenabled_rules.append(existing_rule)
+                        task_rules = [
+                            (
+                                r.model_copy(update={"enabled": True})
+                                if r.id == existing_rule.id
+                                else r
+                            )
+                            for r in task_rules
+                        ]
+                        outcome.reenabled.append(rule.name)
+                        self.logger.info(f"Rule {rule.name} re-enabled")
+                    continue
                 self.logger.info(f"Adding rule: {rule.name}")
                 rule_resp = self.connector.add_rule_to_task(
                     task_id=task_id,
                     new_rule=rule,
                 )
                 created_rules.append(rule_resp)
+                task_rules.append(rule_resp)
+                outcome.added.append(rule.name)
                 self.logger.info(f"Rule {rule.name} added")
         except Exception:
+            undone = "not rolled back"
             if rollback_on_failure:
-                self._rollback_created_rules(task_id, created_rules)
+                # each step is tried on every rule: one the engine refuses does not
+                # leave the rest as they are, and the add's error is the one raised
+                not_removed = self._rollback_created_rules(task_id, created_rules)
+                not_switched_off = self._rollback_reenabled_rules(
+                    task_id,
+                    reenabled_rules,
+                )
+                undone = (
+                    f"rolled back: {len(created_rules) - len(not_removed)} removed, "
+                    f"{len(reenabled_rules) - len(not_switched_off)} switched back off"
+                )
+                if not_removed or not_switched_off:
+                    undone += (
+                        "; could not restore "
+                        f"{', '.join(not_removed + not_switched_off)}"
+                    )
+            self.logger.error(
+                f"Failed to apply the task's rules: {outcome.summary()}; {undone}",
+            )
             raise
+        self.logger.info(f"Applied the task's rules: {outcome.summary()}")
+        return outcome
+
+    @classmethod
+    def _rule_of_the_same_type(
+        cls,
+        requested: NewRuleRequest,
+        task_rules: list[RuleResponse],
+    ) -> RuleResponse | None:
+        """A task rule that checks what the requested rule would, under another name:
+        its type, at least where the request applies it, with the config it sets."""
+        standing_in = [
+            rule
+            for rule in task_rules
+            if rule.type == requested.type
+            and (rule.apply_to_prompt or not requested.apply_to_prompt)
+            and (rule.apply_to_response or not requested.apply_to_response)
+            and cls._same_config(requested, rule)
+        ]
+        return cls._prefer_enabled(standing_in)
+
+    @staticmethod
+    def _prefer_enabled(rules: list[RuleResponse]) -> RuleResponse | None:
+        return next(
+            (rule for rule in rules if rule.enabled is not False),
+            next(iter(rules), None),
+        )
+
+    @classmethod
+    def _same_definition(
+        cls,
+        requested: NewRuleRequest,
+        existing: RuleResponse,
+    ) -> bool:
+        return (
+            requested.type == existing.type
+            and requested.apply_to_prompt == existing.apply_to_prompt
+            and requested.apply_to_response == existing.apply_to_response
+            and cls._same_config(requested, existing)
+        )
+
+    @classmethod
+    def _same_config(cls, requested: NewRuleRequest, existing: RuleResponse) -> bool:
+        # no config asks for the engine's defaults, which it fills in on the rule
+        if requested.config is None:
+            return True
+        existing_config = (
+            existing.config.model_dump(mode="json") if existing.config else {}
+        )
+        return all(
+            cls._normalize(value) == cls._normalize(existing_config.get(key))
+            for key, value in cls._config_as_stored(requested.config).items()
+        )
+
+    @staticmethod
+    def _config_as_stored(config: Any) -> dict[str, Any]:
+        """The requested config as the engine reads it back. An unset field is its
+        default; the engine stores no empty value (an unset list asks for none: no
+        PII entity switched off, nothing allowed; an unset hint reads back as "").
+        It stores each PII list as one comma-joined value and splits it back on
+        commas, so an entry with a comma comes back as two."""
+        fields = type(config).model_fields
+        stored = {
+            key: (
+                fields[key].get_default(call_default_factory=True)
+                if value is None
+                else value
+            )
+            for key, value in config.model_dump(mode="json").items()
+        }
+        if isinstance(config, PIIConfig):
+            for key in ("disabled_pii_entities", "allow_list"):
+                if stored[key]:
+                    stored[key] = ",".join(stored[key]).split(",")
+        return stored
+
+    @classmethod
+    def _normalize(cls, value: Any) -> Any:
+        if value is None or value == [] or value == "":
+            return None
+        if isinstance(value, list):
+            # the engine stores list items as separate rows with no order
+            return sorted(
+                (cls._normalize(item) for item in value),
+                key=lambda item: json.dumps(item, sort_keys=True),
+            )
+        if isinstance(value, dict):
+            return {key: cls._normalize(item) for key, item in value.items()}
+        return value
 
     def _rollback_created_rules(
         self,
         task_id: str,
         created_rules: list[RuleResponse],
-    ) -> None:
+    ) -> list[str]:
+        """Removes the rules this run added; returns the names it could not remove."""
         self.logger.warning(
             f"Error adding rules to task, rolling back {len(created_rules)} rules",
         )
+        not_removed = []
         for rule in created_rules:
             self.logger.warning(f"Removing rule: {rule.name}")
-            self.connector.delete_task_rule(task_id=task_id, rule_id=rule.id)
-            self.logger.warning(f"Rule {rule.name} removed")
-        self.logger.warning("Rollback complete")
+            try:
+                self.connector.delete_task_rule(task_id=task_id, rule_id=rule.id)
+            except Exception as e:
+                self.logger.error(
+                    f"Could not remove rule {rule.name} (rule id {rule.id}): {e}",
+                )
+                not_removed.append(rule.name)
+            else:
+                self.logger.warning(f"Rule {rule.name} removed")
+        return not_removed
+
+    def _rollback_reenabled_rules(
+        self,
+        task_id: str,
+        reenabled_rules: list[RuleResponse],
+    ) -> list[str]:
+        """Switches back off the rules this run switched on; returns the names it
+        could not switch off."""
+        not_switched_off = []
+        for rule in reenabled_rules:
+            self.logger.warning(f"Switching rule back off: {rule.name}")
+            try:
+                self.connector.disable_task_rule(task_id=task_id, rule_id=str(rule.id))
+            except Exception as e:
+                self.logger.error(
+                    f"Could not switch rule {rule.name} back off (rule id "
+                    f"{rule.id}): {e}",
+                )
+                not_switched_off.append(rule.name)
+        return not_switched_off
 
 
 class _TaskTraceMetricAdder:
@@ -623,7 +919,7 @@ class TaskCreator:
             task_id=task_id,
             rules_to_add=self.job_spec.initial_rules,
             rollback_on_failure=False,
-        )
+        ).raise_if_not_applied(task_id)
 
         trace_metric_adder = _TaskTraceMetricAdder(
             connector=self.conn,
@@ -806,14 +1102,28 @@ class UpdateTaskJobExecutor(TaskManagementJobExecutor):
             model_id=str(job_spec.scope_model_id),
         )
 
-        # add rules - if any fail to add, rollback ones that were already created
-        # so we leave the task how we found it
+        # add rules - rules already on the task by name, or by type under another
+        # name, are skipped, so a rerun of this job is safe and a guardrail is not
+        # added twice; if any fail to add, rollback ones that were already
+        # created so we leave the task how we found it. A name conflict is not a
+        # failure to add: the other rules stay, and the job fails at the end. So is a
+        # rule found switched off and left off. They are matched against the task as
+        # the steps below leave it: the Platform sends an edit as the old rule to
+        # archive and the new one to add
+        rules_outcome = RuleApplyOutcome()
         if job_spec.rules_to_add:
             rule_adder = _TaskRuleAdder(connector=connector, logger=self.logger)
-            rule_adder.add_rules_to_task(
+            rules_outcome = rule_adder.add_rules_to_task(
                 task_id=task_id,
                 rules_to_add=job_spec.rules_to_add,
                 rollback_on_failure=True,
+                rule_ids_switched_off_or_removed={
+                    str(rule_id)
+                    for rule_id in job_spec.rules_to_disable + job_spec.rules_to_archive
+                },
+                rule_ids_switched_on={
+                    str(rule_id) for rule_id in job_spec.rules_to_enable
+                },
             )
 
         # the below steps should never fail unless the Shield API is down
@@ -852,6 +1162,8 @@ class UpdateTaskJobExecutor(TaskManagementJobExecutor):
             task=shield_task_state,
             connector=connector,
         )
+
+        rules_outcome.raise_if_not_applied(task_id)
 
     @staticmethod
     def _delete_task_rule_idempotent(

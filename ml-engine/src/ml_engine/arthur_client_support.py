@@ -53,6 +53,42 @@ DEQUEUE_DECLARES_DISCOVERY_SOURCE_TEST = (
     "discovery_source_test" in JobDequeueParameters.model_fields
 )
 
+# The wire value of the ONBOARDING_ANALYSIS job kind, compared by value so that a client
+# older than the member still loads.
+ONBOARDING_ANALYSIS_JOB_KIND = "onboarding_analysis"
+
+# The Platform's result route for the job, as the generator names it: the "Onboarding
+# V1" tag and the `put_onboarding_analysis_result` operation.
+ONBOARDING_RESULT_API = "OnboardingV1Api"
+ONBOARDING_RESULT_METHOD = "put_onboarding_analysis_result"
+ONBOARDING_RESULT_MODEL = "PutOnboardingAnalysisResult"
+
+
+def client_supports_onboarding_analysis() -> bool:
+    """Whether the installed client has the job kind and the route its result goes to."""
+    result_api = getattr(api_bindings, ONBOARDING_RESULT_API, None)
+    return (
+        any(kind.value == ONBOARDING_ANALYSIS_JOB_KIND for kind in JobKind)
+        and hasattr(api_bindings, ONBOARDING_RESULT_MODEL)
+        and result_api is not None
+        and hasattr(result_api, ONBOARDING_RESULT_METHOD)
+    )
+
+
+ONBOARDING_ANALYSIS_SUPPORTED = client_supports_onboarding_analysis()
+
+ONBOARDING_ANALYSIS_UNSUPPORTED_MESSAGE = (
+    "This engine's arthur-client does not support onboarding analysis "
+    f"({ONBOARDING_ANALYSIS_JOB_KIND}) jobs; upgrade arthur-client."
+)
+
+# Whether this client's dequeue request can say the engine runs onboarding analysis
+# jobs. As with Test Connection, the Platform hands ONBOARDING_ANALYSIS jobs only to an
+# engine whose last dequeue said so, and refuses to start an analysis on any other.
+DEQUEUE_DECLARES_ONBOARDING_ANALYSIS = (
+    "onboarding_analysis" in JobDequeueParameters.model_fields
+)
+
 # Whether this client can say the engine runs task syncs, fetches with no discovery
 # source, and read one: a client whose fetch spec requires a source cannot. The Platform
 # hands a task sync only to an engine whose last dequeue said so.
@@ -61,4 +97,23 @@ DEQUEUE_DECLARES_AGENT_TASK_SYNC = (
     and not FetchDiscoveredAgentsJobSpec.model_fields[
         "discovery_source_id"
     ].is_required()
+)
+
+# The wire value of the APPLY_TASK_EVALS job kind, compared by value: no published client
+# has the member yet. The executor parses the spec from the job's raw JSON, so all it
+# needs from the client is to read the job at all, which a client without the kind
+# cannot: the job agent then fails the one run as unreadable, and every other kind runs.
+APPLY_TASK_EVALS_JOB_KIND = "apply_task_evals"
+
+
+def client_supports_apply_task_evals() -> bool:
+    """Whether the installed client has the job kind, and so can read the job."""
+    return any(kind.value == APPLY_TASK_EVALS_JOB_KIND for kind in JobKind)
+
+
+APPLY_TASK_EVALS_SUPPORTED = client_supports_apply_task_evals()
+
+APPLY_TASK_EVALS_UNSUPPORTED_MESSAGE = (
+    "This engine's arthur-client does not support "
+    f"{APPLY_TASK_EVALS_JOB_KIND} jobs; upgrade arthur-client."
 )

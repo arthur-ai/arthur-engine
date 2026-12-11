@@ -41,15 +41,25 @@ from arthur_common.models.task_job_specs import (
     FetchModelTaskJobSpec,
     UpdateModelTaskRulesJobSpec,
 )
+from genai_client import ApiClient as GenaiApiClient
+from genai_client import Configuration as GenaiConfiguration
+from genai_client import OnboardingApi
 from pydantic import StrictBytes
 
 from arthur_client_support import (
+    APPLY_TASK_EVALS_JOB_KIND,
+    APPLY_TASK_EVALS_SUPPORTED,
+    APPLY_TASK_EVALS_UNSUPPORTED_MESSAGE,
+    ONBOARDING_ANALYSIS_JOB_KIND,
+    ONBOARDING_ANALYSIS_SUPPORTED,
+    ONBOARDING_ANALYSIS_UNSUPPORTED_MESSAGE,
     TEST_DISCOVERY_SOURCE_JOB_KIND,
     TEST_DISCOVERY_SOURCE_SUPPORTED,
     TEST_DISCOVERY_SOURCE_UNSUPPORTED_MESSAGE,
 )
 from config import Config
 from job_executors.alert_check_executor import AlertCheckExecutor
+from job_executors.apply_task_evals_executor import ApplyTaskEvalsJobExecutor
 from job_executors.compliance_policy_check_executor import (
     CompliancePolicyCheckExecutor,
 )
@@ -65,6 +75,10 @@ from job_executors.list_datasets_executor import ListDatasetsExecutor
 from job_executors.metrics_calculation_executor import (
     CustomAggregationTestExecutor,
     MetricsCalculationExecutor,
+)
+from job_executors.onboarding_analysis_executor import (
+    OnboardingAnalysisExecutor,
+    PlatformOnboardingResultUploader,
 )
 from job_executors.schedule_jobs_executor import ScheduleJobsExecutor
 from job_executors.schema_inference_executor import SchemaInferenceExecutor
@@ -117,6 +131,9 @@ class JobSpecRawParser:
 
     def to_update_model_task_spec(self) -> UpdateModelTaskRulesJobSpec:
         return UpdateModelTaskRulesJobSpec.model_validate(self._parse_job_spec_field())
+
+    def job_spec(self) -> Any:
+        return self._parse_job_spec_field()
 
     def to_delete_model_task_spec(self) -> DeleteModelTaskJobSpec:
         return DeleteModelTaskJobSpec.model_validate(self._parse_job_spec_field())
@@ -439,6 +456,44 @@ class JobExecutor:
                             self.discovery_sources_client,
                             self.logger,
                         ).execute(job, job_run.id, job.job_spec.actual_instance)
+                    # Matched by value: a client older than the member still loads.
+                    case kind if kind == ONBOARDING_ANALYSIS_JOB_KIND:
+                        if not ONBOARDING_ANALYSIS_SUPPORTED:
+                            raise NotImplementedError(
+                                ONBOARDING_ANALYSIS_UNSUPPORTED_MESSAGE,
+                            )
+                        OnboardingAnalysisExecutor(
+                            PlatformOnboardingResultUploader(
+                                self.jobs_client.api_client,
+                            ),
+                            self.logger,
+                            onboarding_api=self._onboarding_api(),
+                        ).execute(
+                            job.id,
+                            job_run.id,
+                            # Validated by the executor, so that a malformed spec
+                            # still reaches the wizard as a failed result.
+                            JobSpecRawParser(
+                                job_resp.raw_data,
+                            ).job_spec(),
+                        )
+                    # Matched by value: no published client has the member yet.
+                    case kind if kind == APPLY_TASK_EVALS_JOB_KIND:
+                        if not APPLY_TASK_EVALS_SUPPORTED:
+                            raise NotImplementedError(
+                                APPLY_TASK_EVALS_UNSUPPORTED_MESSAGE,
+                            )
+                        ApplyTaskEvalsJobExecutor(
+                            self.models_client,
+                            self.datasets_client,
+                            self.tasks_client,
+                            self.connector_constructor,
+                            self.logger,
+                        ).execute(
+                            # Parsed by the executor: the client's model may predate
+                            # fields the Platform sends.
+                            JobSpecRawParser(job_resp.raw_data).job_spec(),
+                        )
                     case JobKind.COMPLIANCE_POLICY_CHECK:
                         if not isinstance(
                             job.job_spec.actual_instance,
@@ -474,6 +529,24 @@ class JobExecutor:
                     exc_info=e,
                 )
                 return JobState.FAILED
+
+    def _onboarding_api(self) -> OnboardingApi | None:
+        """The GenAI Engine the onboarding analysis runs in, or None, and the analysis
+        then fails."""
+        host = Config.settings.GENAI_ENGINE_INTERNAL_HOST
+        api_key = Config.settings.GENAI_ENGINE_INTERNAL_API_KEY
+        if not host or not api_key:
+            self.logger.warning(
+                "GenAI Engine configuration missing, so onboarding analysis cannot read "
+                "the traces.",
+            )
+            return None
+        # A trailing slash would double the one each route path starts with.
+        return OnboardingApi(
+            GenaiApiClient(
+                GenaiConfiguration(host=host.rstrip("/"), access_token=api_key),
+            ),
+        )
 
     def _genai_engine_config(self) -> tuple[str, str]:
         """The GenAI Engine a discovery job talks to, from this engine's environment."""

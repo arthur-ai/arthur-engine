@@ -1,11 +1,22 @@
 import copy
+import logging
 import uuid
 from typing import List, Type, cast
 
+import litellm
+from arthur_common.models.llm_model_providers import (
+    LLMConfigSettings,
+    LLMResponseFormat,
+    LLMResponseFormatEnum,
+)
+from fastapi import HTTPException
+from litellm import supports_response_schema
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from starlette.responses import StreamingResponse
+from starlette.status import HTTP_400_BAD_REQUEST
 
+from clients.llm.llm_client import LLMClient
 from db_models.agentic_prompt_models import (
     DatabaseAgenticPrompt,
     DatabaseAgenticPromptVersionTag,
@@ -24,7 +35,17 @@ from schemas.response_schemas import (
     AgenticPromptVersionListResponse,
     AgenticPromptVersionResponse,
 )
-from services.prompt.chat_completion_service import ChatCompletionService
+from services.prompt.chat_completion_service import (
+    ChatCompletionService,
+    CompletionParamsHook,
+)
+from services.prompt.prompt_caching import (
+    apply_shared_prefix_caching,
+    system_prompt_cache_key,
+)
+from utils.constants import ARTHUR_SYSTEM_TASK_ID, EMPTY_MODEL_PROVIDER
+
+logger = logging.getLogger(__name__)
 
 
 class AgenticPromptRepository(
@@ -130,6 +151,26 @@ class AgenticPromptRepository(
             org_id=org_id,
         )
 
+    def runnable_prompt(
+        self,
+        task_id: str,
+        prompt_name: str,
+        prompt_version: str,
+    ) -> tuple[AgenticPrompt, LLMClient, CompletionParamsHook | None]:
+        """A saved prompt of any task as it runs: on the default model if it was saved
+        with 'empty', the client of its provider, and its prompt caching."""
+        prompt = self._with_resolved_model(
+            self.get_llm_item(
+                task_id,
+                prompt_name,
+                prompt_version,
+            ),
+        )
+        llm_client = self.model_provider_repo.get_model_provider_client(
+            provider=prompt.require_configured_provider(),
+        )
+        return prompt, llm_client, self._system_prompt_caching(task_id, prompt)
+
     async def run_saved_prompt(
         self,
         task_id: str,
@@ -138,19 +179,94 @@ class AgenticPromptRepository(
         completion_request: PromptCompletionRequest,
         org_id: uuid.UUID,
     ) -> AgenticPromptRunResponse | StreamingResponse:
-        prompt = self.get_llm_item(
+        """Run a saved prompt of any task, on the default model if it was saved with
+        'empty'."""
+        prompt, llm_client, prepare_params = self.runnable_prompt(
             task_id,
             prompt_name,
             prompt_version,
-        )
-        llm_client = self.model_provider_repo.get_model_provider_client(
-            provider=prompt.require_configured_provider(),
         )
         return await self.chat_completion_service.execute_prompt_completion(
             llm_client,
             prompt,
             completion_request,
             org_id=org_id,
+            prepare_params=prepare_params,
+        )
+
+    @staticmethod
+    def _system_prompt_caching(
+        task_id: str,
+        prompt: AgenticPrompt,
+    ) -> CompletionParamsHook | None:
+        """Prompt caching for the prompts Arthur runs in its own system task, which
+        run in batches on the same variables. Customer prompts are sent as saved."""
+        if task_id != ARTHUR_SYSTEM_TASK_ID:
+            return None
+        provider = prompt.require_configured_provider()
+        # captured now: rendering replaces the variables in the prompt's messages
+        templates = [
+            message.content if isinstance(message.content, str) else None
+            for message in prompt.messages
+        ]
+        return lambda completion_params: apply_shared_prefix_caching(
+            completion_params,
+            provider=provider,
+            model_name=prompt.model_name,
+            templates=templates,
+            cache_key=system_prompt_cache_key(prompt.name),
+        )
+
+    @staticmethod
+    def _known_not_to_support_schema(provider: str, model_name: str) -> bool:
+        """Whether litellm knows the model and says it cannot answer in a JSON schema.
+
+        A model litellm has no entry for (a self-hosted deployment, a new release) is not
+        refused: litellm reports no support for it only because it knows nothing about
+        it, and the provider is left to answer."""
+        try:
+            litellm.get_model_info(model=model_name, custom_llm_provider=provider)
+        except Exception:
+            return False
+        return not supports_response_schema(
+            model=model_name,
+            custom_llm_provider=provider,
+        )
+
+    def _with_resolved_model(self, prompt: AgenticPrompt) -> AgenticPrompt:
+        """The prompt with the model it runs on. A prompt saved with the 'empty'
+        placeholder runs on the instance's default model provider, with that provider's
+        reasoning defaults where the model takes them, as an eval would; one that names
+        its model keeps it, and its own settings."""
+        if prompt.model_provider != EMPTY_MODEL_PROVIDER:
+            return prompt
+        provider, model_name = self.model_provider_repo.resolve_model(None, None)
+        response_format = prompt.config.response_format if prompt.config else None
+        # The prompt's author could not see which model would answer, so a schema
+        # it asks for is checked here rather than left to fail inside the provider.
+        if (
+            isinstance(response_format, LLMResponseFormat)
+            and response_format.type == LLMResponseFormatEnum.JSON_SCHEMA
+            and self._known_not_to_support_schema(provider.value, model_name)
+        ):
+            raise HTTPException(
+                status_code=HTTP_400_BAD_REQUEST,
+                detail=(
+                    f"Prompt '{prompt.name}' needs structured output, which the "
+                    f"default model {model_name} ({provider.value}) does not support. "
+                    "Choose a default model that does on the Model Providers page."
+                ),
+            )
+        # The prompt's author could not pick reasoning settings for an unknown model, so
+        # the provider's defaults fill them, only for a model that accepts them.
+        config = prompt.config.model_dump(exclude_none=True) if prompt.config else {}
+        self.model_provider_repo.apply_eval_defaults(provider, model_name, config)
+        return prompt.model_copy(
+            update={
+                "model_provider": provider.value,
+                "model_name": model_name,
+                "config": LLMConfigSettings(**config) if config else None,
+            },
         )
 
     def render_saved_prompt(

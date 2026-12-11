@@ -64,6 +64,10 @@ class TraceSpanBuilder:
     def set_attribute(self, key: str, value: Any) -> None:
         if isinstance(value, int):
             self.attributes.append(KeyValue(key=key, value=AnyValue(int_value=value)))
+        elif isinstance(value, float):
+            self.attributes.append(
+                KeyValue(key=key, value=AnyValue(double_value=value)),
+            )
         elif isinstance(value, Enum):
             self.attributes.append(
                 KeyValue(key=key, value=AnyValue(string_value=value.value)),

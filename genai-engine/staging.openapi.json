@@ -17049,6 +17049,125 @@
                 }
             }
         },
+        "/api/v1/tasks/{task_id}/onboarding/analyses": {
+            "post": {
+                "tags": [
+                    "Onboarding"
+                ],
+                "summary": "Start an onboarding analysis of the task's traces",
+                "description": "Stores a new onboarding analysis of the task and starts it in the background, then returns it at once, queued. The analysis is one tool-using agent that reads the task's recent traces and recommends checks, on the model of the Arthur system task's onboarding_recommendation prompt, recording the run as one trace in the system task. Read it by its ID for its state, every progress line it has said and, once completed, its result.",
+                "operationId": "start_onboarding_analysis_api_v1_tasks__task_id__onboarding_analyses_post",
+                "security": [
+                    {
+                        "API Key": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "task_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "Task Id"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/OnboardingAnalysisRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OnboardingAnalysisRun"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tasks/{task_id}/onboarding/analyses/{analysis_id}": {
+            "get": {
+                "tags": [
+                    "Onboarding"
+                ],
+                "summary": "Get an onboarding analysis",
+                "description": "Returns an onboarding analysis of the task: its state (queued, running, completed or failed), every progress line it has said in order, its result once completed, and only the type of the error when it failed.",
+                "operationId": "get_onboarding_analysis_api_v1_tasks__task_id__onboarding_analyses__analysis_id__get",
+                "security": [
+                    {
+                        "API Key": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "analysis_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "title": "Analysis ID",
+                            "description": "The ID of the analysis to retrieve"
+                        },
+                        "description": "The ID of the analysis to retrieve"
+                    },
+                    {
+                        "name": "task_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "Task Id"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OnboardingAnalysisRun"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/tasks/{task_id}/demos/chatbot/stream": {
             "post": {
                 "tags": [
@@ -19556,6 +19675,30 @@
                             }
                         ],
                         "title": "Total Tokens"
+                    },
+                    "cache_read_tokens": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Cache Read Tokens",
+                        "description": "Prompt tokens the provider read from its prompt cache, when it reports them."
+                    },
+                    "cache_write_tokens": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Cache Write Tokens",
+                        "description": "Prompt tokens the provider wrote to its prompt cache, when it reports them."
                     }
                 },
                 "type": "object",
@@ -19624,10 +19767,15 @@
                                 "$ref": "#/components/schemas/ModelProvider"
                             },
                             {
+                                "type": "string",
+                                "const": "empty"
+                            },
+                            {
                                 "type": "null"
                             }
                         ],
-                        "description": "Model provider chosen for this version of the llm eval. None for ML evals."
+                        "title": "Agentic Prompt Version Model Provider",
+                        "description": "Model provider chosen for this version of the prompt. 'empty' means no model was chosen and the default model is used."
                     },
                     "model_name": {
                         "anyOf": [
@@ -19825,6 +19973,27 @@
                 ],
                 "title": "AgenticTestCaseListResponse",
                 "description": "Paginated list of agentic test cases"
+            },
+            "AnalysisWindow": {
+                "properties": {
+                    "start": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Start"
+                    },
+                    "end": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "End"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "start",
+                    "end"
+                ],
+                "title": "AnalysisWindow"
             },
             "AnthropicThinkingBlockBinding-Input": {
                 "properties": {
@@ -24026,6 +24195,52 @@
                 ],
                 "title": "FileUploadResult"
             },
+            "Finding": {
+                "properties": {
+                    "kind": {
+                        "type": "string",
+                        "title": "Kind"
+                    },
+                    "title": {
+                        "type": "string",
+                        "title": "Title"
+                    },
+                    "detail": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Detail"
+                    },
+                    "basis": {
+                        "type": "string",
+                        "enum": [
+                            "window",
+                            "sample"
+                        ],
+                        "title": "Basis"
+                    },
+                    "values": {
+                        "additionalProperties": {
+                            "type": "number"
+                        },
+                        "type": "object",
+                        "title": "Values"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "kind",
+                    "title",
+                    "basis"
+                ],
+                "title": "Finding"
+            },
             "GCPAgentCreationSource": {
                 "properties": {
                     "type": {
@@ -26111,6 +26326,37 @@
                 ],
                 "title": "LogitBiasItem"
             },
+            "LookupTool": {
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "title": "Name"
+                    },
+                    "span_name": {
+                        "type": "string",
+                        "title": "Span Name"
+                    },
+                    "description": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Description"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "name",
+                    "span_name"
+                ],
+                "title": "LookupTool",
+                "description": "A look-up tool the user can tick at Create, so hallucination or groundedness\nchecks each answer against what it returned: the tools a TOOL span records, and\nthe span's name, which the check reads."
+            },
             "ManualAgentCreationSource": {
                 "properties": {
                     "type": {
@@ -27855,6 +28101,416 @@
                 ],
                 "title": "OTELAgentCreationSource",
                 "description": "An agent that instrumented itself; its traces arrived.\n\nNot a discovery source and not deprecated. There is no upstream system to address."
+            },
+            "OnboardingAnalysisRequest": {
+                "properties": {
+                    "session_id": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 128
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Session Id",
+                        "description": "Recorded as the session of the analysis's trace in the Arthur system task, e.g. onboarding_analysis:<job id>:<run id>."
+                    },
+                    "start_timestamp": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "date-time"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Start Timestamp",
+                        "description": "The window's start; 30 days before its end when not given. A timestamp without an offset is read as UTC."
+                    },
+                    "end_timestamp": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "date-time"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "End Timestamp",
+                        "description": "The window's end; now when not given."
+                    },
+                    "policies": {
+                        "items": {
+                            "$ref": "#/components/schemas/OnboardingPolicy"
+                        },
+                        "type": "array",
+                        "title": "Policies"
+                    },
+                    "eval_paths": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "title": "Eval Paths"
+                    },
+                    "prompt_versions": {
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "type": "object",
+                        "title": "Prompt Versions",
+                        "description": "The version or tag of a system-task prompt to run, by prompt name, instead of `production`."
+                    }
+                },
+                "type": "object",
+                "title": "OnboardingAnalysisRequest",
+                "description": "What the ONBOARDING_ANALYSIS job asks of the analysis of the task in the path."
+            },
+            "OnboardingAnalysisResult": {
+                "properties": {
+                    "outcome": {
+                        "$ref": "#/components/schemas/OnboardingOutcome"
+                    },
+                    "error": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/OnboardingError"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "report": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/OnboardingReport"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "outcome"
+                ],
+                "title": "OnboardingAnalysisResult",
+                "description": "The one result a run hands back: how it ended, and what it found unless it\nfailed."
+            },
+            "OnboardingAnalysisRun": {
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "title": "Id",
+                        "description": "ID of the analysis"
+                    },
+                    "task_id": {
+                        "type": "string",
+                        "title": "Task Id",
+                        "description": "ID of the task analysed"
+                    },
+                    "status": {
+                        "$ref": "#/components/schemas/OnboardingAnalysisStatus",
+                        "description": "Where the analysis is"
+                    },
+                    "progress": {
+                        "items": {
+                            "$ref": "#/components/schemas/OnboardingProgressLine"
+                        },
+                        "type": "array",
+                        "title": "Progress",
+                        "description": "Every progress line the analysis has said so far, oldest first. Lines are only ever added, so a caller that has shown the first N shows the rest"
+                    },
+                    "result": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/OnboardingAnalysisResult"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "The analysis's result, once it has completed"
+                    },
+                    "error_type": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Error Type",
+                        "description": "When the analysis failed, the type of the error that ended it, and nothing else: a message can quote the traces read"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Created At",
+                        "description": "When the analysis was started"
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Updated At",
+                        "description": "When the analysis last changed"
+                    },
+                    "finished_at": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "date-time"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Finished At",
+                        "description": "When the analysis completed or failed"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "id",
+                    "task_id",
+                    "status",
+                    "created_at",
+                    "updated_at"
+                ],
+                "title": "OnboardingAnalysisRun",
+                "description": "A stored onboarding analysis of a task: its state, every line it said in order,\nand the result once it has completed."
+            },
+            "OnboardingAnalysisStatus": {
+                "type": "string",
+                "enum": [
+                    "queued",
+                    "running",
+                    "completed",
+                    "failed"
+                ],
+                "title": "OnboardingAnalysisStatus",
+                "description": "Where a stored onboarding analysis is: queued when started, running once its\nbackground run has begun, then completed with a result or failed."
+            },
+            "OnboardingError": {
+                "properties": {
+                    "code": {
+                        "$ref": "#/components/schemas/OnboardingErrorCode"
+                    },
+                    "message": {
+                        "type": "string",
+                        "title": "Message"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "code",
+                    "message"
+                ],
+                "title": "OnboardingError"
+            },
+            "OnboardingErrorCode": {
+                "type": "string",
+                "enum": [
+                    "provider_error",
+                    "internal"
+                ],
+                "title": "OnboardingErrorCode"
+            },
+            "OnboardingOutcome": {
+                "type": "string",
+                "enum": [
+                    "completed",
+                    "insufficient_traces",
+                    "failed"
+                ],
+                "title": "OnboardingOutcome"
+            },
+            "OnboardingPolicy": {
+                "properties": {
+                    "alias": {
+                        "type": "string",
+                        "title": "Alias"
+                    },
+                    "name": {
+                        "type": "string",
+                        "title": "Name"
+                    },
+                    "description": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Description"
+                    },
+                    "rules": {
+                        "items": {
+                            "$ref": "#/components/schemas/OnboardingPolicyRule"
+                        },
+                        "type": "array",
+                        "title": "Rules"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "alias",
+                    "name"
+                ],
+                "title": "OnboardingPolicy",
+                "description": "An organization policy the user can attach, as the Platform names it to the\nanalysis: by alias (P1, P2, \u2026), never by id. The Platform maps a\n`policy.match.<alias>` finding back to the policy and drops an alias it did not send."
+            },
+            "OnboardingPolicyRule": {
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "title": "Name"
+                    },
+                    "metric_name": {
+                        "type": "string",
+                        "title": "Metric Name"
+                    },
+                    "measures": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Measures"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "name",
+                    "metric_name"
+                ],
+                "title": "OnboardingPolicyRule"
+            },
+            "OnboardingProgressLine": {
+                "properties": {
+                    "line": {
+                        "type": "string",
+                        "title": "Line",
+                        "description": "The line, in plain words"
+                    },
+                    "level": {
+                        "type": "string",
+                        "enum": [
+                            "info",
+                            "warning"
+                        ],
+                        "title": "Level",
+                        "description": "The level to log the line at",
+                        "default": "info"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "line"
+                ],
+                "title": "OnboardingProgressLine",
+                "description": "One line an onboarding analysis said about what it is doing, at the level a\ncaller should log it."
+            },
+            "OnboardingReport": {
+                "properties": {
+                    "window": {
+                        "$ref": "#/components/schemas/AnalysisWindow"
+                    },
+                    "totals": {
+                        "$ref": "#/components/schemas/Totals"
+                    },
+                    "sample": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/SampleSummary"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "calls_validate": {
+                        "anyOf": [
+                            {
+                                "type": "boolean"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Calls Validate"
+                    },
+                    "span_names": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "title": "Span Names"
+                    },
+                    "spans": {
+                        "items": {
+                            "$ref": "#/components/schemas/SpanProfile"
+                        },
+                        "type": "array",
+                        "title": "Spans"
+                    },
+                    "findings": {
+                        "items": {
+                            "$ref": "#/components/schemas/Finding"
+                        },
+                        "type": "array",
+                        "title": "Findings"
+                    },
+                    "skipped": {
+                        "items": {
+                            "$ref": "#/components/schemas/SkippedInsight"
+                        },
+                        "type": "array",
+                        "title": "Skipped"
+                    },
+                    "baselines": {
+                        "additionalProperties": {
+                            "additionalProperties": {
+                                "additionalProperties": {
+                                    "type": "number"
+                                },
+                                "type": "object"
+                            },
+                            "type": "object"
+                        },
+                        "type": "object",
+                        "title": "Baselines"
+                    },
+                    "lookup_tools": {
+                        "items": {
+                            "$ref": "#/components/schemas/LookupTool"
+                        },
+                        "type": "array",
+                        "title": "Lookup Tools"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "window",
+                    "totals"
+                ],
+                "title": "OnboardingReport",
+                "description": "The facts a run found. Nothing here is trace content."
             },
             "OnboardingTryItOutFormData": {
                 "properties": {
@@ -31739,6 +32395,26 @@
                 "title": "SIEMAgentCreationSource",
                 "description": "An agent surfaced by a query against the customer's security stack.\n\nOne variant for all three SIEMs, discriminated by ``siem``: the payload is\nidentical in every case and only the query language differs, which belongs to the\nconnector that runs the query.\n\nHOW MUCH IT OBSERVES DEPENDS ON WHAT THE CUSTOMER INDEXES, not on the vendor. A\nquery over proxy or DNS logs sees a destination and little else, which is what\nevery v1 example query does. One over host-enriched data can carry the OS and the\ncloud -- ECS has ``host.os.platform``, ``host.os.version`` and ``cloud.provider``;\nSentinel's Heartbeat table has ``OSName`` and ``ComputerEnvironment``. Since the\ncustomer's own query controls the output columns, either is reachable.\n\nOBSERVABLE_FIELDS below is therefore a ceiling in the fullest sense: it says what a\nSIEM query *can* project, and most will project almost none of it."
             },
+            "SampleSummary": {
+                "properties": {
+                    "basis": {
+                        "type": "string",
+                        "const": "sample",
+                        "title": "Basis",
+                        "default": "sample"
+                    },
+                    "traces": {
+                        "type": "integer",
+                        "title": "Traces"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "traces"
+                ],
+                "title": "SampleSummary"
+            },
             "SavedPromptConfig": {
                 "properties": {
                     "type": {
@@ -32351,6 +33027,25 @@
                 "title": "SetRagNotebookStateRequest",
                 "description": "Request to set the RAG notebook state"
             },
+            "SkippedInsight": {
+                "properties": {
+                    "kind": {
+                        "type": "string",
+                        "title": "Kind"
+                    },
+                    "reason": {
+                        "type": "string",
+                        "title": "Reason"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "kind",
+                    "reason"
+                ],
+                "title": "SkippedInsight"
+            },
             "SourceAddress": {
                 "properties": {
                     "instance": {
@@ -32691,6 +33386,30 @@
                         ],
                         "title": "Output Content",
                         "description": "Span output value from raw_data.attributes.output.value"
+                    },
+                    "tool_name": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Tool Name",
+                        "description": "The tool the span ran, from raw_data.attributes tool.name, else gen_ai.tool.name; null when neither names one"
+                    },
+                    "status_message": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Status Message",
+                        "description": "Why the span failed: raw_data.status.message, else the message of its first exception event; null when it recorded neither"
                     }
                 },
                 "type": "object",
@@ -32708,6 +33427,32 @@
                 "title": "SpanMetadataResponse",
                 "description": "Lightweight span metadata for list operations"
             },
+            "SpanPath": {
+                "properties": {
+                    "path": {
+                        "type": "string",
+                        "title": "Path"
+                    },
+                    "present": {
+                        "type": "integer",
+                        "title": "Present"
+                    },
+                    "total": {
+                        "type": "integer",
+                        "title": "Total"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "path",
+                    "present",
+                    "total"
+                ],
+                "title": "SpanPath",
+                "description": "On how many of the traces holding a span the first span of that name, which is\nthe one a transform reads, carries an attribute path."
+            },
+            "SpanProfile": {},
             "SpanWithMetricsResponse": {
                 "properties": {
                     "prompt_token_count": {
@@ -33927,6 +34672,112 @@
                 ],
                 "title": "ToolFunction"
             },
+            "Totals": {
+                "properties": {
+                    "basis": {
+                        "type": "string",
+                        "const": "window",
+                        "title": "Basis",
+                        "default": "window"
+                    },
+                    "traces": {
+                        "type": "integer",
+                        "title": "Traces"
+                    },
+                    "sessions": {
+                        "type": "integer",
+                        "title": "Sessions"
+                    },
+                    "end_users": {
+                        "type": "integer",
+                        "title": "End Users"
+                    },
+                    "error_rate": {
+                        "anyOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Error Rate"
+                    },
+                    "p95_latency_ms": {
+                        "anyOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "P95 Latency Ms"
+                    },
+                    "token_cost": {
+                        "anyOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Token Cost"
+                    },
+                    "currency": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Currency"
+                    },
+                    "traces_per_day": {
+                        "items": {
+                            "$ref": "#/components/schemas/TracesOnDay"
+                        },
+                        "type": "array",
+                        "title": "Traces Per Day"
+                    },
+                    "traces_per_hour_avg": {
+                        "items": {
+                            "$ref": "#/components/schemas/TracesInHour"
+                        },
+                        "type": "array",
+                        "title": "Traces Per Hour Avg"
+                    },
+                    "quietest_hour_utc": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Quietest Hour Utc"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "traces",
+                    "sessions",
+                    "end_users",
+                    "error_rate",
+                    "p95_latency_ms",
+                    "token_cost",
+                    "traces_per_day",
+                    "traces_per_hour_avg",
+                    "quietest_hour_utc"
+                ],
+                "title": "Totals",
+                "description": "Counts over every trace read in the window."
+            },
             "ToxicityConfig": {
                 "properties": {
                     "threshold": {
@@ -35069,6 +35920,45 @@
                 ],
                 "title": "TraceUserMetadataResponse",
                 "description": "User summary metadata in trace context"
+            },
+            "TracesInHour": {
+                "properties": {
+                    "hour_utc": {
+                        "type": "integer",
+                        "title": "Hour Utc"
+                    },
+                    "traces": {
+                        "type": "number",
+                        "title": "Traces"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "hour_utc",
+                    "traces"
+                ],
+                "title": "TracesInHour"
+            },
+            "TracesOnDay": {
+                "properties": {
+                    "date": {
+                        "type": "string",
+                        "format": "date",
+                        "title": "Date"
+                    },
+                    "traces": {
+                        "type": "integer",
+                        "title": "Traces"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "date",
+                    "traces"
+                ],
+                "title": "TracesOnDay"
             },
             "TransformDependentRef": {
                 "properties": {

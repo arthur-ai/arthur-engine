@@ -2,9 +2,32 @@ The intention of this changelog is to document API changes as they happen to eff
 
 ---
 
+# 12/09/2026
+- **BREAKING CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analysis  api path removed without deprecation
+- **CHANGE**  a breaking change was detected but the version is still `2.1.1173`
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analyses  endpoint added
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analyses/{analysis_id}  endpoint added
+
+# 12/07/2026
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analysis  added the new optional request property `conversation`
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analysis  added the new optional request property `explore`
+- **CHANGE** for **URL**: /api/v1/completions  added the optional property `cache_read_tokens` to the response with the `200` status
+- **CHANGE** for **URL**: /api/v1/completions  added the optional property `cache_write_tokens` to the response with the `200` status
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/prompts/{prompt_name}/versions/{prompt_version}/completions  added the optional property `cache_read_tokens` to the response with the `200` status
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/prompts/{prompt_name}/versions/{prompt_version}/completions  added the optional property `cache_write_tokens` to the response with the `200` status
+
 # 12/06/2026
 - **BREAKING CHANGE** for **URL**: /api/chat/files  the 'file' request property type/format changed from 'string'/'' to 'string'/'binary'
 - **BREAKING CHANGE** for **URL**: /api/v2/demo/certificate  the 'file' request property type/format changed from 'string'/'' to 'string'/'binary'
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analysis  endpoint added
+
+# 12/03/2026
+- **CHANGE** for **URL**: /api/v1/traces/spans  added the optional property `spans/items/status_message` to the response with the `200` status
+- **CHANGE** for **URL**: /api/v1/traces/spans  added the optional property `spans/items/tool_name` to the response with the `200` status
+
+# 12/01/2026
+- **BREAKING CHANGE** for **URL**: /api/v1/tasks/{task_id}/prompts/{prompt_name}/versions  added `subschema #2` to the `versions/items/model_provider` response property `anyOf` list for the response status `200`
+- **CHANGE**  a breaking change was detected but the version is still `2.1.1154`
 
 # 11/30/2026
 - **CHANGE** for **URL**: /api/v2/configuration  added the property `supported_currencies` to the response with the `200` status: the codes `default_currency` accepts on this engine, limited by `CURRENCY_SUPPORTED_CURRENCIES` when it is set

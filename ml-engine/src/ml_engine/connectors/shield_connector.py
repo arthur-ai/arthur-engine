@@ -8,7 +8,9 @@ from typing import Any, Optional
 from urllib.parse import urlparse
 
 import genai_client.exceptions
+import genai_client.rest
 import pandas as pd
+import requests
 from arthur_client.api_bindings import (
     AvailableDataset,
     ConnectorCheckOutcome,
@@ -93,10 +95,17 @@ MAX_TASK_STATS_WORKERS = 10
 # (connect, read). The generated client defaults to no timeout, so one stalled stats request
 # would hold up the whole listing.
 TASK_STATS_TIMEOUT_SECONDS = (5.0, 10.0)
+# connect, read: saving an eval or transform is one row in the engine's database
+GENAI_JSON_TIMEOUT_SECONDS = (5.0, 60.0)
 # Stats are best-effort: once this is spent, the remaining tasks list without them.
 TASK_STATS_BUDGET_SECONDS = 60.0
 # First engine release with POST /api/v2/inferences/overview; older engines get one inference query per task.
 INFERENCE_OVERVIEW_MIN_ENGINE_VERSION = (2, 1, 1075)
+# The trace list read as raw bytes on success; an error status still raises ApiException.
+_RAW_TRACE_LIST: dict[str, Optional[str]] = {
+    "200": "bytearray",
+    "422": "HTTPValidationError",
+}
 # The trace overview endpoint requires a window; this one covers every trace.
 TRACE_OVERVIEW_START = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
@@ -242,15 +251,29 @@ class ShieldBaseConnector(Connector, ABC):
                     self.logger.info(
                         f"Fetching page {params['page']} of traces with {len(filter_params)} filters",
                     )
-                    resp = self._traces_client.list_traces_metadata_api_v1_traces_get_with_http_info(
+                    # The raw body, parsed once below: a page of traces with spans can be
+                    # hundreds of megabytes, and the client's own models would parse it twice.
+                    raw = self._traces_client.list_traces_metadata_api_v1_traces_get_without_preload_content(
                         task_ids=[dataset_locator_fields[SHIELD_DATASET_TASK_ID_FIELD]],
-                        include_spans=True,
+                        # A locator may ask for trace metadata only, which is a fraction of the bytes.
+                        include_spans=dataset_locator_fields.get(
+                            "include_spans", "true"
+                        )
+                        != "false",
                         start_time=start_time,
                         end_time=end_time,
                         page=params["page"],
                         page_size=params["page_size"],
                         sort=params.get(SHIELD_SORT_FILTER),
                         **filter_params,  # Only the validated filter parameters
+                    )
+                    rest_response = genai_client.rest.RESTResponse(raw)
+                    # The generated client's RESTResponse.read has no annotations.
+                    rest_response.read()  # type: ignore[no-untyped-call]
+                    # Raises the client's ApiException on an error status, as before.
+                    resp = self._genai_client.response_deserialize(
+                        response_data=rest_response,
+                        response_types_map=_RAW_TRACE_LIST,
                     )
 
                 except ValidationError as e:
@@ -293,7 +316,7 @@ class ShieldBaseConnector(Connector, ABC):
                 break
 
             # if the request returned fewer items than asked for, we've reached the end
-            if len(getattr(resp.data, key)) < page_size:
+            if len(response_json[key]) < page_size:
                 break
 
             params["page"] += 1
@@ -845,6 +868,29 @@ class ShieldBaseConnector(Connector, ABC):
             TraceTransformResponse.model_validate(transform_data)
             for transform_data in data.get("transforms", [])
         ]
+
+    def genai_json(
+        self,
+        method: str,
+        path: str,
+        body: Any = None,
+        params: dict[str, Any] | None = None,
+    ) -> Any:
+        """One GenAI Engine call by path, with this connector's host and key, its JSON
+        body parsed. For routes whose request models the generated client gets wrong
+        or does not have (the v2 ML eval route's config union, the default model);
+        raises requests.HTTPError on a status of 400 or above."""
+        config = self._genai_client.configuration
+        resp = requests.request(
+            method,
+            f"{config.host}{path}",
+            headers={"Authorization": f"Bearer {config.access_token}"},
+            json=body,
+            params=params,
+            timeout=GENAI_JSON_TIMEOUT_SECONDS,
+        )
+        resp.raise_for_status()
+        return resp.json() if resp.content else None
 
     @property
     @abstractmethod
