@@ -9,9 +9,13 @@ a cap is reached. It says in words what it is about to look for and why, and the
 answers.
 
 The instructions are files (`services.internal_agent`): AGENT.md, how to work from
-traces, and the recommend-monitoring skill, the job. They and the tools do not change
-between agents, so they come first in the request and a provider's prompt cache holds
-them from one run to the next.
+traces, and the recommend-monitoring skill, the job. With the first message's template
+and the tools' definitions they are seeded as the saved prompt `onboarding_agent` of the
+Arthur system task, and a run sends the version it is given, so what prompt management
+shows is what the model receives. A version that no longer fits the code (`unusable`)
+is not run: the run sends the text shipped here instead, on the saved model. The
+instructions and the tools do not change between agents, so they come first in the
+request and a provider's prompt cache holds them from one run to the next.
 """
 
 import json
@@ -19,13 +23,18 @@ import re
 from datetime import datetime
 from typing import Any, Iterable, Optional
 
+from arthur_common.models.llm_model_providers import LLMTool, MessageRole
 from pydantic import BaseModel, ValidationError
 
+from schemas.agentic_prompt_schemas import AgenticPrompt
 from services.internal_agent.instruction_files import system_prompt
 from services.internal_agent.internal_agent_loop import LoopLimits
 from services.trace_tools.trace_tools import MAX_READ
 
 EXPLORE_NAME = "onboarding_explore"
+# The saved prompt of the Arthur system task the run sends: its messages, its tools'
+# definitions, its model and its settings.
+AGENT_PROMPT_NAME = "onboarding_agent"
 SKILL_NAME = "recommend-monitoring"
 
 # The caps of one run. A run reads for as long as it needs and is stopped by what it
@@ -59,6 +68,15 @@ EXPLORE_USER_MESSAGE = (
     "CHECKS ARTHUR OFFERS\n{{ catalog }}\n\n"
     "POLICIES\n{{ policies }}\n\n"
     "YOUR LIMITS\n{{ limits }}"
+)
+# The blanks of the first message, as `first_message` fills them.
+USER_MESSAGE_VARIABLES = (
+    "source",
+    "window",
+    "already_in_place",
+    "catalog",
+    "policies",
+    "limits",
 )
 
 SOURCE_TEXT = (
@@ -132,6 +150,39 @@ def first_message(
         "policies": policies,
         "limits": limits,
     }
+
+
+def _arguments(tool: LLMTool) -> set[str]:
+    parameters = tool.function.parameters
+    return set(parameters.properties) if parameters else set()
+
+
+def unusable(saved: AgenticPrompt, definitions: list[LLMTool]) -> Optional[str]:
+    """Why a saved version of the agent prompt cannot run with this code's tools and
+    first message, or None when it can: it must be a system message then a user
+    message, the user message must keep every blank, and its tools must be the code's
+    tools by name, each taking the arguments the code reads."""
+    roles = [getattr(m.role, "value", m.role) for m in saved.messages]
+    if roles != [MessageRole.SYSTEM.value, MessageRole.USER.value] or not all(
+        isinstance(m.content, str) and m.content.strip() for m in saved.messages
+    ):
+        return "its messages are not one system message and one user message"
+    user = str(saved.messages[1].content)
+    missing = [
+        name
+        for name in USER_MESSAGE_VARIABLES
+        if not re.search(r"\{\{\s*" + name + r"\s*\}\}", user)
+    ]
+    if missing:
+        return "its user message has no blank for " + ", ".join(missing)
+    code = {d.function.name: _arguments(d) for d in definitions}
+    tools = saved.tools or []
+    if sorted(t.function.name for t in tools) != sorted(code):
+        return "its tools are not " + ", ".join(code)
+    for tool in tools:
+        if _arguments(tool) != code[tool.function.name]:
+            return f"the arguments of its tool {tool.function.name} are not the code's"
+    return None
 
 
 # A model that writes the description and the checks as two objects in a row: the

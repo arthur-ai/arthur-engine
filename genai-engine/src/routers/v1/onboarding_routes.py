@@ -24,8 +24,8 @@ onboarding_routes = APIRouter(
     summary="Start an onboarding analysis of the task's traces",
     description="Stores a new onboarding analysis of the task and starts it in the "
     "background, then returns it at once, queued. The analysis is one tool-using agent "
-    "that reads the task's recent traces and recommends checks, on the model of the "
-    "Arthur system task's onboarding_recommendation prompt, recording the run as one "
+    "that reads the task's recent traces and recommends checks, running the Arthur "
+    "system task's onboarding_agent prompt, recording the run as one "
     "trace in the system task. Read it by its ID for its state, every progress line it "
     "has said and, once completed, its result.",
     response_model=OnboardingAnalysisRun,

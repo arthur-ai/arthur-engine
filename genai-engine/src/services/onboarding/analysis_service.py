@@ -7,10 +7,10 @@ It reads the agent task's recent traces in-process, once, and hands one result b
    newest traces for the tallies, the span names and the span profile (`TraceRead`).
 2. With no traces, end `insufficient_traces`, still with the totals and the span
    names seen, so transforms can be built.
-3. Recommendations, from one model (that of the saved `onboarding_recommendation`
-   prompt of the Arthur system task) that reads the traces with the trace and catalog
-   tools (`_explore`), then answers what the agent does and a strength and a sentence
-   for each catalog item and organization policy.
+3. Recommendations, from one model that runs the saved `onboarding_agent` prompt of
+   the Arthur system task (its messages, tools, model and settings) and reads the
+   traces with the trace and catalog tools (`_explore`), then answers what the agent
+   does and a strength and a sentence for each catalog item and organization policy.
    With no default model there are no findings, only a skipped `analysis_needs_model`;
    when a model call fails or no answer comes, only a skipped
    `analysis_could_not_run`. No rule stands in for the model.
@@ -87,6 +87,7 @@ from services.internal_agent.internal_agent_loop import (
     SendBack,
 )
 from services.onboarding.analysis_explore import (
+    AGENT_PROMPT_NAME,
     EXPLORE_ATTEMPTS,
     EXPLORE_LIMITS,
     EXPLORE_NAME,
@@ -100,6 +101,7 @@ from services.onboarding.analysis_explore import (
     answer_of,
     first_message,
     unread_cited,
+    unusable,
 )
 from services.onboarding.outline import Declared as OutlineDeclared
 from services.onboarding.outline import (
@@ -147,10 +149,8 @@ from services.trace.internal_trace_service import (
     TraceSpanBuilder,
 )
 from services.trace_tools.catalog_tools import trace_and_catalog_tool_set
-from utils.constants import ARTHUR_SYSTEM_TASK_ID, SYSTEM_ORG_ID
+from utils.constants import ARTHUR_SYSTEM_TASK_ID, PRODUCTION_TAG, SYSTEM_ORG_ID
 
-# The saved prompt whose model and settings the tool loop runs on.
-RECOMMENDATION_PROMPT = "onboarding_recommendation"
 # The name of the analysis's root span and agent in the system task.
 ANALYSIS_NAME = "onboarding_analysis"
 
@@ -218,7 +218,7 @@ class PromptCompletion(BaseModel):
 
 
 class DefaultModel(BaseModel):
-    """The default model provider, which the saved recommendation prompt runs on."""
+    """The default model provider, which the saved agent prompt runs on."""
 
     provider: str
     model_name: str
@@ -242,7 +242,7 @@ class CallFailed(Exception):
 class AnalysisEngine(Protocol):
     """What the analysis reads and runs: the agent task's traces through the addresses
     `read` takes and as a trace source for the tools, the default model, the task's
-    rules, and the tool loop's model calls."""
+    rules, the saved agent prompt, and the tool loop's model calls."""
 
     # The span the next prompt run is recorded under.
     parent: Optional[TraceSpanBuilder]
@@ -254,6 +254,8 @@ class AnalysisEngine(Protocol):
     def task_rules(self, task_id: str) -> list[dict[str, Any]]: ...
 
     def trace_source(self) -> TraceSource: ...
+
+    def agent_prompt(self) -> AgenticPrompt: ...
 
     def run_tools(
         self,
@@ -617,6 +619,10 @@ class OnboardingAnalysis:
         AGENT span: an LLM span per model call and a TOOL span per tool call. Last,
         the limit that ended the run, when one did: the answer is then partial.
 
+        The messages and the tools' definitions are the saved agent prompt's; when
+        that version does not fit the code (`unusable`), the ones shipped with the code
+        instead, which the run records.
+
         The first message holds nothing read from a trace. The checks already in
         place are the task's rules and the guardrail and guard steps the light read
         names. What the report says of the agent's model calls and declared tools is
@@ -624,6 +630,30 @@ class OnboardingAnalysis:
         client = self.engine
         tools = trace_and_catalog_tool_set(client.trace_source())
         definitions = tools.definitions()
+        try:
+            saved = client.agent_prompt()
+        except Exception as e:
+            detail = f": {e}" if isinstance(e, ValueError) else ""
+            raise CallFailed(
+                f"{AGENT_PROMPT_NAME} could not be loaded ({type(e).__name__}{detail})",
+            ) from None
+        step = self._explored
+        step["prompt_version"] = saved.version
+        problem = step["prompt_fallback"] = unusable(saved, definitions)
+        if problem is None:
+            messages = copy.deepcopy(saved.messages)
+            sent = saved.tools or []
+        else:
+            engine_logger.warning(
+                f"The saved prompt {AGENT_PROMPT_NAME} version {saved.version} is not "
+                f"run: {problem}. The analysis sends the text and tools it shipped "
+                "with, on that version's model and settings.",
+            )
+            messages = [
+                OpenAIMessage(role=MessageRole.SYSTEM, content=EXPLORE_SYSTEM_PROMPT),
+                OpenAIMessage(role=MessageRole.USER, content=EXPLORE_USER_MESSAGE),
+            ]
+            sent = definitions
         rules = client.task_rules(self.task_id)
         in_place = already_in_place_text(read.tallies, rules)
         variables = first_message(
@@ -640,11 +670,6 @@ class OnboardingAnalysis:
             catalog=catalog_text(),
             policies=_policies_text(policies) or "(none)",
         )
-        messages = [
-            OpenAIMessage(role=MessageRole.SYSTEM, content=EXPLORE_SYSTEM_PROMPT),
-            OpenAIMessage(role=MessageRole.USER, content=EXPLORE_USER_MESSAGE),
-        ]
-        step = self._explored
 
         def accept(content: str) -> Optional[tuple[dict[str, Any], Any]]:
             said = answer_of(content)
@@ -694,17 +719,17 @@ class OnboardingAnalysis:
         self.engine.parent = self._root
         loop = InternalAgentLoop(
             tools=tools,
-            ask=lambda sent, filled: calls.run(EXPLORE_NAME, filled, sent, definitions),
+            ask=lambda asked, filled: calls.run(EXPLORE_NAME, filled, asked, sent),
             accept=accept,
             limits=EXPLORE_LIMITS,
             tracer=self.tracer,
             parent=self._root,
             on_round=looking,
-            answer_now=lambda sent, filled: calls.run(
+            answer_now=lambda asked, filled: calls.run(
                 EXPLORE_NAME,
                 filled,
+                asked,
                 sent,
-                definitions,
                 answer_only=True,
             ),
             # The trace source opens a database session per read (`trace_source`).
@@ -864,8 +889,8 @@ def recorded_input_messages(
 
 class InProcessEngine:
     """The analysis's engine, in the engine itself: the task's traces
-    (`TaskTraceReader`), the default model, the task's rules, and the tool loop's
-    model calls on the saved recommendation prompt's model, each recorded as an LLM
+    (`TaskTraceReader`), the default model, the task's rules, the saved agent prompt,
+    and the tool loop's model calls on that prompt's model, each recorded as an LLM
     span under `parent`."""
 
     def __init__(
@@ -884,6 +909,8 @@ class InProcessEngine:
         # The version or tag to run, by prompt name; `production` for any not named.
         self.versions = dict(versions or {})
         self.parent: Optional[TraceSpanBuilder] = None
+        # The saved agent prompt as it runs, and its provider's client: read once.
+        self._agent: Optional[tuple[AgenticPrompt, LLMClient]] = None
 
     def get(self, path: str, params: Mapping[str, Any]) -> Any:
         return self.reader.get(path, params)
@@ -910,6 +937,22 @@ class InProcessEngine:
         database session, so the tools may run beside one another."""
         return EngineSource(self.task.id, self.task.org_id)
 
+    def agent_prompt(self) -> AgenticPrompt:
+        """The version of the saved agent prompt this run is given (`production`
+        unless the request names another), on the model it runs on. Read once: every
+        model call of the run uses the same version."""
+        return self._runnable_agent()[0]
+
+    def _runnable_agent(self) -> tuple[AgenticPrompt, LLMClient]:
+        if self._agent is None:
+            saved, llm_client, _ = self.prompts.runnable_prompt(
+                ARTHUR_SYSTEM_TASK_ID,
+                AGENT_PROMPT_NAME,
+                self.versions.get(AGENT_PROMPT_NAME, PRODUCTION_TAG),
+            )
+            self._agent = saved, llm_client
+        return self._agent
+
     def run_tools(
         self,
         messages: list[OpenAIMessage],
@@ -918,16 +961,13 @@ class InProcessEngine:
         answer_only: bool = False,
     ) -> PromptCompletion:
         """Run one model call of the tool loop: `messages` (templates) with `tools`,
-        on the model of the saved recommendation prompt, recorded as an LLM span holding everything
-        sent. The request carries a cache breakpoint on its last message, which the
-        next call of the loop reads back. With `answer_only` the model may call none
-        of the tools: they stay on the request, so the cache of them still holds."""
+        on the model and settings of the saved agent prompt, recorded as an LLM span
+        holding everything sent. The request carries a cache breakpoint on its last
+        message, which the next call of the loop reads back. With `answer_only` the
+        model may call none of the tools: they stay on the request, so the cache of
+        them still holds."""
         try:
-            saved, llm_client, _ = self.prompts.runnable_prompt(
-                ARTHUR_SYSTEM_TASK_ID,
-                RECOMMENDATION_PROMPT,
-                self.versions.get(RECOMMENDATION_PROMPT, "production"),
-            )
+            saved, llm_client = self._runnable_agent()
             provider = saved.require_configured_provider()
         except Exception as e:
             raise _as_route_answers(e) from None

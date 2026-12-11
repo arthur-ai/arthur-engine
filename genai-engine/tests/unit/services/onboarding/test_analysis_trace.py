@@ -27,8 +27,13 @@ from repositories.agentic_prompts_repository import AgenticPromptRepository
 from repositories.system_task_repository import SystemTaskRepository
 from schemas.agentic_prompt_schemas import AgenticPrompt
 from schemas.onboarding_schemas import OnboardingAnalysisRequest, OnboardingOutcome
+from schemas.request_schemas import CreateAgenticPromptRequest
 from services.internal_agent.internal_tools import InternalToolSet
-from services.onboarding.analysis_explore import EXPLORE_ATTEMPTS, EXPLORE_NAME
+from services.onboarding.analysis_explore import (
+    AGENT_PROMPT_NAME,
+    EXPLORE_ATTEMPTS,
+    EXPLORE_NAME,
+)
 from services.onboarding.analysis_service import (
     ANALYSIS_NAME,
     OnboardingAnalysis,
@@ -46,7 +51,7 @@ from tests.unit.services.onboarding.analysis_fixtures import (
     _recommendation,
     _rows,
 )
-from utils.constants import ARTHUR_SYSTEM_TASK_ID
+from utils.constants import ARTHUR_SYSTEM_TASK_ID, PRODUCTION_TAG
 
 pytestmark = pytest.mark.unit_tests
 
@@ -259,6 +264,81 @@ def test_a_call_asked_to_answer_now_keeps_the_tools_and_may_call_none(
     ]
     assert asked.get("tool_choice") != "none"
     assert answer_only["tool_choice"] == "none"
+
+
+def _first_request(db_session: Session, broken: bool = False) -> dict[str, Any]:
+    """What the first model call of a run sends the provider; when `broken`, the run
+    is given the production version without its user message, so it sends the
+    prompt shipped with the code instead, on the same model."""
+    run = _Analysis(db_session, _rows())
+    try:
+        if broken:
+            engine = run.analysis.engine
+            given = engine.agent_prompt
+
+            def without_user_message() -> AgenticPrompt:
+                saved = given()
+                return saved.model_copy(update={"messages": saved.messages[:1]})
+
+            engine.agent_prompt = without_user_message  # type: ignore[method-assign]
+        run.run()
+    finally:
+        _delete_trace(db_session, run.session_id)
+    kwargs: dict[str, Any] = run.client.completion.call_args_list[0].kwargs  # type: ignore[attr-defined]
+    return kwargs
+
+
+def test_a_freshly_seeded_prompt_sends_what_the_code_built_byte_for_byte(
+    db_session: Session,
+) -> None:
+    seeded = _first_request(db_session)
+    built = _first_request(db_session, broken=True)
+
+    for key in ("messages", "tools", "model"):
+        assert json.dumps(seeded[key]) == json.dumps(built[key]), key
+    assert "response_format" not in seeded or seeded["response_format"] is None
+
+
+def test_an_edited_production_version_is_what_runs(db_session: Session) -> None:
+    prompts = AgenticPromptRepository(db_session)
+    seeded = prompts.get_llm_item(ARTHUR_SYSTEM_TASK_ID, AGENT_PROMPT_NAME, "1")
+    assert seeded.tools is not None
+    tools = [t.model_copy(deep=True) for t in seeded.tools]
+    [read] = [t for t in tools if t.function.name == "catalog_read"]
+    read.function.description = "Read one check, as the editor wrote it."
+    edited = prompts.save_llm_item(
+        task_id=ARTHUR_SYSTEM_TASK_ID,
+        item_name=AGENT_PROMPT_NAME,
+        item=CreateAgenticPromptRequest(
+            model_name="gpt-4o",
+            model_provider=ModelProvider.OPENAI,
+            messages=[
+                OpenAIMessage(
+                    role=MessageRole.SYSTEM,
+                    content="The editor's instructions.",
+                ),
+                seeded.messages[1],
+            ],
+            tools=tools,
+        ),
+    )
+    prompts.add_tag_to_llm_item_version(
+        task_id=ARTHUR_SYSTEM_TASK_ID,
+        item_name=AGENT_PROMPT_NAME,
+        item_version=str(edited.version),
+        tag=PRODUCTION_TAG,
+    )
+    try:
+        sent = _first_request(db_session)
+    finally:
+        prompts.delete_llm_item(ARTHUR_SYSTEM_TASK_ID, AGENT_PROMPT_NAME)
+        SystemTaskRepository(db_session).initialize_system_tasks()
+
+    assert "The editor's instructions." in json.dumps(sent["messages"][0])
+    [described] = [t for t in sent["tools"] if t["function"]["name"] == "catalog_read"]
+    assert described["function"]["description"] == (
+        "Read one check, as the editor wrote it."
+    )
 
 
 def test_a_failed_model_call_is_recorded_with_its_error_type_only(

@@ -22,11 +22,14 @@ from arthur_common.models.response_schemas import (
 )
 from opentelemetry.proto.trace.v1.trace_pb2 import Status
 
+from repositories.system_task_repository import onboarding_analysis_prompts
+from schemas.agentic_prompt_schemas import AgenticPrompt
 from schemas.onboarding_schemas import (
     OnboardingAnalysisRequest,
     OnboardingAnalysisResult,
     OnboardingReport,
 )
+from services.onboarding.analysis_explore import AGENT_PROMPT_NAME
 from services.onboarding.analysis_service import (
     DefaultModel,
     OnboardingAnalysis,
@@ -38,7 +41,7 @@ from services.trace.internal_trace_service import (
     TraceSpanBuilder,
 )
 from tests.unit.services.trace_tools.fake_source import FakeTraceSource
-from utils.constants import ARTHUR_SYSTEM_TASK_ID
+from utils.constants import ARTHUR_SYSTEM_TASK_ID, PRODUCTION_TAG
 
 NOW = datetime(2026, 11, 17, 12, 0, 0, tzinfo=timezone.utc)
 TASK_ID = str(uuid.uuid4())
@@ -275,6 +278,20 @@ def _recommendation(strength: str = "recommended") -> str:
     )
 
 
+def shipped_agent_prompt(**changes: Any) -> AgenticPrompt:
+    """The agent prompt as Arthur seeds it, as a saved version reads, with `changes`."""
+    seeded = onboarding_analysis_prompts()[AGENT_PROMPT_NAME]
+    return AgenticPrompt(
+        name=AGENT_PROMPT_NAME,
+        model_name=seeded.model_name,
+        model_provider=seeded.model_provider,
+        messages=seeded.messages,
+        tools=seeded.tools,
+        tags=[PRODUCTION_TAG],
+        created_at=NOW,
+    ).model_copy(update=changes)
+
+
 def _ms(span: Mapping[str, Any]) -> float:
     return (
         datetime.fromisoformat(span["end_time"])
@@ -349,6 +366,8 @@ class FakeEngine:
         self.answer_only: list[bool] = []
         self.asked: list[str] = []
         self.params: list[dict[str, Any]] = []
+        # The saved agent prompt the run is given.
+        self.saved_prompt = shipped_agent_prompt()
 
     def default_model(self) -> DefaultModel | None:
         return self.model
@@ -412,6 +431,9 @@ class FakeEngine:
 
     def trace_source(self) -> FakeTraceSource:
         return FakeTraceSource([_as_trace(r) for r in self.rows])
+
+    def agent_prompt(self) -> AgenticPrompt:
+        return self.saved_prompt
 
     def run_tools(
         self,

@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from typing import Literal, Union, cast
 
 from arthur_common.models.llm_model_providers import (
-    LLMResponseFormat,
+    LLMTool,
     MessageRole,
     ModelProvider,
     OpenAIMessage,
@@ -15,22 +15,19 @@ from sqlalchemy.orm import Session
 from db_models.task_models import DatabaseTask
 from repositories.agentic_prompts_repository import AgenticPromptRepository
 from schemas.agentic_prompt_schemas import AgenticPrompt
-from schemas.request_schemas import (
-    CreateAgenticPromptRequest,
-    LLMPromptRequestConfigSettings,
-)
+from schemas.request_schemas import CreateAgenticPromptRequest
 from services.chatbot.chatbot_prompts import (
     CALL_ARTHUR_API_TOOL,
     SEARCH_ARTHUR_API_TOOL,
     SUMMARIZE_HISTORY_PROMPT,
     SYSTEM_PROMPT,
 )
-from services.onboarding.analysis_prompts import (
-    ONBOARDING_RECOMMENDATION_PROMPT_NAME,
-    ONBOARDING_RECOMMENDATION_SYSTEM_PROMPT,
-    ONBOARDING_RECOMMENDATION_USER_MESSAGE,
-    onboarding_recommendation_response_format,
+from services.onboarding.analysis_explore import (
+    AGENT_PROMPT_NAME,
+    EXPLORE_SYSTEM_PROMPT,
+    EXPLORE_USER_MESSAGE,
 )
+from services.trace_tools.catalog_tools import trace_and_catalog_definitions
 from utils.constants import (
     ARTHUR_SYSTEM_TASK_ID,
     ARTHUR_SYSTEM_TASK_NAME,
@@ -48,6 +45,13 @@ logger = logging.getLogger(__name__)
 # system task initialization across concurrent workers/replicas.
 _SYSTEM_TASK_INIT_LOCK_ID = 8675309
 
+# Onboarding prompts the analysis no longer runs, deleted from the system task at start.
+RETIRED_ONBOARDING_PROMPTS = (
+    "onboarding_recommendation",
+    "onboarding_understand",
+    "onboarding_understand_more",
+)
+
 
 class SeededPromptRequest(CreateAgenticPromptRequest):
     """A prompt Arthur seeds, which may leave the model to the instance's default."""
@@ -60,9 +64,9 @@ class SeededPromptRequest(CreateAgenticPromptRequest):
 def _default_model_prompt(
     system: str,
     user: str,
-    response_format: LLMResponseFormat,
+    tools: list[LLMTool],
 ) -> SeededPromptRequest:
-    """A prompt Arthur ships that runs on the default model and answers in JSON.
+    """A prompt Arthur ships that runs on the default model, with no answer format.
 
     It sets no answer limit: the model that will run it is not known here, and a fixed
     number is too low for a model that reasons before it answers and too high for a
@@ -74,21 +78,19 @@ def _default_model_prompt(
             OpenAIMessage(role=MessageRole.SYSTEM, content=system),
             OpenAIMessage(role=MessageRole.USER, content=user),
         ],
-        tools=[],
-        config=LLMPromptRequestConfigSettings.model_validate(
-            {"response_format": response_format},
-        ),
+        tools=tools,
+        config=None,
     )
 
 
 def onboarding_analysis_prompts() -> dict[str, SeededPromptRequest]:
     """The onboarding analysis prompt as Arthur ships it, by name, on the default model:
-    the analysis's agent runs on its model and settings."""
+    the agent's instructions, its first message and its tools, as the run sends them."""
     return {
-        ONBOARDING_RECOMMENDATION_PROMPT_NAME: _default_model_prompt(
-            ONBOARDING_RECOMMENDATION_SYSTEM_PROMPT,
-            ONBOARDING_RECOMMENDATION_USER_MESSAGE,
-            onboarding_recommendation_response_format(),
+        AGENT_PROMPT_NAME: _default_model_prompt(
+            EXPLORE_SYSTEM_PROMPT,
+            EXPLORE_USER_MESSAGE,
+            trace_and_catalog_definitions(),
         ),
     }
 
@@ -252,6 +254,12 @@ class SystemTaskRepository:
         logger.info(f"Prompt {name} version {saved.version} created.")
 
     def _seed_onboarding_prompts(self) -> None:
+        for name in RETIRED_ONBOARDING_PROMPTS:
+            try:
+                self.agentic_prompt_repo.delete_llm_item(ARTHUR_SYSTEM_TASK_ID, name)
+            except ValueError:
+                continue
+            logger.info(f"Retired prompt {name} deleted.")
         for name, prompt in onboarding_analysis_prompts().items():
             self._seed_prompt(name, prompt)
 

@@ -7,8 +7,11 @@ from uuid import uuid4
 import pytest
 from arthur_common.models.common_schemas import PaginationParameters
 from arthur_common.models.llm_model_providers import (
+    JsonPropertySchema,
+    JsonSchema,
     LLMResponseFormat,
     LLMResponseFormatEnum,
+    LLMResponseSchema,
     MessageRole,
     ModelProvider,
     OpenAIMessage,
@@ -19,10 +22,7 @@ from litellm.types.utils import ModelResponse
 
 from clients.llm.llm_client import LLMClient
 from repositories.agentic_prompts_repository import AgenticPromptRepository
-from repositories.system_task_repository import (
-    SeededPromptRequest,
-    onboarding_analysis_prompts,
-)
+from repositories.system_task_repository import SeededPromptRequest
 from schemas.custom_exceptions import DefaultModelProviderNotSetException
 from schemas.request_schemas import (
     CreateAgenticPromptRequest,
@@ -33,7 +33,6 @@ from schemas.response_schemas import (
     AgenticPromptRunResponse,
     ModelProviderEvalDefaults,
 )
-from services.onboarding.analysis_prompts import ONBOARDING_RECOMMENDATION_PROMPT_NAME
 from tests.clients.base_test_client import override_get_db_session
 from utils.constants import DEFAULT_ORG_ID, EMPTY_MODEL_NAME, EMPTY_MODEL_PROVIDER
 
@@ -50,20 +49,35 @@ EVAL_DEFAULTS = (
 )
 
 
-# What the seeded prompt below takes.
-VARIABLES = [
-    {"name": "understanding", "value": "It answers order questions."},
-    {"name": "counts", "value": "20 traces"},
-    {"name": "can_block", "value": "no"},
-    {"name": "already_in_place", "value": "(none)"},
-    {"name": "catalog", "value": "pii"},
-    {"name": "policies", "value": "(none)"},
-]
+# What the prompt below takes.
+VARIABLES = [{"name": "understanding", "value": "It answers order questions."}]
 
 
 def _seeded() -> SeededPromptRequest:
-    """A prompt as Arthur seeds it into the system task: a JSON schema, no model."""
-    return onboarding_analysis_prompts()[ONBOARDING_RECOMMENDATION_PROMPT_NAME]
+    """A prompt saved as Arthur seeds one into the system task, with no model, that
+    answers in a strict JSON schema."""
+    return SeededPromptRequest(
+        model_name=EMPTY_MODEL_NAME,
+        model_provider=EMPTY_MODEL_PROVIDER,
+        messages=[
+            OpenAIMessage(role=MessageRole.SYSTEM, content="Say which checks."),
+            OpenAIMessage(role=MessageRole.USER, content="{{ understanding }}"),
+        ],
+        config=LLMPromptRequestConfigSettings(
+            response_format=LLMResponseFormat(
+                type=LLMResponseFormatEnum.JSON_SCHEMA,
+                json_schema=LLMResponseSchema(
+                    name="checks",
+                    strict=True,
+                    schema=JsonSchema(
+                        properties={"checks": JsonPropertySchema(type="string")},
+                        required=["checks"],
+                        additionalProperties=False,
+                    ),
+                ),
+            ),
+        ),
+    )
 
 
 @pytest.fixture
@@ -185,7 +199,7 @@ async def test_a_default_without_structured_output_is_refused(
     repo: AgenticPromptRepository,
     prompt_name: str,
 ) -> None:
-    # As the onboarding analysis prompts are seeded: a JSON schema, no model.
+    # A JSON schema, no model.
     repo.save_llm_item(TASK_ID, prompt_name, _seeded())
 
     with (

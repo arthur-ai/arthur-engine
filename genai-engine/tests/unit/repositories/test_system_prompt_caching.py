@@ -7,11 +7,7 @@ from uuid import uuid4
 
 import pytest
 from arthur_common.models.common_schemas import VariableTemplateValue
-from arthur_common.models.llm_model_providers import (
-    LLMResponseFormat,
-    LLMResponseFormatEnum,
-    ModelProvider,
-)
+from arthur_common.models.llm_model_providers import ModelProvider
 from litellm.types.utils import ModelResponse
 
 from clients.llm.llm_client import LLMClient
@@ -64,7 +60,7 @@ async def _run_batch_prompt(
     prompt = _default_model_prompt(
         "You review a sample of traces from one AI agent.",
         "{{ traces }}\n\nQuestion: does a tool fetch from the internet?",
-        LLMResponseFormat(type=LLMResponseFormatEnum.JSON_OBJECT),
+        [],
     ).model_copy(
         update={
             "model_provider": ModelProvider.ANTHROPIC,
