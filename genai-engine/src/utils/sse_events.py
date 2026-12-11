@@ -5,13 +5,12 @@ Event types are defined in ``schemas.enums.SSEEventType``.
 """
 
 import json
-from enum import Enum
 from typing import Any
 
 from schemas.enums import SSEEventType
 
 
-def format_sse(event: Enum, data: str) -> str:
+def format_sse(event: SSEEventType, data: str) -> str:
     """Build a properly formatted SSE string: ``event: <type>\\ndata: <payload>\\n\\n``."""
     return (
         f"event: {event.value}\ndata: {data.replace(chr(10), chr(10) + 'data: ')}\n\n"

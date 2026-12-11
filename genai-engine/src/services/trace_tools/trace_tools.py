@@ -469,14 +469,6 @@ class TraceToolSet(InternalToolSet):
         ]
 
 
-def trace_tool_set(
-    source: TraceSource,
-    result_chars: int = RESULT_CHARS,
-) -> TraceToolSet:
-    """The trace tools on `source`, as one InternalToolSet for any caller."""
-    return TraceToolSet(source, result_chars)
-
-
 def _size(asked: int, most: int) -> tuple[int, bool]:
     """A page size within 1..most, and whether it was lowered."""
     return max(1, min(asked, most)), asked > most

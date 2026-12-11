@@ -183,6 +183,3 @@ def catalog_text() -> str:
         lines.append(heading)
         lines += [f"- {c.key}: {c.summary}" for c in MODEL_DECIDED if c.kind == kind]
     return "\n".join(lines)
-
-
-CATALOG_TEXT = catalog_text()

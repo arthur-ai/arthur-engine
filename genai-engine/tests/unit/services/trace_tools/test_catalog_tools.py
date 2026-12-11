@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from catalog.checks import CATALOG_KEYS, CATALOG_TEXT, MODEL_DECIDED, catalog_text
+from catalog.checks import CATALOG_KEYS, MODEL_DECIDED, catalog_text
 from services.onboarding import result
 from services.trace_tools.catalog_tools import trace_and_catalog_tool_set
 from services.trace_tools.trace_tools import TraceToolSet
@@ -35,7 +35,7 @@ def test_catalog_list_is_the_catalog_text(tools: TraceToolSet) -> None:
     listed = tools.call("catalog_list", "{}")
 
     assert not listed.is_error
-    assert listed.content == catalog_text() == CATALOG_TEXT
+    assert listed.content == catalog_text()
     # One line per check a model decides, under two headings.
     assert len(listed.content.splitlines()) == len(MODEL_DECIDED) + 2
     assert "guardrail.sensitive_data" not in listed.content
