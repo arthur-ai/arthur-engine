@@ -1,31 +1,51 @@
 import logging
 from datetime import datetime, timezone
-from typing import cast
+from typing import Literal, Union, cast
 
 from arthur_common.models.llm_model_providers import (
+    LLMResponseFormat,
     MessageRole,
     ModelProvider,
     OpenAIMessage,
 )
+from pydantic import Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from db_models.task_models import DatabaseTask
 from repositories.agentic_prompts_repository import AgenticPromptRepository
 from schemas.agentic_prompt_schemas import AgenticPrompt
-from schemas.request_schemas import CreateAgenticPromptRequest
+from schemas.request_schemas import (
+    CreateAgenticPromptRequest,
+    LLMPromptRequestConfigSettings,
+)
 from services.chatbot.chatbot_prompts import (
     CALL_ARTHUR_API_TOOL,
     SEARCH_ARTHUR_API_TOOL,
     SUMMARIZE_HISTORY_PROMPT,
     SYSTEM_PROMPT,
 )
+from services.onboarding.analysis_prompts import (
+    ONBOARDING_RECOMMENDATION_PROMPT_NAME,
+    ONBOARDING_RECOMMENDATION_SYSTEM_PROMPT,
+    ONBOARDING_RECOMMENDATION_USER_MESSAGE,
+    ONBOARDING_UNDERSTAND_MORE_PROMPT_NAME,
+    ONBOARDING_UNDERSTAND_MORE_SYSTEM_PROMPT,
+    ONBOARDING_UNDERSTAND_MORE_USER_MESSAGE,
+    ONBOARDING_UNDERSTAND_PROMPT_NAME,
+    ONBOARDING_UNDERSTAND_SYSTEM_PROMPT,
+    ONBOARDING_UNDERSTAND_USER_MESSAGE,
+    onboarding_recommendation_response_format,
+    onboarding_understanding_response_format,
+)
 from utils.constants import (
     ARTHUR_SYSTEM_TASK_ID,
     ARTHUR_SYSTEM_TASK_NAME,
     CHATBOT_PROMPT_NAME,
     CHATBOT_SUMMARIZER_PROMPT_NAME,
+    EMPTY_MODEL_NAME,
     EMPTY_MODEL_PROVIDER,
+    PRODUCTION_TAG,
     SYSTEM_ORG_ID,
 )
 
@@ -34,6 +54,59 @@ logger = logging.getLogger(__name__)
 # Arbitrary fixed ID used as a PostgreSQL advisory lock key to serialize
 # system task initialization across concurrent workers/replicas.
 _SYSTEM_TASK_INIT_LOCK_ID = 8675309
+
+
+class SeededPromptRequest(CreateAgenticPromptRequest):
+    """A prompt Arthur seeds, which may leave the model to the instance's default."""
+
+    model_provider: Union[ModelProvider, Literal["empty"]] = Field(  # type: ignore[assignment]
+        description="Provider of the LLM model, or 'empty' for the default model provider",
+    )
+
+
+def _default_model_prompt(
+    system: str,
+    user: str,
+    response_format: LLMResponseFormat,
+) -> SeededPromptRequest:
+    """A prompt Arthur ships that runs on the default model and answers in JSON.
+
+    It sets no answer limit: the model that will run it is not known here, and a fixed
+    number is too low for a model that reasons before it answers and too high for a
+    small one. With none set, the model's own maximum applies, as for the chatbot."""
+    return SeededPromptRequest(
+        model_name=EMPTY_MODEL_NAME,
+        model_provider=cast(Literal["empty"], EMPTY_MODEL_PROVIDER),
+        messages=[
+            OpenAIMessage(role=MessageRole.SYSTEM, content=system),
+            OpenAIMessage(role=MessageRole.USER, content=user),
+        ],
+        tools=[],
+        config=LLMPromptRequestConfigSettings.model_validate(
+            {"response_format": response_format},
+        ),
+    )
+
+
+def onboarding_analysis_prompts() -> dict[str, SeededPromptRequest]:
+    """The onboarding analysis prompts as Arthur ships them, by name, on the default model."""
+    return {
+        ONBOARDING_UNDERSTAND_PROMPT_NAME: _default_model_prompt(
+            ONBOARDING_UNDERSTAND_SYSTEM_PROMPT,
+            ONBOARDING_UNDERSTAND_USER_MESSAGE,
+            onboarding_understanding_response_format(),
+        ),
+        ONBOARDING_UNDERSTAND_MORE_PROMPT_NAME: _default_model_prompt(
+            ONBOARDING_UNDERSTAND_MORE_SYSTEM_PROMPT,
+            ONBOARDING_UNDERSTAND_MORE_USER_MESSAGE,
+            onboarding_understanding_response_format(),
+        ),
+        ONBOARDING_RECOMMENDATION_PROMPT_NAME: _default_model_prompt(
+            ONBOARDING_RECOMMENDATION_SYSTEM_PROMPT,
+            ONBOARDING_RECOMMENDATION_USER_MESSAGE,
+            onboarding_recommendation_response_format(),
+        ),
+    }
 
 
 class SystemTaskRepository:
@@ -158,7 +231,49 @@ class SystemTaskRepository:
         )
         logger.info("Chatbot summarizer prompt created.")
 
-    def _create_chatbot_task(self) -> None:
+    def _seed_prompt(self, name: str, prompt: CreateAgenticPromptRequest) -> None:
+        """Save Arthur's version of a prompt and tag it `production`, unless a version is
+        already `production`. That version is left as it is, whatever its number, so a
+        user's choice is never replaced; unlike the chatbot's prompts, these are never
+        deleted and recreated.
+        """
+        try:
+            production = cast(
+                AgenticPrompt,
+                self.agentic_prompt_repo.get_llm_item_by_tag(
+                    task_id=ARTHUR_SYSTEM_TASK_ID,
+                    item_name=name,
+                    tag=PRODUCTION_TAG,
+                ),
+            )
+        except ValueError:
+            pass
+        else:
+            logger.info(
+                f"Prompt {name} version {production.version} is production; leaving it.",
+            )
+            return
+
+        saved = self.agentic_prompt_repo.save_llm_item(
+            task_id=ARTHUR_SYSTEM_TASK_ID,
+            item_name=name,
+            item=prompt,
+        )
+        self.agentic_prompt_repo.add_tag_to_llm_item_version(
+            task_id=ARTHUR_SYSTEM_TASK_ID,
+            item_name=name,
+            item_version=str(saved.version),
+            tag=PRODUCTION_TAG,
+        )
+        logger.info(f"Prompt {name} version {saved.version} created.")
+
+    def _seed_onboarding_prompts(self) -> None:
+        for name, prompt in onboarding_analysis_prompts().items():
+            self._seed_prompt(name, prompt)
+
+    def _ensure_system_task(self) -> None:
+        """Create the Arthur system task, which holds Arthur's own prompts, unless it
+        exists."""
         existing = self.db_session.get(DatabaseTask, ARTHUR_SYSTEM_TASK_ID)
         if existing is None:
             now = datetime.now(timezone.utc)
@@ -175,8 +290,9 @@ class SystemTaskRepository:
                 ),
             )
             self.db_session.commit()
-            logger.info("Chatbot system task created.")
+            logger.info("Arthur system task created.")
 
+    def _create_chatbot_prompts(self) -> None:
         self._create_chatbot_prompt()
         self._create_chatbot_summarizer_prompt()
 
@@ -206,7 +322,10 @@ class SystemTaskRepository:
                 return
 
         try:
-            self._create_chatbot_task()
+            # The system task first: both sets of prompts are saved in it.
+            self._ensure_system_task()
+            self._create_chatbot_prompts()
+            self._seed_onboarding_prompts()
         finally:
             if self._is_postgresql():
                 self.db_session.execute(

@@ -2,11 +2,19 @@ The intention of this changelog is to document API changes as they happen to eff
 
 ---
 
+# 12/04/2026
+- **CHANGE** for **URL**: /api/v1/traces/spans  added the optional property `spans/items/status_message` to the response with the `200` status
+- **CHANGE** for **URL**: /api/v1/traces/spans  added the optional property `spans/items/tool_name` to the response with the `200` status
+
+# 12/01/2026
+- **BREAKING CHANGE** for **URL**: /api/v1/tasks/{task_id}/prompts/{prompt_name}/versions  added `subschema #2` to the `versions/items/model_provider` response property `anyOf` list for the response status `200`
+- **CHANGE**  a breaking change was detected but the version is still `2.1.1154`
 # 12/06/2026
 - **BREAKING CHANGE** for **URL**: /api/chat/files  the 'file' request property type/format changed from 'string'/'' to 'string'/'binary'
 - **BREAKING CHANGE** for **URL**: /api/v2/demo/certificate  the 'file' request property type/format changed from 'string'/'' to 'string'/'binary'
 
 # 11/30/2026
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/prompts/{prompt_name}/versions/{prompt_version}/completions  added the new optional `header` request parameter `x-arthur-session-id`
 - **CHANGE** for **URL**: /api/v2/configuration  added the property `supported_currencies` to the response with the `200` status: the codes `default_currency` accepts on this engine, limited by `CURRENCY_SUPPORTED_CURRENCIES` when it is set
 - **BREAKING CHANGE** for **URL**: /api/v2/configuration  `default_currency` accepts only the codes in `supported_currencies`; any other code is rejected
 - **CHANGE** for **URL**: /api/v2/display-settings  added the optional property `rate_status` to the response with the `200` status: whether `usd_exchange_rate` is not needed (USD), set by the deployment, current, stale or unavailable

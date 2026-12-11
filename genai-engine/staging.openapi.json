@@ -7715,6 +7715,25 @@
                             "format": "uuid",
                             "title": "Task Id"
                         }
+                    },
+                    {
+                        "name": "X-Arthur-Session-Id",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string",
+                                    "maxLength": 128
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "description": "Groups non-streaming runs of Arthur system task prompts: each such run is recorded as an LLM span in the system task, and runs sent with the same value share one session and one trace. Ignored for other tasks and for streamed runs, which are not recorded.",
+                            "title": "X-Arthur-Session-Id"
+                        },
+                        "description": "Groups non-streaming runs of Arthur system task prompts: each such run is recorded as an LLM span in the system task, and runs sent with the same value share one session and one trace. Ignored for other tasks and for streamed runs, which are not recorded."
                     }
                 ],
                 "requestBody": {
@@ -19624,10 +19643,15 @@
                                 "$ref": "#/components/schemas/ModelProvider"
                             },
                             {
+                                "type": "string",
+                                "const": "empty"
+                            },
+                            {
                                 "type": "null"
                             }
                         ],
-                        "description": "Model provider chosen for this version of the llm eval. None for ML evals."
+                        "title": "Agentic Prompt Version Model Provider",
+                        "description": "Model provider chosen for this version of the prompt. 'empty' means no model was chosen and the default model is used."
                     },
                     "model_name": {
                         "anyOf": [
@@ -32691,6 +32715,30 @@
                         ],
                         "title": "Output Content",
                         "description": "Span output value from raw_data.attributes.output.value"
+                    },
+                    "tool_name": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Tool Name",
+                        "description": "The tool the span ran, from raw_data.attributes tool.name, else gen_ai.tool.name; null when neither names one"
+                    },
+                    "status_message": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Status Message",
+                        "description": "Why the span failed: raw_data.status.message, else the message of its first exception event; null when it recorded neither"
                     }
                 },
                 "type": "object",
