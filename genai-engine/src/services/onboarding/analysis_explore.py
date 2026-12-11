@@ -78,6 +78,8 @@ EXPLORE_HELPER_MAX_COST_USD = 0.25
 EXPLORE_HELPER_CLEAR_AT_CHARS = EXPLORE_LIMITS.clear_at_chars
 # The most helpers one run starts; a delegate call past it is not run.
 EXPLORE_HELPERS_PER_RUN = 6
+# From this many traces in the window, the agent is told to hand slices to helpers.
+EXPLORE_HELPERS_FROM_TRACES = 200
 # The most helpers one reply starts: as many as run at once.
 EXPLORE_HELPERS_PER_REPLY = EXPLORE_PARALLEL_TOOLS
 # The most characters of a helper's report the run reads.
@@ -218,7 +220,15 @@ def first_message(
             f"{EXPLORE_HELPERS_PER_RUN} in this run; each has at most "
             f"{EXPLORE_HELPER_ROUNDS} rounds of tool calls and "
             f"${EXPLORE_HELPER_MAX_COST_USD:.2f}, and what they spend counts toward "
-            "your own limit."
+            "your own limit.\n\nHELPERS\nThis run has helpers (the delegate tool). "
+            f"When agent_profile shows more than {EXPLORE_HELPERS_FROM_TRACES} traces "
+            "in the window, your second reply must start helpers and nothing else: "
+            "two to four delegate calls in that one reply, one for each slice, where "
+            "the slices do not overlap and each is a different search filter (the "
+            "failed runs, the normal runs of the busiest tool, the runs of the other "
+            "tools, the slowest or longest runs). A few traces read by you alone do "
+            "not represent that many. After the reports, read traces yourself only "
+            "where a report leaves a doubt. With fewer traces, do not use helpers."
         )
     return {
         "source": SOURCE_TEXT,
