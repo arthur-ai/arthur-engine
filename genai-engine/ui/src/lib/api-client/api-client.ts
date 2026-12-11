@@ -1106,6 +1106,11 @@ export interface ApplicationConfigurationResponse {
   document_storage_configuration?: DocumentStorageConfigurationResponse | null;
   /** Max Llm Rules Per Task Count */
   max_llm_rules_per_task_count: number;
+  /**
+   * Supported Currencies
+   * The codes default_currency accepts on this engine.
+   */
+  supported_currencies: SupportedCurrency[];
   /** Trace Retention Days */
   trace_retention_days: number;
 }
@@ -1114,8 +1119,7 @@ export interface ApplicationConfigurationResponse {
 export interface ApplicationConfigurationUpdateRequest {
   /** Chat Task Id */
   chat_task_id?: string | null;
-  /** Default Currency */
-  default_currency?: string | null;
+  default_currency?: SupportedCurrency | null;
   document_storage_configuration?: DocumentStorageConfigurationUpdateRequest | null;
   /** Max Llm Rules Per Task Count */
   max_llm_rules_per_task_count?: number | null;
@@ -2760,9 +2764,14 @@ export interface DisplaySettingsResponse {
   default_currency?: string;
   /**
    * Exchange Rate Updated At
-   * When usd_exchange_rate was fetched. None for USD, which needs no rate.
+   * When usd_exchange_rate was fetched. None for USD, which needs no rate, and for a rate the deployment sets.
    */
   exchange_rate_updated_at?: string | null;
+  /**
+   * Where usd_exchange_rate came from: not_needed for USD, configured when the deployment sets it, current or stale when fetched (stale while fetches fail or once it is a day old), unavailable when there is none.
+   * @default "not_needed"
+   */
+  rate_status?: RateStatus;
   /** Scope Url */
   scope_url?: string | null;
   /**
@@ -10357,6 +10366,12 @@ export interface RagVectorSimilarityTextSearchSettingRequest {
   settings: WeaviateVectorSimilarityTextSearchSettingsRequest;
 }
 
+/**
+ * RateStatus
+ * Where the exchange rate for a display currency came from, and whether it is current.
+ */
+export type RateStatus = "not_needed" | "configured" | "current" | "stale" | "unavailable";
+
 /** ReasoningEffortEnum */
 export type ReasoningEffortEnum = "none" | "minimal" | "low" | "medium" | "high" | "default";
 
@@ -11405,6 +11420,43 @@ export interface SummaryResults {
    */
   prompt_eval_summaries: PromptEvalResultSummaries[];
 }
+
+/**
+ * SupportedCurrency
+ * Currencies costs can be shown in. Costs are stored in USD; every other currency
+ * needs an exchange rate from USD, fetched or set by the deployment.
+ */
+export type SupportedCurrency =
+  | "USD"
+  | "AUD"
+  | "BRL"
+  | "CAD"
+  | "CHF"
+  | "CNY"
+  | "CZK"
+  | "DKK"
+  | "EUR"
+  | "GBP"
+  | "HKD"
+  | "HUF"
+  | "IDR"
+  | "ILS"
+  | "INR"
+  | "ISK"
+  | "JPY"
+  | "KRW"
+  | "MXN"
+  | "MYR"
+  | "NOK"
+  | "NZD"
+  | "PHP"
+  | "PLN"
+  | "RON"
+  | "SEK"
+  | "SGD"
+  | "THB"
+  | "TRY"
+  | "ZAR";
 
 /**
  * SyntheticDataColumnDescription

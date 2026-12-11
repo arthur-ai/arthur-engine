@@ -6,8 +6,9 @@ Create Date: 2023-07-25 17:48:00.910876
 
 """
 
-import pgvector
+import pgvector.sqlalchemy
 import sqlalchemy as sa
+
 from alembic import op
 
 # revision identifiers, used by Alembic.
@@ -83,7 +84,7 @@ def downgrade() -> None:
 
     if result:
         op.drop_index(
-            "my_index",
+            "vector_index",
             table_name="embeddings",
             postgresql_using="ivfflat",
             postgresql_with={"lists": 100},

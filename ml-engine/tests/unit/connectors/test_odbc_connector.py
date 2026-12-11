@@ -14,11 +14,13 @@ from arthur_client.api_bindings import (
     DataResultFilter,
     Dataset,
     DatasetColumn,
+    DatasetKind,
     DatasetLocator,
     DatasetLocatorField,
     DatasetScalarType,
     DatasetSchema,
     Definition,
+    MLTaskType,
     ScopeSchemaTag,
 )
 from arthur_common.models.connectors import (
@@ -26,8 +28,11 @@ from arthur_common.models.connectors import (
     ConnectorPaginationOptions,
 )
 from arthur_common.models.enums import ModelProblemType
-from sqlalchemy import Column, Integer, MetaData, String
+from sqlalchemy import Column, DateTime, Integer, MetaData, String
 from sqlalchemy import Table as SQLATable
+from sqlalchemy import Text, Uuid, create_engine, select
+from sqlalchemy.dialects import mssql, oracle, postgresql
+from sqlalchemy.dialects.mssql import NTEXT, NVARCHAR
 
 logger = logging.getLogger("odbc_test_logger")
 
@@ -100,6 +105,8 @@ BASE_DATASET = {
         ],
     ),
     "model_problem_type": ModelProblemType.BINARY_CLASSIFICATION.value,
+    "kind": DatasetKind.TABULAR.value,
+    "ml_task_type": MLTaskType.BINARY_CLASSIFICATION.value,
     "dataset_schema": DatasetSchema(
         alias_mask={},
         columns=[
@@ -810,3 +817,149 @@ class TestODBCConnectorDataReading:
 
         with pytest.raises(Exception, match="Engine creation failed"):
             ODBCConnector(spec, logger)
+
+
+class TestODBCConnectorContainsFilter:
+    """Runs the filter SQL on in-memory SQLite to check the rows it selects."""
+
+    @pytest.fixture
+    def prompts_table(self):
+        sqlite_engine = create_engine("sqlite://")
+        metadata = MetaData()
+        table = SQLATable(
+            "inferences",
+            metadata,
+            Column("id", Integer),
+            Column("prompt", String),
+        )
+        metadata.create_all(sqlite_engine)
+        with sqlite_engine.begin() as conn:
+            conn.execute(
+                table.insert(),
+                [
+                    {"id": 1, "prompt": "Foo bar"},
+                    {"id": 2, "prompt": "xfoo"},
+                    {"id": 3, "prompt": "bar"},
+                    {"id": 4, "prompt": "100% sure"},
+                    {"id": 5, "prompt": None},
+                ],
+            )
+        return table, sqlite_engine
+
+    @pytest.mark.parametrize(
+        "op,value,expected_ids",
+        [
+            ("contains", "FOO", [1, 2]),
+            ("not_contains", "foo", [3, 4]),
+            ("contains", "%", [4]),
+            ("equals", "foo", []),
+        ],
+    )
+    @patch("ml_engine.connectors.odbc_connector.create_engine")
+    def test_contains_matches_case_insensitive_substrings(
+        self,
+        mock_create_engine,
+        prompts_table,
+        op,
+        value,
+        expected_ids,
+    ):
+        from ml_engine.connectors.odbc_connector import ODBCConnector
+
+        table, sqlite_engine = prompts_table
+        connector = ODBCConnector(
+            ConnectorSpec.model_validate(MOCK_ODBC_CONNECTOR_SPEC),
+            logger,
+        )
+        stmt = connector._apply_filters(
+            table,
+            select(table.c.id),
+            [DataResultFilter(field_name="prompt", op=op, value=value)],
+        )
+
+        with sqlite_engine.connect() as conn:
+            assert sorted(conn.execute(stmt).scalars()) == expected_ids
+
+    @pytest.mark.parametrize(
+        "column_type,dialect,expected_sql",
+        [
+            (String, postgresql.dialect(), "p ILIKE '%%' || 'ab' || '%%'"),
+            (Uuid, postgresql.dialect(), "CAST(p AS VARCHAR) ILIKE"),
+            (Uuid, oracle.dialect(), "lower(CAST(p AS VARCHAR2(4000 CHAR))) LIKE"),
+            (NVARCHAR, mssql.dialect(), "lower(p) LIKE '%' + lower(N'ab') + '%'"),
+            (
+                postgresql.ENUM("ab", name="mood"),
+                postgresql.dialect(),
+                "CAST(p AS VARCHAR) ILIKE",
+            ),
+            (NTEXT, mssql.dialect(), "lower(CAST(p AS NVARCHAR(max))) LIKE"),
+            (Text, mssql.dialect(), "lower(CAST(p AS NVARCHAR(max))) LIKE"),
+            (Text, postgresql.dialect(), "p ILIKE '%%' || 'ab' || '%%'"),
+        ],
+    )
+    def test_contains_sql_ignores_case_and_casts_only_when_needed(
+        self,
+        column_type,
+        dialect,
+        expected_sql,
+    ):
+        from ml_engine.connectors.odbc_connector import ODBCConnector
+
+        condition = ODBCConnector._contains_condition(
+            Column("p", column_type),
+            "ab",
+            dialect.name,
+        )
+
+        assert expected_sql in str(
+            condition.compile(dialect=dialect, compile_kwargs={"literal_binds": True}),
+        )
+
+    @pytest.mark.parametrize(
+        "value,expected_pattern",
+        [
+            ("[ab]", "'/[ab]'"),
+            ("50%_/x", "'50/%/_//x'"),
+        ],
+    )
+    def test_contains_escapes_sql_server_wildcards(self, value, expected_pattern):
+        from ml_engine.connectors.odbc_connector import ODBCConnector
+
+        condition = ODBCConnector._contains_condition(
+            Column("p", NVARCHAR),
+            value,
+            "mssql",
+        )
+
+        compiled = str(
+            condition.compile(
+                dialect=mssql.dialect(),
+                compile_kwargs={"literal_binds": True},
+            ),
+        )
+        assert f"lower(N{expected_pattern})" in compiled
+        assert compiled.endswith("ESCAPE '/'")
+
+    @patch("ml_engine.connectors.odbc_connector.create_engine")
+    def test_contains_matches_the_typed_text_on_timestamp_columns(
+        self,
+        mock_create_engine,
+    ):
+        from ml_engine.connectors.odbc_connector import ODBCConnector
+
+        connector = ODBCConnector(
+            ConnectorSpec.model_validate(MOCK_ODBC_CONNECTOR_SPEC),
+            logger,
+        )
+        condition = connector._get_filter_condition(
+            Column("ts", DateTime),
+            "contains",
+            "2025-01",
+        )
+
+        assert "'%%' || '2025-01' || '%%'" in str(
+            condition.compile(
+                dialect=postgresql.dialect(),
+                compile_kwargs={"literal_binds": True},
+            ),
+        )

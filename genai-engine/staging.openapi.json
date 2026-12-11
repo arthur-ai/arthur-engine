@@ -2,7 +2,7 @@
     "openapi": "3.1.0",
     "info": {
         "title": "Arthur GenAI Engine",
-        "version": "2.1.1137"
+        "version": "2.1.1187"
     },
     "paths": {
         "/api/v2/engine-config": {
@@ -20165,12 +20165,21 @@
                         "type": "array",
                         "title": "Allowed Trace Retention Days",
                         "default": []
+                    },
+                    "supported_currencies": {
+                        "items": {
+                            "$ref": "#/components/schemas/SupportedCurrency"
+                        },
+                        "type": "array",
+                        "title": "Supported Currencies",
+                        "description": "The codes default_currency accepts on this engine."
                     }
                 },
                 "type": "object",
                 "required": [
                     "max_llm_rules_per_task_count",
-                    "trace_retention_days"
+                    "trace_retention_days",
+                    "supported_currencies"
                 ],
                 "title": "ApplicationConfigurationResponse"
             },
@@ -20190,13 +20199,12 @@
                     "default_currency": {
                         "anyOf": [
                             {
-                                "type": "string"
+                                "$ref": "#/components/schemas/SupportedCurrency"
                             },
                             {
                                 "type": "null"
                             }
-                        ],
-                        "title": "Default Currency"
+                        ]
                     },
                     "document_storage_configuration": {
                         "anyOf": [
@@ -20355,6 +20363,7 @@
                 "properties": {
                     "file": {
                         "type": "string",
+                        "format": "binary",
                         "contentMediaType": "application/octet-stream",
                         "title": "File"
                     }
@@ -20369,6 +20378,7 @@
                 "properties": {
                     "file": {
                         "type": "string",
+                        "format": "binary",
                         "contentMediaType": "application/octet-stream",
                         "title": "File"
                     }
@@ -22795,7 +22805,12 @@
                             }
                         ],
                         "title": "Exchange Rate Updated At",
-                        "description": "When usd_exchange_rate was fetched. None for USD, which needs no rate."
+                        "description": "When usd_exchange_rate was fetched. None for USD, which needs no rate, and for a rate the deployment sets."
+                    },
+                    "rate_status": {
+                        "$ref": "#/components/schemas/RateStatus",
+                        "description": "Where usd_exchange_rate came from: not_needed for USD, configured when the deployment sets it, current or stale when fetched (stale while fetches fail or once it is a day old), unavailable when there is none.",
+                        "default": "not_needed"
                     },
                     "chatbot_enabled": {
                         "type": "boolean",
@@ -31285,6 +31300,18 @@
                 ],
                 "title": "RagVectorSimilarityTextSearchSettingRequest"
             },
+            "RateStatus": {
+                "type": "string",
+                "enum": [
+                    "not_needed",
+                    "configured",
+                    "current",
+                    "stale",
+                    "unavailable"
+                ],
+                "title": "RateStatus",
+                "description": "Where the exchange rate for a display currency came from, and whether it is current."
+            },
             "ReasoningEffortEnum": {
                 "type": "string",
                 "enum": [
@@ -33039,6 +33066,43 @@
                 ],
                 "title": "SummaryResults",
                 "description": "Summary results across all prompt versions and evaluations"
+            },
+            "SupportedCurrency": {
+                "type": "string",
+                "enum": [
+                    "USD",
+                    "AUD",
+                    "BRL",
+                    "CAD",
+                    "CHF",
+                    "CNY",
+                    "CZK",
+                    "DKK",
+                    "EUR",
+                    "GBP",
+                    "HKD",
+                    "HUF",
+                    "IDR",
+                    "ILS",
+                    "INR",
+                    "ISK",
+                    "JPY",
+                    "KRW",
+                    "MXN",
+                    "MYR",
+                    "NOK",
+                    "NZD",
+                    "PHP",
+                    "PLN",
+                    "RON",
+                    "SEK",
+                    "SGD",
+                    "THB",
+                    "TRY",
+                    "ZAR"
+                ],
+                "title": "SupportedCurrency",
+                "description": "Currencies costs can be shown in. Costs are stored in USD; every other currency\nneeds an exchange rate from USD, fetched or set by the deployment."
             },
             "SyntheticDataColumnDescription": {
                 "properties": {

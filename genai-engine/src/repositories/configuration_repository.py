@@ -26,7 +26,7 @@ class ConfigurationRepository:
         if request.default_currency is not None:
             default_currency_row = update_or_create_config(
                 ApplicationConfigurations.DEFAULT_CURRENCY,
-                request.default_currency.strip().upper(),
+                request.default_currency.value,
                 existing_configurations,
             )
             self.db_session.add(default_currency_row)

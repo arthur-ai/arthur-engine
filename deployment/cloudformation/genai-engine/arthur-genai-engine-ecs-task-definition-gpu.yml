@@ -92,6 +92,17 @@ Parameters:
     Type: String
     Description: 'GenAI Engine secret Postgres ARN'
     NoEcho: true
+  GenaiEnginePostgresIAMAuthEnabled:
+    Type: String
+    Description: 'Sign in to Postgres with RDS IAM tokens from the task role instead of the password in the secret'
+    Default: 'false'
+    AllowedValues:
+      - 'true'
+      - 'false'
+  GenaiEnginePostgresIAMAuthUsername:
+    Type: String
+    Description: 'Postgres user the GenAI Engine signs in as under IAM database authentication'
+    Default: ''
   AuthIngressURL:
     Type: String
     Description: 'Arthur Auth service ingress DNS URL (e.g. https://arthur-auth.mydomain.com)'
@@ -249,7 +260,7 @@ Parameters:
     Default: 'enabled'
   GenaiEngineModelRepositoryURL:
     Type: String
-    Description: '(Optional) URL for internal model repository (S3 bucket). When set, GenAI Engine will download models from this location instead of the internet.'
+    Description: '(Optional) URL for internal model repository (S3 bucket). When set, GenAI Engine will download models from this location instead of the internet, and will run LiteLLM in offline mode: it uses the LLM price list bundled in its image and does not download prices or tokenizers from the internet.'
     Default: ''
   AuditLogRetentionPeriod:
     Type: Number
@@ -263,10 +274,6 @@ Parameters:
     AllowedValues:
       - 'true'
       - 'false'
-  AuditLogOverridePath:
-    Type: String
-    Description: 'Override path for audit log directory'
-    Default: '/home/nonroot/audit_logs'
   AuditLogIncludeAiActivity:
     Type: String
     Description: "Append the engine's own model invocations to each audit log entry. Opt-in; only consulted when AuditLogEnabled is 'true'."
@@ -284,6 +291,7 @@ Conditions:
   ImportGenaiEngineSecretRecaptchaApiKeyARN: !Not [ !Equals [ !Ref GenaiEngineSecretRecaptchaApiKeyARN, '' ] ]
   UseInternalModelRepository: !Not [ !Equals [ !Ref GenaiEngineModelRepositoryURL, '' ] ]
   IsAuditLogEnabled: !Equals [ !Ref AuditLogEnabled, 'true' ]
+  IsPostgresIAMAuth: !Equals [ !Ref GenaiEnginePostgresIAMAuthEnabled, 'true' ]
 
 Resources:
   GenaiEngineECSLogGroup:
@@ -354,6 +362,20 @@ Resources:
               Value: !Ref GenaiEnginePostgresUrl
             - Name: 'POSTGRES_USE_SSL'
               Value: 'true'
+            - Name: 'POSTGRES_IAM_AUTH_ENABLED'
+              Value: !Ref GenaiEnginePostgresIAMAuthEnabled
+            # under IAM auth POSTGRES_USER is the IAM user, not the secret's (see Secrets),
+            # and the token is signed for this region
+            - !If
+              - IsPostgresIAMAuth
+              - Name: 'POSTGRES_USER'
+                Value: !Ref GenaiEnginePostgresIAMAuthUsername
+              - !Ref AWS::NoValue
+            - !If
+              - IsPostgresIAMAuth
+              - Name: 'AWS_REGION'
+                Value: !Ref AWS::Region
+              - !Ref AWS::NoValue
             - Name: 'GENAI_ENGINE_ENVIRONMENT'
               Value: 'aws'
             - Name: 'POSTGRES_PORT'
@@ -458,10 +480,20 @@ Resources:
               - Name: 'MODEL_REPOSITORY_URL'
                 Value: !Ref GenaiEngineModelRepositoryURL
               - !Ref AWS::NoValue
+            - !If
+              - UseInternalModelRepository
+              - Name: 'LITELLM_OFFLINE_MODE'
+                Value: 'true'
+              - !Ref AWS::NoValue
+            - !If
+              - UseInternalModelRepository
+              - Name: 'LITELLM_LOCAL_MODEL_COST_MAP'
+                Value: 'true'
+              - !Ref AWS::NoValue
             - Name: 'AUDIT_LOG_ENABLED'
               Value: !Ref AuditLogEnabled
             - Name: 'AUDIT_LOG_OVERRIDE_PATH'
-              Value: !Ref AuditLogOverridePath
+              Value: '/home/nonroot/audit_logs'
             - Name: 'AUDIT_LOG_RETENTION_DAYS'
               Value: !Ref AuditLogRetentionPeriod
             - Name: 'AUDIT_LOG_INCLUDE_AI_ACTIVITY'
@@ -476,10 +508,16 @@ Resources:
               - Name: 'GENAI_ENGINE_OPENAI_EMBEDDINGS_NAMES_ENDPOINTS_KEYS'
                 ValueFrom: !Ref GenaiEngineSecretOpenAIEmbeddingModelNamesEndpointsKeysARN
               - !Ref AWS::NoValue
-            - Name: 'POSTGRES_USER'
-              ValueFrom: !Sub "${GenaiEngineSecretPostgresARN}:username::"
-            - Name: 'POSTGRES_PASSWORD'
-              ValueFrom: !Sub "${GenaiEngineSecretPostgresARN}:password::"
+            - !If
+              - IsPostgresIAMAuth
+              - !Ref AWS::NoValue
+              - Name: 'POSTGRES_USER'
+                ValueFrom: !Sub "${GenaiEngineSecretPostgresARN}:username::"
+            - !If
+              - IsPostgresIAMAuth
+              - !Ref AWS::NoValue
+              - Name: 'POSTGRES_PASSWORD'
+                ValueFrom: !Sub "${GenaiEngineSecretPostgresARN}:password::"
             - Name: 'APP_SECRET_KEY'
               ValueFrom: !Ref GenaiEngineAppSecretKeyARN
             - Name: 'GENAI_ENGINE_SECRET_STORE_KEY'
