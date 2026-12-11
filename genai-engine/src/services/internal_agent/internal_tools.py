@@ -54,7 +54,9 @@ class InternalTool:
     name: str
     description: str
     arguments: type[BaseModel]
-    run: Callable[[Any], str]
+    # Text for the model, or a result that also says what the call spent
+    # (`InternalToolResult`).
+    run: Callable[[Any], "str | InternalToolResult"]
     # Only reads: safe to run beside other calls, and to run again.
     read_only: bool = True
 
@@ -80,6 +82,11 @@ class InternalTool:
 class InternalToolResult(BaseModel):
     content: str
     is_error: bool = False
+    # What answering the call spent on model calls of its own, such as a helper's run
+    # (`sub_agent_tool`): the loop adds it to its run's, and its budget counts it.
+    cost_usd: float = 0.0
+    model_calls: int = 0
+    tool_calls: int = 0
 
 
 class InternalToolSet:
@@ -149,7 +156,7 @@ class InternalToolSet:
                 is_error=True,
             )
         try:
-            content = tool.run(given)
+            ran = tool.run(given)
         except InternalToolFailed as e:
             return InternalToolResult(content=str(e), is_error=True)
         except Exception as e:
@@ -157,7 +164,13 @@ class InternalToolSet:
                 content=f"{name} failed ({type(e).__name__}). Go on without it.",
                 is_error=True,
             )
+        result = (
+            ran
+            if isinstance(ran, InternalToolResult)
+            else InternalToolResult(content=ran)
+        )
+        content = result.content
         if len(content) > self.result_chars:
             note = CUT_NOTE.format(limit=self.result_chars)
             content = content[: self.result_chars - len(note)] + note
-        return InternalToolResult(content=content)
+        return result.model_copy(update={"content": content})

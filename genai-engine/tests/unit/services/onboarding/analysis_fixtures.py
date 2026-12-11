@@ -10,6 +10,7 @@ reads them back.
 
 import json
 import logging
+import threading
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Mapping
@@ -29,7 +30,7 @@ from schemas.onboarding_schemas import (
     OnboardingAnalysisResult,
     OnboardingReport,
 )
-from services.onboarding.analysis_explore import AGENT_PROMPT_NAME
+from services.onboarding.analysis_explore import AGENT_PROMPT_NAME, READER_PROMPT_NAME
 from services.onboarding.analysis_service import (
     DefaultModel,
     OnboardingAnalysis,
@@ -280,9 +281,18 @@ def _recommendation(strength: str = "recommended") -> str:
 
 def shipped_agent_prompt(**changes: Any) -> AgenticPrompt:
     """The agent prompt as Arthur seeds it, as a saved version reads, with `changes`."""
-    seeded = onboarding_analysis_prompts()[AGENT_PROMPT_NAME]
+    return _shipped(AGENT_PROMPT_NAME, **changes)
+
+
+def shipped_reader_prompt(**changes: Any) -> AgenticPrompt:
+    """The helper prompt as Arthur seeds it, as a saved version reads, with `changes`."""
+    return _shipped(READER_PROMPT_NAME, **changes)
+
+
+def _shipped(name: str, **changes: Any) -> AgenticPrompt:
+    seeded = onboarding_analysis_prompts()[name]
     return AgenticPrompt(
-        name=AGENT_PROMPT_NAME,
+        name=name,
         model_name=seeded.model_name,
         model_provider=seeded.model_provider,
         messages=seeded.messages,
@@ -366,8 +376,14 @@ class FakeEngine:
         self.answer_only: list[bool] = []
         self.asked: list[str] = []
         self.params: list[dict[str, Any]] = []
-        # The saved agent prompt the run is given.
+        # The saved agent prompt the run is given, and the helper prompt.
         self.saved_prompt = shipped_agent_prompt()
+        self.saved_reader = shipped_reader_prompt()
+        # What a helper is asked and how it answers (`helper_reply`), by thread: the
+        # helpers of one reply run beside one another.
+        self.helper_sent: list[tuple[list[OpenAIMessage], dict[str, str], Any]] = []
+        self.helper_parents: list[Any] = []
+        self._lock = threading.Lock()
 
     def default_model(self) -> DefaultModel | None:
         return self.model
@@ -435,13 +451,42 @@ class FakeEngine:
     def agent_prompt(self) -> AgenticPrompt:
         return self.saved_prompt
 
+    def reader_prompt(self) -> AgenticPrompt:
+        return self.saved_reader
+
+    def helper_reply(
+        self,
+        variables: Mapping[str, str],
+        answer_only: bool,
+        calls: int,
+    ) -> PromptCompletion:
+        """A helper's reply: its report at once. `calls` is how many model calls this
+        helper made before this one."""
+        return PromptCompletion(
+            content=f"- Refunds fail on old orders. Task: {variables['task']}",
+            cost_usd=0.02,
+        )
+
     def run_tools(
         self,
         messages: list[OpenAIMessage],
         variables: Mapping[str, str],
         tools: list[LLMTool],
         answer_only: bool = False,
+        parent: Any = None,
+        saved: str = AGENT_PROMPT_NAME,
+        name: str = "",
     ) -> PromptCompletion:
+        if saved == READER_PROMPT_NAME or name == "onboarding_read_traces":
+            with self._lock:
+                self.helper_sent.append((list(messages), dict(variables), tools))
+                self.helper_parents.append(parent)
+                calls = sum(
+                    1
+                    for _, sent, _ in self.helper_sent
+                    if sent.get("task") == variables.get("task")
+                )
+            return self.helper_reply(variables, answer_only, calls - 1)
         self.sent.append((list(messages), dict(variables), tools))
         self.answer_only.append(answer_only)
         # Asked to answer now, it answers, whatever calls it had left to make.

@@ -14,11 +14,18 @@ from repositories.system_task_repository import (
     onboarding_analysis_prompts,
 )
 from schemas.agentic_prompt_schemas import AgenticPrompt
+from services.internal_agent.instruction_files import skill
+from services.internal_agent.sub_agent_tool import DELEGATE
 from services.onboarding.analysis_explore import (
     AGENT_PROMPT_NAME,
     EXPLORE_SYSTEM_PROMPT,
     EXPLORE_USER_MESSAGE,
+    READER_PROMPT_NAME,
+    READER_SYSTEM_PROMPT,
+    READER_USER_MESSAGE,
     USER_MESSAGE_VARIABLES,
+    agent_definitions,
+    without_delegate,
 )
 from services.trace_tools.catalog_tools import (
     trace_and_catalog_definitions,
@@ -75,7 +82,8 @@ def test_the_seeded_prompt_is_what_the_loop_built_byte_for_byte(
     db_session: Session,
 ) -> None:
     # What the loop sent before it read a saved prompt: the instruction files, the
-    # first message's template, and the tool set's definitions in their order.
+    # first message's template, and the tool set's definitions in their order; then
+    # delegate, which a run with helpers off leaves out.
     built = trace_and_catalog_tool_set(FakeTraceSource([])).definitions()
     saved = _production(db_session)
 
@@ -84,11 +92,49 @@ def test_the_seeded_prompt_is_what_the_loop_built_byte_for_byte(
         ("user", EXPLORE_USER_MESSAGE),
     ]
     assert saved.tools is not None
-    assert json.dumps([t.model_dump(mode="json") for t in saved.tools]) == json.dumps(
-        [t.model_dump(mode="json") for t in built],
-    )
+    assert [t.function.name for t in saved.tools][-1] == DELEGATE
+    assert json.dumps(
+        [t.model_dump(mode="json") for t in without_delegate(saved.tools)],
+    ) == json.dumps([t.model_dump(mode="json") for t in built])
     assert trace_and_catalog_definitions() == built
-    assert onboarding_analysis_prompts()[AGENT_PROMPT_NAME].tools == built
+    assert onboarding_analysis_prompts()[AGENT_PROMPT_NAME].tools == [
+        *built,
+        *agent_definitions()[-1:],
+    ]
+
+
+@pytest.mark.unit_tests
+def test_the_helper_prompt_is_seeded_production_with_the_four_trace_tools(
+    db_session: Session,
+) -> None:
+    saved = cast(
+        AgenticPrompt,
+        AgenticPromptRepository(db_session).get_llm_item(
+            ARTHUR_SYSTEM_TASK_ID,
+            READER_PROMPT_NAME,
+            PRODUCTION_TAG,
+        ),
+    )
+
+    assert saved.tags == [PRODUCTION_TAG]
+    assert (saved.model_provider, saved.model_name) == (
+        EMPTY_MODEL_PROVIDER,
+        EMPTY_MODEL_NAME,
+    )
+    assert [(m.role, m.content) for m in saved.messages] == [
+        ("system", READER_SYSTEM_PROMPT),
+        ("user", READER_USER_MESSAGE),
+    ]
+    assert saved.variables == ["task"]
+    assert saved.tools is not None
+    assert [t.function.name for t in saved.tools] == [
+        "agent_profile",
+        "traces_search",
+        "trace_read",
+        "tool_calls_search",
+    ]
+    assert saved.config is None or saved.config.response_format is None
+    assert READER_SYSTEM_PROMPT.endswith(skill("read-traces").body)
 
 
 @pytest.mark.unit_tests

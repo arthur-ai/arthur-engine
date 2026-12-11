@@ -99,8 +99,11 @@ def test_a_fresh_engine_saves_each_prompt_and_tags_it_production(
 
 
 @pytest.mark.unit_tests
-def test_the_only_onboarding_prompt_seeded_is_the_agents() -> None:
-    assert sorted(onboarding_analysis_prompts()) == ["onboarding_agent"]
+def test_the_onboarding_prompts_seeded_are_the_agents_and_its_helpers() -> None:
+    assert sorted(onboarding_analysis_prompts()) == [
+        "onboarding_agent",
+        "onboarding_trace_reader",
+    ]
 
 
 @pytest.mark.unit_tests

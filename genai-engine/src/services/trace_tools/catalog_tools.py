@@ -2,7 +2,7 @@
 per check, and one check at length. With the trace tools they make the set a model
 investigates an application's traces with, to say which checks it needs."""
 
-from typing import cast
+from typing import Sequence, cast
 
 from arthur_common.models.llm_model_providers import LLMTool
 from pydantic import BaseModel, Field
@@ -80,9 +80,11 @@ def catalog_tools() -> list[InternalTool]:
 def trace_and_catalog_tool_set(
     source: TraceSource,
     result_chars: int = RESULT_CHARS,
+    more: Sequence[InternalTool] = (),
 ) -> TraceToolSet:
-    """The trace tools on `source` and the catalog tools, as one set."""
-    return TraceToolSet(source, result_chars, more=catalog_tools())
+    """The trace tools on `source` and the catalog tools, then any `more`, as one
+    set."""
+    return TraceToolSet(source, result_chars, more=[*catalog_tools(), *more])
 
 
 def trace_and_catalog_definitions() -> list[LLMTool]:

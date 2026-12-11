@@ -235,6 +235,10 @@ TELEMETRY_ENABLED_ENV_VAR = "TELEMETRY_ENABLED"
 ##################################################################
 # Agentic Platform
 GENAI_ENGINE_CHATBOT_MAX_ITERATIONS_ENV_VAR = "GENAI_ENGINE_CHATBOT_MAX_ITERATIONS"
+# Whether the onboarding analysis's agent may hand slices of the traces to helpers.
+GENAI_ENGINE_ONBOARDING_SUB_AGENTS_ENABLED_ENV_VAR = (
+    "GENAI_ENGINE_ONBOARDING_SUB_AGENTS_ENABLED"
+)
 
 ##################################################################
 # CONTEXT WINDOW LENGTHS

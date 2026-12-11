@@ -1,0 +1,252 @@
+"""Helpers in the onboarding analysis: off by default, when the request is what it was
+before helpers; on, when the model may hand slices of the traces to helpers that run
+the saved helper prompt, whose reads count as its own."""
+
+import json
+from typing import Any, Mapping
+
+import pytest
+from arthur_common.models.llm_model_providers import (
+    MessageRole,
+    OpenAIMessage,
+    ToolCall,
+    ToolCallFunction,
+)
+
+from services.internal_agent.sub_agent_tool import DELEGATE
+from services.onboarding.analysis_explore import (
+    EXPLORE_HELPERS_PER_RUN,
+    EXPLORE_SYSTEM_PROMPT,
+    EXPLORE_USER_MESSAGE,
+    READER_SYSTEM_PROMPT,
+    READER_USER_MESSAGE,
+    UNREAD_CITED,
+    agent_definitions,
+    reader_definitions,
+)
+from services.onboarding.analysis_service import PromptCompletion
+from services.trace_tools.catalog_tools import trace_and_catalog_definitions
+from tests.unit.services.onboarding.analysis_fixtures import (
+    FakeEngine,
+    _rows,
+    _run,
+    shipped_reader_prompt,
+    summary,
+)
+from utils.constants import GENAI_ENGINE_ONBOARDING_SUB_AGENTS_ENABLED_ENV_VAR
+
+pytestmark = pytest.mark.unit_tests
+
+HELPERS_SENTENCE = "helpers start in one reply"
+
+
+@pytest.fixture
+def helpers_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(GENAI_ENGINE_ONBOARDING_SUB_AGENTS_ENABLED_ENV_VAR, "true")
+
+
+def _delegate(call_id: str, task: str) -> ToolCall:
+    return ToolCall(
+        id=call_id,
+        type="function",
+        function=ToolCallFunction(name=DELEGATE, arguments=json.dumps({"task": task})),
+    )
+
+
+def _notes(variables: Mapping[str, str]) -> list[str]:
+    return [v for k, v in variables.items() if k.startswith("note_")]
+
+
+def _results(variables: Mapping[str, str]) -> list[str]:
+    return [v for k, v in variables.items() if k.startswith("result_")]
+
+
+def _reads(trace_id: str) -> Any:
+    """A helper's replies: read `trace_id`, then report on it."""
+
+    def reply(
+        variables: Mapping[str, str],
+        answer_only: bool,
+        calls: int,
+    ) -> PromptCompletion:
+        if calls == 0 and not answer_only:
+            return PromptCompletion(
+                content="",
+                cost_usd=0.02,
+                tool_calls=[
+                    ToolCall(
+                        id="h1",
+                        type="function",
+                        function=ToolCallFunction(
+                            name="trace_read",
+                            arguments=json.dumps({"trace_ids": [trace_id]}),
+                        ),
+                    ),
+                ],
+            )
+        return PromptCompletion(content=f"- {trace_id} shows a refund.", cost_usd=0.02)
+
+    return reply
+
+
+def test_with_helpers_off_the_request_is_what_it_was_before_helpers() -> None:
+    rows = _rows()
+    engine = FakeEngine(rows)
+
+    _run(engine, rows)
+
+    messages, variables, tools = engine.sent[0]
+    assert [m.content for m in messages] == [
+        EXPLORE_SYSTEM_PROMPT,
+        EXPLORE_USER_MESSAGE,
+    ]
+    # The six tools, in their order: the seeded seventh, delegate, is left out.
+    assert tools == trace_and_catalog_definitions()
+    assert json.dumps([t.model_dump(mode="json") for t in tools]) == json.dumps(
+        [t.model_dump(mode="json") for t in trace_and_catalog_definitions()],
+    )
+    assert HELPERS_SENTENCE not in variables["limits"]
+    output = summary(engine.tracer)["output"]
+    assert output["sub_agents"] is False
+    assert "helpers_run" not in output and "reader_prompt_version" not in output
+
+
+def test_with_helpers_off_a_delegate_call_is_a_tool_the_run_does_not_have() -> None:
+    rows = _rows()
+    engine = FakeEngine(rows, [[_delegate("d1", "Read the failed runs.")]])
+
+    _run(engine, rows)
+
+    assert engine.helper_sent == []
+    [result] = _results(engine.sent[1][1])
+    assert result.startswith("There is no tool named delegate.")
+
+
+def test_with_helpers_on_the_seven_tools_and_their_limits_are_sent(
+    helpers_on: None,
+) -> None:
+    rows = _rows()
+    engine = FakeEngine(rows)
+
+    _run(engine, rows)
+
+    _, variables, tools = engine.sent[0]
+    assert tools == agent_definitions()
+    assert [t.function.name for t in tools][-1] == DELEGATE
+    assert HELPERS_SENTENCE in variables["limits"]
+    assert f"{EXPLORE_HELPERS_PER_RUN} in this run" in variables["limits"]
+    output = summary(engine.tracer)["output"]
+    assert output["sub_agents"] is True
+    assert output["helpers_run"] == 0
+    assert output["reader_prompt_fallback"] is None
+
+
+def test_a_delegate_call_runs_a_helper_on_the_helper_prompt_and_records_it(
+    helpers_on: None,
+) -> None:
+    rows = _rows()
+    read = rows[0]["trace_id"]
+    engine = FakeEngine(rows, [[_delegate("d1", f"Read {read}.")]])
+    engine.helper_reply = _reads(read)  # type: ignore[method-assign]
+
+    _run(engine, rows)
+
+    messages, variables, tools = engine.helper_sent[0]
+    assert [m.content for m in messages[:2]] == [
+        READER_SYSTEM_PROMPT,
+        READER_USER_MESSAGE,
+    ]
+    assert variables["task"] == f"Read {read}."
+    # The four trace tools only: no catalog tool, and no delegate.
+    assert tools == reader_definitions()
+    [result] = _results(engine.sent[1][1])
+    assert result.startswith(f"- {read} shows a refund.")
+    assert f"it read 1 traces: {read}" in result
+    output = summary(engine.tracer)["output"]
+    assert output["helpers_run"] == 1
+    assert output["helper_traces_read"] == 1
+    assert output["helper_cost_usd"] == pytest.approx(0.04)
+    # The helper's two model calls count as the run's.
+    assert output["llm_calls"] == len(engine.sent) + 2
+
+
+def test_a_trace_only_a_helper_read_may_be_cited(helpers_on: None) -> None:
+    rows = _rows()
+    read = rows[0]["trace_id"]
+    engine = FakeEngine(
+        rows,
+        [[_delegate("d1", f"Read {read}.")]],
+        said=f"Trace {read} shows a refund.",
+    )
+    engine.helper_reply = _reads(read)  # type: ignore[method-assign]
+
+    _run(engine, rows)
+
+    assert not any(
+        note.startswith(UNREAD_CITED.split("{")[0])
+        for _, variables, _ in engine.sent
+        for note in _notes(variables)
+    )
+
+
+def test_a_trace_no_one_read_is_still_sent_back(helpers_on: None) -> None:
+    rows = _rows()
+    unread = rows[1]["trace_id"]
+    engine = FakeEngine(
+        rows,
+        [[_delegate("d1", f"Read {rows[0]['trace_id']}.")]],
+        said=f"Trace {unread} shows a refund.",
+    )
+    engine.helper_reply = _reads(rows[0]["trace_id"])  # type: ignore[method-assign]
+
+    _run(engine, rows)
+
+    notes = [note for _, variables, _ in engine.sent for note in _notes(variables)]
+    assert UNREAD_CITED.format(unread=unread, read=rows[0]["trace_id"]) in notes
+
+
+def test_a_helper_prompt_that_does_not_fit_sends_the_shipped_one(
+    helpers_on: None,
+) -> None:
+    rows = _rows()
+    engine = FakeEngine(rows, [[_delegate("d1", "Read the failed runs.")]])
+    engine.saved_reader = shipped_reader_prompt(
+        version=3,
+        messages=[
+            OpenAIMessage(role=MessageRole.SYSTEM, content="Read."),
+            OpenAIMessage(role=MessageRole.USER, content="No blank here."),
+        ],
+    )
+
+    _run(engine, rows)
+
+    messages, _, tools = engine.helper_sent[0]
+    assert [m.content for m in messages[:2]] == [
+        READER_SYSTEM_PROMPT,
+        READER_USER_MESSAGE,
+    ]
+    assert tools == reader_definitions()
+    output = summary(engine.tracer)["output"]
+    assert output["reader_prompt_version"] == 3
+    assert output["reader_prompt_fallback"] == (
+        "its user message has no blank for task"
+    )
+
+
+def test_a_helper_prompt_that_cannot_be_read_still_lets_helpers_run(
+    helpers_on: None,
+) -> None:
+    rows = _rows()
+    engine = FakeEngine(rows, [[_delegate("d1", "Read the failed runs.")]])
+
+    def missing() -> Any:
+        raise ValueError("not found")
+
+    engine.reader_prompt = missing  # type: ignore[method-assign]
+
+    _run(engine, rows)
+
+    assert len(engine.helper_sent) == 1
+    output = summary(engine.tracer)["output"]
+    assert output["reader_prompt_fallback"] == "it could not be read (ValueError)"
+    assert output["helpers_run"] == 1

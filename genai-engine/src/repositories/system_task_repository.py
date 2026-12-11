@@ -26,8 +26,12 @@ from services.onboarding.analysis_explore import (
     AGENT_PROMPT_NAME,
     EXPLORE_SYSTEM_PROMPT,
     EXPLORE_USER_MESSAGE,
+    READER_PROMPT_NAME,
+    READER_SYSTEM_PROMPT,
+    READER_USER_MESSAGE,
+    agent_definitions,
+    reader_definitions,
 )
-from services.trace_tools.catalog_tools import trace_and_catalog_definitions
 from utils.constants import (
     ARTHUR_SYSTEM_TASK_ID,
     ARTHUR_SYSTEM_TASK_NAME,
@@ -84,13 +88,19 @@ def _default_model_prompt(
 
 
 def onboarding_analysis_prompts() -> dict[str, SeededPromptRequest]:
-    """The onboarding analysis prompt as Arthur ships it, by name, on the default model:
-    the agent's instructions, its first message and its tools, as the run sends them."""
+    """The onboarding analysis prompts as Arthur ships them, by name, on the default
+    model: the agent's instructions, its first message and its tools, as the run sends
+    them, and the same for a helper that reads one slice of the traces for it."""
     return {
         AGENT_PROMPT_NAME: _default_model_prompt(
             EXPLORE_SYSTEM_PROMPT,
             EXPLORE_USER_MESSAGE,
-            trace_and_catalog_definitions(),
+            agent_definitions(),
+        ),
+        READER_PROMPT_NAME: _default_model_prompt(
+            READER_SYSTEM_PROMPT,
+            READER_USER_MESSAGE,
+            reader_definitions(),
         ),
     }
 

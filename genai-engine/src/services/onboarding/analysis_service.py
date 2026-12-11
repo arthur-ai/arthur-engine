@@ -36,7 +36,7 @@ import threading
 import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
-from typing import Any, Callable, Iterator, Mapping, Optional, Protocol
+from typing import Any, Callable, Iterator, Mapping, Optional, Protocol, cast
 
 import litellm
 from arthur_common.models.common_schemas import (
@@ -62,6 +62,7 @@ from sqlalchemy.orm import Session
 from catalog.checks import catalog_text
 from clients.llm.llm_client import LLMClient
 from clients.trace_providers import EngineSource, TraceSource
+from config.config import Config
 from repositories.agentic_prompts_repository import AgenticPromptRepository
 from repositories.metrics_repository import MetricRepository
 from repositories.model_provider_repository import ModelProviderRepository
@@ -86,22 +87,35 @@ from services.internal_agent.internal_agent_loop import (
     LoopLimit,
     SendBack,
 )
+from services.internal_agent.sub_agent_tool import SubAgents
 from services.onboarding.analysis_explore import (
     AGENT_PROMPT_NAME,
     EXPLORE_ATTEMPTS,
+    EXPLORE_HELPER_LIMITS,
+    EXPLORE_HELPER_REPORT_CHARS,
+    EXPLORE_HELPERS_PER_REPLY,
+    EXPLORE_HELPERS_PER_RUN,
     EXPLORE_LIMITS,
     EXPLORE_NAME,
     EXPLORE_PARALLEL_TOOLS,
     EXPLORE_SYSTEM_PROMPT,
     EXPLORE_USER_MESSAGE,
+    READER_MESSAGE_VARIABLES,
+    READER_NAME,
+    READER_PROMPT_NAME,
+    READER_SYSTEM_PROMPT,
+    READER_USER_MESSAGE,
     STILL_OPEN,
     STILL_UNSURE,
     UNREAD_CITED,
+    agent_definitions,
     answer_extras,
     answer_of,
     first_message,
+    reader_definitions,
     unread_cited,
     unusable,
+    without_delegate,
 )
 from services.onboarding.outline import Declared as OutlineDeclared
 from services.onboarding.outline import (
@@ -149,6 +163,7 @@ from services.trace.internal_trace_service import (
     TraceSpanBuilder,
 )
 from services.trace_tools.catalog_tools import trace_and_catalog_tool_set
+from services.trace_tools.trace_tools import TraceToolSet
 from utils.constants import ARTHUR_SYSTEM_TASK_ID, PRODUCTION_TAG, SYSTEM_ORG_ID
 
 # The name of the analysis's root span and agent in the system task.
@@ -242,7 +257,9 @@ class CallFailed(Exception):
 class AnalysisEngine(Protocol):
     """What the analysis reads and runs: the agent task's traces through the addresses
     `read` takes and as a trace source for the tools, the default model, the task's
-    rules, the saved agent prompt, and the tool loop's model calls."""
+    rules, the saved agent and helper prompts, and the tool loops' model calls: on the
+    saved prompt named `saved`, recorded as `name` under `parent`, or under the
+    engine's own `parent` when none is given."""
 
     # The span the next prompt run is recorded under.
     parent: Optional[TraceSpanBuilder]
@@ -257,12 +274,17 @@ class AnalysisEngine(Protocol):
 
     def agent_prompt(self) -> AgenticPrompt: ...
 
+    def reader_prompt(self) -> AgenticPrompt: ...
+
     def run_tools(
         self,
         messages: list[OpenAIMessage],
         variables: Mapping[str, str],
         tools: list[LLMTool],
         answer_only: bool = False,
+        parent: Optional[TraceSpanBuilder] = None,
+        saved: str = AGENT_PROMPT_NAME,
+        name: str = EXPLORE_NAME,
     ) -> PromptCompletion: ...
 
 
@@ -301,9 +323,12 @@ class Calls:
         messages: list[OpenAIMessage],
         tools: list[LLMTool],
         answer_only: bool = False,
+        parent: Optional[TraceSpanBuilder] = None,
+        saved: str = AGENT_PROMPT_NAME,
     ) -> PromptCompletion:
-        """Run one model call of the tool loop named `prompt`; with `answer_only`, one
-        that may call none of `tools`."""
+        """Run one model call of the tool loop named `prompt`, on the saved prompt
+        `saved`, recorded under `parent` when given; with `answer_only`, one that may
+        call none of `tools`."""
         for attempt in range(self.attempts):
             try:
                 with _MODEL_CALLS:
@@ -312,6 +337,9 @@ class Calls:
                         variables,
                         tools,
                         answer_only=answer_only,
+                        parent=parent,
+                        saved=saved,
+                        name=prompt,
                     )
             except PromptRejected as e:
                 raise CallFailed(f"{prompt} refused ({e})") from None
@@ -621,15 +649,18 @@ class OnboardingAnalysis:
 
         The messages and the tools' definitions are the saved agent prompt's; when
         that version does not fit the code (`unusable`), the ones shipped with the code
-        instead, which the run records.
+        instead, which the run records. With helpers off (the engine setting read
+        here, as the run starts) delegate is left out of the tools sent, so the request
+        is what it was before helpers existed; with them on, the model may hand slices
+        of the traces to helpers (`_helpers`), whose reads count as its own.
 
         The first message holds nothing read from a trace. The checks already in
         place are the task's rules and the guardrail and guard steps the light read
         names. What the report says of the agent's model calls and declared tools is
         taken from the traces the model read."""
         client = self.engine
-        tools = trace_and_catalog_tool_set(client.trace_source())
-        definitions = tools.definitions()
+        helpers_on = Config.onboarding_sub_agents_enabled()
+        source = client.trace_source()
         try:
             saved = client.agent_prompt()
         except Exception as e:
@@ -639,7 +670,7 @@ class OnboardingAnalysis:
             ) from None
         step = self._explored
         step["prompt_version"] = saved.version
-        problem = step["prompt_fallback"] = unusable(saved, definitions)
+        problem = step["prompt_fallback"] = unusable(saved, agent_definitions())
         if problem is None:
             messages = copy.deepcopy(saved.messages)
             sent = saved.tools or []
@@ -653,7 +684,22 @@ class OnboardingAnalysis:
                 OpenAIMessage(role=MessageRole.SYSTEM, content=EXPLORE_SYSTEM_PROMPT),
                 OpenAIMessage(role=MessageRole.USER, content=EXPLORE_USER_MESSAGE),
             ]
-            sent = definitions
+            sent = agent_definitions()
+        step["sub_agents"] = helpers_on
+        helpers: Optional[SubAgents] = None
+        if helpers_on:
+            helpers = self._helpers(source, calls)
+        else:
+            sent = without_delegate(sent)
+        tools = trace_and_catalog_tool_set(
+            source,
+            more=[helpers.tool()] if helpers is not None else [],
+        )
+
+        def read_ids() -> frozenset[str]:
+            """The traces read in this run: by the model, and by its helpers."""
+            return tools.read_trace_ids | (helpers.read if helpers else frozenset())
+
         rules = client.task_rules(self.task_id)
         in_place = already_in_place_text(read.tallies, rules)
         variables = first_message(
@@ -669,6 +715,7 @@ class OnboardingAnalysis:
             ),
             catalog=catalog_text(),
             policies=_policies_text(policies) or "(none)",
+            helpers=helpers_on,
         )
 
         def accept(content: str) -> Optional[tuple[dict[str, Any], Any]]:
@@ -683,12 +730,13 @@ class OnboardingAnalysis:
             step["more_data_given"] = extras.more_data_text() is not None
             # The loop sends an answer back only while rounds of tool calls remain,
             # and only once: evidence first, then doubt, then open questions.
-            unread = unread_cited(content, tools.read_trace_ids)
+            read_so_far = read_ids()
+            unread = unread_cited(content, read_so_far)
             if unread:
                 raise SendBack(
                     UNREAD_CITED.format(
                         unread=", ".join(unread),
-                        read=", ".join(sorted(tools.read_trace_ids)) or "(none)",
+                        read=", ".join(sorted(read_so_far)) or "(none)",
                     ),
                     answer,
                 )
@@ -711,6 +759,8 @@ class OnboardingAnalysis:
             return answer
 
         def looking(round_number: int) -> None:
+            if helpers is not None:
+                helpers.new_reply()
             if round_number == 1:
                 progress.say("Reading your agent's traces.")
 
@@ -741,6 +791,10 @@ class OnboardingAnalysis:
         step["tool_rounds"] = outcome.tool_rounds
         step["tool_calls"] = outcome.tool_calls
         step["traces_opened"] = len(tools.read_trace_ids)
+        if helpers is not None:
+            step["helpers_run"] = len(helpers.runs)
+            step["helper_traces_read"] = len(helpers.read)
+            step["helper_cost_usd"] = round(helpers.cost_usd, 4)
         step["sent_back"] = outcome.sent_back
         step["ended_on_failed_call"] = outcome.ended_on_failure
         step["partial"] = outcome.partial
@@ -755,10 +809,80 @@ class OnboardingAnalysis:
         step["sure"] = understanding["sure"]
         checked = checked_from(*parsed)
         step["missing"] = len(checked.missing)
-        whole = list(tools.read_traces.values())
+        whole_by_id = dict(tools.read_traces)
+        for helper_tools in helpers.tool_sets if helpers else []:
+            whole_by_id.update(cast(TraceToolSet, helper_tools).read_traces)
+        whole = list(whole_by_id.values())
         read.add_model_calls(whole)
         read.add_read_lookups(whole)
         return understanding, checked, rules, read_declared(whole), outcome.ended_by
+
+    def _helpers(self, source: TraceSource, calls: Calls) -> SubAgents:
+        """The run's helpers: each reads one slice of the traces with the trace tools
+        alone, on the saved helper prompt, and reports back to the model.
+
+        The helper prompt is read here, on the analysis's thread: the helpers run on
+        the tool calls' threads, which must not use the engine's database session.
+        A version that does not fit the code (`unusable`) is not run: the helpers send
+        the text and tools shipped with the code on that version's model, or on the
+        agent prompt's when the helper prompt cannot be read; the run records which.
+        A helper's spend counts toward the run's budget, and its cap is the smaller of
+        its own and what the run has left."""
+        client = self.engine
+        step = self._explored
+        shipped = [
+            OpenAIMessage(role=MessageRole.SYSTEM, content=READER_SYSTEM_PROMPT),
+            OpenAIMessage(role=MessageRole.USER, content=READER_USER_MESSAGE),
+        ]
+        runs_on = READER_PROMPT_NAME
+        saved: Optional[AgenticPrompt] = None
+        try:
+            saved = client.reader_prompt()
+        except Exception as e:
+            runs_on = AGENT_PROMPT_NAME
+            problem: Optional[str] = f"it could not be read ({type(e).__name__})"
+        else:
+            problem = unusable(saved, reader_definitions(), READER_MESSAGE_VARIABLES)
+        step["reader_prompt_version"] = saved.version if saved else None
+        step["reader_prompt_fallback"] = problem
+        if saved is not None and problem is None:
+            messages = saved.messages
+            sent = saved.tools or []
+        else:
+            engine_logger.warning(
+                f"The saved prompt {READER_PROMPT_NAME} is not run: {problem}. The "
+                "helpers send the text and tools they shipped with.",
+            )
+            messages, sent = shipped, reader_definitions()
+        budget = EXPLORE_LIMITS.max_cost_usd
+        start = calls.cost_usd
+
+        def budget_left() -> Optional[float]:
+            return None if budget is None else budget - (calls.cost_usd - start)
+
+        return SubAgents(
+            tools=lambda: TraceToolSet(source),
+            read_ids=lambda helper_tools: cast(
+                TraceToolSet,
+                helper_tools,
+            ).read_trace_ids,
+            messages=lambda task: (copy.deepcopy(messages), {"task": task}),
+            ask=lambda asked, filled, parent, answer_only: calls.run(
+                READER_NAME,
+                filled,
+                asked,
+                sent,
+                answer_only=answer_only,
+                parent=parent,
+                saved=runs_on,
+            ),
+            limits=EXPLORE_HELPER_LIMITS,
+            per_reply=EXPLORE_HELPERS_PER_REPLY,
+            per_run=EXPLORE_HELPERS_PER_RUN,
+            report_chars=EXPLORE_HELPER_REPORT_CHARS,
+            budget_left=budget_left,
+            tracer=self.tracer,
+        )
 
 
 def _policies_text(policies: list[Any]) -> str:
@@ -909,8 +1033,9 @@ class InProcessEngine:
         # The version or tag to run, by prompt name; `production` for any not named.
         self.versions = dict(versions or {})
         self.parent: Optional[TraceSpanBuilder] = None
-        # The saved agent prompt as it runs, and its provider's client: read once.
-        self._agent: Optional[tuple[AgenticPrompt, LLMClient]] = None
+        # Each saved prompt as it runs, and its provider's client, by name: read once,
+        # on the analysis's own thread, before any model call runs on another.
+        self._runnable: dict[str, tuple[AgenticPrompt, LLMClient]] = {}
 
     def get(self, path: str, params: Mapping[str, Any]) -> Any:
         return self.reader.get(path, params)
@@ -941,17 +1066,23 @@ class InProcessEngine:
         """The version of the saved agent prompt this run is given (`production`
         unless the request names another), on the model it runs on. Read once: every
         model call of the run uses the same version."""
-        return self._runnable_agent()[0]
+        return self._runnable_prompt(AGENT_PROMPT_NAME)[0]
 
-    def _runnable_agent(self) -> tuple[AgenticPrompt, LLMClient]:
-        if self._agent is None:
+    def reader_prompt(self) -> AgenticPrompt:
+        """The version of the saved helper prompt this run is given, as
+        `agent_prompt` reads the agent's. Read before any helper starts: the helpers
+        run on other threads, which do not use this engine's database session."""
+        return self._runnable_prompt(READER_PROMPT_NAME)[0]
+
+    def _runnable_prompt(self, name: str) -> tuple[AgenticPrompt, LLMClient]:
+        if name not in self._runnable:
             saved, llm_client, _ = self.prompts.runnable_prompt(
                 ARTHUR_SYSTEM_TASK_ID,
-                AGENT_PROMPT_NAME,
-                self.versions.get(AGENT_PROMPT_NAME, PRODUCTION_TAG),
+                name,
+                self.versions.get(name, PRODUCTION_TAG),
             )
-            self._agent = saved, llm_client
-        return self._agent
+            self._runnable[name] = saved, llm_client
+        return self._runnable[name]
 
     def run_tools(
         self,
@@ -959,28 +1090,31 @@ class InProcessEngine:
         variables: Mapping[str, str],
         tools: list[LLMTool],
         answer_only: bool = False,
+        parent: Optional[TraceSpanBuilder] = None,
+        saved: str = AGENT_PROMPT_NAME,
+        name: str = EXPLORE_NAME,
     ) -> PromptCompletion:
-        """Run one model call of the tool loop: `messages` (templates) with `tools`,
-        on the model and settings of the saved agent prompt, recorded as an LLM span
-        holding everything sent. The request carries a cache breakpoint on its last
-        message, which the next call of the loop reads back. With `answer_only` the
-        model may call none of the tools: they stay on the request, so the cache of
-        them still holds."""
+        """Run one model call of a tool loop: `messages` (templates) with `tools`, on
+        the model and settings of the saved prompt `saved`, recorded as an LLM span
+        named `name` under `parent` (the engine's own when None), holding everything
+        sent. The request carries a cache breakpoint on its last message, which the
+        next call of the loop reads back. With `answer_only` the model may call none of
+        the tools: they stay on the request, so the cache of them still holds."""
         try:
-            saved, llm_client = self._runnable_agent()
-            provider = saved.require_configured_provider()
+            prompt_as_saved, llm_client = self._runnable_prompt(saved)
+            provider = prompt_as_saved.require_configured_provider()
         except Exception as e:
             raise _as_route_answers(e) from None
-        prompt = saved.model_copy(
+        prompt = prompt_as_saved.model_copy(
             update={
-                "name": EXPLORE_NAME,
+                "name": name,
                 "messages": copy.deepcopy(messages),
                 "tools": tools,
                 # No answer format on the request: a client that turns one into a
                 # forced tool call would keep the model from calling these tools.
                 # The answer's shape is asked for in the prompt and checked here.
                 "config": (
-                    saved.config or LLMConfigSettings.model_validate({})
+                    prompt_as_saved.config or LLMConfigSettings.model_validate({})
                 ).model_copy(
                     update={
                         "response_format": None,
@@ -996,9 +1130,10 @@ class InProcessEngine:
                 completion_params,
                 provider=provider,
                 model_name=prompt.model_name,
-                cache_key=system_prompt_cache_key(EXPLORE_NAME),
+                cache_key=system_prompt_cache_key(name),
             ),
             variables,
+            parent or self.parent,
         )
 
     def _run(
@@ -1007,6 +1142,7 @@ class InProcessEngine:
         llm_client: LLMClient,
         prepare_params: CompletionParamsHook | None,
         variables: Mapping[str, str],
+        parent: Optional[TraceSpanBuilder],
     ) -> PromptCompletion:
         completion_request = PromptCompletionRequest(
             variables=[
@@ -1015,11 +1151,11 @@ class InProcessEngine:
             ],
             stream=False,
         )
-        if self.parent is None:
+        if parent is None:
             raise RuntimeError("A prompt runs within a step of the analysis.")
         tracer = self.tracer
         span = tracer.start_llm_span(
-            self.parent,
+            parent,
             model_name=prompt.model_name,
             model_provider=str(prompt.model_provider),
         )

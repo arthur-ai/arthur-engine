@@ -916,6 +916,7 @@ def test_model_calls_in_flight_are_capped_across_threads(
             variables: Any,
             tools: Any,
             answer_only: bool = False,
+            **where: Any,
         ) -> Any:
             with lock:
                 now[0] += 1

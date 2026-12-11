@@ -122,6 +122,16 @@ class Config:
         return include_ai_activity.lower() == "true"
 
     @classmethod
+    def onboarding_sub_agents_enabled(cls) -> bool:
+        """Whether the onboarding analysis's agent may hand slices of the traces to
+        helpers (`delegate`). Off by default; read when a run starts."""
+        enabled = get_env_var(
+            constants.GENAI_ENGINE_ONBOARDING_SUB_AGENTS_ENABLED_ENV_VAR,
+            default="false",
+        )
+        return enabled.lower() == "true"
+
+    @classmethod
     def audit_log_retention_days(cls) -> int:
         audit_log_retention_days = get_env_var(
             constants.AUDIT_LOG_RETENTION_DAYS_ENV_VAR,

@@ -29,10 +29,12 @@ from schemas.agentic_prompt_schemas import AgenticPrompt
 from schemas.onboarding_schemas import OnboardingAnalysisRequest, OnboardingOutcome
 from schemas.request_schemas import CreateAgenticPromptRequest
 from services.internal_agent.internal_tools import InternalToolSet
+from services.internal_agent.sub_agent_tool import DELEGATE
 from services.onboarding.analysis_explore import (
     AGENT_PROMPT_NAME,
     EXPLORE_ATTEMPTS,
     EXPLORE_NAME,
+    READER_NAME,
 )
 from services.onboarding.analysis_service import (
     ANALYSIS_NAME,
@@ -41,7 +43,10 @@ from services.onboarding.analysis_service import (
     TaskTraceReader,
 )
 from services.trace.internal_trace_service import InternalTraceService
-from services.trace_tools.catalog_tools import catalog_tools
+from services.trace_tools.catalog_tools import (
+    catalog_tools,
+    trace_and_catalog_definitions,
+)
 from tests.clients.base_test_client import override_get_db_session
 from tests.unit.services.onboarding.analysis_fixtures import (
     NOW,
@@ -51,7 +56,11 @@ from tests.unit.services.onboarding.analysis_fixtures import (
     _recommendation,
     _rows,
 )
-from utils.constants import ARTHUR_SYSTEM_TASK_ID, PRODUCTION_TAG
+from utils.constants import (
+    ARTHUR_SYSTEM_TASK_ID,
+    GENAI_ENGINE_ONBOARDING_SUB_AGENTS_ENABLED_ENV_VAR,
+    PRODUCTION_TAG,
+)
 
 pytestmark = pytest.mark.unit_tests
 
@@ -440,3 +449,100 @@ def test_a_trace_reader_answers_with_the_trace_routes_json(
     assert listed["count"] == 1
     assert listed["traces"][0]["trace_id"] == trace_id
     assert [s["span_name"] for s in spans["spans"]] == ["support_agent"]
+
+
+def test_with_helpers_off_the_tools_sent_are_the_six_the_code_sent_before(
+    db_session: Session,
+) -> None:
+    sent = _first_request(db_session)
+    run = _Analysis(db_session, _rows())
+    engine = run.analysis.engine
+    tracer = run.analysis.tracer
+    assert tracer is not None
+    engine.parent = tracer.start_agent_span(name=ANALYSIS_NAME, agent_name="test")
+    with (
+        patch(GET_CLIENT, return_value=run.client),
+        patch.object(
+            AgenticPromptRepository,
+            "_with_resolved_model",
+            _on_default_model,
+        ),
+    ):
+        # What the loop sent before helpers existed: the tool set's definitions.
+        engine.run_tools(
+            [OpenAIMessage(role=MessageRole.USER, content="x")],
+            {},
+            trace_and_catalog_definitions(),
+        )
+    before = run.client.completion.call_args_list[0].kwargs  # type: ignore[attr-defined]
+
+    assert json.dumps(sent["tools"]) == json.dumps(before["tools"])
+    assert [t["function"]["name"] for t in sent["tools"]] == [
+        "agent_profile",
+        "traces_search",
+        "trace_read",
+        "tool_calls_search",
+        "catalog_list",
+        "catalog_read",
+    ]
+
+
+def _delegating_client() -> LLMClient:
+    """A provider client on which the agent hands one slice to a helper, the helper
+    reports at once, and the agent then answers."""
+    client = LLMClient(provider=ModelProvider.OPENAI, api_key="key")
+
+    def completion(**kwargs: Any) -> LLMModelResponse:
+        names = [t["function"]["name"] for t in kwargs.get("tools") or []]
+        answered = any(m.get("role") == "tool" for m in kwargs["messages"])
+        if DELEGATE in names and not answered:
+            message: dict[str, Any] = {
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [
+                    {
+                        "id": "d1",
+                        "type": "function",
+                        "function": {
+                            "name": DELEGATE,
+                            "arguments": json.dumps({"task": "Read failed runs."}),
+                        },
+                    },
+                ],
+            }
+        elif DELEGATE in names:
+            message = {"role": "assistant", "content": json.dumps(ANSWER)}
+        else:
+            message = {"role": "assistant", "content": "- Nothing failed."}
+        response = litellm.ModelResponse(
+            choices=[{"message": message}],
+            usage={"prompt_tokens": 100, "completion_tokens": 20, "total_tokens": 120},
+        )
+        return LLMModelResponse(response=response, cost="0.0125")
+
+    client.completion = MagicMock(side_effect=completion)  # type: ignore[method-assign]
+    return client
+
+
+def test_a_helpers_model_calls_sit_under_its_delegate_step(
+    analysis: _Analysis,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(GENAI_ENGINE_ONBOARDING_SUB_AGENTS_ENABLED_ENV_VAR, "true")
+    analysis.client = _delegating_client()
+
+    result = analysis.run()
+
+    assert result.outcome == OnboardingOutcome.COMPLETED
+    spans = analysis.spans()
+    root = _root(spans)
+    [delegate] = [s for s in spans if s.span_name == DELEGATE]
+    assert (delegate.span_kind, delegate.parent_span_id) == ("TOOL", root.span_id)
+    [helper] = [s for s in spans if s.span_name == READER_NAME]
+    assert (helper.span_kind, helper.parent_span_id) == ("LLM", delegate.span_id)
+    assert {s.parent_span_id for s in spans if s.span_name == EXPLORE_NAME} == {
+        root.span_id
+    }
+    output = _attributes(root)["output"]["value"]
+    assert output["helpers_run"] == 1
+    assert output["llm_calls"] == 3

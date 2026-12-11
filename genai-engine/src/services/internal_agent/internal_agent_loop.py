@@ -29,6 +29,7 @@ model or from a tool goes in as a variable, never as template text.
 import json
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import Enum
@@ -55,6 +56,19 @@ Answer = TypeVar("Answer")
 
 # The attribute that ties a TOOL span to the model's call that asked for it.
 TOOL_CALL_ID = "tool_call.id"
+
+# The TOOL span of the call being answered, in the thread answering it, while it is
+# answered: a tool that does recorded work of its own, such as a helper's run
+# (`sub_agent_tool`), records that work under it.
+_TOOL_SPAN: ContextVar[Optional[TraceSpanBuilder]] = ContextVar(
+    "tool_span",
+    default=None,
+)
+
+
+def current_tool_span() -> Optional[TraceSpanBuilder]:
+    """The TOOL span of the call this thread is answering, when the run is recorded."""
+    return _TOOL_SPAN.get()
 
 
 class ModelTurn(Protocol):
@@ -395,6 +409,11 @@ class InternalAgentLoop(Generic[Answer]):
                 else:
                     result = next(ran)
                     made[asks[at]] += 1
+                    # What the call spent on model calls of its own counts as the
+                    # run's, against its budget.
+                    outcome.cost_usd += result.cost_usd
+                    outcome.model_calls += result.model_calls
+                    outcome.tool_calls += result.tool_calls
                 content = kept("result", result.content)
                 messages.append(
                     OpenAIMessage(
@@ -510,7 +529,14 @@ class InternalAgentLoop(Generic[Answer]):
         if span is not None:
             # Timed from when the call runs, not from when its reply was read.
             span.start_time = datetime.now(timezone.utc)
-        result = self.tools.call(call.function.name, call.function.arguments or "{}")
+        token = _TOOL_SPAN.set(span)
+        try:
+            result = self.tools.call(
+                call.function.name,
+                call.function.arguments or "{}",
+            )
+        finally:
+            _TOOL_SPAN.reset(token)
         tracer = self.tracer
         if span is None or tracer is None:
             return result

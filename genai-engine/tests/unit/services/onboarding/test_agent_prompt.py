@@ -17,7 +17,9 @@ from services.onboarding.analysis_explore import (
     AGENT_PROMPT_NAME,
     EXPLORE_SYSTEM_PROMPT,
     EXPLORE_USER_MESSAGE,
+    agent_definitions,
     unusable,
+    without_delegate,
 )
 from services.onboarding.result import COULD_NOT_RUN_REASON
 from services.trace_tools.catalog_tools import trace_and_catalog_definitions
@@ -40,7 +42,7 @@ SHIPPED = [
 
 def _tools(**changes: Any) -> list[LLMTool]:
     """The shipped tools, with the tool named by each key changed by its function."""
-    tools = [t.model_copy(deep=True) for t in trace_and_catalog_definitions()]
+    tools = [t.model_copy(deep=True) for t in agent_definitions()]
     for tool in tools:
         change = changes.get(tool.function.name)
         if change is not None:
@@ -72,7 +74,7 @@ def _sent(engine: FakeEngine, saved: AgenticPrompt) -> tuple[Any, dict[str, Any]
 
 
 def test_the_shipped_prompt_fits_the_code() -> None:
-    assert unusable(shipped_agent_prompt(), trace_and_catalog_definitions()) is None
+    assert unusable(shipped_agent_prompt(), agent_definitions()) is None
 
 
 def test_an_edited_version_that_fits_is_sent_as_it_is() -> None:
@@ -88,7 +90,8 @@ def test_an_edited_version_that_fits_is_sent_as_it_is() -> None:
     )
 
     assert messages == edited
-    assert sent == tools
+    # Helpers are off: the tools as saved, without delegate.
+    assert sent == without_delegate(tools)
     [read] = [t for t in sent if t.function.name == "catalog_read"]
     assert read.function.description == "Read one check, as the editor wrote it."
     assert output["prompt_version"] == 4
@@ -100,7 +103,7 @@ def test_the_tools_may_come_in_another_order() -> None:
 
     (_, sent), output = _sent(FakeEngine(_rows()), shipped_agent_prompt(tools=tools))
 
-    assert sent == tools
+    assert sent == without_delegate(tools)
     assert output["prompt_fallback"] is None
 
 
