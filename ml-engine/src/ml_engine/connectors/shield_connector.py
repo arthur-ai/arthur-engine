@@ -4,7 +4,7 @@ from abc import ABC, abstractmethod
 from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import datetime, timezone
 from logging import Logger
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 from urllib.parse import urlparse
 
 import genai_client.exceptions
@@ -337,7 +337,9 @@ class ShieldBaseConnector(Connector, ABC):
         task_id = {f.key: f.value for f in dataset.dataset_locator.fields}[
             SHIELD_DATASET_TASK_ID_FIELD
         ]
-        fetch_page, key = {
+        # annotated: the three list methods differ in signature, so mypy otherwise
+        # joins them to an untyped function
+        page_fetchers: dict[TraceViewLevel, tuple[Callable[..., Any], str]] = {
             TraceViewLevel.SPAN: (
                 self._spans_client.list_spans_metadata_api_v1_traces_spans_get_with_http_info,
                 "spans",
@@ -350,7 +352,8 @@ class ShieldBaseConnector(Connector, ABC):
                 self._users_client.list_users_metadata_api_v1_traces_users_get_with_http_info,
                 "users",
             ),
-        }[level]
+        }
+        fetch_page, key = page_fetchers[level]
 
         if pagination_options:
             page, page_size = pagination_options.page_params
