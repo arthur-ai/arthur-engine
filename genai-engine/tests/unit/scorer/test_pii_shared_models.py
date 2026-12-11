@@ -294,13 +294,26 @@ def test_v2_passes_its_resolved_threshold_to_gliner(
 
 
 @pytest.mark.unit_tests
-def test_v1_in_skip_mode_passes_because_no_pii_model_is_loaded(monkeypatch):
-    # GENAI_ENGINE_SKIP_MODEL_LOADING turns the guardrail models off: V1 now gets
-    # no Presidio analyzer (like V2), so it finds nothing and returns PASS.
+@pytest.mark.parametrize(
+    "classifier_class",
+    [BinaryPIIDataClassifier, BinaryPIIDataClassifierV1],
+)
+def test_guardrail_classifiers_in_skip_mode_pass_because_no_pii_model_is_loaded(
+    monkeypatch,
+    classifier_class,
+):
+    # GENAI_ENGINE_SKIP_MODEL_LOADING turns the guardrail models off, so both
+    # classifiers find nothing and return PASS; V1 now shares the Presidio getter,
+    # which returns no analyzer in skip mode, as V2 already did. ML evals report
+    # this case as not evaluated instead (test_ml_eval_not_evaluated.py).
     monkeypatch.setattr(model_load, "skip_model_loading", lambda: True)
     monkeypatch.setattr(model_load, "PII_PRESIDIO_ANALYZER", None)
-    with patch.object(model_load, "AnalyzerEngine") as analyzer_engine:
-        classifier = BinaryPIIDataClassifierV1()
+    monkeypatch.setattr(model_load, "PII_DATE_NLP", None)
+    with (
+        patch.object(model_load, "AnalyzerEngine") as analyzer_engine,
+        patch.object(model_load.spacy, "load") as spacy_load,
+    ):
+        classifier = classifier_class()
         result = classifier.score(
             ScoreRequest(
                 rule_type=RuleType.PII_DATA,
@@ -309,5 +322,6 @@ def test_v1_in_skip_mode_passes_because_no_pii_model_is_loaded(monkeypatch):
         )
 
     analyzer_engine.assert_not_called()
+    spacy_load.assert_not_called()
     assert classifier.analyzer is None
     assert result.result == RuleResultEnum.PASS

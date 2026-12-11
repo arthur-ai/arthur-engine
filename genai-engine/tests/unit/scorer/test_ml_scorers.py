@@ -25,7 +25,11 @@ def test_pii_ml_evals_load_the_spacy_pipeline_once(monkeypatch):
     with (
         patch("scorer.checks.pii.classifier.get_gliner_model", return_value=None),
         patch("scorer.checks.pii.classifier.get_gliner_tokenizer", return_value=None),
-        patch("scorer.checks.pii.classifier.get_presidio_analyzer", return_value=None),
+        # A loaded analyzer, so the eval scores the text instead of skipping it
+        patch(
+            "scorer.checks.pii.classifier.get_presidio_analyzer",
+            return_value=MagicMock(),
+        ),
         patch.object(model_load.spacy, "load") as spacy_load,
         patch.object(BinaryPIIDataClassifier, "score", return_value=PASS_SCORE),
     ):
@@ -51,8 +55,8 @@ def test_toxicity_ml_eval_threshold_defaults_like_the_guardrail(
     config,
     expected_threshold,
 ):
-    # Without a threshold the toxicity scorer skips the check, and a skip is
-    # reported as a failed eval, so fall back to the guardrail rule's default.
+    # Without a threshold the toxicity scorer skips the check and the eval would
+    # never evaluate anything, so fall back to the guardrail rule's default.
     scorer = MagicMock()
     scorer.score.return_value = PASS_SCORE
 
