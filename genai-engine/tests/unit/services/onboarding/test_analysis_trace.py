@@ -322,9 +322,6 @@ def test_the_reader_reads_only_the_task_it_was_started_for(
         reader.get("/api/v1/traces", {**params, "task_ids": str(uuid4())})
     with pytest.raises(ValueError):
         reader.get("/api/v1/traces", {**params, "task_ids": TASK_ID, "user_ids": "u"})
-    # A trace of another task is not found in this one.
-    with pytest.raises(LookupError):
-        reader.get(f"/api/v1/traces/{uuid4().hex}", {})
     with pytest.raises(ValueError):
         reader.get("/api/v1/tasks", {})
 
@@ -351,7 +348,6 @@ def test_a_trace_reader_answers_with_the_trace_routes_json(
             "/api/v1/traces/spans",
             {"task_ids": TASK_ID, "page": 0, "page_size": 10},
         )
-        whole = reader.get(f"/api/v1/traces/{trace_id}", {})
     finally:
         db_session.query(DatabaseSpan).filter(
             DatabaseSpan.trace_id == trace_id,
@@ -364,4 +360,3 @@ def test_a_trace_reader_answers_with_the_trace_routes_json(
     assert listed["count"] == 1
     assert listed["traces"][0]["trace_id"] == trace_id
     assert [s["span_name"] for s in spans["spans"]] == ["support_agent"]
-    assert [s["span_name"] for s in whole["root_spans"]] == ["support_agent"]

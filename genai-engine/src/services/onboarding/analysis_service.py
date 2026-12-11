@@ -32,7 +32,6 @@ import copy
 import json
 import logging
 import os
-import re
 import threading
 import time
 from contextlib import contextmanager
@@ -63,7 +62,6 @@ from sqlalchemy.orm import Session
 from catalog.checks import catalog_text
 from clients.llm.llm_client import LLMClient
 from clients.trace_providers import EngineSource, TraceSource
-from db_models.telemetry_models import DatabaseTraceMetadata
 from repositories.agentic_prompts_repository import AgenticPromptRepository
 from repositories.metrics_repository import MetricRepository
 from repositories.model_provider_repository import ModelProviderRepository
@@ -757,7 +755,6 @@ def _policies_text(policies: list[Any]) -> str:
 # The trace addresses `read` asks for, and the query parameters it sends them.
 TRACES_PATH = "/api/v1/traces"
 SPANS_PATH = "/api/v1/traces/spans"
-_TRACE_PATH = re.compile(r"^/api/v1/traces/([^/]+)$")
 _QUERY_PARAMS = {
     "task_ids",
     "page",
@@ -773,11 +770,10 @@ class TaskTraceReader:
     """The trace addresses `read` asks for, answered in-process for one task: the same
     repository calls and response models as the trace routes, as their JSON.
 
-    Only the task the analysis was started for is read: a query naming another task,
-    or a trace of another task, is refused."""
+    Only the task the analysis was started for is read: a query naming another task
+    is refused."""
 
     def __init__(self, db_session: Session, task: Task) -> None:
-        self.db_session = db_session
         self.task = task
         self.span_repo = SpanRepository(
             db_session,
@@ -812,21 +808,7 @@ class TaskTraceReader:
                 count=count,
                 spans=[s._to_metadata_response_model() for s in spans],
             ).model_dump(mode="json", exclude_none=True)
-        match = _TRACE_PATH.match(path)
-        if match is None or params:
-            raise ValueError(f"The analysis does not read {path}.")
-        trace_id = match.group(1)
-        if not self._in_task(trace_id):
-            raise LookupError("Trace not found in the task analysed.")
-        trace = self.span_repo.get_trace_by_id(
-            trace_id=trace_id,
-            include_metrics=True,
-            compute_new_metrics=False,
-            org_scope=self.task.org_id,
-        )
-        if trace is None:
-            raise LookupError("Trace not found in the task analysed.")
-        return trace.model_dump(mode="json", exclude_none=True)
+        raise ValueError(f"The analysis does not read {path}.")
 
     def _query(
         self,
@@ -856,17 +838,6 @@ class TaskTraceReader:
             sort=PaginationSortMethod.DESCENDING,
             page=int(params.get("page", 0)),
             page_size=int(params["page_size"]),
-        )
-
-    def _in_task(self, trace_id: str) -> bool:
-        return (
-            self.db_session.query(DatabaseTraceMetadata.trace_id)
-            .filter(
-                DatabaseTraceMetadata.trace_id == trace_id,
-                DatabaseTraceMetadata.task_id == self.task.id,
-            )
-            .first()
-            is not None
         )
 
 
