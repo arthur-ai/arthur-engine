@@ -71,9 +71,8 @@ EXPLORE_PARALLEL_TOOLS = 4
 # Helpers: each reads one slice of the traces with the trace tools
 # and reports back (`services.internal_agent.sub_agent_tool`).
 # A helper's rounds of tool calls: enough to search a slice and read a spread of it.
+# A helper has no spending cap of its own: it stops when the run's budget is used.
 EXPLORE_HELPER_ROUNDS = 12
-# What one helper may spend on model calls, or what the run has left if less.
-EXPLORE_HELPER_MAX_COST_USD = 0.25
 # A helper's conversation is cleared past the same size as the run's.
 EXPLORE_HELPER_CLEAR_AT_CHARS = EXPLORE_LIMITS.clear_at_chars
 # The most helpers one run starts; a delegate call past it is not run.
@@ -84,7 +83,6 @@ EXPLORE_HELPERS_PER_REPLY = EXPLORE_PARALLEL_TOOLS
 EXPLORE_HELPER_REPORT_CHARS = 4_000
 EXPLORE_HELPER_LIMITS = LoopLimits(
     tool_rounds=EXPLORE_HELPER_ROUNDS,
-    max_cost_usd=EXPLORE_HELPER_MAX_COST_USD,
     clear_at_chars=EXPLORE_HELPER_CLEAR_AT_CHARS,
 )
 
@@ -212,9 +210,8 @@ def first_message(
             " Helpers (the delegate tool): at most "
             f"{EXPLORE_HELPERS_PER_REPLY} start in one reply and "
             f"{EXPLORE_HELPERS_PER_RUN} in this run; each has at most "
-            f"{EXPLORE_HELPER_ROUNDS} rounds of tool calls and "
-            f"${EXPLORE_HELPER_MAX_COST_USD:.2f}, and what they spend counts toward "
-            "your own limit."
+            f"{EXPLORE_HELPER_ROUNDS} rounds of tool calls, and what they spend "
+            "counts toward your own limit."
         )
     return {
         "source": SOURCE_TEXT,
