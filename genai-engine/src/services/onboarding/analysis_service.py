@@ -62,7 +62,6 @@ from sqlalchemy.orm import Session
 from catalog.checks import catalog_text
 from clients.llm.llm_client import LLMClient
 from clients.trace_providers import EngineSource, TraceSource
-from config.config import Config
 from repositories.agentic_prompts_repository import AgenticPromptRepository
 from repositories.metrics_repository import MetricRepository
 from repositories.model_provider_repository import ModelProviderRepository
@@ -87,7 +86,7 @@ from services.internal_agent.internal_agent_loop import (
     LoopLimit,
     SendBack,
 )
-from services.internal_agent.sub_agent_tool import SubAgents
+from services.internal_agent.sub_agent_tool import DELEGATE, SubAgents
 from services.onboarding.analysis_explore import (
     AGENT_PROMPT_NAME,
     EXPLORE_ATTEMPTS,
@@ -115,7 +114,6 @@ from services.onboarding.analysis_explore import (
     reader_definitions,
     unread_cited,
     unusable,
-    without_delegate,
 )
 from services.onboarding.outline import Declared as OutlineDeclared
 from services.onboarding.outline import (
@@ -649,17 +647,15 @@ class OnboardingAnalysis:
 
         The messages and the tools' definitions are the saved agent prompt's; when
         that version does not fit the code (`unusable`), the ones shipped with the code
-        instead, which the run records. With helpers off (the engine setting read
-        here, as the run starts) delegate is left out of the tools sent, so the request
-        is what it was before helpers existed; with them on, the model may hand slices
-        of the traces to helpers (`_helpers`), whose reads count as its own.
+        instead, which the run records. When the tools sent include delegate, the
+        model may hand slices of the traces to helpers (`_helpers`), whose reads count
+        as its own; a saved version without delegate fits, and runs without helpers.
 
         The first message holds nothing read from a trace. The checks already in
         place are the task's rules and the guardrail and guard steps the light read
         names. What the report says of the agent's model calls and declared tools is
         taken from the traces the model read."""
         client = self.engine
-        helpers_on = Config.onboarding_sub_agents_enabled()
         source = client.trace_source()
         try:
             saved = client.agent_prompt()
@@ -670,7 +666,11 @@ class OnboardingAnalysis:
             ) from None
         step = self._explored
         step["prompt_version"] = saved.version
-        problem = step["prompt_fallback"] = unusable(saved, agent_definitions())
+        problem = step["prompt_fallback"] = unusable(
+            saved,
+            agent_definitions(),
+            optional=[DELEGATE],
+        )
         if problem is None:
             messages = copy.deepcopy(saved.messages)
             sent = saved.tools or []
@@ -685,12 +685,11 @@ class OnboardingAnalysis:
                 OpenAIMessage(role=MessageRole.USER, content=EXPLORE_USER_MESSAGE),
             ]
             sent = agent_definitions()
+        helpers_on = any(t.function.name == DELEGATE for t in sent)
         step["sub_agents"] = helpers_on
         helpers: Optional[SubAgents] = None
         if helpers_on:
             helpers = self._helpers(source, calls)
-        else:
-            sent = without_delegate(sent)
         tools = trace_and_catalog_tool_set(
             source,
             more=[helpers.tool()] if helpers is not None else [],

@@ -25,7 +25,6 @@ from services.onboarding.analysis_explore import (
     READER_USER_MESSAGE,
     USER_MESSAGE_VARIABLES,
     agent_definitions,
-    without_delegate,
 )
 from services.trace_tools.catalog_tools import (
     trace_and_catalog_definitions,
@@ -83,7 +82,7 @@ def test_the_seeded_prompt_is_what_the_loop_built_byte_for_byte(
 ) -> None:
     # What the loop sent before it read a saved prompt: the instruction files, the
     # first message's template, and the tool set's definitions in their order; then
-    # delegate, which a run with helpers off leaves out.
+    # delegate.
     built = trace_and_catalog_tool_set(FakeTraceSource([])).definitions()
     saved = _production(db_session)
 
@@ -94,7 +93,7 @@ def test_the_seeded_prompt_is_what_the_loop_built_byte_for_byte(
     assert saved.tools is not None
     assert [t.function.name for t in saved.tools][-1] == DELEGATE
     assert json.dumps(
-        [t.model_dump(mode="json") for t in without_delegate(saved.tools)],
+        [t.model_dump(mode="json") for t in saved.tools[:-1]],
     ) == json.dumps([t.model_dump(mode="json") for t in built])
     assert trace_and_catalog_definitions() == built
     assert onboarding_analysis_prompts()[AGENT_PROMPT_NAME].tools == [

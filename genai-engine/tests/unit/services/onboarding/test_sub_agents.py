@@ -1,6 +1,7 @@
-"""Helpers in the onboarding analysis: off by default, when the request is what it was
-before helpers; on, when the model may hand slices of the traces to helpers that run
-the saved helper prompt, whose reads count as its own."""
+"""Helpers in the onboarding analysis: a run has them when the tools it sends include
+delegate, as the seeded prompt's do, and the model may then hand slices of the traces
+to helpers that run the saved helper prompt, whose reads count as its own. A saved
+version without delegate runs without them."""
 
 import json
 from typing import Any, Mapping
@@ -30,19 +31,14 @@ from tests.unit.services.onboarding.analysis_fixtures import (
     FakeEngine,
     _rows,
     _run,
+    shipped_agent_prompt,
     shipped_reader_prompt,
     summary,
 )
-from utils.constants import GENAI_ENGINE_ONBOARDING_SUB_AGENTS_ENABLED_ENV_VAR
 
 pytestmark = pytest.mark.unit_tests
 
-HELPERS_SENTENCE = "helpers start in one reply"
-
-
-@pytest.fixture
-def helpers_on(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(GENAI_ENGINE_ONBOARDING_SUB_AGENTS_ENABLED_ENV_VAR, "true")
+HELPERS_SENTENCE = "Helpers (the delegate tool)"
 
 
 def _delegate(call_id: str, task: str) -> ToolCall:
@@ -89,7 +85,7 @@ def _reads(trace_id: str) -> Any:
     return reply
 
 
-def test_with_helpers_off_the_request_is_what_it_was_before_helpers() -> None:
+def test_the_seven_tools_and_the_helpers_limits_are_sent() -> None:
     rows = _rows()
     engine = FakeEngine(rows)
 
@@ -100,37 +96,6 @@ def test_with_helpers_off_the_request_is_what_it_was_before_helpers() -> None:
         EXPLORE_SYSTEM_PROMPT,
         EXPLORE_USER_MESSAGE,
     ]
-    # The six tools, in their order: the seeded seventh, delegate, is left out.
-    assert tools == trace_and_catalog_definitions()
-    assert json.dumps([t.model_dump(mode="json") for t in tools]) == json.dumps(
-        [t.model_dump(mode="json") for t in trace_and_catalog_definitions()],
-    )
-    assert HELPERS_SENTENCE not in variables["limits"]
-    output = summary(engine.tracer)["output"]
-    assert output["sub_agents"] is False
-    assert "helpers_run" not in output and "reader_prompt_version" not in output
-
-
-def test_with_helpers_off_a_delegate_call_is_a_tool_the_run_does_not_have() -> None:
-    rows = _rows()
-    engine = FakeEngine(rows, [[_delegate("d1", "Read the failed runs.")]])
-
-    _run(engine, rows)
-
-    assert engine.helper_sent == []
-    [result] = _results(engine.sent[1][1])
-    assert result.startswith("There is no tool named delegate.")
-
-
-def test_with_helpers_on_the_seven_tools_and_their_limits_are_sent(
-    helpers_on: None,
-) -> None:
-    rows = _rows()
-    engine = FakeEngine(rows)
-
-    _run(engine, rows)
-
-    _, variables, tools = engine.sent[0]
     assert tools == agent_definitions()
     assert [t.function.name for t in tools][-1] == DELEGATE
     assert HELPERS_SENTENCE in variables["limits"]
@@ -141,9 +106,64 @@ def test_with_helpers_on_the_seven_tools_and_their_limits_are_sent(
     assert output["reader_prompt_fallback"] is None
 
 
-def test_a_delegate_call_runs_a_helper_on_the_helper_prompt_and_records_it(
-    helpers_on: None,
-) -> None:
+def test_the_limits_give_numbers_and_no_order() -> None:
+    rows = _rows()
+    engine = FakeEngine(rows)
+
+    _run(engine, rows)
+
+    limits = engine.sent[0][1]["limits"]
+    assert "must" not in limits
+    assert "HELPERS" not in limits
+
+
+def test_a_saved_prompt_without_delegate_runs_without_helpers() -> None:
+    rows = _rows()
+    engine = FakeEngine(rows)
+    engine.saved_prompt = shipped_agent_prompt(tools=trace_and_catalog_definitions())
+
+    _run(engine, rows)
+
+    _, variables, tools = engine.sent[0]
+    assert tools == trace_and_catalog_definitions()
+    assert "Helpers" not in variables["limits"]
+    assert HELPERS_SENTENCE not in variables["limits"]
+    output = summary(engine.tracer)["output"]
+    assert output["prompt_fallback"] is None
+    assert output["sub_agents"] is False
+    assert "helpers_run" not in output and "reader_prompt_version" not in output
+
+
+def test_without_delegate_a_delegate_call_is_a_tool_the_run_does_not_have() -> None:
+    rows = _rows()
+    engine = FakeEngine(rows, [[_delegate("d1", "Read the failed runs.")]])
+    engine.saved_prompt = shipped_agent_prompt(tools=trace_and_catalog_definitions())
+
+    _run(engine, rows)
+
+    assert engine.helper_sent == []
+    [result] = _results(engine.sent[1][1])
+    assert result.startswith("There is no tool named delegate.")
+
+
+def test_a_saved_prompt_that_does_not_fit_falls_back_with_helpers() -> None:
+    rows = _rows()
+    engine = FakeEngine(rows)
+    engine.saved_prompt = shipped_agent_prompt(
+        tools=trace_and_catalog_definitions()[1:],
+    )
+
+    _run(engine, rows)
+
+    _, variables, tools = engine.sent[0]
+    assert tools == agent_definitions()
+    assert HELPERS_SENTENCE in variables["limits"]
+    output = summary(engine.tracer)["output"]
+    assert output["prompt_fallback"].startswith("its tools are not ")
+    assert output["sub_agents"] is True
+
+
+def test_a_delegate_call_runs_a_helper_on_the_helper_prompt_and_records_it() -> None:
     rows = _rows()
     read = rows[0]["trace_id"]
     engine = FakeEngine(rows, [[_delegate("d1", f"Read {read}.")]])
@@ -170,7 +190,7 @@ def test_a_delegate_call_runs_a_helper_on_the_helper_prompt_and_records_it(
     assert output["llm_calls"] == len(engine.sent) + 2
 
 
-def test_a_trace_only_a_helper_read_may_be_cited(helpers_on: None) -> None:
+def test_a_trace_only_a_helper_read_may_be_cited() -> None:
     rows = _rows()
     read = rows[0]["trace_id"]
     engine = FakeEngine(
@@ -189,7 +209,7 @@ def test_a_trace_only_a_helper_read_may_be_cited(helpers_on: None) -> None:
     )
 
 
-def test_a_trace_no_one_read_is_still_sent_back(helpers_on: None) -> None:
+def test_a_trace_no_one_read_is_still_sent_back() -> None:
     rows = _rows()
     unread = rows[1]["trace_id"]
     engine = FakeEngine(
@@ -205,9 +225,7 @@ def test_a_trace_no_one_read_is_still_sent_back(helpers_on: None) -> None:
     assert UNREAD_CITED.format(unread=unread, read=rows[0]["trace_id"]) in notes
 
 
-def test_a_helper_prompt_that_does_not_fit_sends_the_shipped_one(
-    helpers_on: None,
-) -> None:
+def test_a_helper_prompt_that_does_not_fit_sends_the_shipped_one() -> None:
     rows = _rows()
     engine = FakeEngine(rows, [[_delegate("d1", "Read the failed runs.")]])
     engine.saved_reader = shipped_reader_prompt(
@@ -233,9 +251,7 @@ def test_a_helper_prompt_that_does_not_fit_sends_the_shipped_one(
     )
 
 
-def test_a_helper_prompt_that_cannot_be_read_still_lets_helpers_run(
-    helpers_on: None,
-) -> None:
+def test_a_helper_prompt_that_cannot_be_read_still_lets_helpers_run() -> None:
     rows = _rows()
     engine = FakeEngine(rows, [[_delegate("d1", "Read the failed runs.")]])
 

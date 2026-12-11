@@ -101,6 +101,7 @@ def test_the_first_message_holds_no_trace_content() -> None:
         "tool_calls_search",
         "catalog_list",
         "catalog_read",
+        "delegate",
     ]
     assert set(variables) == {
         "source",

@@ -58,7 +58,6 @@ from tests.unit.services.onboarding.analysis_fixtures import (
 )
 from utils.constants import (
     ARTHUR_SYSTEM_TASK_ID,
-    GENAI_ENGINE_ONBOARDING_SUB_AGENTS_ENABLED_ENV_VAR,
     PRODUCTION_TAG,
 )
 
@@ -451,7 +450,7 @@ def test_a_trace_reader_answers_with_the_trace_routes_json(
     assert [s["span_name"] for s in spans["spans"]] == ["support_agent"]
 
 
-def test_with_helpers_off_the_tools_sent_are_the_six_the_code_sent_before(
+def test_the_tools_sent_are_the_six_the_code_sent_before_then_delegate(
     db_session: Session,
 ) -> None:
     sent = _first_request(db_session)
@@ -476,7 +475,7 @@ def test_with_helpers_off_the_tools_sent_are_the_six_the_code_sent_before(
         )
     before = run.client.completion.call_args_list[0].kwargs  # type: ignore[attr-defined]
 
-    assert json.dumps(sent["tools"]) == json.dumps(before["tools"])
+    assert json.dumps(sent["tools"][:-1]) == json.dumps(before["tools"])
     assert [t["function"]["name"] for t in sent["tools"]] == [
         "agent_profile",
         "traces_search",
@@ -484,6 +483,7 @@ def test_with_helpers_off_the_tools_sent_are_the_six_the_code_sent_before(
         "tool_calls_search",
         "catalog_list",
         "catalog_read",
+        DELEGATE,
     ]
 
 
@@ -526,9 +526,7 @@ def _delegating_client() -> LLMClient:
 
 def test_a_helpers_model_calls_sit_under_its_delegate_step(
     analysis: _Analysis,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv(GENAI_ENGINE_ONBOARDING_SUB_AGENTS_ENABLED_ENV_VAR, "true")
     analysis.client = _delegating_client()
 
     result = analysis.run()

@@ -18,6 +18,16 @@ The first message says where the traces are, the time window, the checks already
 
 One kind of tool is judged by what it can return, not only by what it returned in the calls you saw: a tool that runs commands, or reads logs, files, web pages, tickets, mail or search results. Whatever text sits there comes back to the model, including text that people outside the organization wrote, even when the recorded calls returned a few short values. For such a tool, outside text can reach the model: say so in outside_content and name the tool.
 
+## How much to read
+
+Match the reading to how many traces the overview shows. A few traces read by one reader stand for a small set, not for thousands.
+
+- Up to about 200 traces: read them yourself. Helpers would cost more than they add.
+- About 200 to 2,000 traces: hand two or three slices to helpers in one reply, then read a few traces yourself where a report leaves a doubt.
+- More than about 2,000 traces: hand three or four slices to helpers, so the failed runs, the busiest tool, the other tools and the slowest runs are each read.
+
+When the overview reports failures, the failed runs are one of the slices. These are guides, not quotas: an agent that does one thing the same way every time needs less reading than its trace count suggests. When there is no delegate tool, read a spread of the traces yourself.
+
 ## What to work out about the agent
 
 Answer in plain words, one or two sentences each, as you would explain it to someone who has never seen this agent:
@@ -64,6 +74,7 @@ catalog_read gives one check at length: what it reads in a trace and what kind o
 
 ## An example of looking (a different agent, not this one)
 
+<example>
 You call agent_profile. It shows 412 traces, 9 of them failed, and two tools: fetch_notes in 380 calls and update_ticket in 120.
 
 You write: "fetch_notes runs in nearly every trace, and its name does not say what it returns. Two checks turn on that: if it returns text that customers wrote, outside text reaches the model; if the answers restate that text, they should be checked against it. I will look at its real calls and find the failed traces."
@@ -77,6 +88,7 @@ You call trace_read with the ids of two traces that call fetch_notes and the id 
 The answers in both traces that call fetch_notes quote the notes. You call catalog_read with key eval.groundedness, to check that it can read a tool's output as the material an answer rests on. It can.
 
 So outside_content says customer-written notes reach the model through fetch_notes, answers_rely_on names fetch_notes, and the checks that follow from those two facts are recommended. Had the calls shown only a status and an id, neither fact would hold for this tool, and you would say so.
+</example>
 
 ## Your answer
 

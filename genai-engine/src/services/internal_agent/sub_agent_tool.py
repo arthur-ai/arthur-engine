@@ -70,18 +70,21 @@ def description(per_reply: int, per_run: int) -> str:
     return (
         "Hand one slice of the traces to a helper. A helper is a separate reader with "
         "its own conversation and the trace tools only (agent_profile, "
-        "traces_search, trace_read, tool_calls_search): it reads the slice you give "
-        "it and returns a short report, which is all you see of its work. "
-        "Use it when there are many traces to read: split them into slices that do "
-        "not overlap, each one a different search filter, such as the failed runs, "
-        "the normal runs of one tool, the runs of the other tools, or the slowest or "
-        "longest runs, and ask for several helpers in one reply so they read at the "
-        "same time. Do not use it when there are few traces, for a single look-up, "
-        "or for anything the overview already answers: reading yourself is cheaper. "
-        "A helper does not see this conversation, so the task must say everything it "
-        "needs: the goal, the slice (the filter and the time window to search), and "
-        "what to return. Traces a helper read count as read by you, and its result "
-        "lists their ids. "
+        "traces_search, trace_read, tool_calls_search): it searches and reads the "
+        "slice you give it and returns a short report, which is all you see of its "
+        "work. Its reading does not fill your conversation, so helpers let you cover "
+        "far more traces than you could read yourself, and several asked for in one "
+        "reply read at the same time. It is worth it when the overview shows more "
+        "traces than you can sample well alone, roughly more than 200: split the "
+        "traces into slices that do not overlap, each a different search filter, "
+        "such as the failed runs, the normal runs of the busiest tool, the runs of "
+        "the other tools, and the slowest or longest runs. It is not worth it for a "
+        "small set, a single look-up, or anything the overview already answers: a "
+        "helper costs several model calls, so reading yourself is cheaper and "
+        "quicker there. A helper does not see this conversation, so the task must "
+        "say everything it needs: the goal, the slice (the filter and the time "
+        "window to search), about how many traces to read, and what to return. "
+        "Traces a helper read count as read by you, and its result lists their ids. "
         f"At most {per_reply} helpers start in one reply, and {per_run} in this run; "
         "what they spend counts toward your own limit."
     )
@@ -90,7 +93,8 @@ def description(per_reply: int, per_run: int) -> str:
 class Delegate(BaseModel):
     task: str = Field(
         description="The helper's whole task: the goal, the slice of traces to read "
-        "(the filter and the time window), and what to return.",
+        "(the filter and the time window), about how many to read, and what to "
+        "return.",
     )
 
 

@@ -17,11 +17,11 @@ is not run: the run sends the text shipped here instead, on the saved model. The
 instructions and the tools do not change between agents, so they come first in the
 request and a provider's prompt cache holds them from one run to the next.
 
-Helpers are off unless the engine setting turns them on. The seeded prompt lists a
-seventh tool, delegate, after the six: with helpers off it is left out of the request,
-which is then what it was before helpers existed; with them on, the model may hand
-slices of the traces to helpers, each running the saved prompt `onboarding_trace_reader`
-(AGENT.md and the read-traces skill, the four trace tools) within the caps set here.
+The seeded prompt lists a seventh tool, delegate, after the six: with it, the model may
+hand slices of the traces to helpers, each running the saved prompt
+`onboarding_trace_reader` (AGENT.md and the read-traces skill, the four trace tools)
+within the caps set here. A saved version without delegate still fits, and its runs
+have no helpers.
 """
 
 import json
@@ -37,7 +37,7 @@ from schemas.agentic_prompt_schemas import AgenticPrompt
 from services.internal_agent.instruction_files import system_prompt
 from services.internal_agent.internal_agent_loop import LoopLimits
 from services.internal_agent.internal_tools import InternalToolSet
-from services.internal_agent.sub_agent_tool import DELEGATE, delegate_tool
+from services.internal_agent.sub_agent_tool import delegate_tool
 from services.trace_tools.catalog_tools import trace_and_catalog_definitions
 from services.trace_tools.trace_tools import MAX_READ, TraceToolSet
 
@@ -46,7 +46,7 @@ EXPLORE_NAME = "onboarding_explore"
 # definitions, its model and its settings.
 AGENT_PROMPT_NAME = "onboarding_agent"
 SKILL_NAME = "recommend-monitoring"
-# The saved prompt a helper runs (`delegate`, when helpers are on): its messages, its
+# The saved prompt a helper runs (`delegate`): its messages, its
 # tools' definitions, its model and its settings.
 READER_PROMPT_NAME = "onboarding_trace_reader"
 READER_SKILL_NAME = "read-traces"
@@ -68,7 +68,7 @@ EXPLORE_LIMITS = LoopLimits(
 # Read-only tool calls of one reply run this many at once, each on a database
 # session of its own (`EngineSource`), from a pool of 20 the model calls also hold.
 EXPLORE_PARALLEL_TOOLS = 4
-# Helpers, when they are on: each reads one slice of the traces with the trace tools
+# Helpers: each reads one slice of the traces with the trace tools
 # and reports back (`services.internal_agent.sub_agent_tool`).
 # A helper's rounds of tool calls: enough to search a slice and read a spread of it.
 EXPLORE_HELPER_ROUNDS = 12
@@ -78,8 +78,6 @@ EXPLORE_HELPER_MAX_COST_USD = 0.25
 EXPLORE_HELPER_CLEAR_AT_CHARS = EXPLORE_LIMITS.clear_at_chars
 # The most helpers one run starts; a delegate call past it is not run.
 EXPLORE_HELPERS_PER_RUN = 6
-# From this many traces in the window, the agent is told to hand slices to helpers.
-EXPLORE_HELPERS_FROM_TRACES = 200
 # The most helpers one reply starts: as many as run at once.
 EXPLORE_HELPERS_PER_REPLY = EXPLORE_PARALLEL_TOOLS
 # The most characters of a helper's report the run reads.
@@ -126,7 +124,7 @@ READER_MESSAGE_VARIABLES = ("task",)
 
 def agent_definitions() -> list[LLMTool]:
     """The agent prompt's tools as Arthur seeds them: the trace and catalog tools, then
-    delegate. A run with helpers off sends them without delegate."""
+    delegate."""
     helpers = delegate_tool(
         lambda given: "",
         EXPLORE_HELPERS_PER_REPLY,
@@ -142,11 +140,6 @@ def reader_definitions() -> list[LLMTool]:
     """A helper's tools: the four trace tools, with no catalog tool and no delegate.
     A definition never reads the source, so the set is made on none."""
     return TraceToolSet(cast(TraceSource, None)).definitions()
-
-
-def without_delegate(tools: list[LLMTool]) -> list[LLMTool]:
-    """`tools` as a run with helpers off sends them: in their order, without delegate."""
-    return [t for t in tools if t.function.name != DELEGATE]
 
 
 SOURCE_TEXT = (
@@ -216,19 +209,12 @@ def first_message(
     )
     if helpers:
         limits += (
-            f" At most {EXPLORE_HELPERS_PER_REPLY} helpers start in one reply and "
+            " Helpers (the delegate tool): at most "
+            f"{EXPLORE_HELPERS_PER_REPLY} start in one reply and "
             f"{EXPLORE_HELPERS_PER_RUN} in this run; each has at most "
             f"{EXPLORE_HELPER_ROUNDS} rounds of tool calls and "
             f"${EXPLORE_HELPER_MAX_COST_USD:.2f}, and what they spend counts toward "
-            "your own limit.\n\nHELPERS\nThis run has helpers (the delegate tool). "
-            f"When agent_profile shows more than {EXPLORE_HELPERS_FROM_TRACES} traces "
-            "in the window, your second reply must start helpers and nothing else: "
-            "two to four delegate calls in that one reply, one for each slice, where "
-            "the slices do not overlap and each is a different search filter (the "
-            "failed runs, the normal runs of the busiest tool, the runs of the other "
-            "tools, the slowest or longest runs). A few traces read by you alone do "
-            "not represent that many. After the reports, read traces yourself only "
-            "where a report leaves a doubt. With fewer traces, do not use helpers."
+            "your own limit."
         )
     return {
         "source": SOURCE_TEXT,
@@ -249,11 +235,13 @@ def unusable(
     saved: AgenticPrompt,
     definitions: list[LLMTool],
     blanks: Sequence[str] = USER_MESSAGE_VARIABLES,
+    optional: Sequence[str] = (),
 ) -> Optional[str]:
     """Why a saved version of a prompt cannot run with this code's tools and first
     message, or None when it can: it must be a system message then a user message,
     the user message must keep every one of `blanks`, and its tools must be the
-    code's tools by name, each taking the arguments the code reads."""
+    code's tools by name, each taking the arguments the code reads. A tool named in
+    `optional` may be left out."""
     roles = [getattr(m.role, "value", m.role) for m in saved.messages]
     if roles != [MessageRole.SYSTEM.value, MessageRole.USER.value] or not all(
         isinstance(m.content, str) and m.content.strip() for m in saved.messages
@@ -267,7 +255,8 @@ def unusable(
         return "its user message has no blank for " + ", ".join(missing)
     code = {d.function.name: _arguments(d) for d in definitions}
     tools = saved.tools or []
-    if sorted(t.function.name for t in tools) != sorted(code):
+    names = sorted(t.function.name for t in tools)
+    if names not in (sorted(code), sorted(set(code) - set(optional))):
         return "its tools are not " + ", ".join(code)
     for tool in tools:
         if _arguments(tool) != code[tool.function.name]:

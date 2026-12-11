@@ -28,6 +28,7 @@ from services.internal_agent.sub_agent_tool import (
     PER_REPLY_USED,
     PER_RUN_USED,
     SubAgents,
+    description,
 )
 from services.trace.internal_trace_service import (
     InternalTraceService,
@@ -181,6 +182,18 @@ def _run_parent(
 
 def _results(variables: dict[str, str]) -> list[str]:
     return [v for k, v in variables.items() if k.startswith("result_")]
+
+
+def test_the_description_says_when_a_helper_is_worth_it_and_gives_the_caps() -> None:
+    said = description(4, 6)
+
+    assert "roughly more than 200" in said
+    assert "It is not worth it for a small set" in said
+    assert "about how many traces to read" in said
+    assert said.endswith(
+        "At most 4 helpers start in one reply, and 6 in this run; what they spend "
+        "counts toward your own limit.",
+    )
 
 
 def test_a_helper_starts_fresh_with_only_its_task_and_its_own_tools() -> None:

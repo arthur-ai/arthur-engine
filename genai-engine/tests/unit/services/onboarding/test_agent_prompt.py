@@ -19,7 +19,6 @@ from services.onboarding.analysis_explore import (
     EXPLORE_USER_MESSAGE,
     agent_definitions,
     unusable,
-    without_delegate,
 )
 from services.onboarding.result import COULD_NOT_RUN_REASON
 from services.trace_tools.catalog_tools import trace_and_catalog_definitions
@@ -90,8 +89,7 @@ def test_an_edited_version_that_fits_is_sent_as_it_is() -> None:
     )
 
     assert messages == edited
-    # Helpers are off: the tools as saved, without delegate.
-    assert sent == without_delegate(tools)
+    assert sent == tools
     [read] = [t for t in sent if t.function.name == "catalog_read"]
     assert read.function.description == "Read one check, as the editor wrote it."
     assert output["prompt_version"] == 4
@@ -103,8 +101,25 @@ def test_the_tools_may_come_in_another_order() -> None:
 
     (_, sent), output = _sent(FakeEngine(_rows()), shipped_agent_prompt(tools=tools))
 
-    assert sent == without_delegate(tools)
+    assert sent == tools
     assert output["prompt_fallback"] is None
+
+
+def test_a_version_without_delegate_fits_and_is_sent_as_it_is() -> None:
+    tools = trace_and_catalog_definitions()
+
+    (_, sent), output = _sent(FakeEngine(_rows()), shipped_agent_prompt(tools=tools))
+
+    assert sent == tools
+    assert output["prompt_fallback"] is None
+    assert output["sub_agents"] is False
+
+
+def test_only_an_optional_tool_may_be_left_out() -> None:
+    six = shipped_agent_prompt(tools=trace_and_catalog_definitions())
+
+    assert unusable(six, agent_definitions(), optional=["delegate"]) is None
+    assert unusable(six, agent_definitions()) is not None
 
 
 @pytest.mark.parametrize(
@@ -143,12 +158,17 @@ def test_the_tools_may_come_in_another_order() -> None:
             },
             "its user message has no blank for limits",
         ),
-        ({"tools": _tools()[:-1]}, "its tools are not "),
+        ({"tools": _tools()[1:]}, "its tools are not "),
+        ({"tools": _tools()[1:-1]}, "its tools are not "),
         ({"tools": [*_tools(), _tools()[0]]}, "its tools are not "),
         ({"tools": _tools(catalog_read=_renamed)}, "its tools are not "),
         (
             {"tools": _tools(catalog_read=_argument_renamed)},
             "the arguments of its tool catalog_read are not the code's",
+        ),
+        (
+            {"tools": _tools(delegate=_argument_renamed)},
+            "the arguments of its tool delegate are not the code's",
         ),
     ],
 )
@@ -164,7 +184,7 @@ def test_a_version_that_does_not_fit_sends_the_shipped_prompt_and_says_why(
         )
 
     assert messages == SHIPPED
-    assert sent == trace_and_catalog_definitions()
+    assert sent == agent_definitions()
     assert output["prompt_version"] == 2
     assert output["prompt_fallback"].startswith(said)
     assert any(
