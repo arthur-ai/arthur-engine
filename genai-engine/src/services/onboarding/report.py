@@ -127,7 +127,6 @@ NO_RETRIEVAL_SPANS = (
     "Arthur couldn't find retrieved or looked-up material in this agent's traces"
 )
 NO_TOOL_SPANS = "Arthur couldn't find tool calls in this agent's traces"
-NOT_STORED_IN_ARTHUR = "Arthur only runs this on traces it stores, and this agent's traces are in another tool"
 # The most a grounding check shows when its only reference material is look-up tools,
 # none ticked yet: worth considering.
 LOOKUP_ONLY_STRENGTH = 1
@@ -344,7 +343,6 @@ def span_gaps(
     spans: list[SpanProfile],
     calls_validate: bool | None,
     model_call_outputs: Iterable[str] = (),
-    stored: bool = True,
 ) -> dict[str, str]:
     """The catalog items Create cannot wire to this agent's spans, with why. The same
     rules as the Platform's onboarding eval catalog, which builds the evals from these
@@ -357,14 +355,6 @@ def span_gaps(
     has_tool = any(s.kind == TOOL_SPAN_KIND or s.tool_call for s in spans)
     gaps: dict[str, str] = {}
     trace_checks = _TRACE_CHECKS if calls_validate is False else ()
-    if not stored:
-        return {
-            key: NOT_STORED_IN_ARTHUR
-            for key in (
-                *trace_checks,
-                *(k for k in CATALOG_KEYS if k.startswith("eval.")),
-            )
-        }
     if not has_llm:
         for key in (*trace_checks, *(k for k in CATALOG_KEYS if k.startswith("eval."))):
             gaps[key] = NO_LLM_SPANS

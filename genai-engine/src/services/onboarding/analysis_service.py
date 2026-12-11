@@ -879,12 +879,7 @@ class OnboardingAnalysis:
             read.span_tools,
             understanding.get("answers_rely_on") or [],
         )
-        gaps = span_gaps(
-            spans,
-            read.calls_validate,
-            read.model_call_outputs,
-            stored=self.task_id is not None,
-        )
+        gaps = span_gaps(spans, read.calls_validate, read.model_call_outputs)
         return [
             Finding(
                 kind="profile",

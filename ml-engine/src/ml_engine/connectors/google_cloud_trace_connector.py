@@ -60,6 +60,7 @@ class GoogleCloudTraceConnector(Connector):
     def __init__(self, connector_config: ConnectorSpec, logger: Logger):
         connector_fields = {f.key: f.value for f in connector_config.fields}
         self.project_id = connector_fields[GOOGLE_CONNECTOR_PROJECT_ID_FIELD]
+        self.agent_name = connector_fields.get(GOOGLE_CLOUD_TRACE_AGENT_NAME_FIELD)
         credentials = load_google_credentials(connector_fields)
         self.client = trace_v1.TraceServiceClient(credentials=credentials)
         self.content_reader = GoogleCloudTraceContentReader(
@@ -143,18 +144,29 @@ class GoogleCloudTraceConnector(Connector):
                 f"Could not read traces in GCP project {self.project_id}. Error: {e}",
                 e,
             )
-        # Reads a recent agent trace's prompts and responses, so credentials that
-        # can read traces but not where the content is kept fail here, saying which
+        # Reads a recent trace of the agent, and its prompts and responses
         trace = next(
             self._list_traces(
                 view=trace_v1.ListTracesRequest.ViewType.COMPLETE,
                 start_time=end_time - LIST_DATASETS_LOOKBACK,
                 end_time=end_time,
                 page_size=1,
-                trace_filter=f"label:{GEN_AI_AGENT_NAME_LABEL}",
+                trace_filter=(
+                    f"+{GEN_AI_AGENT_NAME_LABEL}:{self.agent_name}"
+                    if self.agent_name
+                    else f"label:{GEN_AI_AGENT_NAME_LABEL}"
+                ),
             ),
             None,
         )
+        if self.agent_name and trace is None:
+            return ConnectorCheckResult(
+                connection_check_outcome=ConnectorCheckOutcome.FAILED,
+                failure_reason=(
+                    f"No agent named {self.agent_name} found in GCP project "
+                    f"{self.project_id} in the last 7 days."
+                ),
+            )
         if trace is not None:
             self.content_reader.fill_content(
                 [self.map_span(trace.trace_id, span) for span in trace.spans],
@@ -258,5 +270,5 @@ class GoogleCloudTraceConnector(Connector):
         self.logger.error(reason, exc_info=error)
         return ConnectorCheckResult(
             connection_check_outcome=ConnectorCheckOutcome.FAILED,
-            failure_reason=reason,
+            failure_reason=f"Couldn't connect: {reason}",
         )

@@ -406,6 +406,24 @@ def test_test_connection_succeeds(connector, trace_client):
     assert result.connection_check_outcome == ConnectorCheckOutcome.SUCCEEDED
 
 
+def test_test_connection_fails_when_the_agent_has_no_traces(trace_client):
+    connector_config = Mock()
+    connector_config.fields = [
+        Mock(key="project_id", value="my-project"),
+        Mock(key="agent_name", value="order_helpr"),
+    ]
+    trace_client.list_traces.side_effect = lambda request: iter([])
+
+    result = GoogleCloudTraceConnector(connector_config, logger).test_connection()
+
+    request = trace_client.list_traces.call_args.kwargs["request"]
+    assert request.filter == "+gen_ai.agent.name:order_helpr"
+    assert result.connection_check_outcome == ConnectorCheckOutcome.FAILED
+    assert result.failure_reason == (
+        "No agent named order_helpr found in GCP project my-project in the last 7 days."
+    )
+
+
 def test_test_connection_names_missing_role(connector, trace_client, caplog):
     trace_client.list_traces.side_effect = PermissionDenied("denied")
 
