@@ -1408,20 +1408,21 @@ def test_level_read_without_pagination_stops_on_short_page(
 def test_level_read_without_pagination_continues_past_short_page(
     urllib3_mock: Urllib3Mock,
 ) -> None:
-    """The engine drops unconvertible spans after paging, so a short page is not the last."""
+    """The engine drops unconvertible spans after paging, so a short or empty page is not the last."""
     start_timestamp, end_timestamp, window = _level_window()
     conn = ShieldConnector(
         ConnectorSpec.model_validate(mock_shield_connector_spec(MOCK_SHIELD_HOST)),
         logger,
     )
     first = [_span_row(start_timestamp, end_timestamp)]
-    second = [_span_row(start_timestamp, end_timestamp)]
-    for page, rows in (("0", first), ("1", second)):
+    third = [_span_row(start_timestamp, end_timestamp)]
+    # every span on page 1 was dropped
+    for page, rows in (("0", first), ("1", []), ("2", third)):
         params = {**window, "page": page, "page_size": "2"}
         urllib3_mock.add_response(
             url=f"{MOCK_SHIELD_HOST}/api/v1/traces/spans?"
             + parse.urlencode(params, doseq=True),
-            text=json.dumps({"count": 3, "spans": rows}),
+            text=json.dumps({"count": 5, "spans": rows}),
         )
 
     with patch.object(Config, "genai_engine_max_page_size", return_value=2):
@@ -1432,8 +1433,8 @@ def test_level_read_without_pagination_continues_past_short_page(
             level=TraceViewLevel.SPAN,
         )
 
-    assert result.rows == first + second
-    assert result.total_count == 3
+    assert result.rows == first + third
+    assert result.total_count == 5
     urllib3_mock.assert_all_responses_called()
 
 
