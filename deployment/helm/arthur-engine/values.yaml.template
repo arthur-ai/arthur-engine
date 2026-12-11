@@ -299,15 +299,17 @@ arthur-genai-engine:
   ###################################
   ## Advanced - GCP Service Account
   ###################################
-  # Referenced unconditionally by the deployment template (.gcpDiscoveryConfig.isEnabled), so this
-  # block must be present. Leave isEnabled: false unless integrating Vertex AI.
-  gcpDiscoveryConfig:
+  # Google credentials for a Vertex AI model provider saved without a key file. Replaces
+  # gcpDiscoveryConfig, which is deprecated but still read whenever gcpCredentials.isEnabled is not true:
+  # set both isEnabled flags to false to turn GCP credentials off.
+  # Leave isEnabled: false unless integrating Vertex AI.
+  gcpCredentials:
     isEnabled: false
     # Google Cloud project ID for Vertex AI integration
     # googleCloudProject: ""
     # (Optional) Google Cloud region/location
     # googleCloudLocation: ""
-    # (Optional) Name of the K8s secret containing the GCP service account JSON key
+    # (Required when isEnabled is true) Name of the K8s secret containing the GCP service account JSON key
     # googleCredentialsSecretName: ""
 
 arthur-ml-engine:
