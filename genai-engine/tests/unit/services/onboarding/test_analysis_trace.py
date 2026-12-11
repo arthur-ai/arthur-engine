@@ -68,7 +68,6 @@ GET_CLIENT = (
     "repositories.agentic_prompts_repository.ModelProviderRepository"
     ".get_model_provider_client"
 )
-READ_LINE_START = "Found "
 
 
 @pytest.fixture

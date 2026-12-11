@@ -37,7 +37,7 @@ def assert_trace_source_contract(
     and calls to `tool_name`, so paging is exercised."""
     capabilities = source.capabilities()
 
-    # Pages respect their size, do not repeat items, and end when has_more is False.
+    # Pages respect their size, do not repeat items, and end with no next marker.
     seen: list[str] = []
     marker = None
     total = None
@@ -47,22 +47,21 @@ def assert_trace_source_contract(
             PageRequest(size=page_size, marker=marker),
         )
         assert len(result.items) <= page_size
-        assert result.has_more == (result.next_marker is not None)
-        if result.has_more:
+        if result.next_marker is not None:
             assert result.items, "a page before the last must not be empty"
         seen += [row.trace_id for row in result.items]
         total = result.total
-        if not result.has_more:
+        if result.next_marker is None:
             break
         marker = result.next_marker
     assert len(seen) > page_size, "the source must hold more than one page of traces"
     assert len(seen) == len(set(seen)), "a trace was listed on two pages"
-    if capabilities.exact_counts:
+    if total is not None:
         assert total == len(seen)
 
     calls = source.list_tool_calls(tool_name, TraceQuery(), PageRequest(size=1))
     assert len(calls.items) == 1
-    assert calls.has_more
+    assert calls.next_marker is not None
 
     # An unknown trace is None, not an error.
     assert source.get_trace(UNKNOWN_TRACE_ID) is None
@@ -83,12 +82,7 @@ def assert_trace_source_contract(
                 source.list_tool_calls(tool_name, query, PageRequest(size=1))
 
     overview = source.overview(TraceQuery())
-    if capabilities.exact_counts:
-        assert overview.trace_count == len(seen)
-    if capabilities.per_tool_aggregates:
-        assert any(stat.exact for stat in overview.tool_stats)
-    else:
-        assert not any(stat.exact for stat in overview.tool_stats)
+    assert overview.trace_count == len(seen)
     if overview.failed_trace_count is not None:
         assert 0 <= overview.failed_trace_count <= overview.trace_count
     if overview.sampled_from is not None:

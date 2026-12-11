@@ -479,7 +479,7 @@ def test_the_heartbeat_line_reads_minutes_and_seconds() -> None:
 def test_the_request_carries_the_spec_and_a_session_per_run(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("ONBOARDING_PROMPT_VERSIONS", "onboarding_recommendation=3")
+    monkeypatch.setenv("ONBOARDING_PROMPT_VERSIONS", "onboarding_agent=3")
     run = _Run()
 
     run(
@@ -500,7 +500,7 @@ def test_the_request_carries_the_spec_and_a_session_per_run(
         "end_timestamp": None,
         "policies": [{**POLICIES[0], "description": None}],
         "eval_paths": ["attributes.input.value"],
-        "prompt_versions": {"onboarding_recommendation": "3"},
+        "prompt_versions": {"onboarding_agent": "3"},
     }
     # A retried run is a trace of its own in the engine.
     assert retry.session_id == "onboarding_analysis:job-1:run-2"
@@ -512,11 +512,11 @@ def test_prompt_versions_are_read_from_the_environment(
 ) -> None:
     monkeypatch.setenv(
         "ONBOARDING_PROMPT_VERSIONS",
-        " onboarding_recommendation=3 , a_candidate_prompt=candidate,broken",
+        " onboarding_agent=3 , a_candidate_prompt=candidate,broken",
     )
 
     assert prompt_versions() == {
-        "onboarding_recommendation": "3",
+        "onboarding_agent": "3",
         "a_candidate_prompt": "candidate",
     }
 

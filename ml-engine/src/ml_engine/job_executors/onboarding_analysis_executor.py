@@ -68,9 +68,9 @@ PLAN_LINE = (
 )
 # Which version of a system-task prompt runs, when not `production`: comma-separated
 # `prompt_name=version` pairs, the version a number or a tag, so a candidate version can
-# be tried on one engine without tagging it production. Empty by default. The analysis
-# reads only `onboarding_recommendation`: its agent runs on that prompt's saved model
-# and config.
+# be tried on one engine without tagging it production. Empty by default. Every pair is
+# passed on; the analysis reads `onboarding_agent`, and `onboarding_trace_reader` for
+# its helpers: each runs on its prompt's saved model and config.
 PROMPT_VERSIONS_ENV = "ONBOARDING_PROMPT_VERSIONS"
 # How often the job reads the run.
 POLL_SECONDS = 2.0

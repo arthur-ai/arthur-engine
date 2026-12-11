@@ -397,7 +397,6 @@ def test_list_traces_maps_rows_and_marks_failed(
     assert t5.span_count == 3
     assert t5.session_id == "session-1"
     assert t5.user_id == "user-1"
-    assert t5.tool_names is None
     assert all(row.failed is False for row in result.items)
 
     last = source.list_traces(TraceQuery(), PageRequest(size=3, marker="1"))
@@ -407,7 +406,6 @@ def test_list_traces_maps_rows_and_marks_failed(
         "t1": False,
     }
     assert last.next_marker is None
-    assert not last.has_more
 
     # The failed check asks only about the page's traces, with the error status.
     failed_check = repo.calls_to("get_traces_metadata")[-1]
@@ -443,7 +441,7 @@ def test_list_tool_calls_maps_to_query_spans(
     assert call["compute_new_metrics"] is False
 
     assert result.total == 1
-    assert not result.has_more
+    assert result.next_marker is None
     (span,) = result.items
     assert span.trace_id == "t2"
     assert span.tool_name is None
@@ -747,8 +745,6 @@ def test_capabilities_match_what_is_refused(source: EngineSource) -> None:
 
     assert capabilities.trace_filters == set(TraceFilter)
     assert TraceFilter.DURATION not in capabilities.tool_call_filters
-    assert capabilities.exact_counts is True
-    assert capabilities.per_tool_aggregates is True
 
 
 @pytest.mark.unit_tests

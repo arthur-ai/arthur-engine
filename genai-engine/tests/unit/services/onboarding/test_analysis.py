@@ -869,7 +869,7 @@ def test_a_refused_call_is_not_retried() -> None:
     engine.run_tools.side_effect = PromptRejected(400)
 
     with pytest.raises(CallFailed):
-        Calls(engine).run("onboarding_explore", {}, [], [])
+        Calls(engine, attempts=EXPLORE_ATTEMPTS).run("onboarding_explore", {}, [], [])
 
     assert engine.run_tools.call_count == 1
 

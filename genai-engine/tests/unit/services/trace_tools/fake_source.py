@@ -148,8 +148,6 @@ class FakeTraceSource(TraceSource):
         return SourceCapabilities(
             trace_filters=set(self.trace_filters),
             tool_call_filters=set(self.tool_call_filters),
-            exact_counts=True,
-            per_tool_aggregates=self.sampled_from is None,
         )
 
     def _matches(self, trace: TraceResponse, query: TraceQuery) -> bool:

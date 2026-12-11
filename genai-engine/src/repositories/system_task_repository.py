@@ -49,13 +49,6 @@ logger = logging.getLogger(__name__)
 # system task initialization across concurrent workers/replicas.
 _SYSTEM_TASK_INIT_LOCK_ID = 8675309
 
-# Onboarding prompts the analysis no longer runs, deleted from the system task at start.
-RETIRED_ONBOARDING_PROMPTS = (
-    "onboarding_recommendation",
-    "onboarding_understand",
-    "onboarding_understand_more",
-)
-
 
 class SeededPromptRequest(CreateAgenticPromptRequest):
     """A prompt Arthur seeds, which may leave the model to the instance's default."""
@@ -264,12 +257,6 @@ class SystemTaskRepository:
         logger.info(f"Prompt {name} version {saved.version} created.")
 
     def _seed_onboarding_prompts(self) -> None:
-        for name in RETIRED_ONBOARDING_PROMPTS:
-            try:
-                self.agentic_prompt_repo.delete_llm_item(ARTHUR_SYSTEM_TASK_ID, name)
-            except ValueError:
-                continue
-            logger.info(f"Retired prompt {name} deleted.")
         for name, prompt in onboarding_analysis_prompts().items():
             self._seed_prompt(name, prompt)
 

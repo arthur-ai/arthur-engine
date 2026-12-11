@@ -121,8 +121,6 @@ class EngineSource(TraceSource):
         return SourceCapabilities(
             trace_filters=set(TRACE_FILTERS),
             tool_call_filters=set(TOOL_CALL_FILTERS),
-            exact_counts=True,
-            per_tool_aggregates=True,
         )
 
     def overview(self, query: TraceQuery) -> SourceOverview:

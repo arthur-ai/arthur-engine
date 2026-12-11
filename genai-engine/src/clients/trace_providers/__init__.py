@@ -1,4 +1,4 @@
-from clients.trace_providers.engine_source import EngineSource, engine_span_repository
+from clients.trace_providers.engine_source import EngineSource
 from clients.trace_providers.trace_source import (
     MAX_PAGE_SIZE,
     PageRequest,
@@ -26,5 +26,4 @@ __all__ = [
     "TraceRow",
     "TraceSource",
     "TraceSourceUnsupported",
-    "engine_span_repository",
 ]

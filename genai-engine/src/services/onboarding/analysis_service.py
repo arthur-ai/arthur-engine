@@ -177,8 +177,6 @@ NONE_IN_PLACE = (
     "rules set on this agent in Arthur."
 )
 FIRST_BACKOFF_SECONDS = 3.0
-# A required call is retried once.
-REQUIRED_ATTEMPTS = 2
 # Prompt calls in flight at once, across every analysis in this process. Each holds a
 # database connection while the model runs, from a pool of 20.
 MAX_MODEL_CALLS_ENV = "ONBOARDING_MAX_MODEL_CALLS"
@@ -248,8 +246,8 @@ class PromptRejected(Exception):
 
 
 class CallFailed(Exception):
-    """A required prompt call that failed after its retry, was refused, or whose reply
-    was not what the prompt asks for."""
+    """A model call that failed on its last attempt or was refused; also raised when
+    the agent prompt cannot be loaded or the tool loop gives no answer."""
 
 
 class AnalysisEngine(Protocol):
@@ -287,12 +285,13 @@ class AnalysisEngine(Protocol):
 
 
 class Calls:
-    """Runs required prompt calls and counts them; safe to share between threads."""
+    """Runs the tool loops' model calls, each tried up to `attempts` times with a
+    growing wait between tries, and counts them; safe to share between threads."""
 
     def __init__(
         self,
         engine: AnalysisEngine,
-        attempts: int = REQUIRED_ATTEMPTS,
+        attempts: int,
         sleep: Optional[Callable[[float], None]] = None,
     ) -> None:
         self.engine = engine

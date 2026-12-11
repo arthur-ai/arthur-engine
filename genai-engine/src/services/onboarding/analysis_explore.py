@@ -54,8 +54,8 @@ READER_SKILL_NAME = "read-traces"
 READER_NAME = "onboarding_read_traces"
 
 # The caps of one run. A run reads for as long as it needs and is stopped by what it
-# spends: a whole run takes four to six model calls and ten cents at most, so a dollar
-# stops only one that has lost its way. The rounds are a ceiling for a model so cheap
+# spends, its helpers' spend included: the cap is set well above what a run needs, so
+# it stops only one that has lost its way. The rounds are a ceiling for a model so cheap
 # that a dollar never stops it. Past either, the model answers from what it has.
 # The oldest results it has read are cleared once the conversation passes 200,000
 # characters (some 50,000 tokens): far past a whole run, and well within the window

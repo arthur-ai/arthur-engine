@@ -611,7 +611,7 @@ def readable_name(name: str) -> str:
 
 
 def parse_understanding(content: Any) -> Optional[dict[str, Any]]:
-    """The Understand answer, or None when it is not one: what the agent is in short
+    """The understanding in the tool loop's final answer, or None when it is not one: what the agent is in short
     (None when an older answer does not say), four sentences, whether the model is
     sure, what it is not sure about (None when it gave nothing), whether text
     from outside the organization reaches the model and how it answers (None when an

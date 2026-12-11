@@ -38,14 +38,6 @@ class SourceCapabilities(BaseModel):
     tool_call_filters: set[TraceFilter] = Field(
         description="The filters list_tool_calls honours.",
     )
-    exact_counts: bool = Field(
-        description="Whether page totals and overview trace counts are exact.",
-    )
-    per_tool_aggregates: bool = Field(
-        description="Whether overview counts calls and errors exactly over the whole "
-        "window for the tools seen in its sample; tools used only in older traces may "
-        "be missing. When False, every tool count comes from the sample.",
-    )
 
 
 class TraceQuery(BaseModel):
@@ -115,10 +107,6 @@ class PageResult(BaseModel, Generic[ItemT]):
         description="Pass as PageRequest.marker for the next page; None on the last.",
     )
 
-    @property
-    def has_more(self) -> bool:
-        return self.next_marker is not None
-
 
 class TraceRow(BaseModel):
     """One trace in a list: enough to choose which traces to open."""
@@ -130,11 +118,6 @@ class TraceRow(BaseModel):
     failed: Optional[bool] = Field(
         default=None,
         description="Whether a span of the trace failed; None when unknown.",
-    )
-    tool_names: Optional[list[str]] = Field(
-        default=None,
-        description="The tools the trace called; None when the source cannot list "
-        "them without reading the whole trace.",
     )
     session_id: Optional[str] = None
     user_id: Optional[str] = None

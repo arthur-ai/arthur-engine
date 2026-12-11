@@ -17,7 +17,6 @@ from sqlalchemy.orm import Session
 
 from repositories.agentic_prompts_repository import AgenticPromptRepository
 from repositories.system_task_repository import (
-    RETIRED_ONBOARDING_PROMPTS,
     SystemTaskRepository,
     onboarding_analysis_prompts,
 )
@@ -125,26 +124,6 @@ def test_an_edited_production_agent_prompt_is_left_alone(db_session: Session) ->
             "onboarding_agent",
         )
         repo.initialize_system_tasks()
-
-
-@pytest.mark.unit_tests
-def test_start_up_deletes_the_retired_onboarding_prompts(db_session: Session) -> None:
-    assert RETIRED_ONBOARDING_PROMPTS == (
-        "onboarding_recommendation",
-        "onboarding_understand",
-        "onboarding_understand_more",
-    )
-    for name in RETIRED_ONBOARDING_PROMPTS:
-        _save_by_hand(db_session, name, "an older prompt")
-        _tag_production(db_session, name, "1")
-
-    SystemTaskRepository(db_session).initialize_system_tasks()
-
-    for name in RETIRED_ONBOARDING_PROMPTS:
-        with pytest.raises(ValueError):
-            _version(db_session, name)
-    # With none left to delete, start-up still runs.
-    SystemTaskRepository(db_session).initialize_system_tasks()
 
 
 @pytest.mark.unit_tests
