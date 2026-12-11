@@ -10,12 +10,14 @@ from arthur_client.api_bindings import (
     ConnectorType,
     DatasetColumn,
     DatasetConnector,
+    DatasetKind,
     DatasetLocator,
     DatasetLocatorField,
     DatasetObjectType,
     DatasetScalarType,
     DatasetSchema,
     Definition,
+    MLTaskType,
     ObjectValue,
     ScopeSchemaTag,
 )
@@ -136,6 +138,8 @@ def mock_expel_tabular_dataset(locator: DatasetLocator) -> dict:
         "dataset_locator": locator,
         "data_plane_id": str(uuid4()),
         "model_problem_type": ModelProblemType.BINARY_CLASSIFICATION.value,
+        "kind": DatasetKind.TABULAR.value,
+        "ml_task_type": MLTaskType.BINARY_CLASSIFICATION.value,
         "dataset_schema": DatasetSchema(
             alias_mask={},
             columns=[
@@ -402,6 +406,8 @@ def mock_expel_tabular_dataset_no_primary_timestamp_tag(
         "dataset_locator": locator,
         "data_plane_id": str(uuid4()),
         "model_problem_type": ModelProblemType.BINARY_CLASSIFICATION.value,
+        "kind": DatasetKind.TABULAR.value,
+        "ml_task_type": MLTaskType.BINARY_CLASSIFICATION.value,
         "dataset_schema": DatasetSchema(
             alias_mask={},
             columns=[
@@ -811,6 +817,8 @@ MOCK_BQ_DATASET = {
         ],
     ),
     "model_problem_type": ModelProblemType.BINARY_CLASSIFICATION.value,
+    "kind": DatasetKind.TABULAR.value,
+    "ml_task_type": MLTaskType.BINARY_CLASSIFICATION.value,
     "dataset_schema": DatasetSchema(
         alias_mask={},
         columns=[

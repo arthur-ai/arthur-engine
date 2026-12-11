@@ -2,7 +2,7 @@
     "openapi": "3.1.0",
     "info": {
         "title": "Arthur GenAI Engine",
-        "version": "2.1.1124"
+        "version": "2.1.1187"
     },
     "paths": {
         "/api/v2/engine-config": {
@@ -1134,7 +1134,7 @@
                     "Tasks"
                 ],
                 "summary": "Get Agent Tasks",
-                "description": "Get agentic tasks with enriched agent metadata (tools, sub-agents, models) and provenance. Returns only agentic tasks. Filter by `discovery_source_id` and `reported_since` to get the tasks one discovery source reported in a window, or set `unreported` to get the tasks no discovery source has reported. Paged by cursor: a caller that needs every matching task passes the last task's ID as `after_task_id` until a page comes back with fewer than `page_size` tasks. A task created or archived mid-walk never repeats or skips another.",
+                "description": "Get tasks with enriched agent metadata (tools, sub-agents, models), provenance, and activity: trace and inference counts and the time of the newest trace or inference. Set `include_span_details` to false to list many tasks without reading their spans. Filter by `discovery_source_id` and `reported_since` to get the tasks one discovery source reported in a window, or set `unreported` to get the tasks no discovery source has reported. Paged by cursor: a caller that needs every matching task passes the last task's ID as `after_task_id` until a page comes back with fewer than `page_size` tasks. A task created or archived mid-walk never repeats or skips another.",
                 "operationId": "get_agent_tasks_api_v2_agent_tasks_get",
                 "security": [
                     {
@@ -1224,6 +1224,18 @@
                             "title": "Page Size"
                         },
                         "description": "Tasks per page. A page shorter than this is the last one."
+                    },
+                    {
+                        "name": "include_span_details",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "description": "Read each task's tools, sub-agents, models and data sources from its spans. False leaves them null and reads no spans, which keeps a listing of many busy tasks cheap; `num_spans` then comes from the tasks' trace metadata.",
+                            "default": true,
+                            "title": "Include Span Details"
+                        },
+                        "description": "Read each task's tools, sub-agents, models and data sources from its spans. False leaves them null and reads no spans, which keeps a listing of many busy tasks cheap; `num_spans` then comes from the tasks' trace metadata."
                     }
                 ],
                 "responses": {
@@ -9556,6 +9568,89 @@
                 }
             }
         },
+        "/api/v1/default_model_provider": {
+            "get": {
+                "tags": [
+                    "Model Providers"
+                ],
+                "summary": "Get the default model provider and model.",
+                "description": "Returns the provider and model used wherever no model is named: Arthur's own features, such as synthetic data and the chatbot. Evals keep the model they were saved with. Both are null when no default is set.",
+                "operationId": "get_default_model_provider_api_v1_default_model_provider_get",
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DefaultModelProvider"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "API Key": []
+                    }
+                ]
+            },
+            "put": {
+                "tags": [
+                    "Model Providers"
+                ],
+                "summary": "Set the default model provider and model.",
+                "description": "Sets the provider and model used wherever no model is named. The provider must already be configured. Everything using the default picks up a change on its next call; a model picked for a feature always wins.",
+                "operationId": "set_default_model_provider_api_v1_default_model_provider_put",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PutDefaultModelProvider"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "204": {
+                        "description": "Default model provider set."
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "API Key": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Model Providers"
+                ],
+                "summary": "Clear the default model provider and model.",
+                "description": "Clears the default. Features that use the default fail with a 'no default model provider' error until a default is set again.",
+                "operationId": "clear_default_model_provider_api_v1_default_model_provider_delete",
+                "responses": {
+                    "204": {
+                        "description": "Default model provider cleared."
+                    }
+                },
+                "security": [
+                    {
+                        "API Key": []
+                    }
+                ]
+            }
+        },
         "/api/v1/secrets/rotation": {
             "post": {
                 "tags": [
@@ -17198,7 +17293,7 @@
                     "Chatbot"
                 ],
                 "summary": "Get chatbot model configuration",
-                "description": "Returns the model provider, model name, blacklisted endpoints, and available endpoints.",
+                "description": "Returns the model the chatbot uses (the default model provider), blacklisted endpoints, and available endpoints.",
                 "operationId": "get_chatbot_config_api_v1_chatbot_config_get",
                 "responses": {
                     "200": {
@@ -17223,7 +17318,7 @@
                     "Chatbot"
                 ],
                 "summary": "Update chatbot model configuration",
-                "description": "Saves a new version of the chatbot prompt with the specified model provider and model name, and tags it as production.",
+                "description": "Updates the endpoints the chatbot may not call. The chatbot always uses the default model provider, set on the Model Providers page; sending model_provider or model_name returns 400.",
                 "operationId": "update_chatbot_config_api_v1_chatbot_config_put",
                 "requestBody": {
                     "content": {
@@ -18443,7 +18538,7 @@
                             }
                         ],
                         "title": "Cost",
-                        "description": "Cost of the continuous eval run"
+                        "description": "Estimated cost of the continuous eval run, in USD"
                     },
                     "created_at": {
                         "type": "string",
@@ -20070,12 +20165,21 @@
                         "type": "array",
                         "title": "Allowed Trace Retention Days",
                         "default": []
+                    },
+                    "supported_currencies": {
+                        "items": {
+                            "$ref": "#/components/schemas/SupportedCurrency"
+                        },
+                        "type": "array",
+                        "title": "Supported Currencies",
+                        "description": "The codes default_currency accepts on this engine."
                     }
                 },
                 "type": "object",
                 "required": [
                     "max_llm_rules_per_task_count",
-                    "trace_retention_days"
+                    "trace_retention_days",
+                    "supported_currencies"
                 ],
                 "title": "ApplicationConfigurationResponse"
             },
@@ -20095,13 +20199,12 @@
                     "default_currency": {
                         "anyOf": [
                             {
-                                "type": "string"
+                                "$ref": "#/components/schemas/SupportedCurrency"
                             },
                             {
                                 "type": "null"
                             }
-                        ],
-                        "title": "Default Currency"
+                        ]
                     },
                     "document_storage_configuration": {
                         "anyOf": [
@@ -20260,6 +20363,7 @@
                 "properties": {
                     "file": {
                         "type": "string",
+                        "format": "binary",
                         "contentMediaType": "application/octet-stream",
                         "title": "File"
                     }
@@ -20274,6 +20378,7 @@
                 "properties": {
                     "file": {
                         "type": "string",
+                        "format": "binary",
                         "contentMediaType": "application/octet-stream",
                         "title": "File"
                     }
@@ -20630,11 +20735,27 @@
             "ChatbotConfigResponse": {
                 "properties": {
                     "model_provider": {
-                        "$ref": "#/components/schemas/ModelProvider"
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/ModelProvider"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Provider the chatbot calls: the instance's default model provider. Null when none is set."
                     },
                     "model_name": {
-                        "type": "string",
-                        "title": "Model Name"
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Model Name",
+                        "description": "Model the chatbot calls: the instance's default model. Null when none is set."
                     },
                     "blacklist_endpoints": {
                         "items": {
@@ -20654,10 +20775,6 @@
                     }
                 },
                 "type": "object",
-                "required": [
-                    "model_provider",
-                    "model_name"
-                ],
                 "title": "ChatbotConfigResponse"
             },
             "ChatbotConfigUpdateRequest": {
@@ -20670,7 +20787,8 @@
                             {
                                 "type": "null"
                             }
-                        ]
+                        ],
+                        "description": "No longer accepted: the chatbot uses the default model provider. Sending it returns 400."
                     },
                     "model_name": {
                         "anyOf": [
@@ -20681,7 +20799,8 @@
                                 "type": "null"
                             }
                         ],
-                        "title": "Model Name"
+                        "title": "Model Name",
+                        "description": "No longer accepted: the chatbot uses the default model provider. Sending it returns 400."
                     },
                     "blacklist_endpoints": {
                         "anyOf": [
@@ -22394,6 +22513,35 @@
                 ],
                 "title": "DatasetVersionRowResponse"
             },
+            "DefaultModelProvider": {
+                "properties": {
+                    "provider": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/ModelProvider"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Provider used wherever no model is named, or null when unset"
+                    },
+                    "model_name": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Model Name",
+                        "description": "Model of that provider, or null when unset"
+                    }
+                },
+                "type": "object",
+                "title": "DefaultModelProvider"
+            },
             "DemoTaskSignupResponse": {
                 "properties": {
                     "org_id": {
@@ -22585,6 +22733,36 @@
                         "type": "string",
                         "title": "Default Currency",
                         "default": "USD"
+                    },
+                    "usd_exchange_rate": {
+                        "anyOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Usd Exchange Rate",
+                        "description": "Units of default_currency one USD buys. Multiply the USD costs in API responses by it to show them in default_currency. None when no rate is available; show costs in USD then."
+                    },
+                    "exchange_rate_updated_at": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "date-time"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Exchange Rate Updated At",
+                        "description": "When usd_exchange_rate was fetched. None for USD, which needs no rate, and for a rate the deployment sets."
+                    },
+                    "rate_status": {
+                        "$ref": "#/components/schemas/RateStatus",
+                        "description": "Where usd_exchange_rate came from: not_needed for USD, configured when the deployment sets it, current or stale when fetched (stale while fetches fail or once it is a day old), unavailable when there is none.",
+                        "default": "not_needed"
                     },
                     "chatbot_enabled": {
                         "type": "boolean",
@@ -22890,6 +23068,45 @@
                         ],
                         "title": "Num Spans",
                         "description": "Number of spans associated with this task"
+                    },
+                    "trace_count": {
+                        "anyOf": [
+                            {
+                                "type": "integer",
+                                "minimum": 0.0
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Trace Count",
+                        "description": "Number of traces GenAI Engine holds for this task; null if not computed"
+                    },
+                    "inference_count": {
+                        "anyOf": [
+                            {
+                                "type": "integer",
+                                "minimum": 0.0
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Inference Count",
+                        "description": "Number of inferences GenAI Engine holds for this task; null if not computed"
+                    },
+                    "last_activity_at": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "date-time"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Last Activity At",
+                        "description": "The later of the newest trace's end time and the newest inference's creation time for this task; null if it has neither, or if not computed. The counts tell the two apart"
                     },
                     "rules": {
                         "items": {
@@ -26482,7 +26699,7 @@
                             }
                         ],
                         "title": "Prompt Token Cost",
-                        "description": "Cost of prompt tokens in USD"
+                        "description": "Estimated cost of prompt tokens, in USD"
                     },
                     "completion_token_cost": {
                         "anyOf": [
@@ -26494,7 +26711,7 @@
                             }
                         ],
                         "title": "Completion Token Cost",
-                        "description": "Cost of completion tokens in USD"
+                        "description": "Estimated cost of completion tokens, in USD"
                     },
                     "total_token_cost": {
                         "anyOf": [
@@ -26506,7 +26723,19 @@
                             }
                         ],
                         "title": "Total Token Cost",
-                        "description": "Total cost in USD"
+                        "description": "Estimated total cost, in USD"
+                    },
+                    "unpriced_span_count": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Unpriced Span Count",
+                        "description": "Number of LLM spans whose cost couldn't be estimated because their model's pricing is unknown. Their cost is left out of the cost fields. None when not reported."
                     },
                     "id": {
                         "type": "string",
@@ -29007,6 +29236,26 @@
                 "title": "ProvenanceSource",
                 "description": "One source's contribution to a task's provenance.\n\nProvenance holds a list of these rather than scalars beside a list of source\nclasses: with scalars, an agent corroborated by two sources has two entries in\nfound_by but one address, and nothing says which source it belongs to."
             },
+            "PutDefaultModelProvider": {
+                "properties": {
+                    "provider": {
+                        "$ref": "#/components/schemas/ModelProvider",
+                        "description": "Configured provider used wherever no model is named"
+                    },
+                    "model_name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "title": "Model Name",
+                        "description": "Model of that provider, e.g. 'gpt-4.1-mini'"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "provider",
+                    "model_name"
+                ],
+                "title": "PutDefaultModelProvider"
+            },
             "PutModelProviderCredentials": {
                 "properties": {
                     "api_key": {
@@ -31003,6 +31252,18 @@
                 ],
                 "title": "RagVectorSimilarityTextSearchSettingRequest"
             },
+            "RateStatus": {
+                "type": "string",
+                "enum": [
+                    "not_needed",
+                    "configured",
+                    "current",
+                    "stale",
+                    "unavailable"
+                ],
+                "title": "RateStatus",
+                "description": "Where the exchange rate for a display currency came from, and whether it is current."
+            },
             "ReasoningEffortEnum": {
                 "type": "string",
                 "enum": [
@@ -31825,7 +32086,9 @@
                             }
                         ],
                         "title": "Display Currency",
-                        "description": "Currency code for cost fields"
+                        "description": "Always USD: cost fields are in USD. To show costs in the configured currency, convert them with the rate from /api/v2/display-settings.",
+                        "default": "USD",
+                        "deprecated": true
                     },
                     "sessions": {
                         "items": {
@@ -31892,7 +32155,7 @@
                             }
                         ],
                         "title": "Prompt Token Cost",
-                        "description": "Cost of prompt tokens in USD"
+                        "description": "Estimated cost of prompt tokens, in USD"
                     },
                     "completion_token_cost": {
                         "anyOf": [
@@ -31904,7 +32167,7 @@
                             }
                         ],
                         "title": "Completion Token Cost",
-                        "description": "Cost of completion tokens in USD"
+                        "description": "Estimated cost of completion tokens, in USD"
                     },
                     "total_token_cost": {
                         "anyOf": [
@@ -31916,7 +32179,19 @@
                             }
                         ],
                         "title": "Total Token Cost",
-                        "description": "Total cost in USD"
+                        "description": "Estimated total cost, in USD"
+                    },
+                    "unpriced_span_count": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Unpriced Span Count",
+                        "description": "Number of LLM spans whose cost couldn't be estimated because their model's pricing is unknown. Their cost is left out of the cost fields. None when not reported."
                     },
                     "session_id": {
                         "type": "string",
@@ -32012,7 +32287,9 @@
                             }
                         ],
                         "title": "Display Currency",
-                        "description": "Currency code for cost fields"
+                        "description": "Always USD: cost fields are in USD. To show costs in the configured currency, convert them with the rate from /api/v2/display-settings.",
+                        "default": "USD",
+                        "deprecated": true
                     },
                     "traces": {
                         "items": {
@@ -32163,7 +32440,9 @@
                             }
                         ],
                         "title": "Display Currency",
-                        "description": "Currency code for cost fields"
+                        "description": "Always USD: cost fields are in USD. To show costs in the configured currency, convert them with the rate from /api/v2/display-settings.",
+                        "default": "USD",
+                        "deprecated": true
                     },
                     "spans": {
                         "items": {
@@ -32230,7 +32509,7 @@
                             }
                         ],
                         "title": "Prompt Token Cost",
-                        "description": "Cost of prompt tokens in USD"
+                        "description": "Estimated cost of prompt tokens, in USD"
                     },
                     "completion_token_cost": {
                         "anyOf": [
@@ -32242,7 +32521,7 @@
                             }
                         ],
                         "title": "Completion Token Cost",
-                        "description": "Cost of completion tokens in USD"
+                        "description": "Estimated cost of completion tokens, in USD"
                     },
                     "total_token_cost": {
                         "anyOf": [
@@ -32254,7 +32533,19 @@
                             }
                         ],
                         "title": "Total Token Cost",
-                        "description": "Total cost in USD"
+                        "description": "Estimated total cost, in USD"
+                    },
+                    "unpriced_span_count": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Unpriced Span Count",
+                        "description": "Number of LLM spans whose cost couldn't be estimated because their model's pricing is unknown. Their cost is left out of the cost fields. None when not reported."
                     },
                     "id": {
                         "type": "string",
@@ -32465,7 +32756,7 @@
                             }
                         ],
                         "title": "Prompt Token Cost",
-                        "description": "Cost of prompt tokens in USD"
+                        "description": "Estimated cost of prompt tokens, in USD"
                     },
                     "completion_token_cost": {
                         "anyOf": [
@@ -32477,7 +32768,7 @@
                             }
                         ],
                         "title": "Completion Token Cost",
-                        "description": "Cost of completion tokens in USD"
+                        "description": "Estimated cost of completion tokens, in USD"
                     },
                     "total_token_cost": {
                         "anyOf": [
@@ -32489,7 +32780,19 @@
                             }
                         ],
                         "title": "Total Token Cost",
-                        "description": "Total cost in USD"
+                        "description": "Estimated total cost, in USD"
+                    },
+                    "unpriced_span_count": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Unpriced Span Count",
+                        "description": "Number of LLM spans whose cost couldn't be estimated because their model's pricing is unknown. Their cost is left out of the cost fields. None when not reported."
                     },
                     "id": {
                         "type": "string",
@@ -32716,6 +33019,43 @@
                 "title": "SummaryResults",
                 "description": "Summary results across all prompt versions and evaluations"
             },
+            "SupportedCurrency": {
+                "type": "string",
+                "enum": [
+                    "USD",
+                    "AUD",
+                    "BRL",
+                    "CAD",
+                    "CHF",
+                    "CNY",
+                    "CZK",
+                    "DKK",
+                    "EUR",
+                    "GBP",
+                    "HKD",
+                    "HUF",
+                    "IDR",
+                    "ILS",
+                    "INR",
+                    "ISK",
+                    "JPY",
+                    "KRW",
+                    "MXN",
+                    "MYR",
+                    "NOK",
+                    "NZD",
+                    "PHP",
+                    "PLN",
+                    "RON",
+                    "SEK",
+                    "SGD",
+                    "THB",
+                    "TRY",
+                    "ZAR"
+                ],
+                "title": "SupportedCurrency",
+                "description": "Currencies costs can be shown in. Costs are stored in USD; every other currency\nneeds an exchange rate from USD, fetched or set by the deployment."
+            },
             "SyntheticDataColumnDescription": {
                 "properties": {
                     "column_name": {
@@ -32931,7 +33271,13 @@
                     "is_placeholder": {
                         "type": "boolean",
                         "title": "Is Placeholder",
-                        "description": "True when the prompt uses the empty placeholder model"
+                        "description": "True when the prompt uses the empty placeholder model and no default model provider is set"
+                    },
+                    "uses_default_model": {
+                        "type": "boolean",
+                        "title": "Uses Default Model",
+                        "description": "True when the prompt uses the empty placeholder, so the model shown is the instance's default model provider",
+                        "default": false
                     }
                 },
                 "type": "object",
@@ -33692,7 +34038,9 @@
                             }
                         ],
                         "title": "Display Currency",
-                        "description": "Currency code for cost fields"
+                        "description": "Always USD: cost fields are in USD. To show costs in the configured currency, convert them with the rate from /api/v2/display-settings.",
+                        "default": "USD",
+                        "deprecated": true
                     },
                     "traces": {
                         "items": {
@@ -33759,7 +34107,7 @@
                             }
                         ],
                         "title": "Prompt Token Cost",
-                        "description": "Cost of prompt tokens in USD"
+                        "description": "Estimated cost of prompt tokens, in USD"
                     },
                     "completion_token_cost": {
                         "anyOf": [
@@ -33771,7 +34119,7 @@
                             }
                         ],
                         "title": "Completion Token Cost",
-                        "description": "Cost of completion tokens in USD"
+                        "description": "Estimated cost of completion tokens, in USD"
                     },
                     "total_token_cost": {
                         "anyOf": [
@@ -33783,7 +34131,19 @@
                             }
                         ],
                         "title": "Total Token Cost",
-                        "description": "Total cost in USD"
+                        "description": "Estimated total cost, in USD"
+                    },
+                    "unpriced_span_count": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Unpriced Span Count",
+                        "description": "Number of LLM spans whose cost couldn't be estimated because their model's pricing is unknown. Their cost is left out of the cost fields. None when not reported."
                     },
                     "trace_id": {
                         "type": "string",
@@ -34102,7 +34462,7 @@
                             }
                         ],
                         "title": "Prompt Token Cost",
-                        "description": "Cost of prompt tokens in USD"
+                        "description": "Estimated cost of prompt tokens, in USD"
                     },
                     "completion_token_cost": {
                         "anyOf": [
@@ -34114,7 +34474,7 @@
                             }
                         ],
                         "title": "Completion Token Cost",
-                        "description": "Cost of completion tokens in USD"
+                        "description": "Estimated cost of completion tokens, in USD"
                     },
                     "total_token_cost": {
                         "anyOf": [
@@ -34126,7 +34486,19 @@
                             }
                         ],
                         "title": "Total Token Cost",
-                        "description": "Total cost in USD"
+                        "description": "Estimated total cost, in USD"
+                    },
+                    "unpriced_span_count": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Unpriced Span Count",
+                        "description": "Number of LLM spans whose cost couldn't be estimated because their model's pricing is unknown. Their cost is left out of the cost fields. None when not reported."
                     },
                     "trace_id": {
                         "type": "string",
@@ -34522,7 +34894,9 @@
                             }
                         ],
                         "title": "Display Currency",
-                        "description": "Currency code for cost fields"
+                        "description": "Always USD: cost fields are in USD. To show costs in the configured currency, convert them with the rate from /api/v2/display-settings.",
+                        "default": "USD",
+                        "deprecated": true
                     },
                     "users": {
                         "items": {
@@ -34589,7 +34963,7 @@
                             }
                         ],
                         "title": "Prompt Token Cost",
-                        "description": "Cost of prompt tokens in USD"
+                        "description": "Estimated cost of prompt tokens, in USD"
                     },
                     "completion_token_cost": {
                         "anyOf": [
@@ -34601,7 +34975,7 @@
                             }
                         ],
                         "title": "Completion Token Cost",
-                        "description": "Cost of completion tokens in USD"
+                        "description": "Estimated cost of completion tokens, in USD"
                     },
                     "total_token_cost": {
                         "anyOf": [
@@ -34613,7 +34987,19 @@
                             }
                         ],
                         "title": "Total Token Cost",
-                        "description": "Total cost in USD"
+                        "description": "Estimated total cost, in USD"
+                    },
+                    "unpriced_span_count": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Unpriced Span Count",
+                        "description": "Number of LLM spans whose cost couldn't be estimated because their model's pricing is unknown. Their cost is left out of the cost fields. None when not reported."
                     },
                     "user_id": {
                         "type": "string",
