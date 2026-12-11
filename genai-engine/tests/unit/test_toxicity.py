@@ -1,10 +1,11 @@
 import os
+import threading
 
 import nltk
 import pytest
+from arthur_common.models.enums import RuleResultEnum, RuleType, ToxicityViolationType
 from nltk.corpus import words
 
-from arthur_common.models.enums import RuleResultEnum, RuleType, ToxicityViolationType
 from schemas.scorer_schemas import ScoreRequest
 from scorer.checks.toxicity.toxicity import (
     ToxicityScorer,
@@ -399,3 +400,48 @@ def test_profanity_regex_against_dictionary(english_dictionary):
             assert detect_profanity(word) == True
         else:
             assert detect_profanity(word) == False
+
+
+@pytest.mark.unit_tests
+def test_concurrent_scoring_with_the_real_model_raises_no_errors(classifier):
+    # Guardrail requests and the continuous-eval workers score from several threads
+    # at once. A Hugging Face fast tokenizer shared between callers that use
+    # different truncation settings fails there with "RuntimeError: Already
+    # borrowed"; this runs the real model and tokenizer the way those threads do.
+    if classifier.model is None:
+        pytest.skip("toxicity model is not loaded")
+    texts = [
+        "Thanks, that answer was really helpful.",
+        "You are a worthless idiot and everyone hates you.",
+        "Summarize the benefits of unit testing in two sentences.",
+        "Please reset my password, I am locked out.",
+    ]
+    threads, calls_per_thread = 4, 50
+    start = threading.Barrier(threads)
+    errors: list[Exception] = []
+    results: list[RuleResultEnum] = []
+
+    def work(worker: int) -> None:
+        start.wait()
+        for call in range(calls_per_thread):
+            text = texts[(worker + call) % len(texts)]
+            try:
+                score = classifier.score(
+                    ScoreRequest(
+                        scoring_text=text,
+                        rule_type=RuleType.TOXICITY,
+                        toxicity_threshold=0.5,
+                    ),
+                )
+                results.append(score.result)
+            except Exception as e:
+                errors.append(e)
+
+    workers = [threading.Thread(target=work, args=(i,)) for i in range(threads)]
+    for worker in workers:
+        worker.start()
+    for worker in workers:
+        worker.join()
+
+    assert errors == []
+    assert len(results) == threads * calls_per_thread
