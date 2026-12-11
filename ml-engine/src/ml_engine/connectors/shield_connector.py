@@ -4,7 +4,7 @@ from abc import ABC, abstractmethod
 from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import datetime, timezone
 from logging import Logger
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 from urllib.parse import urlparse
 
 import genai_client.exceptions
@@ -31,6 +31,7 @@ from arthur_common.models.connectors import (
     SHIELD_DATASET_TASK_ID_FIELD,
     ConnectorPaginationOptions,
 )
+from arthur_common.models.enums import TraceViewLevel
 from arthur_common.models.request_schemas import (
     AgentMetadata,
 )
@@ -52,11 +53,13 @@ from genai_client import (
     LLMEvalsApi,
     PaginationSortMethod,
     QueryInferencesResponse,
+    SessionsApi,
     SpansApi,
     TasksApi,
     TraceListResponse,
     TracesApi,
     TransformsApi,
+    UsersApi,
 )
 from genai_client.exceptions import (
     ForbiddenException,
@@ -121,6 +124,8 @@ class ShieldBaseConnector(Connector, ABC):
         self._api_keys_client = APIKeysApi(api_client=self._genai_client)
         self._spans_client = SpansApi(api_client=self._genai_client)
         self._traces_client = TracesApi(api_client=self._genai_client)
+        self._sessions_client = SessionsApi(api_client=self._genai_client)
+        self._users_client = UsersApi(api_client=self._genai_client)
         self._evals_client = LLMEvalsApi(api_client=self._genai_client)
         self._cont_evals_client = ContinuousEvalsApi(api_client=self._genai_client)
         self._transforms_client = TransformsApi(api_client=self._genai_client)
@@ -178,6 +183,7 @@ class ShieldBaseConnector(Connector, ABC):
         end_time: datetime,
         filters: list[DataResultFilter] | None = None,
         pagination_options: ConnectorPaginationOptions | None = None,
+        level: TraceViewLevel = TraceViewLevel.TRACE,
     ) -> ConnectorReadResult:
         """
         Reads data from the shield /api/v1/inferences/query endpoint. By default, will fetch all data between start/end
@@ -198,6 +204,16 @@ class ShieldBaseConnector(Connector, ABC):
         if not dataset.dataset_locator:
             raise ValueError(
                 f"Dataset {dataset.id} has no dataset locator, cannot read from Shield.",
+            )
+
+        if level != TraceViewLevel.TRACE:
+            return self._read_trace_level(
+                dataset,
+                start_time,
+                end_time,
+                filters,
+                pagination_options,
+                level,
             )
 
         is_agentic = dataset.kind == DatasetKind.TRACES
@@ -299,6 +315,80 @@ class ShieldBaseConnector(Connector, ABC):
             params["page"] += 1
 
         return ConnectorReadResult(rows=paginated_data, total_count=total_count)
+
+    def _read_trace_level(
+        self,
+        dataset: Dataset | AvailableDataset,
+        start_time: datetime,
+        end_time: datetime,
+        filters: list[DataResultFilter] | None,
+        pagination_options: ConnectorPaginationOptions | None,
+        level: TraceViewLevel,
+    ) -> ConnectorReadResult:
+        """Reads the span, session or user list of the dataset's task, with the engine's total count."""
+        if dataset.kind != DatasetKind.TRACES:
+            raise ValueError(
+                f"{level.value} level reads need a traces dataset, dataset {dataset.id} is {dataset.kind}",
+            )
+
+        filters = add_default_sort_filter(filters)
+        filter_params = build_and_validate_agentic_filter_params(filters, level)
+        sort = next(f.value for f in filters if f.field_name == SHIELD_SORT_FILTER)
+        task_id = {f.key: f.value for f in dataset.dataset_locator.fields}[
+            SHIELD_DATASET_TASK_ID_FIELD
+        ]
+        # annotated: the three list methods differ in signature, so mypy otherwise
+        # joins them to an untyped function
+        page_fetchers: dict[TraceViewLevel, tuple[Callable[..., Any], str]] = {
+            TraceViewLevel.SPAN: (
+                self._spans_client.list_spans_metadata_api_v1_traces_spans_get_with_http_info,
+                "spans",
+            ),
+            TraceViewLevel.SESSION: (
+                self._sessions_client.list_sessions_metadata_api_v1_traces_sessions_get_with_http_info,
+                "sessions",
+            ),
+            TraceViewLevel.USER: (
+                self._users_client.list_users_metadata_api_v1_traces_users_get_with_http_info,
+                "users",
+            ),
+        }
+        fetch_page, key = page_fetchers[level]
+
+        if pagination_options:
+            page, page_size = pagination_options.page_params
+            page -= 1
+        else:
+            page, page_size = 0, Config.genai_engine_max_page_size()
+
+        rows: list[dict[str, Any]] = []
+        total_count: int | None = None
+        while True:
+            self.logger.info(
+                f"Fetching page {page} of {key} with {len(filter_params)} filters",
+            )
+            resp = fetch_page(
+                task_ids=[task_id],
+                start_time=start_time,
+                end_time=end_time,
+                page=page,
+                page_size=page_size,
+                sort=sort,
+                **filter_params,
+            )
+            response_json = json.loads(resp.raw_data)
+            page_rows = response_json[key]
+            rows.extend(page_rows)
+            if total_count is None:
+                total_count = response_json["count"]
+            # the engine pages before dropping spans it cannot convert, so a short or
+            # even empty page does not mean the last one: stop once the pages cover
+            # the engine's count
+            if pagination_options or (page + 1) * page_size >= total_count:
+                break
+            page += 1
+
+        return ConnectorReadResult(rows=rows, total_count=total_count)
 
     def test_connection(self) -> ConnectorCheckResult:
         try:
