@@ -35,6 +35,7 @@ from services.onboarding.analysis_explore import (
     EXPLORE_ATTEMPTS,
     EXPLORE_NAME,
     READER_NAME,
+    READER_PROMPT_NAME,
 )
 from services.onboarding.analysis_service import (
     ANALYSIS_NAME,
@@ -524,7 +525,7 @@ def _delegating_client() -> LLMClient:
     return client
 
 
-def test_a_helpers_model_calls_sit_under_its_delegate_step(
+def test_a_helpers_run_is_an_agent_span_under_its_delegate_step(
     analysis: _Analysis,
 ) -> None:
     analysis.client = _delegating_client()
@@ -536,8 +537,18 @@ def test_a_helpers_model_calls_sit_under_its_delegate_step(
     root = _root(spans)
     [delegate] = [s for s in spans if s.span_name == DELEGATE]
     assert (delegate.span_kind, delegate.parent_span_id) == ("TOOL", root.span_id)
-    [helper] = [s for s in spans if s.span_name == READER_NAME]
-    assert (helper.span_kind, helper.parent_span_id) == ("LLM", delegate.span_id)
+    [helper] = [s for s in spans if s.span_name == READER_PROMPT_NAME]
+    assert (helper.span_kind, helper.parent_span_id) == ("AGENT", delegate.span_id)
+    attributes = _attributes(helper)
+    assert attributes["agent"]["name"] == READER_PROMPT_NAME
+    assert attributes["graph"]["node"] == {
+        "id": READER_PROMPT_NAME,
+        "parent_id": ANALYSIS_NAME,
+    }
+    assert attributes["input"]["value"] == "Read failed runs."
+    assert attributes["output"]["value"] == "- Nothing failed."
+    [call] = [s for s in spans if s.span_name == READER_NAME]
+    assert (call.span_kind, call.parent_span_id) == ("LLM", helper.span_id)
     assert {s.parent_span_id for s in spans if s.span_name == EXPLORE_NAME} == {
         root.span_id
     }

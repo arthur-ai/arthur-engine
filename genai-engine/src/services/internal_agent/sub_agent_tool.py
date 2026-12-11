@@ -14,8 +14,9 @@ per run, and each helper's rounds and spend. What a helper spends is returned wi
 result (`InternalToolResult.cost_usd`), so the loop that called it adds it to its own
 spend and its budget counts it.
 
-A helper's model calls and tool calls are recorded under the TOOL span of the call
-that started it (`current_tool_span`).
+Each helper's run is recorded as one AGENT span, named for the helper, under the TOOL
+span of the call that started it (`current_tool_span`); the helper's model calls and
+tool calls are recorded under that AGENT span.
 """
 
 import threading
@@ -23,6 +24,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Iterable, Optional
 
 from arthur_common.models.llm_model_providers import OpenAIMessage
+from openinference.semconv.trace import SpanAttributes
 from pydantic import BaseModel, Field
 
 from services.internal_agent.internal_agent_loop import (
@@ -135,7 +137,9 @@ class SubAgents:
     first messages and their variables from its task, and `ask` makes one model call
     of a helper: the messages, their variables, the span to record it under, and
     whether it may call no tool. `budget_left` is what the calling run may still spend,
-    None for no cap: a helper's cap is the smaller of `limits.max_cost_usd` and it."""
+    None for no cap: a helper's cap is the smaller of `limits.max_cost_usd` and it.
+    `name` names each helper's AGENT span, and `caller` is the name of the agent whose
+    tool starts the helpers, recorded as that span's parent node."""
 
     def __init__(
         self,
@@ -157,6 +161,8 @@ class SubAgents:
         per_run: int,
         report_chars: int,
         budget_left: Callable[[], Optional[float]] = lambda: None,
+        name: str,
+        caller: Optional[str] = None,
         tracer: Optional[InternalTraceService] = None,
     ) -> None:
         self.tools = tools
@@ -168,6 +174,8 @@ class SubAgents:
         self.per_run = per_run
         self.report_chars = report_chars
         self.budget_left = budget_left
+        self.name = name
+        self.caller = caller
         self.tracer = tracer
         # One per helper started, in the order started.
         self.runs: list[HelperRun] = []
@@ -220,14 +228,18 @@ class SubAgents:
         cap = self.limits.max_cost_usd
         if left is not None:
             cap = left if cap is None else min(cap, left)
+        tracer = self.tracer
         parent = current_tool_span()
+        span = self._start(tracer, parent, task) if tracer is not None else None
+        # The helper's calls are recorded under its AGENT span.
+        under = span if span is not None else parent
 
         def ask(answer_only: bool) -> Callable[..., ModelTurn]:
             def asked(
                 messages: list[OpenAIMessage],
                 variables: dict[str, str],
             ) -> ModelTurn:
-                reply = self.ask(messages, variables, parent, answer_only)
+                reply = self.ask(messages, variables, under, answer_only)
                 # Counted here, as each call returns, so a helper that fails later
                 # still reports what it spent.
                 with self._lock:
@@ -249,8 +261,8 @@ class SubAgents:
                 repeat_nudges=self.limits.repeat_nudges,
                 clear_at_chars=self.limits.clear_at_chars,
             ),
-            tracer=self.tracer if parent is not None else None,
-            parent=parent,
+            tracer=tracer if span is not None else None,
+            parent=span,
             answer_now=ask(True),
         )
         messages, variables = self.messages(task)
@@ -279,6 +291,13 @@ class SubAgents:
                 note = CUT.format(chars=self.report_chars)
                 report = report[: self.report_chars - len(note)] + note
             content = report
+        if tracer is not None and span is not None:
+            # The helper's report as the tool returns it, without the harness's footer.
+            tracer.set_tool_output(span, content)
+            if report is None:
+                tracer.end_span_with_error(span, error or "no report")
+            else:
+                tracer.end_span(span)
         return InternalToolResult(
             content=content + "\n\n" + self._footer(helper),
             is_error=report is None,
@@ -286,6 +305,27 @@ class SubAgents:
             model_calls=helper.model_calls,
             tool_calls=helper.tool_calls,
         )
+
+    def _start(
+        self,
+        tracer: InternalTraceService,
+        parent: Optional[TraceSpanBuilder],
+        task: str,
+    ) -> Optional[TraceSpanBuilder]:
+        """The AGENT span of one helper's run, under the TOOL span of the call that
+        started it; none when that call is not recorded."""
+        if parent is None:
+            return None
+        span = tracer.start_agent_span(
+            name=self.name,
+            agent_name=self.name,
+            parent=parent,
+        )
+        tracer.set_tool_input(span, task)
+        span.set_attribute(SpanAttributes.GRAPH_NODE_ID, self.name)
+        if self.caller is not None:
+            span.set_attribute(SpanAttributes.GRAPH_NODE_PARENT_ID, self.caller)
+        return span
 
     def _footer(self, helper: HelperRun) -> str:
         """What the harness says of a helper's run, apart from its report."""

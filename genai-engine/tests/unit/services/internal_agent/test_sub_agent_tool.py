@@ -151,6 +151,8 @@ def _sub_agents(
         per_run=per_run,
         report_chars=report_chars,
         budget_left=budget_left,
+        name="reader",
+        caller="run",
         tracer=tracer,
     )
 
@@ -392,7 +394,11 @@ def test_a_long_report_is_cut_to_the_length_set() -> None:
     assert report.endswith("(The helper's report was cut to 100 characters.)")
 
 
-def test_a_helpers_calls_are_recorded_under_the_delegate_calls_span() -> None:
+def _attributes(span: TraceSpanBuilder) -> dict[str, str]:
+    return {a.key: a.value.string_value for a in span.attributes}
+
+
+def test_a_helpers_run_is_an_agent_span_under_the_delegate_calls_span() -> None:
     tracer = InternalTraceService(MagicMock(), task_id="task", service_name="test")
     root = tracer.start_agent_span(name="run", agent_name="run")
     helpers = _Helpers()
@@ -409,18 +415,63 @@ def test_a_helpers_calls_are_recorded_under_the_delegate_calls_span() -> None:
         parent=root,
     )
 
+    def under(span: TraceSpanBuilder) -> list[TraceSpanBuilder]:
+        return [s for s in tracer.spans if s.parent_span_id == span.span_id]
+
     delegates = [s for s in tracer.spans if s.name == DELEGATE]
     assert [s.parent_span_id for s in delegates] == [root.span_id] * 2
-    # Each helper's model calls are asked to record under its own delegate span, and
-    # its tool calls are recorded there.
-    for span in delegates:
-        reads = [
-            s
-            for s in tracer.spans
-            if s.name == "trace_read" and s.parent_span_id == span.span_id
-        ]
-        assert len(reads) == 1
-    parents = {task: parent for task, _, parent in helpers.asked}
-    assert {p.span_id for p in parents.values() if p is not None} == {
-        s.span_id for s in delegates
+    for delegate in delegates:
+        # AGENT run -> TOOL delegate -> AGENT helper -> its own TOOL spans.
+        [helper] = under(delegate)
+        attributes = _attributes(helper)
+        assert helper.name == "reader"
+        assert attributes["openinference.span.kind"] == "AGENT"
+        assert attributes["agent.name"] == "reader"
+        assert attributes["graph.node.id"] == "reader"
+        assert attributes["graph.node.parent_id"] == "run"
+        task = attributes["input.value"]
+        assert (
+            attributes["output.value"] == f"- The refund failed in {task.split()[-1]}."
+        )
+        assert helper.status.code == helper.status.STATUS_CODE_OK
+        assert helper.end_time is not None
+        assert [s.name for s in under(helper)] == ["trace_read"]
+    # Each helper's model calls are asked to record under its AGENT span.
+    helper_spans = {s.span_id for d in delegates for s in under(d)}
+    assert {p.span_id for _, _, p in helpers.asked if p is not None} == helper_spans
+    assert all(p is not None for _, _, p in helpers.asked)
+
+
+def test_a_failed_helpers_agent_span_ends_in_error() -> None:
+    def fails(task: str, n: int, answer_only: bool) -> _Turn:
+        raise RuntimeError("provider down")
+
+    tracer = InternalTraceService(MagicMock(), task_id="task", service_name="test")
+    root = tracer.start_agent_span(name="run", agent_name="run")
+
+    _run_parent(
+        _sub_agents(_Helpers(fails), tracer=tracer),
+        [_Turn(tool_calls=[_delegate("d1", "slice t1")]), _Turn("done")],
+        tracer=tracer,
+        parent=root,
+    )
+
+    [delegate] = [s for s in tracer.spans if s.name == DELEGATE]
+    [helper] = [s for s in tracer.spans if s.parent_span_id == delegate.span_id]
+    assert helper.status.code == helper.status.STATUS_CODE_ERROR
+    assert helper.status.message == "RuntimeError"
+    assert delegate.status.code == delegate.status.STATUS_CODE_ERROR
+    assert "output.value" in _attributes(helper)
+
+
+def test_an_agent_span_with_no_parent_is_a_root_span_as_before() -> None:
+    tracer = InternalTraceService(MagicMock(), task_id="task", service_name="test")
+
+    span = tracer.start_agent_span(name="agent", agent_name="chatbot")
+
+    assert span.parent_span_id == b""
+    assert span.to_proto().parent_span_id == b""
+    assert _attributes(span) == {
+        "openinference.span.kind": "AGENT",
+        "agent.name": "chatbot",
     }

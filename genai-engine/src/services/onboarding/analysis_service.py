@@ -880,6 +880,8 @@ class OnboardingAnalysis:
             per_run=EXPLORE_HELPERS_PER_RUN,
             report_chars=EXPLORE_HELPER_REPORT_CHARS,
             budget_left=budget_left,
+            name=READER_PROMPT_NAME,
+            caller=ANALYSIS_NAME,
             tracer=self.tracer,
         )
 

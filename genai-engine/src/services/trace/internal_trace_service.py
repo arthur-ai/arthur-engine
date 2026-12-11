@@ -146,8 +146,14 @@ class InternalTraceService:
         agent_name: str,
         session_id: Optional[str] = None,
         user_id: Optional[str] = None,
+        parent: Optional[TraceSpanBuilder] = None,
     ) -> TraceSpanBuilder:
-        span = TraceSpanBuilder(self.trace_id)
+        """Start an AGENT span: a root span, or one under `parent` when given (an
+        agent started by another agent's tool call)."""
+        span = TraceSpanBuilder(
+            self.trace_id,
+            parent.span_id if parent is not None else None,
+        )
         span.name = name
         span.set_attribute(SpanAttributes.OPENINFERENCE_SPAN_KIND, "AGENT")
         span.set_attribute(SpanAttributes.AGENT_NAME, agent_name)
