@@ -230,6 +230,18 @@ class DatasetLoader:
         level_schema = (
             agentic_schema_for_level(level) if level != TraceViewLevel.TRACE else None
         )
+        if level_schema:
+            # every dataset loads with the same generated level schema, so a join spec's
+            # persisted column ids name no column of the loaded tables
+            for dataset_id in dataset_ids:
+                dataset = get_dataset_or_available_dataset_from_id(
+                    self.datasets_client,
+                    dataset_id,
+                )
+                if dataset.join_spec:
+                    raise ValueError(
+                        f"{level.value} level reads cannot load joined dataset {dataset_id}",
+                    )
         physical_datasets = self._get_physical_datasets(dataset_ids)
         unloaded_datasets = set()
 
