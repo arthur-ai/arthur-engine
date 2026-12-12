@@ -54,6 +54,7 @@ from arthur_common.models.llm_model_providers import (
 )
 from arthur_common.models.request_schemas import TraceQueryRequest
 from fastapi import HTTPException
+from litellm.utils import type_to_response_format_param
 from openinference.semconv.trace import SpanAttributes
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -113,11 +114,10 @@ from services.onboarding.analysis_explore import (
     unusable,
 )
 from services.onboarding.answer import (
-    ANSWER_TOOL,
-    SubmitAnswer,
-    answer_tool,
+    AgentAnswer,
     cited_text,
     decisions_of,
+    read_answer,
     understanding_of,
 )
 from services.onboarding.outline import (
@@ -286,6 +286,7 @@ class AnalysisEngine(Protocol):
         parent: Optional[TraceSpanBuilder] = None,
         saved: str = AGENT_PROMPT_NAME,
         name: str = EXPLORE_NAME,
+        response_format: Optional[type[BaseModel]] = None,
     ) -> PromptCompletion: ...
 
 
@@ -327,10 +328,12 @@ class Calls:
         answer_only: bool = False,
         parent: Optional[TraceSpanBuilder] = None,
         saved: str = AGENT_PROMPT_NAME,
+        response_format: Optional[type[BaseModel]] = None,
     ) -> PromptCompletion:
         """Run one model call of the tool loop named `prompt`, on the saved prompt
         `saved`, recorded under `parent` when given; with `answer_only`, one that may
-        call none of `tools`."""
+        call none of `tools`; with `response_format`, one whose reply takes its
+        shape."""
         for attempt in range(self.attempts):
             try:
                 with _MODEL_CALLS:
@@ -342,6 +345,7 @@ class Calls:
                         parent=parent,
                         saved=saved,
                         name=prompt,
+                        response_format=response_format,
                     )
             except PromptRejected as e:
                 raise CallFailed(f"{prompt} refused ({e})") from None
@@ -687,16 +691,10 @@ class OnboardingAnalysis:
         sub_agents: Optional[SubAgents] = None
         if sub_agents_on:
             sub_agents = self._sub_agents(source, calls)
-        # The answer is a call to submit_answer, which checks it against this run's
-        # policies; at a limit it is the one tool offered.
         tools = trace_and_catalog_tool_set(
             source,
-            more=[
-                *([sub_agents.tool()] if sub_agents is not None else []),
-                answer_tool(aliases),
-            ],
+            more=[sub_agents.tool()] if sub_agents is not None else [],
         )
-        answer_offered = [t for t in sent if t.function.name == ANSWER_TOOL]
 
         def read_ids() -> frozenset[str]:
             """The traces read in this run: by the model, and by its sub-agents."""
@@ -723,10 +721,10 @@ class OnboardingAnalysis:
         )
 
         def accept(
-            arguments: str,
+            content: str,
         ) -> tuple[dict[str, Any], tuple[list[Decision], list[Decision]]]:
-            # submit_answer has taken these arguments: they fit and are complete.
-            given = SubmitAnswer.model_validate(json.loads(arguments))
+            # A reply that does not parse or is not complete is sent back as it is.
+            given = read_answer(content, aliases)
             understanding = understanding_of(given)
             parsed = decisions_of(given)
             answer = understanding, parsed
@@ -775,21 +773,33 @@ class OnboardingAnalysis:
         self.engine.parent = self._root
         loop = InternalAgentLoop(
             tools=tools,
-            ask=lambda asked, filled: calls.run(EXPLORE_NAME, filled, asked, sent),
+            ask=lambda asked, filled, shape: calls.run(
+                EXPLORE_NAME,
+                filled,
+                asked,
+                sent,
+                response_format=shape,
+            ),
             accept=accept,
             limits=EXPLORE_LIMITS,
             tracer=self.tracer,
             parent=self._root,
             on_round=looking,
-            answer_now=lambda asked, filled: calls.run(
+            # At a limit the same tools are sent, so the provider's cache of them
+            # holds, and none may be called.
+            answer_now=lambda asked, filled, shape: calls.run(
                 EXPLORE_NAME,
                 filled,
                 asked,
-                answer_offered,
+                sent,
+                answer_only=True,
+                response_format=shape,
             ),
             # The trace source opens a database session per read (`trace_source`).
             parallel_tools=EXPLORE_PARALLEL_TOOLS,
-            answer_tool=ANSWER_TOOL,
+            # Every model call asks for replies in the answer's shape: one that calls
+            # no tool is the answer.
+            response_format=AgentAnswer,
         )
         before = calls.counts()
         outcome = loop.run(messages, variables)
@@ -1101,13 +1111,15 @@ class InProcessEngine:
         parent: Optional[TraceSpanBuilder] = None,
         saved: str = AGENT_PROMPT_NAME,
         name: str = EXPLORE_NAME,
+        response_format: Optional[type[BaseModel]] = None,
     ) -> PromptCompletion:
         """Run one model call of a tool loop: `messages` (templates) with `tools`, on
         the model and settings of the saved prompt `saved`, recorded as an LLM span
         named `name` under `parent` (the engine's own when None), holding everything
         sent. The request carries a cache breakpoint on its last message, which the
         next call of the loop reads back. With `answer_only` the model may call none of
-        the tools: they stay on the request, so the cache of them still holds."""
+        the tools: they stay on the request, so the cache of them still holds. With
+        `response_format` a reply that calls no tool is JSON in that class's shape."""
         try:
             prompt_as_saved, llm_client = self._runnable_prompt(saved)
             provider = prompt_as_saved.require_configured_provider()
@@ -1118,9 +1130,8 @@ class InProcessEngine:
                 "name": name,
                 "messages": copy.deepcopy(messages),
                 "tools": tools,
-                # No answer format on the request: a client that turns one into a
-                # forced tool call would keep the model from calling these tools.
-                # The answer's shape is asked for in the prompt and checked here.
+                # The saved version's response format is never sent: the answer's
+                # shape is the code's (`response_format`, below).
                 "config": (
                     prompt_as_saved.config or LLMConfigSettings.model_validate({})
                 ).model_copy(
@@ -1135,7 +1146,7 @@ class InProcessEngine:
             prompt,
             llm_client,
             lambda completion_params: apply_conversation_caching(
-                completion_params,
+                _with_response_format(completion_params, response_format),
                 provider=provider,
                 model_name=prompt.model_name,
                 cache_key=system_prompt_cache_key(name),
@@ -1242,6 +1253,22 @@ class InProcessEngine:
             output_tokens=response.output_tokens or 0,
             tool_calls=tool_calls,
         )
+
+
+def _with_response_format(
+    completion_params: dict[str, Any],
+    response_format: Optional[type[BaseModel]],
+) -> dict[str, Any]:
+    """`completion_params` asking for replies in the shape of `response_format`, as
+    the JSON schema LiteLLM builds from the class. Not the class itself: given the
+    class, the client parses the reply and raises on one that does not fit, so a reply
+    cut short or refused would be lost with its cost, where the loop sends it back to
+    be corrected (`read_answer`)."""
+    if response_format is not None:
+        completion_params["response_format"] = type_to_response_format_param(
+            response_format,
+        )
+    return completion_params
 
 
 def _as_route_answers(error: Exception) -> Exception:

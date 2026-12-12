@@ -13,28 +13,22 @@ from arthur_common.models.llm_model_providers import (
     ToolCall,
     ToolCallFunction,
 )
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from services.internal_agent.internal_agent_loop import (
-    ANSWER_ALONE,
-    ANSWER_BY,
     BUDGET_USED,
     CLEARED,
     NOT_AN_ANSWER,
-    NOT_CALLED,
     REPEATED_CALL,
     STILL_REPEATING,
     TOOL_CALL_ID,
     InternalAgentLoop,
     LoopLimit,
     LoopLimits,
+    NotAnAnswer,
     SendBack,
 )
-from services.internal_agent.internal_tools import (
-    InternalTool,
-    InternalToolFailed,
-    InternalToolSet,
-)
+from services.internal_agent.internal_tools import InternalTool, InternalToolSet
 from services.trace.internal_trace_service import (
     InternalTraceService,
     TraceSpanBuilder,
@@ -73,13 +67,17 @@ class _Model:
     def __init__(self, turns: list[_Turn]) -> None:
         self.turns = list(turns)
         self.sent: list[tuple[list[OpenAIMessage], dict[str, str]]] = []
+        # The shape each call asked its reply to take.
+        self.formats: list[Optional[type[BaseModel]]] = []
 
     def __call__(
         self,
         messages: list[OpenAIMessage],
         variables: dict[str, str],
+        response_format: Optional[type[BaseModel]],
     ) -> _Turn:
         self.sent.append((list(messages), dict(variables)))
+        self.formats.append(response_format)
         return self.turns.pop(0) if len(self.turns) > 1 else self.turns[0]
 
 
@@ -304,7 +302,11 @@ def test_an_answer_held_survives_a_model_call_that_fails_afterwards() -> None:
 
     replies = iter([_Turn("5")])
 
-    def ask(messages: list[OpenAIMessage], variables: dict[str, str]) -> _Turn:
+    def ask(
+        messages: list[OpenAIMessage],
+        variables: dict[str, str],
+        response_format: Optional[type[BaseModel]],
+    ) -> _Turn:
         try:
             return next(replies)
         except StopIteration:
@@ -317,7 +319,7 @@ def test_an_answer_held_survives_a_model_call_that_fails_afterwards() -> None:
     with pytest.raises(RuntimeError):
         InternalAgentLoop(
             tools=_tools(),
-            ask=lambda m, v: (_ for _ in ()).throw(RuntimeError("provider down")),
+            ask=lambda m, v, f: (_ for _ in ()).throw(RuntimeError("provider down")),
             accept=accept,
         ).run([], {})
 
@@ -638,197 +640,103 @@ def test_a_tool_span_starts_when_its_call_runs_not_when_the_reply_is_read() -> N
     assert first.end_time is not None and second.start_time >= first.end_time
 
 
-# ---------------------------------------------------------------- answer tool
+# ------------------------------------------------------------- response format
 
 
 class _Total(BaseModel):
     total: int
 
 
-def _check_total(given: _Total) -> str:
-    if given.total < 0:
-        raise InternalToolFailed("Not taken: total is below zero.")
-    return "Taken."
+def _total(content: str) -> Optional[int]:
+    """The total of a reply in `_Total`'s shape; what is wrong when it is not one."""
+    try:
+        total = _Total.model_validate_json(content).total
+    except ValidationError:
+        raise NotAnAnswer("Not a total: reply with one.") from None
+    if total < 0:
+        raise NotAnAnswer(f"Not taken: {total} is below zero.")
+    return total
 
 
-def _with_answer() -> InternalToolSet:
-    return InternalToolSet(
-        [
-            *_tools().tools.values(),
-            InternalTool(
-                "sums_answer",
-                "Give the total.",
-                _Total,
-                _check_total,
-                read_only=False,
-            ),
-        ],
-    )
+@pytest.mark.unit_tests
+def test_every_model_call_asks_for_the_response_format() -> None:
+    model = _Model([_Turn(tool_calls=[_call("c1", a=1, b=2)]), _Turn('{"total": 3}')])
 
-
-def _answer(call_id: str, total: Any) -> ToolCall:
-    return ToolCall(
-        id=call_id,
-        type="function",
-        function=ToolCallFunction(
-            name="sums_answer",
-            arguments=json.dumps({"total": total}),
-        ),
-    )
-
-
-def _total(arguments: str) -> Optional[int]:
-    return _Total.model_validate(json.loads(arguments)).total
-
-
-def _answer_loop(model: _Model, **kwargs: Any) -> InternalAgentLoop[int]:
-    return InternalAgentLoop(
-        tools=_with_answer(),
+    outcome = InternalAgentLoop(
+        tools=_tools(),
         ask=model,
         accept=_total,
-        answer_tool="sums_answer",
-        **kwargs,
-    )
-
-
-@pytest.mark.unit_tests
-def test_a_call_to_the_answer_tool_is_the_answer() -> None:
-    model = _Model(
-        [
-            _Turn(tool_calls=[_call("c1", a=1, b=2)]),
-            _Turn(tool_calls=[_answer("a", 3)]),
-        ],
-    )
-    messages: list[OpenAIMessage] = []
-    variables: dict[str, str] = {}
-
-    outcome = _answer_loop(model).run(messages, variables)
-
-    assert (outcome.answer, outcome.tool_rounds, outcome.tool_calls) == (3, 1, 2)
-    assert _roles(messages) == ["assistant", "tool", "assistant", "tool"]
-    assert _results(variables) == ["3", "Taken."]
-
-
-@pytest.mark.unit_tests
-def test_an_answer_the_tool_refuses_is_its_error_result_and_may_be_corrected() -> None:
-    model = _Model(
-        [
-            _Turn(tool_calls=[_answer("a1", "many")]),
-            _Turn(tool_calls=[_answer("a2", -1)]),
-            _Turn(tool_calls=[_answer("a3", 4)]),
-        ],
-    )
-    messages: list[OpenAIMessage] = []
-    variables: dict[str, str] = {}
-
-    outcome = _answer_loop(model, limits=LoopLimits(corrections=2)).run(
-        messages,
-        variables,
-    )
-
-    assert outcome.answer == 4
-    assert outcome.tool_rounds == 0 and outcome.model_calls == 3
-    bad_shape, below_zero, taken = _results(variables)
-    assert bad_shape.startswith("sums_answer could not read its arguments (total:")
-    assert below_zero == "Not taken: total is below zero."
-    assert taken == "Taken."
-    assert [m.tool_call_id for m in messages if m.tool_call_id] == ["a1", "a2", "a3"]
-
-
-@pytest.mark.unit_tests
-def test_answers_refused_past_the_corrections_end_the_run_without_one() -> None:
-    model = _Model([_Turn(tool_calls=[_answer("a", -1)])])
-
-    outcome = _answer_loop(model, limits=LoopLimits(corrections=1)).run([], {})
-
-    assert outcome.answer is None and outcome.model_calls == 2
-
-
-@pytest.mark.unit_tests
-def test_words_where_the_answer_tool_was_asked_for_are_corrected() -> None:
-    model = _Model([_Turn("It is 3."), _Turn(tool_calls=[_answer("a", 3)])])
-    messages: list[OpenAIMessage] = []
-
-    outcome = _answer_loop(model).run(messages, {})
+        response_format=_Total,
+    ).run([], {})
 
     assert outcome.answer == 3
-    assert messages[1].content == NOT_CALLED.format(tool="sums_answer")
+    assert model.formats == [_Total, _Total]
+    # The call that reaches the limit, and the answer asked for after it.
+    model = _Model([_Turn(tool_calls=[_call("c1", a=1, b=2)])])
+    answer_now = _Model([_Turn('{"total": 3}')])
+    InternalAgentLoop(
+        tools=_tools(),
+        ask=model,
+        accept=_total,
+        limits=LoopLimits(tool_rounds=0),
+        answer_now=answer_now,
+        response_format=_Total,
+    ).run([], {})
+    assert model.formats == [_Total] and answer_now.formats == [_Total]
 
 
 @pytest.mark.unit_tests
-def test_an_answer_beside_other_calls_is_not_taken_and_the_others_run() -> None:
-    model = _Model(
-        [
-            _Turn(tool_calls=[_call("c1", a=1, b=2), _answer("a1", 3)]),
-            _Turn(tool_calls=[_answer("a2", 3)]),
-        ],
-    )
-    variables: dict[str, str] = {}
+def test_a_loop_with_no_response_format_asks_for_none() -> None:
+    model = _Model([_Turn("7")])
 
-    outcome = _answer_loop(model).run([], variables)
+    InternalAgentLoop(tools=_tools(), ask=model, accept=_number).run([], {})
 
-    assert (outcome.answer, outcome.tool_rounds) == (3, 1)
-    assert _results(variables)[:2] == ["3", ANSWER_ALONE.format(tool="sums_answer")]
+    assert model.formats == [None]
 
 
 @pytest.mark.unit_tests
-def test_a_send_back_is_the_answer_tools_result_once() -> None:
-    model = _Model([_Turn(tool_calls=[_answer("a", n)]) for n in (1, 2)])
-    told: list[int] = []
-
-    def wants_more(arguments: str) -> Optional[int]:
-        total = _total(arguments)
-        assert total is not None
-        told.append(total)
-        raise SendBack(f"Check {total} again.", total)
-
+@pytest.mark.parametrize(
+    ("first", "said"),
+    [
+        ('{"total": 3', "Not a total: reply with one."),
+        ("", "Not a total: reply with one."),
+        ('{"total": -1}', "Not taken: -1 is below zero."),
+    ],
+)
+def test_what_accept_says_is_wrong_is_sent_back_once_and_corrected(
+    first: str,
+    said: str,
+) -> None:
+    model = _Model([_Turn(first), _Turn('{"total": 3}')])
     messages: list[OpenAIMessage] = []
     variables: dict[str, str] = {}
 
     outcome = InternalAgentLoop(
-        tools=_with_answer(),
+        tools=_tools(),
         ask=model,
-        accept=wants_more,
-        answer_tool="sums_answer",
+        accept=_total,
+        response_format=_Total,
     ).run(messages, variables)
 
-    # Sent back once, as the call's result; the next answer is the one kept.
-    assert (outcome.answer, outcome.sent_back, told) == (2, 1, [1, 2])
-    assert _roles(messages)[:2] == ["assistant", "tool"]
-    assert messages[1].tool_call_id == "a"
-    assert _results(variables)[0] == "Check 1 again."
+    assert outcome.answer == 3
+    assert outcome.model_calls == 2 and outcome.sent_back == 0
+    # The reply, then what is wrong with it as a user message, held in a variable.
+    _, sent = model.sent[1]
+    assert _roles(messages) == ["assistant", "user"]
+    assert variables[str(messages[1].content)[3:-3]] == said
+    assert sent[str(messages[0].content)[3:-3]] == first
 
 
 @pytest.mark.unit_tests
-def test_past_a_limit_only_the_answer_tools_call_is_taken() -> None:
-    limits = LoopLimits(tool_rounds=1)
-    model = _Model([_Turn(tool_calls=[_call(f"c{n}", a=n, b=1)]) for n in range(9)])
-    answer_now = _Model(
-        [
-            _Turn(tool_calls=[_call("late", a=5, b=5)]),
-            _Turn(tool_calls=[_answer("a", 6)]),
-        ],
-    )
-    variables: dict[str, str] = {}
+def test_replies_accept_refuses_past_the_corrections_end_the_run_without_one() -> None:
+    model = _Model([_Turn('{"total": -1}')])
 
-    outcome = _answer_loop(model, limits=limits, answer_now=answer_now).run(
-        [],
-        variables,
-    )
+    outcome = InternalAgentLoop(
+        tools=_tools(),
+        ask=model,
+        accept=_total,
+        limits=LoopLimits(corrections=2),
+        response_format=_Total,
+    ).run([], {})
 
-    assert (outcome.answer, outcome.ended_by) == (6, LoopLimit.TOOL_ROUNDS)
-    assert len(answer_now.sent) == 2
-    refused = limits.rounds_used + ANSWER_BY.format(tool="sums_answer")
-    # The call that reached the limit and the one made after it are not run.
-    assert _results(variables) == ["1", refused, refused, "Taken."]
-
-
-@pytest.mark.unit_tests
-def test_the_answer_tool_must_be_one_of_the_tools() -> None:
-    with pytest.raises(ValueError):
-        InternalAgentLoop(
-            tools=_tools(),
-            ask=_Model([_Turn("1")]),
-            accept=_number,
-            answer_tool="sums_answer",
-        )
+    assert outcome.answer is None and outcome.model_calls == 3

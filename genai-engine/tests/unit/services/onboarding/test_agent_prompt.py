@@ -20,7 +20,6 @@ from services.onboarding.analysis_explore import (
     agent_definitions,
     unusable,
 )
-from services.onboarding.answer import ANSWER_TOOL
 from services.onboarding.result import COULD_NOT_RUN_REASON
 from tests.unit.services.onboarding.analysis_fixtures import (
     FakeEngine,
@@ -67,6 +66,14 @@ def _argument_renamed(tool: LLMTool) -> None:
     tool.function.parameters.properties = {
         "check": JsonPropertySchema(type="string"),
     }
+
+
+def _with_submit_answer() -> list[LLMTool]:
+    """The shipped tools and a tool the code no longer has: an answer tool, as a
+    version saved before the answer was the reply's shape lists it."""
+    answer = _tools()[0].model_copy(deep=True)
+    answer.function.name = "submit_answer"
+    return [*_tools(), answer]
 
 
 def _sent(engine: FakeEngine, saved: AgenticPrompt) -> tuple[Any, dict[str, Any]]:
@@ -122,11 +129,11 @@ def test_a_version_without_delegate_fits_and_is_sent_as_it_is() -> None:
 
 def test_only_an_optional_tool_may_be_left_out() -> None:
     no_sub_agents = shipped_agent_prompt(tools=_without("delegate"))
-    no_answer = shipped_agent_prompt(tools=_without(ANSWER_TOOL))
+    old_answer = shipped_agent_prompt(tools=_with_submit_answer())
 
     assert unusable(no_sub_agents, agent_definitions(), optional=["delegate"]) is None
     assert unusable(no_sub_agents, agent_definitions()) is not None
-    assert unusable(no_answer, agent_definitions(), optional=["delegate"]) is not None
+    assert unusable(old_answer, agent_definitions(), optional=["delegate"]) is not None
 
 
 @pytest.mark.parametrize(
@@ -167,7 +174,7 @@ def test_only_an_optional_tool_may_be_left_out() -> None:
         ),
         ({"tools": _tools()[1:]}, "its tools are not "),
         ({"tools": _tools()[1:-1]}, "its tools are not "),
-        ({"tools": _without(ANSWER_TOOL)}, "its tools are not "),
+        ({"tools": _with_submit_answer()}, "its tools are not "),
         ({"tools": [*_tools(), _tools()[0]]}, "its tools are not "),
         ({"tools": _tools(catalog_read=_renamed)}, "its tools are not "),
         (
@@ -177,10 +184,6 @@ def test_only_an_optional_tool_may_be_left_out() -> None:
         (
             {"tools": _tools(delegate=_argument_renamed)},
             "the arguments of its tool delegate are not the code's",
-        ),
-        (
-            {"tools": _tools(submit_answer=_argument_renamed)},
-            "the arguments of its tool submit_answer are not the code's",
         ),
     ],
 )

@@ -26,7 +26,6 @@ from services.onboarding.analysis_explore import (
     reader_definitions,
 )
 from services.onboarding.analysis_service import PromptCompletion
-from services.onboarding.answer import ANSWER_TOOL
 from tests.unit.services.onboarding.analysis_fixtures import (
     FakeEngine,
     _rows,
@@ -98,7 +97,7 @@ def test_the_tools_and_the_sub_agents_limits_are_sent() -> None:
         EXPLORE_USER_MESSAGE,
     ]
     assert tools == agent_definitions()
-    assert [t.function.name for t in tools][-2:] == [DELEGATE, ANSWER_TOOL]
+    assert [t.function.name for t in tools][-1] == DELEGATE
     assert SUB_AGENTS_SENTENCE in variables["limits"]
     assert f"{EXPLORE_SUB_AGENTS_PER_RUN} in this run" in variables["limits"]
     output = summary(engine.tracer)["output"]
@@ -224,9 +223,14 @@ def test_a_trace_no_one_read_is_still_sent_back() -> None:
 
     _run(engine, rows)
 
-    # Sent back as submit_answer's result.
-    results = [r for _, variables, _ in engine.sent for r in _results(variables)]
-    assert UNREAD_CITED.format(unread=unread, read=rows[0]["trace_id"]) in results
+    # Sent back as a user message.
+    notes = [
+        v
+        for _, variables, _ in engine.sent
+        for k, v in variables.items()
+        if k.startswith("note_")
+    ]
+    assert UNREAD_CITED.format(unread=unread, read=rows[0]["trace_id"]) in notes
 
 
 def test_a_sub_agent_prompt_that_does_not_fit_sends_the_shipped_one() -> None:

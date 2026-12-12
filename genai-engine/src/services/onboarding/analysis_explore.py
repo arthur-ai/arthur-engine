@@ -5,9 +5,8 @@ The first message holds no trace content: where the traces are, the window, the 
 already in place, the catalog, the organization's policies and the run's limits.
 Everything the model learns about what the agent does, it reads through the trace and
 catalog tools (`services.trace_tools`), several calls in one round, until it is sure or
-a cap is reached. It says in words what it is about to look for and why, and then
-answers by calling submit_answer (`services.onboarding.answer`), whose arguments are
-the answer.
+a cap is reached, and then answers with a reply that calls no tool: the answer's
+JSON, in the shape every call of the run asks for (`services.onboarding.answer`).
 
 The instructions are files (`services.internal_agent`): AGENT.md, how to work from
 traces, and the recommend-monitoring skill, the job. With the first message's template
@@ -18,11 +17,11 @@ is not run: the run sends the text shipped here instead, on the saved model. The
 instructions and the tools do not change between agents, so they come first in the
 request and a provider's prompt cache holds them from one run to the next.
 
-The seeded prompt lists delegate after the trace and catalog tools, and submit_answer
-last. With delegate, the model may hand slices of the traces to sub-agents, each running
-the saved prompt `onboarding_trace_reader` (AGENT.md and the read-traces skill, the
-four trace tools) within the caps set here. A saved version without delegate still
-fits, and its runs have no sub-agents; one without submit_answer does not fit.
+The seeded prompt lists delegate after the trace and catalog tools. With delegate, the
+model may hand slices of the traces to sub-agents, each running the saved prompt
+`onboarding_trace_reader` (AGENT.md and the read-traces skill, the four trace tools)
+within the caps set here. A saved version without delegate still
+fits, and its runs have no sub-agents.
 """
 
 import re
@@ -37,7 +36,6 @@ from services.internal_agent.instruction_files import system_prompt
 from services.internal_agent.internal_agent_loop import LoopLimits
 from services.internal_agent.internal_tools import InternalToolSet
 from services.internal_agent.sub_agent_tool import delegate_tool
-from services.onboarding.answer import answer_tool
 from services.trace_tools.catalog_tools import trace_and_catalog_definitions
 from services.trace_tools.trace_tools import MAX_READ, TraceToolSet
 
@@ -60,8 +58,8 @@ READER_NAME = "onboarding_read_traces"
 # The oldest results it has read are cleared once the conversation passes 200,000
 # characters (some 50,000 tokens): far past a whole run, and well within the window
 # of any model a prompt runs on, with room for the results of one more round.
-# An answer submit_answer does not take is sent back with what is wrong twice: a third
-# that does not fit ends the run with no answer.
+# A reply that is not a whole answer is sent back with what is wrong twice: a third
+# that is not one ends the run with no answer.
 EXPLORE_LIMITS = LoopLimits(
     tool_rounds=40,
     corrections=2,
@@ -122,7 +120,7 @@ READER_MESSAGE_VARIABLES = ("task",)
 
 def agent_definitions() -> list[LLMTool]:
     """The agent prompt's tools as Arthur seeds them: the trace and catalog tools, then
-    delegate, then submit_answer."""
+    delegate."""
     sub_agents = delegate_tool(
         lambda given: "",
         EXPLORE_SUB_AGENTS_PER_REPLY,
@@ -130,7 +128,7 @@ def agent_definitions() -> list[LLMTool]:
     )
     return [
         *trace_and_catalog_definitions(),
-        *InternalToolSet([sub_agents, answer_tool()]).definitions(),
+        *InternalToolSet([sub_agents]).definitions(),
     ]
 
 
@@ -150,9 +148,8 @@ STILL_UNSURE = (
     "You still have rounds of tool calls left. If the agent's traces could settle "
     "it, settle it now: tool_calls_search shows what a tool was really given and "
     "returned, traces_search finds the traces that call a tool or that failed, and "
-    "trace_read reads them. Then call submit_answer again with your whole answer. If "
-    "nothing in the traces could settle it, call it again and say so in "
-    "not_sure_about."
+    "trace_read reads them. Then give your whole answer again. If nothing in the "
+    "traces could settle it, give your answer again and say so in not_sure_about."
 )
 
 STILL_OPEN = (
@@ -162,17 +159,16 @@ STILL_OPEN = (
     "traces could answer the question, answer it now: tool_calls_search shows "
     "what a tool was really given and returned, traces_search finds the traces "
     "that call a tool or that failed, trace_read reads them, and catalog_read says "
-    "what a check needs. Then call submit_answer again with your whole answer, with "
-    "each of these checks recommended or not_needed where what you read settles it. "
-    "Keep consider only where no trace could answer the question, and say that in "
-    "the reason."
+    "what a check needs. Then give your whole answer again, with each of these "
+    "checks recommended or not_needed where what you read settles it. Keep consider "
+    "only where no trace could answer the question, and say that in the reason."
 )
 
 UNREAD_CITED = (
     "Your answer cites traces you did not read with trace_read: {unread}\n"
     "The traces you read are: {read}\n"
     "Read the ones your answer depends on with trace_read, or leave them out, and "
-    "then call submit_answer again with your whole answer."
+    "then give your whole answer again."
 )
 
 

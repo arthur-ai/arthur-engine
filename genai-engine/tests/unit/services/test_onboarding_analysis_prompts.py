@@ -26,7 +26,6 @@ from services.onboarding.analysis_explore import (
     USER_MESSAGE_VARIABLES,
     agent_definitions,
 )
-from services.onboarding.answer import ANSWER_TOOL
 from services.trace_tools.catalog_tools import (
     trace_and_catalog_definitions,
     trace_and_catalog_tool_set,
@@ -83,7 +82,7 @@ def test_the_seeded_prompt_is_what_the_loop_built_byte_for_byte(
 ) -> None:
     # What the loop sent before it read a saved prompt: the instruction files, the
     # first message's template, and the tool set's definitions in their order; then
-    # delegate and submit_answer.
+    # delegate.
     built = trace_and_catalog_tool_set(FakeTraceSource([])).definitions()
     saved = _production(db_session)
 
@@ -92,17 +91,15 @@ def test_the_seeded_prompt_is_what_the_loop_built_byte_for_byte(
         ("user", EXPLORE_USER_MESSAGE),
     ]
     assert saved.tools is not None
-    assert [t.function.name for t in saved.tools][-2:] == [DELEGATE, ANSWER_TOOL]
+    assert [t.function.name for t in saved.tools][-1] == DELEGATE
     assert json.dumps(
-        [t.model_dump(mode="json") for t in saved.tools[:-2]],
+        [t.model_dump(mode="json") for t in saved.tools[:-1]],
     ) == json.dumps([t.model_dump(mode="json") for t in built])
     assert trace_and_catalog_definitions() == built
     assert onboarding_analysis_prompts()[AGENT_PROMPT_NAME].tools == [
         *built,
-        *agent_definitions()[-2:],
+        *agent_definitions()[-1:],
     ]
-    # The answer's schema is stored and read back whole.
-    assert saved.tools[-1] == agent_definitions()[-1]
 
 
 @pytest.mark.unit_tests

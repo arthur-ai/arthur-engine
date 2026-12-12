@@ -1,20 +1,20 @@
-"""The onboarding agent's answer, the arguments of its call to submit_answer: the
-schema it is shown, what the tool refuses and why, and how an answer it takes is
-read."""
+"""The onboarding agent's answer, the reply with no tool call it ends its run with: the
+schema the request asks for, what is sent back and why, and how an answer is read."""
 
 import json
 from typing import Any
 
 import pytest
+from litellm.utils import type_to_response_format_param
 
-from services.internal_agent.internal_tools import InternalToolSet
+from services.internal_agent.internal_agent_loop import NotAnAnswer
 from services.onboarding.answer import (
-    ANSWER_TAKEN,
-    ANSWER_TOOL,
-    SubmitAnswer,
-    answer_tool,
+    NOT_READ,
+    NOT_TAKEN,
+    AgentAnswer,
     cited_text,
     decisions_of,
+    read_answer,
     understanding_of,
 )
 from services.onboarding.report import MODEL_KEYS
@@ -37,11 +37,11 @@ def _answer(**changes: Any) -> dict[str, Any]:
     }
 
 
-def _submit(answer: dict[str, Any], aliases: tuple[str, ...] = ("P1",)) -> Any:
-    return InternalToolSet([answer_tool(aliases)]).call(
-        ANSWER_TOOL,
-        json.dumps(answer),
-    )
+def _wrong(content: str, aliases: tuple[str, ...] = ("P1",)) -> str:
+    """What a reply of `content` is sent back with."""
+    with pytest.raises(NotAnAnswer) as sent_back:
+        read_answer(content, aliases)
+    return str(sent_back.value)
 
 
 def _objects(schema: Any) -> list[dict[str, Any]]:
@@ -54,18 +54,21 @@ def _objects(schema: Any) -> list[dict[str, Any]]:
     return own + [o for v in schema.values() for o in _objects(v)]
 
 
-def test_the_schema_is_shaped_for_strict_tool_use() -> None:
-    [definition] = InternalToolSet([answer_tool()]).definitions()
-    parameters = definition.model_dump(exclude_none=True)["function"]["parameters"]
+def test_the_schema_litellm_sends_is_shaped_for_strict_structured_output() -> None:
+    sent = type_to_response_format_param(AgentAnswer)
+    assert sent is not None
+    assert sent["type"] == "json_schema" and sent["json_schema"]["strict"] is True
+    schema = sent["json_schema"]["schema"]
 
-    objects = _objects(parameters)
+    objects = _objects(schema)
     # The answer, an item and a policy: each allows no other property and lists
-    # every property it has as required.
+    # every property it has as required, and none has a default.
     assert len(objects) == 3
-    for schema in objects:
-        assert schema["additionalProperties"] is False
-        assert schema["required"] == list(schema["properties"])
-    item = parameters["properties"]["items"]["items"]["properties"]
+    for one in objects:
+        assert one["additionalProperties"] is False
+        assert one["required"] == list(one["properties"])
+        assert not any("default" in p for p in one["properties"].values())
+    item = schema["$defs"]["ItemAnswer"]["properties"]
     assert item["key"]["enum"] == list(MODEL_KEYS)
     assert item["strength"]["enum"] == ["recommended", "consider", "not_needed"]
     # A confidence may be left out: it is typed nullable.
@@ -73,16 +76,19 @@ def test_the_schema_is_shaped_for_strict_tool_use() -> None:
         {"enum": ["high", "medium", "low"], "type": "string"},
         {"type": "null"},
     ]
-    # Every field says what it holds; nothing pydantic adds for itself is sent.
-    assert all(p.get("description") for p in parameters["properties"].values())
-    assert "title" not in json.dumps(parameters)
-    assert "$ref" not in json.dumps(parameters)
+    # Every field says what it holds, and nothing is used that strict mode refuses.
+    assert all(p.get("description") for o in objects for p in o["properties"].values())
+    text = json.dumps(schema)
+    for refused in ("minLength", "maxLength", "minItems", "oneOf", "allOf", "pattern"):
+        assert f'"{refused}"' not in text
+    # A model refers to another only from the answer: there is no recursion.
+    assert "$ref" not in json.dumps(schema["$defs"])
 
 
 def test_a_whole_answer_is_taken() -> None:
-    result = _submit(_answer())
+    given = read_answer(json.dumps(_answer()), ("P1",))
 
-    assert (result.is_error, result.content) == (False, ANSWER_TAKEN)
+    assert [i.key for i in given.items] == list(MODEL_KEYS)
 
 
 @pytest.mark.parametrize(
@@ -122,12 +128,11 @@ def test_an_answer_that_does_not_hold_together_says_what_is_wrong(
     changes: dict[str, Any],
     said: str,
 ) -> None:
-    result = _submit(_answer(**changes))
+    wrong = _wrong(json.dumps(_answer(**changes)))
 
-    assert result.is_error
-    assert result.content.startswith("Not taken: ")
-    assert said in result.content
-    assert f"Call {ANSWER_TOOL} again with your whole answer" in result.content
+    assert wrong.startswith(NOT_TAKEN.split("{")[0])
+    assert said in wrong
+    assert wrong.endswith("Reply with your whole answer again, corrected.")
 
 
 @pytest.mark.parametrize(
@@ -147,23 +152,33 @@ def test_an_answer_that_does_not_fit_the_schema_names_the_field(
     answer = _answer()
     change(answer)
 
-    result = _submit(answer)
+    wrong = _wrong(json.dumps(answer))
 
-    assert result.is_error
-    assert result.content.startswith(f"{ANSWER_TOOL} could not read its arguments")
-    assert f"{field}:" in result.content
+    assert wrong.startswith(NOT_READ.split("{")[0])
+    assert f"{field}:" in wrong
+
+
+@pytest.mark.parametrize(
+    "content",
+    ['{"evidence": "Read two', "", "I cannot help with that."],
+)
+def test_a_reply_that_is_not_json_says_so(content: str) -> None:
+    wrong = _wrong(content)
+
+    assert wrong.startswith(NOT_READ.split("{")[0])
+    assert "Invalid JSON" in wrong
 
 
 def test_a_run_given_no_policies_takes_an_answer_with_none() -> None:
-    assert not _submit(_answer(policies=[]), aliases=()).is_error
+    assert read_answer(json.dumps(_answer(policies=[])), ())
     # An answer that leaves policies out entirely is read as deciding none.
     answer = _answer()
     answer.pop("policies")
-    assert not _submit(answer, aliases=()).is_error
+    assert read_answer(json.dumps(answer), ()).policies == []
 
 
 def test_an_answer_is_read_on_one_line_with_readable_names() -> None:
-    given = SubmitAnswer.model_validate(
+    given = AgentAnswer.model_validate(
         _answer(
             what_it_does=" Helps  shop staff. ",
             in_short="",
@@ -196,7 +211,7 @@ def test_the_evidence_and_the_reasons_are_what_may_cite_a_trace() -> None:
     answer = _answer(evidence="Read trace a.", not_sure_about="Trace c.")
     answer["items"][0]["reason"] = "Trace b."
 
-    cited = cited_text(SubmitAnswer.model_validate(answer))
+    cited = cited_text(AgentAnswer.model_validate(answer))
 
     assert "Read trace a." in cited and "Trace b." in cited
     assert "Trace c." not in cited

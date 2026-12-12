@@ -78,7 +78,12 @@ class _Parent:
         self.turns = list(turns)
         self.sent: list[dict[str, str]] = []
 
-    def __call__(self, messages: list[OpenAIMessage], variables: dict[str, str]) -> Any:
+    def __call__(
+        self,
+        messages: list[OpenAIMessage],
+        variables: dict[str, str],
+        response_format: Any,
+    ) -> Any:
         self.sent.append(dict(variables))
         return self.turns.pop(0) if len(self.turns) > 1 else self.turns[0]
 

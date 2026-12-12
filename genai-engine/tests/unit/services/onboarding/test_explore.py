@@ -35,7 +35,7 @@ from services.onboarding.analysis_explore import (
     UNREAD_CITED,
     unread_cited,
 )
-from services.onboarding.answer import ANSWER_TOOL
+from services.onboarding.answer import AgentAnswer
 from services.onboarding.outline import ORGANIZATION_ONLY_REASON
 from services.onboarding.report import mark_relied_on
 from services.onboarding.result import COULD_NOT_RUN_REASON, PARTIAL_REASONS
@@ -52,7 +52,6 @@ from tests.unit.services.onboarding.analysis_fixtures import (
     _span,
     _support_trace,
     _trace,
-    answer_call,
     summary,
 )
 
@@ -77,11 +76,10 @@ def _results(variables: Mapping[str, str]) -> list[str]:
     return [v for k, v in variables.items() if k.startswith("result_")]
 
 
-def _answered(messages: list[OpenAIMessage], variables: Mapping[str, str]) -> str:
-    """What the last call to submit_answer was answered with, as its tool result."""
-    [call] = messages[-2].tool_calls or []
-    assert call.function.name == ANSWER_TOOL
-    assert messages[-1].tool_call_id == call.id
+def _sent_back(messages: list[OpenAIMessage], variables: Mapping[str, str]) -> str:
+    """What the last answer was sent back with: a user message after the reply."""
+    assert _roles(messages[-2:]) == ["assistant", "user"]
+    assert not messages[-2].tool_calls
     return variables[str(messages[-1].content)[3:-3]]
 
 
@@ -106,8 +104,9 @@ def test_the_first_message_holds_no_trace_content() -> None:
         "tool_calls_search",
         "catalog_read",
         "delegate",
-        "submit_answer",
     ]
+    # The reply is asked to take the answer's shape.
+    assert engine.response_formats == [AgentAnswer]
     assert set(variables) == {
         "source",
         "window",
@@ -187,12 +186,10 @@ def test_an_answer_citing_a_trace_it_did_not_read_goes_back_once() -> None:
 
     result = _run(engine, rows)
 
-    # Sent back once, as submit_answer's result, with what was read (nothing); the
-    # same answer again is taken.
+    # Sent back once, with what was read (nothing); the same answer again is taken.
     assert len(engine.sent) == 2
     messages, variables, _ = engine.sent[1]
-    assert _notes(variables) == []
-    assert _answered(messages, variables) == UNREAD_CITED.format(
+    assert _sent_back(messages, variables) == UNREAD_CITED.format(
         unread=unread,
         read="(none)",
     )
@@ -212,7 +209,7 @@ def test_a_trace_cited_in_a_reason_is_checked_as_well() -> None:
 
     assert len(engine.sent) == 2
     messages, variables, _ = engine.sent[1]
-    assert _answered(messages, variables).startswith(UNREAD_CITED.split("{")[0])
+    assert _sent_back(messages, variables).startswith(UNREAD_CITED.split("{")[0])
 
 
 @pytest.mark.unit_tests
@@ -320,7 +317,7 @@ def test_a_check_left_at_consider_goes_back_to_the_traces_once() -> None:
     result = _run(engine)
 
     assert len(engine.sent) == 2
-    note = _answered(engine.sent[1][0], engine.sent[1][1])
+    note = _sent_back(engine.sent[1][0], engine.sent[1][1])
     assert note.startswith(STILL_OPEN.split("{open}")[0])
     assert "catalog_read" in note
     assert len(_by_kind(result)) > 1
@@ -340,9 +337,9 @@ def test_an_unsure_answer_goes_back_to_the_traces_once() -> None:
 
     result = _run(engine)
 
-    # Sent back once as submit_answer's result; the same answer again is taken.
+    # Sent back once; the same answer again is taken.
     assert len(engine.sent) == 2
-    note = _answered(engine.sent[1][0], engine.sent[1][1])
+    note = _sent_back(engine.sent[1][0], engine.sent[1][1])
     assert note == STILL_UNSURE.format(about="who starts a refund")
     assert result.outcome == OnboardingOutcome.COMPLETED
     output = summary(engine.tracer)["output"]
@@ -380,6 +377,10 @@ def _broken(change: Any) -> dict[str, Any]:
             lambda a: a["policies"][0].update(alias="P7"),
             "policies names what is not offered: P7 (offered: P1)",
         ),
+        (lambda a: a.update(what_it_does=" "), "what_it_does is empty"),
+        # A reply cut short, and a refusal with no text.
+        ('{"evidence": "Read two', "Invalid JSON: EOF while parsing"),
+        ("", "Invalid JSON: EOF while parsing"),
     ],
 )
 def test_an_answer_that_is_not_taken_is_told_why_and_corrected(
@@ -387,15 +388,18 @@ def test_an_answer_that_is_not_taken_is_told_why_and_corrected(
     said: str,
 ) -> None:
     rows = _rows()
-    engine = FakeEngine(rows, [[answer_call(_broken(change), "first")]])
+    engine = FakeEngine(
+        rows,
+        [change if isinstance(change, str) else json.dumps(_broken(change))],
+    )
 
     result = _run(engine, rows, policies=POLICIES)
 
-    # Answered as the call's error result, then the whole answer comes again and is
-    # taken: nothing of the first one is kept.
+    # Sent back saying what is wrong, then the whole answer comes again and is taken:
+    # nothing of the first one is kept.
     assert len(engine.sent) == 2
     messages, variables, _ = engine.sent[1]
-    refused = _answered(messages, variables)
+    refused = _sent_back(messages, variables)
     assert said in refused
     assert result.outcome == OnboardingOutcome.COMPLETED
     findings = _by_kind(result)
@@ -424,17 +428,18 @@ def test_a_run_that_reaches_its_ceiling_answers_from_what_it_has_marked_partial(
     result = _run(engine, rows)
 
     # The cost of these calls (a cent each) never reaches the budget: the ceiling
-    # ends the run, and the model is asked once, with submit_answer the one tool it
-    # may call, to answer.
+    # ends the run, and the model is asked once, with no tool it may call, to answer:
+    # the same tools are sent, and the reply is asked to take the answer's shape.
     assert EXPLORE_LIMITS.tool_rounds == 40
     assert len(engine.sent) == EXPLORE_LIMITS.tool_rounds + 2
     assert engine.answer_only == [False] * (EXPLORE_LIMITS.tool_rounds + 1) + [True]
     messages, variables, tools = engine.sent[-1]
-    assert tools == [t for t in engine.sent[0][2] if t.function.name == ANSWER_TOOL]
+    assert tools == engine.sent[0][2]
+    assert engine.response_formats[-1] is AgentAnswer
     refused = [
         v for v in variables.values() if v.startswith(EXPLORE_LIMITS.rounds_used)
     ]
-    assert refused and all(f"calling {ANSWER_TOOL}" in v for v in refused)
+    assert refused and all(v == EXPLORE_LIMITS.rounds_used for v in refused)
     assert result.outcome == OnboardingOutcome.COMPLETED
     assert _by_kind(result)["profile"].detail == SURE["in_short"]
     assert _skipped(result)[-1] == ("analysis_partial", PARTIAL_REASONS["tool_rounds"])

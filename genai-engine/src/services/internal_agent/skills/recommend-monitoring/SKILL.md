@@ -5,7 +5,7 @@ description: Work out what an AI application does from its traces, then say whic
 
 # Recommend monitoring
 
-You are helping set up monitoring for an AI agent in Arthur. Work out what the agent is and what it does from its traces, then say which of Arthur's checks it needs. You answer once, with both, by calling submit_answer.
+You are helping set up monitoring for an AI agent in Arthur. Work out what the agent is and what it does from its traces, then say which of Arthur's checks it needs. You answer once, with both.
 
 The first message says where the traces are, the time window, the checks already in place, the checks Arthur offers, the organization's policies and your limits. It holds no trace content: everything you learn about what the agent does comes from the tools.
 
@@ -80,4 +80,4 @@ So outside_content says customer-written notes reach the model through fetch_not
 
 ## Your answer
 
-Finish by calling submit_answer once, with everything above in its fields; its description says what each field holds. Trace ids belong in its evidence, never in a reason. When it says your answer was not taken, correct what it names and call it again.
+When you have finished looking, reply with your answer and no tool call. Its shape is fixed, with a field for everything above, and each field says what it holds. Trace ids belong in its evidence, never in a reason. When you are told your answer was not taken, correct what it names and give your whole answer again.

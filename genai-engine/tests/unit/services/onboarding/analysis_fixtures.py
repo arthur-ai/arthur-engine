@@ -20,7 +20,6 @@ from arthur_common.models.llm_model_providers import (
     LLMTool,
     OpenAIMessage,
     ToolCall,
-    ToolCallFunction,
 )
 from arthur_common.models.response_schemas import (
     NestedSpanWithMetricsResponse,
@@ -41,7 +40,6 @@ from services.onboarding.analysis_service import (
     OnboardingAnalysis,
     PromptCompletion,
 )
-from services.onboarding.answer import ANSWER_TOOL
 from services.onboarding.report import MODEL_KEYS
 from services.trace.internal_trace_service import (
     InternalTraceService,
@@ -73,14 +71,6 @@ SURE = {
     "sure": True,
     "not_sure_about": "",
 }
-
-
-def answer_call(answer: Mapping[str, Any], call_id: str = "answer") -> ToolCall:
-    """A model's call to submit_answer with `answer` as its arguments."""
-    return ToolCall(
-        id=call_id,
-        function=ToolCallFunction(name=ANSWER_TOOL, arguments=json.dumps(answer)),
-    )
 
 
 def _span(
@@ -358,15 +348,15 @@ def _as_trace(row: Mapping[str, Any]) -> TraceResponse:
 class FakeEngine:
     """Serves `rows` as the GenAI Engine's trace addresses and trace source would, and
     answers the tool loop: each entry of `replies` is the tool calls of one model
-    reply; when they run out, or when submit_answer is the one tool offered, it calls
-    submit_answer with `answer` (SURE and `recommendation` unless given, each policy
-    the first message gives decided as its first policy is) and `said` as its
+    reply, or its text when it calls none; when they run out, or when it is asked to answer with no tool call, it
+    answers with the JSON of `answer` (SURE and `recommendation` unless given, each
+    policy the first message gives decided as its first policy is) and `said` as its
     evidence."""
 
     def __init__(
         self,
         rows: list[dict[str, Any]],
-        replies: list[list[ToolCall]] | None = None,
+        replies: list[list[ToolCall] | str] | None = None,
         said: str = "",
         answer: Mapping[str, Any] | None = None,
         recommendation: str | None = None,
@@ -388,8 +378,10 @@ class FakeEngine:
         # The span a model call is recorded under; the fake records none.
         self.parent: Any = None
         self.whole_read: list[str] = []
-        # For each model call, whether submit_answer was the one tool it was offered.
+        # For each model call, whether it was asked to answer with no tool call, and
+        # the shape its reply was asked to take.
         self.answer_only: list[bool] = []
+        self.response_formats: list[Any] = []
         self.asked: list[str] = []
         self.params: list[dict[str, Any]] = []
         # The saved agent prompt the run is given, and the sub-agent prompt.
@@ -492,6 +484,7 @@ class FakeEngine:
         parent: Any = None,
         saved: str = AGENT_PROMPT_NAME,
         name: str = "",
+        response_format: Any = None,
     ) -> PromptCompletion:
         if saved == READER_PROMPT_NAME or name == "onboarding_read_traces":
             with self._lock:
@@ -502,26 +495,24 @@ class FakeEngine:
                     for _, sent, _ in self.sub_agent_sent
                     if sent.get("task") == variables.get("task")
                 )
+            assert response_format is None
             return self.sub_agent_reply(variables, answer_only, calls - 1)
         self.sent.append((list(messages), dict(variables), tools))
-        only_answer = [t.function.name for t in tools] == [ANSWER_TOOL]
-        self.answer_only.append(only_answer)
-        assert not answer_only
+        self.answer_only.append(answer_only)
+        self.response_formats.append(response_format)
         # Asked to answer now, it answers, whatever calls it had left to make.
-        if self.replies and not only_answer:
-            return PromptCompletion(
-                content="",
-                cost_usd=0.01,
-                tool_calls=self.replies.pop(0),
-            )
+        if self.replies and not answer_only:
+            reply = self.replies.pop(0)
+            if isinstance(reply, str):
+                return PromptCompletion(content=reply, cost_usd=0.01)
+            return PromptCompletion(content="", cost_usd=0.01, tool_calls=reply)
         return PromptCompletion(
-            content="",
+            content=json.dumps(self.answer_given(variables)),
             cost_usd=0.01,
-            tool_calls=[answer_call(self.answer_given(variables))],
         )
 
     def answer_given(self, variables: Mapping[str, str]) -> dict[str, Any]:
-        """The arguments of the call to submit_answer."""
+        """The answer it replies with."""
         answer = {
             "evidence": self.said,
             **(self.answer or {**SURE, **json.loads(self.recommendation)}),

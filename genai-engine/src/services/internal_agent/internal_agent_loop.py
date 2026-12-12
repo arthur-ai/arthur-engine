@@ -11,11 +11,10 @@ A service gives the loop three things and keeps everything else its own:
 - `accept`: what counts as an answer, turning the reply's text into the service's own
   result, or None when it is not one.
 
-A service may also name one of its tools as the answer (`answer_tool`): the run then
-ends on a call to that tool instead of on a reply with no call. The tool checks the
-call's arguments as any tool does, and a call it refuses is answered with what is
-wrong, as its error result, so the model can call it again; `accept` then reads the
-call's arguments, the JSON the model wrote, instead of a reply's text.
+A service may also give the shape its answer takes (`response_format`, a Pydantic
+class): every model call of the run asks for replies in that shape, so a reply that
+calls no tool is the answer's JSON, which `accept` reads. An `accept` that can say what
+is wrong with a reply raises `NotAnAnswer`, and the model is told that instead.
 
 The loop owns what is the same for every service: the order of the messages, the caps,
 what the model is told when a cap is reached or an answer does not fit, and a TOOL span
@@ -25,8 +24,8 @@ viewer as a coding agent's turn does: model call, tool calls, model call.
 No count of rounds is what a run is meant to stop on: the model stops when it has its
 answer, and what a run may spend (`LoopLimits.max_cost_usd`) stops one that does not.
 A run that reaches a limit, or that keeps making the same call, is asked once more,
-with no tool to call but the answer tool, if any, to answer from what it has: it ends
-on an answer marked partial (`LoopOutcome.ended_by`), not on an error.
+with no tool to call, to answer from what it has: it ends on an answer marked partial
+(`LoopOutcome.ended_by`), not on an error.
 
 Messages are templates, as every prompt the engine runs is: text that comes from a
 model or from a tool goes in as a variable, never as template text.
@@ -47,6 +46,7 @@ from arthur_common.models.llm_model_providers import (
     ToolCall,
     ToolCallFunction,
 )
+from pydantic import BaseModel
 
 from services.internal_agent.internal_tools import (
     InternalToolResult,
@@ -88,6 +88,19 @@ class ModelTurn(Protocol):
     def tool_calls(self) -> Sequence[ToolCall]: ...
 
 
+class Ask(Protocol):
+    """One model call: `messages` filled with `variables`, asking for a reply in the
+    shape of `response_format` when one is given."""
+
+    def __call__(
+        self,
+        messages: list[OpenAIMessage],
+        variables: dict[str, str],
+        response_format: Optional[type[BaseModel]],
+        /,
+    ) -> ModelTurn: ...
+
+
 class LoopLimit(str, Enum):
     """What ended a run before the model chose to answer."""
 
@@ -108,8 +121,7 @@ class LoopLimits:
     too little for the budget to stop it."""
 
     tool_rounds: int = 5
-    # How many times a reply that is not an answer, or a call to the answer tool that
-    # it refuses, is sent back to be corrected.
+    # How many times a reply that is not an answer is sent back to be corrected.
     corrections: int = 1
     # How many times an answer is sent back because the service wants more work
     # first (`SendBack`), while rounds are left.
@@ -164,31 +176,16 @@ NOT_AN_ANSWER = (
     "nothing else."
 )
 
-# What a reply with no tool call is told when the answer is a tool call.
-NOT_CALLED = (
-    "That was not the answer asked for. Give your answer now by calling {tool}."
-)
 
-# What a call to the answer tool is answered with when the reply makes other calls.
-ANSWER_ALONE = (
-    "Not taken: {tool} is called alone, in a reply of its own, once you have read the "
-    "results of your other calls."
-)
-
-# What a call to the answer tool is answered with when `accept` finds no answer in it.
-NOT_TAKEN = (
-    "Not taken: that is not an answer. Call {tool} again with your whole answer."
-)
-
-# What a limit's refusal adds when the answer is a tool call.
-ANSWER_BY = " Give it by calling {tool}."
+class NotAnAnswer(Exception):
+    """Raised by `accept` for a reply that is not an answer, with what is wrong with
+    it: the model is told that, in place of `NOT_AN_ANSWER`."""
 
 
 class SendBack(Exception, Generic[Answer]):
     """Raised by `accept` for a reply that is an answer the service does not want to
-    stop on yet: the model is told `why`, as the answer tool's result when the answer
-    is a call, and the run goes on. `answer` is what the run ends with when nothing
-    can be sent back any more."""
+    stop on yet: the model is told `why` and the run goes on. `answer` is what the
+    run ends with when nothing can be sent back any more."""
 
     def __init__(self, why: str, answer: Answer) -> None:
         super().__init__(why)
@@ -259,17 +256,15 @@ class InternalAgentLoop(Generic[Answer]):
         self,
         *,
         tools: InternalToolSet,
-        ask: Callable[[list[OpenAIMessage], dict[str, str]], ModelTurn],
+        ask: Ask,
         accept: Callable[[str], Optional[Answer]],
         limits: LoopLimits = LoopLimits(),
         tracer: Optional[InternalTraceService] = None,
         parent: Optional[TraceSpanBuilder] = None,
         on_round: Callable[[int], None] = lambda number: None,
-        answer_now: Optional[
-            Callable[[list[OpenAIMessage], dict[str, str]], ModelTurn]
-        ] = None,
+        answer_now: Optional[Ask] = None,
         parallel_tools: int = 1,
-        answer_tool: Optional[str] = None,
+        response_format: Optional[type[BaseModel]] = None,
     ) -> None:
         self.tools = tools
         self.ask = ask
@@ -287,11 +282,9 @@ class InternalAgentLoop(Generic[Answer]):
         # tools that share nothing one thread at a time must hold, such as a
         # database session.
         self.parallel_tools = parallel_tools
-        # The tool of `tools` whose call is the answer; None when the answer is a reply
-        # with no call.
-        self.answer_tool = answer_tool
-        if answer_tool is not None and answer_tool not in tools.tools:
-            raise ValueError(f"There is no tool named {answer_tool} to answer with.")
+        # The shape every model call of the run asks replies to take; None for a reply
+        # in words.
+        self.response_format = response_format
 
     def run(
         self,
@@ -306,22 +299,12 @@ class InternalAgentLoop(Generic[Answer]):
             variables[name] = text
             return "{{ " + name + " }}"
 
-        def answered(call: ToolCall, content: str) -> None:
-            messages.append(
-                OpenAIMessage(
-                    role=MessageRole.TOOL,
-                    content=kept("result", content),
-                    tool_call_id=call.id,
-                ),
-            )
-
         outcome: LoopOutcome[Answer] = LoopOutcome(answer=None)
         corrections = 0
         nudges = 0
         # The calls run so far, by what they asked, and the results they left.
         made: Counter[str] = Counter()
         results: list[_Result] = []
-        answer_tool = self.answer_tool
         for _ in range(self.limits.model_calls):
             answering = outcome.ended_by is not None
             ask = (self.answer_now or self.ask) if answering else self.ask
@@ -333,7 +316,7 @@ class InternalAgentLoop(Generic[Answer]):
                 outcome.tool_rounds,
             )
             try:
-                reply = ask(messages, variables)
+                reply = ask(messages, variables, self.response_format)
             except Exception:
                 # An answer that was sent back for more work is still an answer: a
                 # model call that fails afterwards does not throw it away.
@@ -346,9 +329,13 @@ class InternalAgentLoop(Generic[Answer]):
             cap = self.limits.max_cost_usd
             spent = cap is not None and outcome.cost_usd >= cap
             # Once a limit is reached, a reply is read as an answer whatever it calls.
-            if answer_tool is None and (answering or not reply.tool_calls):
+            if answering or not reply.tool_calls:
+                # What is wrong with a reply that is not an answer, when `accept` says.
+                wrong: Optional[str] = None
                 try:
                     accepted = self.accept(reply.content)
+                except NotAnAnswer as not_one:
+                    accepted, wrong = None, str(not_one)
                 except SendBack as back:
                     outcome.answer = back.answer
                     if outcome.sent_back >= self.limits.send_backs:
@@ -382,25 +369,21 @@ class InternalAgentLoop(Generic[Answer]):
                         role=MessageRole.AI,
                         content=kept("said", reply.content),
                     ),
-                    OpenAIMessage(role=MessageRole.USER, content=NOT_AN_ANSWER),
-                ]
-                continue
-            if answer_tool is not None and not reply.tool_calls:
-                # Words where the answer tool's call was asked for.
-                if corrections >= self.limits.corrections:
-                    return outcome
-                corrections += 1
-                messages += [
-                    OpenAIMessage(
-                        role=MessageRole.AI,
-                        content=kept("said", reply.content),
-                    ),
                     OpenAIMessage(
                         role=MessageRole.USER,
-                        content=NOT_CALLED.format(tool=answer_tool),
+                        content=kept("note", wrong) if wrong else NOT_AN_ANSWER,
                     ),
                 ]
                 continue
+            asks = [_asks(call) for call in reply.tool_calls]
+            repeated = {
+                at
+                for at, call in enumerate(reply.tool_calls)
+                if self._read_only(call) and (made[asks[at]] or asks[at] in asks[:at])
+            }
+            limit = self._limit(outcome, spent)
+            if limit is None and repeated and nudges >= self.limits.repeat_nudges:
+                limit = LoopLimit.REPEATED_CALLS
             messages.append(
                 OpenAIMessage(
                     role=MessageRole.AI,
@@ -420,77 +403,24 @@ class InternalAgentLoop(Generic[Answer]):
                     ],
                 ),
             )
-            names = [call.function.name for call in reply.tool_calls]
-            if answer_tool is not None and names == [answer_tool]:
-                [call] = reply.tool_calls
-                outcome.tool_calls += 1
-                arguments = call.function.arguments or "{}"
-                span = self._start(call)
-                # The tool checks the arguments; `accept` reads the ones it takes.
-                result = self.tools.call(answer_tool, arguments)
-                accepted = None
-                wanted: Optional[SendBack[Answer]] = None
-                if not result.is_error:
-                    try:
-                        accepted = self.accept(arguments)
-                    except SendBack as more:
-                        wanted = more
-                    if accepted is None and wanted is None:
-                        result = InternalToolResult(
-                            content=NOT_TAKEN.format(tool=answer_tool),
-                            is_error=True,
-                        )
-                content = wanted.why if wanted is not None else result.content
-                self._end(span, content, result.is_error)
-                answered(call, content)
-                if accepted is not None:
-                    outcome.answer = accepted
-                    return outcome
-                if wanted is not None:
-                    outcome.answer = wanted.answer
-                    if outcome.sent_back >= self.limits.send_backs:
-                        return outcome
-                    limit = outcome.ended_by or self._limit(outcome, spent)
-                    if limit is not None:
-                        # More work was wanted, and a limit is what stopped it.
-                        outcome.ended_by = limit
-                        return outcome
-                    outcome.sent_back += 1
-                    continue
-                # A refused answer keeps any answer sent back before it.
-                if corrections >= self.limits.corrections:
-                    return outcome
-                corrections += 1
-                continue
-            if outcome.ended_by is not None:
-                # Past a limit no call is run but the answer tool's, made alone.
-                for call in reply.tool_calls:
-                    outcome.tool_calls += 1
-                    answered(call, self._refusal(outcome.ended_by))
-                if corrections >= self.limits.corrections:
-                    return outcome
-                corrections += 1
-                continue
-            # Calls to the answer tool beside other calls are not taken.
-            alone = {at for at, name in enumerate(names) if name == answer_tool}
-            asks = [_asks(call) for call in reply.tool_calls]
-            repeated = {
-                at
-                for at, call in enumerate(reply.tool_calls)
-                if at not in alone
-                and self._read_only(call)
-                and (made[asks[at]] or asks[at] in asks[:at])
-            }
-            limit = self._limit(outcome, spent)
-            if limit is None and repeated and nudges >= self.limits.repeat_nudges:
-                limit = LoopLimit.REPEATED_CALLS
             if limit is not None:
                 # No call of this reply is run: each one says why, and the model is
                 # asked for its answer next.
                 outcome.ended_by = limit
+                refused = {
+                    LoopLimit.BUDGET: BUDGET_USED,
+                    LoopLimit.TOOL_ROUNDS: self.limits.rounds_used,
+                    LoopLimit.REPEATED_CALLS: STILL_REPEATING,
+                }[limit]
                 for call in reply.tool_calls:
                     outcome.tool_calls += 1
-                    answered(call, self._refusal(limit))
+                    messages.append(
+                        OpenAIMessage(
+                            role=MessageRole.TOOL,
+                            content=kept("result", refused),
+                            tool_call_id=call.id,
+                        ),
+                    )
                 continue
             outcome.tool_rounds += 1
             self.on_round(outcome.tool_rounds)
@@ -499,11 +429,7 @@ class InternalAgentLoop(Generic[Answer]):
                 outcome.repeated_calls += len(repeated)
             ran = iter(
                 self._call_all(
-                    [
-                        c
-                        for at, c in enumerate(reply.tool_calls)
-                        if at not in repeated and at not in alone
-                    ],
+                    [c for at, c in enumerate(reply.tool_calls) if at not in repeated],
                 ),
             )
             # Every call of the reply is answered, in the order asked, before the
@@ -511,12 +437,7 @@ class InternalAgentLoop(Generic[Answer]):
             # learns to ask for one at a time.
             for at, call in enumerate(reply.tool_calls):
                 outcome.tool_calls += 1
-                if at in alone:
-                    result = InternalToolResult(
-                        content=ANSWER_ALONE.format(tool=answer_tool),
-                        is_error=True,
-                    )
-                elif at in repeated:
+                if at in repeated:
                     result = InternalToolResult(content=REPEATED_CALL, is_error=True)
                 else:
                     result = next(ran)
@@ -534,7 +455,7 @@ class InternalAgentLoop(Generic[Answer]):
                         tool_call_id=call.id,
                     ),
                 )
-                if at not in repeated and at not in alone:
+                if at not in repeated:
                     results.append(
                         _Result(
                             variable=content.strip("{} "),
@@ -544,17 +465,6 @@ class InternalAgentLoop(Generic[Answer]):
                         ),
                     )
         return outcome
-
-    def _refusal(self, limit: LoopLimit) -> str:
-        """What a call not run because of `limit` is answered with."""
-        refused = {
-            LoopLimit.BUDGET: BUDGET_USED,
-            LoopLimit.TOOL_ROUNDS: self.limits.rounds_used,
-            LoopLimit.REPEATED_CALLS: STILL_REPEATING,
-        }[limit]
-        if self.answer_tool is None:
-            return refused
-        return refused + ANSWER_BY.format(tool=self.answer_tool)
 
     def _limit(self, outcome: LoopOutcome[Answer], spent: bool) -> Optional[LoopLimit]:
         """The limit a run has reached, budget first."""
@@ -660,21 +570,12 @@ class InternalAgentLoop(Generic[Answer]):
             )
         finally:
             _TOOL_SPAN.reset(token)
-        self._end(span, result.content, result.is_error)
-        return result
-
-    def _end(
-        self,
-        span: Optional[TraceSpanBuilder],
-        content: str,
-        is_error: bool,
-    ) -> None:
-        """End a call's span, when there is one, with what the call was answered."""
         tracer = self.tracer
         if span is None or tracer is None:
-            return
-        tracer.set_tool_output(span, content)
-        if is_error:
+            return result
+        tracer.set_tool_output(span, result.content)
+        if result.is_error:
             tracer.end_span_with_error(span, "tool error")
         else:
             tracer.end_span(span)
+        return result

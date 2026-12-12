@@ -1,6 +1,6 @@
 """What the onboarding analysis's result is made of, apart from its Platform models: how
 strong a recommendation is, the organization's policies as the recommendation is told
-them, the decisions as taken from the model's `submit_answer` call, and the checks on
+them, the decisions as taken from the model's answer, and the checks on
 what may be sent on (`public_span_name` on names, `leaks` on text).
 
 The catalog items themselves are `catalog.checks`. Standard library only.

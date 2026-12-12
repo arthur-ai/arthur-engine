@@ -239,7 +239,9 @@ class SubAgents:
             def asked(
                 messages: list[OpenAIMessage],
                 variables: dict[str, str],
+                response_format: Optional[type[BaseModel]],
             ) -> ModelTurn:
+                # A sub-agent's loop has no response format: it reports in words.
                 reply = self.ask(messages, variables, under, answer_only)
                 # Counted here, as each call returns, so a sub-agent that fails later
                 # still reports what it spent.
