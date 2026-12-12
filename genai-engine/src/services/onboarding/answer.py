@@ -122,8 +122,8 @@ class AgentAnswer(BaseModel):
     )
     outside_content: str = Field(
         default="",
-        description="Whether free text written outside the organization is seen "
-        "reaching the model, and through what.",
+        description="Whether free text written outside the organization reaches or "
+        "can reach the model, and through what.",
     )
     how_it_answers: str = Field(
         default="",
