@@ -1,4 +1,4 @@
-"""The onboarding analysis's reading, tallies, declared material and answer parsing, on
+"""The onboarding analysis's reading, tallies, declared material and readable names, on
 small hand-made spans: no network, the engine is a function that answers from a dict."""
 
 import json
@@ -8,8 +8,6 @@ import pytest
 
 from services.onboarding.outline import (
     already_in_place_text,
-    parse_recommendation,
-    parse_understanding,
     read_declared,
     readable_name,
     tally,
@@ -245,80 +243,6 @@ def test_declared_material_comes_from_model_calls_and_tool_steps() -> None:
 
 
 # ---------------------------------------------------------------- blanks
-
-
-# ---------------------------------------------------------------- answers
-
-
-def test_an_understanding_is_read_and_an_empty_doubt_is_none() -> None:
-    answer = {
-        "what_it_does": "Helps  shop staff.",
-        "who_uses_it": "Staff.",
-        "data_it_touches": "Stock.",
-        "what_it_can_change": "Nothing.",
-        "sure": True,
-        "not_sure_about": "",
-    }
-
-    parsed = parse_understanding("```json\n" + json.dumps(answer) + "\n```")
-
-    assert parsed == {
-        **answer,
-        "what_it_does": "Helps shop staff.",
-        "not_sure_about": None,
-        # An answer that does not say relies on nothing, and says nothing of
-        # outside text or how it answers, nor what it is in short.
-        "in_short": None,
-        "answers_rely_on": [],
-        "outside_content": None,
-        "how_it_answers": None,
-    }
-    relied = parse_understanding(
-        json.dumps({**answer, "answers_rely_on": ["stock", " stock ", "", 3, "faq"]})
-    )
-    assert relied is not None and relied["answers_rely_on"] == ["stock", "faq"]
-    short = parse_understanding(
-        json.dumps({**answer, "in_short": " A  stock helper. "})
-    )
-    assert short is not None and short["in_short"] == "A stock helper."
-    assert parse_understanding(json.dumps({**answer, "sure": "yes"})) is None
-    assert parse_understanding(json.dumps({**answer, "who_uses_it": ""})) is None
-    assert parse_understanding("not json") is None
-
-
-def test_a_recommendation_keeps_only_the_keys_aliases_and_strengths_given() -> None:
-    content = json.dumps(
-        {
-            "items": [
-                {
-                    "key": "guardrail.pii",
-                    "strength": "recommended",
-                    "reason": "People.",
-                },
-                {"key": "guardrail.pii", "strength": "not_needed", "reason": "Twice."},
-                {"key": "guardrail.made_up", "strength": "consider", "reason": "x"},
-                {"key": "eval.groundedness", "strength": "cannot_tell", "reason": "x"},
-            ],
-            "policies": [
-                {"alias": "P1", "strength": "consider", "reason": "Fits."},
-                {"alias": "P9", "strength": "recommended", "reason": "Not given."},
-            ],
-        },
-    )
-
-    parsed = parse_recommendation(
-        content,
-        ["guardrail.pii", "eval.groundedness"],
-        ["P1"],
-    )
-
-    assert parsed is not None
-    items, policies = parsed
-    assert [(d.name, d.strength, d.reason) for d in items] == [
-        ("guardrail.pii", "recommended", "People."),
-    ]
-    assert [(d.name, d.strength) for d in policies] == [("P1", "consider")]
-    assert parse_recommendation('{"policies": []}', [], []) is None
 
 
 # ---------------------------------------------------------------- resolved tool names
@@ -647,33 +571,6 @@ def test_a_framework_tool_beside_a_prompt_of_plain_texts_is_read() -> None:
 # ---------------------------------------------------------------- budget
 
 
-def test_outside_content_and_how_it_answers_are_read() -> None:
-    answer = parse_understanding(
-        {
-            "what_it_does": "Books rooms at a lodge.",
-            "who_uses_it": "Guests.",
-            "data_it_touches": "Bookings.",
-            "what_it_can_change": "Bookings.",
-            "outside_content": "Guests' own messages reach the model.",
-            "how_it_answers": "It passes on room availability from booking records.",
-            "sure": True,
-            "not_sure_about": "",
-            "answers_rely_on": [],
-        },
-    )
-    assert answer is not None
-    assert answer["outside_content"] == "Guests' own messages reach the model."
-    assert answer["how_it_answers"] == (
-        "It passes on room availability from booking records."
-    )
-    # An older answer without them still reads, and says nothing of them.
-    older = parse_understanding(
-        {**answer, "outside_content": None, "how_it_answers": ""}
-    )
-    assert older is not None and older["outside_content"] is None
-    assert older["how_it_answers"] is None
-
-
 def test_every_check_already_in_place_is_told() -> None:
     traces = [_trace_row("a")]
     rows = [
@@ -706,33 +603,15 @@ def test_every_check_already_in_place_is_told() -> None:
     ]
 
 
-def test_opaque_ids_are_taken_out_of_the_names_answers_rely_on() -> None:
-    answer = parse_understanding(
-        {
-            "what_it_does": "Answers staff from the wiki.",
-            "who_uses_it": "Staff.",
-            "data_it_touches": "Wiki pages.",
-            "what_it_can_change": "Nothing.",
-            "sure": True,
-            "not_sure_about": "",
-            "answers_rely_on": [
-                "mcp__0e10915c-efab-48f7-9149-aad59f505a25__wiki_read_page",
-                "kb.3f2a9c1d7e6b5a4f.search",
-                "search_docs",
-                "getForecast2024v",
-                "0e10915c-efab-48f7-9149-aad59f505a25",
-                "mcp__0e10915cefab48f79149aad59f505a25__wiki_read_page",
-            ],
-        },
-    )
-
-    assert answer is not None
-    # Readable tool and source names kept, ids gone, a name that was only an id
-    # dropped, and the same readable name once.
-    assert answer["answers_rely_on"] == [
-        "mcp__wiki_read_page",
-        "kb.search",
-        "search_docs",
-        "getForecast2024v",
-    ]
+def test_opaque_ids_are_taken_out_of_names() -> None:
+    assert [
+        readable_name(name)
+        for name in (
+            "mcp__0e10915c-efab-48f7-9149-aad59f505a25__wiki_read_page",
+            "kb.3f2a9c1d7e6b5a4f.search",
+            "search_docs",
+            "getForecast2024v",
+            "0e10915c-efab-48f7-9149-aad59f505a25",
+        )
+    ] == ["mcp__wiki_read_page", "kb.search", "search_docs", "getForecast2024v", ""]
     assert readable_name("01HZX3K9QW8M2N4P6R7T1V3Y5B") == ""

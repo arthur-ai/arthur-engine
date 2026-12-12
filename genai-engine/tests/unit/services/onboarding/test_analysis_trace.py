@@ -43,6 +43,7 @@ from services.onboarding.analysis_service import (
     OnboardingAnalysisService,
     TaskTraceReader,
 )
+from services.onboarding.answer import ANSWER_TOOL
 from services.trace.internal_trace_service import InternalTraceService
 from services.trace_tools.catalog_tools import (
     catalog_tools,
@@ -85,8 +86,26 @@ def _on_default_model(_: AgenticPromptRepository, prompt: AgenticPrompt) -> Any:
     )
 
 
-# The model's answer to the tool loop, at once and with no tool call.
-ANSWER = {**SURE, **json.loads(_recommendation())}
+# The model's answer to the tool loop, at once: the arguments of its call to
+# submit_answer, on a run given no policies.
+ANSWER = {
+    "evidence": "Nothing read.",
+    **SURE,
+    **json.loads(_recommendation()),
+    "policies": [],
+}
+# The assistant message that gives it.
+ANSWER_MESSAGE: dict[str, Any] = {
+    "role": "assistant",
+    "content": None,
+    "tool_calls": [
+        {
+            "id": "a1",
+            "type": "function",
+            "function": {"name": ANSWER_TOOL, "arguments": json.dumps(ANSWER)},
+        },
+    ],
+}
 
 
 def _client(error: Optional[Exception] = None) -> LLMClient:
@@ -96,9 +115,8 @@ def _client(error: Optional[Exception] = None) -> LLMClient:
     def completion(**kwargs: Any) -> LLMModelResponse:
         if error is not None:
             raise error
-        content = json.dumps(ANSWER)
         response = litellm.ModelResponse(
-            choices=[{"message": {"role": "assistant", "content": content}}],
+            choices=[{"message": ANSWER_MESSAGE}],
             usage={"prompt_tokens": 100, "completion_tokens": 20, "total_tokens": 120},
         )
         return LLMModelResponse(response=response, cost="0.0125")
@@ -209,10 +227,13 @@ def test_a_run_is_one_trace_with_an_agent_root_and_its_model_calls_under_it(
     assert root.task_id == ARTHUR_SYSTEM_TASK_ID
     # The session id is an attribute; the trace id is the tracer's own, random one.
     assert root.session_id == analysis.session_id
-    # Under the root: model calls (and tool calls, when the model makes any), as a
-    # coding agent's turn is recorded. No CHAIN step sits between.
+    # Under the root: model calls and tool calls, the answer's included, as a coding
+    # agent's turn is recorded. No CHAIN step sits between.
     others = [s for s in spans if s is not root]
-    assert [(s.span_name, s.span_kind) for s in others] == [(EXPLORE_NAME, "LLM")]
+    assert [(s.span_name, s.span_kind) for s in others] == [
+        (EXPLORE_NAME, "LLM"),
+        (ANSWER_TOOL, "TOOL"),
+    ]
     assert all(s.parent_span_id == root.span_id for s in others)
     metadata = analysis.db_session.get(DatabaseTraceMetadata, root.trace_id)
     assert metadata is not None and metadata.span_count == len(spans)
@@ -239,7 +260,11 @@ def test_a_model_call_is_recorded_with_its_reply_tokens_and_cost(
     assert "gpt-4o" in json.dumps(attributes)
     assert attributes["llm"]["cost"]["total"] == pytest.approx(0.0125)
     assert attributes["metadata"]["prompt_name"] == EXPLORE_NAME
-    assert attributes["output"]["value"] == ANSWER
+    # The answer is the call the reply makes, and its TOOL span holds what it said.
+    assert ANSWER_TOOL in json.dumps(attributes["llm"]["output_messages"])
+    [answered] = [s for s in analysis.spans() if s.span_name == ANSWER_TOOL]
+    assert answered.status_code == "Ok"
+    assert json.loads(_attributes(answered)["input"]["value"]) == ANSWER
 
 
 def test_a_call_asked_to_answer_now_keeps_the_tools_and_may_call_none(
@@ -450,7 +475,7 @@ def test_a_trace_reader_answers_with_the_trace_routes_json(
     assert [s["span_name"] for s in spans["spans"]] == ["support_agent"]
 
 
-def test_the_tools_sent_are_the_six_the_code_sent_before_then_delegate(
+def test_the_tools_sent_are_those_the_code_sent_before_then_delegate_and_the_answer(
     db_session: Session,
 ) -> None:
     sent = _first_request(db_session)
@@ -475,7 +500,7 @@ def test_the_tools_sent_are_the_six_the_code_sent_before_then_delegate(
         )
     before = run.client.completion.call_args_list[0].kwargs  # type: ignore[attr-defined]
 
-    assert json.dumps(sent["tools"][:-1]) == json.dumps(before["tools"])
+    assert json.dumps(sent["tools"][:-2]) == json.dumps(before["tools"])
     assert [t["function"]["name"] for t in sent["tools"]] == [
         "agent_profile",
         "traces_search",
@@ -483,7 +508,14 @@ def test_the_tools_sent_are_the_six_the_code_sent_before_then_delegate(
         "tool_calls_search",
         "catalog_read",
         DELEGATE,
+        ANSWER_TOOL,
     ]
+    # Every object of the answer's schema reaches the provider whole.
+    [answer] = [t for t in sent["tools"] if t["function"]["name"] == ANSWER_TOOL]
+    items = answer["function"]["parameters"]["properties"]["items"]["items"]
+    assert items["additionalProperties"] is False
+    assert items["required"] == ["key", "strength", "reason", "confidence"]
+    assert items["properties"]["confidence"]["anyOf"][-1] == {"type": "null"}
 
 
 def _delegating_client() -> LLMClient:
@@ -509,8 +541,8 @@ def _delegating_client() -> LLMClient:
                     },
                 ],
             }
-        elif DELEGATE in names:
-            message = {"role": "assistant", "content": json.dumps(ANSWER)}
+        elif ANSWER_TOOL in names:
+            message = ANSWER_MESSAGE
         else:
             message = {"role": "assistant", "content": "- Nothing failed."}
         response = litellm.ModelResponse(

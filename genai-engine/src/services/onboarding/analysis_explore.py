@@ -6,7 +6,8 @@ already in place, the catalog, the organization's policies and the run's limits.
 Everything the model learns about what the agent does, it reads through the trace and
 catalog tools (`services.trace_tools`), several calls in one round, until it is sure or
 a cap is reached. It says in words what it is about to look for and why, and then
-answers.
+answers by calling submit_answer (`services.onboarding.answer`), whose arguments are
+the answer.
 
 The instructions are files (`services.internal_agent`): AGENT.md, how to work from
 traces, and the recommend-monitoring skill, the job. With the first message's template
@@ -17,20 +18,18 @@ is not run: the run sends the text shipped here instead, on the saved model. The
 instructions and the tools do not change between agents, so they come first in the
 request and a provider's prompt cache holds them from one run to the next.
 
-The seeded prompt lists a seventh tool, delegate, after the six: with it, the model may
-hand slices of the traces to helpers, each running the saved prompt
-`onboarding_trace_reader` (AGENT.md and the read-traces skill, the four trace tools)
-within the caps set here. A saved version without delegate still fits, and its runs
-have no helpers.
+The seeded prompt lists delegate after the trace and catalog tools, and submit_answer
+last. With delegate, the model may hand slices of the traces to helpers, each running
+the saved prompt `onboarding_trace_reader` (AGENT.md and the read-traces skill, the
+four trace tools) within the caps set here. A saved version without delegate still
+fits, and its runs have no helpers; one without submit_answer does not fit.
 """
 
-import json
 import re
 from datetime import datetime
-from typing import Any, Iterable, Optional, Sequence, cast
+from typing import Iterable, Optional, Sequence, cast
 
 from arthur_common.models.llm_model_providers import LLMTool, MessageRole
-from pydantic import BaseModel, ValidationError
 
 from clients.trace_providers import TraceSource
 from schemas.agentic_prompt_schemas import AgenticPrompt
@@ -38,6 +37,7 @@ from services.internal_agent.instruction_files import system_prompt
 from services.internal_agent.internal_agent_loop import LoopLimits
 from services.internal_agent.internal_tools import InternalToolSet
 from services.internal_agent.sub_agent_tool import delegate_tool
+from services.onboarding.answer import answer_tool
 from services.trace_tools.catalog_tools import trace_and_catalog_definitions
 from services.trace_tools.trace_tools import MAX_READ, TraceToolSet
 
@@ -60,8 +60,11 @@ READER_NAME = "onboarding_read_traces"
 # The oldest results it has read are cleared once the conversation passes 200,000
 # characters (some 50,000 tokens): far past a whole run, and well within the window
 # of any model a prompt runs on, with room for the results of one more round.
+# An answer submit_answer does not take is sent back with what is wrong twice: a third
+# that does not fit ends the run with no answer.
 EXPLORE_LIMITS = LoopLimits(
     tool_rounds=40,
+    corrections=2,
     max_cost_usd=1.0,
     clear_at_chars=200_000,
 )
@@ -89,9 +92,6 @@ EXPLORE_HELPER_LIMITS = LoopLimits(
 # A model call of the loop is tried this many times, waiting longer each time: a run
 # that has read traces is not thrown away for one bad minute at the provider.
 EXPLORE_ATTEMPTS = 4
-
-# The answer is the JSON between these, so the model can reason in words before it.
-ANSWER_OPEN, ANSWER_CLOSE = "<answer>", "</answer>"
 
 EXPLORE_SYSTEM_PROMPT = system_prompt(SKILL_NAME)
 
@@ -122,7 +122,7 @@ READER_MESSAGE_VARIABLES = ("task",)
 
 def agent_definitions() -> list[LLMTool]:
     """The agent prompt's tools as Arthur seeds them: the trace and catalog tools, then
-    delegate."""
+    delegate, then submit_answer."""
     helpers = delegate_tool(
         lambda given: "",
         EXPLORE_HELPERS_PER_REPLY,
@@ -130,7 +130,7 @@ def agent_definitions() -> list[LLMTool]:
     )
     return [
         *trace_and_catalog_definitions(),
-        *InternalToolSet([helpers]).definitions(),
+        *InternalToolSet([helpers, answer_tool()]).definitions(),
     ]
 
 
@@ -150,8 +150,8 @@ STILL_UNSURE = (
     "You still have rounds of tool calls left. If the agent's traces could settle "
     "it, settle it now: tool_calls_search shows what a tool was really given and "
     "returned, traces_search finds the traces that call a tool or that failed, and "
-    "trace_read reads them. Then give your whole answer again, in the same form. If "
-    "nothing in the traces could settle it, give your answer again and say so in "
+    "trace_read reads them. Then call submit_answer again with your whole answer. If "
+    "nothing in the traces could settle it, call it again and say so in "
     "not_sure_about."
 )
 
@@ -162,7 +162,7 @@ STILL_OPEN = (
     "traces could answer the question, answer it now: tool_calls_search shows "
     "what a tool was really given and returned, traces_search finds the traces "
     "that call a tool or that failed, trace_read reads them, and catalog_read says "
-    "what a check needs. Then give your whole answer again, in the same form, with "
+    "what a check needs. Then call submit_answer again with your whole answer, with "
     "each of these checks recommended or not_needed where what you read settles it. "
     "Keep consider only where no trace could answer the question, and say that in "
     "the reason."
@@ -172,7 +172,7 @@ UNREAD_CITED = (
     "Your answer cites traces you did not read with trace_read: {unread}\n"
     "The traces you read are: {read}\n"
     "Read the ones your answer depends on with trace_read, or leave them out, and "
-    "then give your whole answer again, in the same form."
+    "then call submit_answer again with your whole answer."
 )
 
 
@@ -261,30 +261,7 @@ def unusable(
     return None
 
 
-# A model that writes the description and the checks as two objects in a row: the
-# brace that closes the first, before the comma and the next field.
-_CLOSED_EARLY = re.compile(r'\}\s*,\s*(?="(?:items|policies)"\s*:)')
-
-
-def answer_of(content: str) -> str:
-    """The JSON part of a reply: what is between the answer tags, or the whole reply
-    when the model left them out. An answer written as two objects in a row, the
-    description closed before the checks, is read as the one object it was meant
-    to be."""
-    start = content.rfind(ANSWER_OPEN)
-    if start < 0:
-        return content
-    end = content.find(ANSWER_CLOSE, start)
-    said = content[start + len(ANSWER_OPEN) : end if end >= 0 else len(content)]
-    first, last = said.find("{"), said.rfind("}")
-    try:
-        json.loads(said[first : last + 1])
-    except ValueError:
-        return _CLOSED_EARLY.sub(",", said)
-    return said
-
-
-# What a trace id looks like where a reply cites one: 32 hex digits (OpenTelemetry),
+# What a trace id looks like where an answer cites one: 32 hex digits (OpenTelemetry),
 # or a UUID.
 _TRACE_ID = re.compile(
     r"\b(?:[0-9a-f]{32}"
@@ -294,7 +271,7 @@ _TRACE_ID = re.compile(
 
 
 def unread_cited(content: str, read: Iterable[str]) -> list[str]:
-    """The trace ids a reply cites that are not among those `read`, in order, once
+    """The trace ids a text cites that are not among those `read`, in order, once
     each."""
     known = {trace_id.lower() for trace_id in read}
     return list(
@@ -304,59 +281,3 @@ def unread_cited(content: str, read: Iterable[str]) -> list[str]:
             if cited not in known
         ),
     )
-
-
-CONFIDENCES = ("high", "medium", "low")
-
-
-class _ItemConfidence(BaseModel):
-    key: Any = None
-    confidence: Any = None
-
-
-class AnswerExtras(BaseModel):
-    """What an answer may add to the recommendation's shape: how sure the model is of
-    each item's strength, and what more data would settle what it is least sure of."""
-
-    items: list[_ItemConfidence] = []
-    more_data: Any = None
-
-    def confidence(self) -> dict[str, str]:
-        return {
-            item.key: item.confidence
-            for item in self.items
-            if isinstance(item.key, str) and item.confidence in CONFIDENCES
-        }
-
-    def more_data_text(self) -> Optional[str]:
-        text = self.more_data
-        if not isinstance(text, str) or not text.strip():
-            return None
-        return " ".join(text.split())
-
-
-def answer_extras(said: str) -> AnswerExtras:
-    """The optional additions of an answer; none when it has none or is not JSON."""
-    first, last = said.find("{"), said.rfind("}")
-    try:
-        data = json.loads(said[first : last + 1])
-    except ValueError:
-        return AnswerExtras()
-    if not isinstance(data, dict):
-        return AnswerExtras()
-    items = data.get("items")
-    try:
-        return AnswerExtras(
-            items=(
-                [
-                    _ItemConfidence.model_validate(i)
-                    for i in items
-                    if isinstance(i, dict)
-                ]
-                if isinstance(items, list)
-                else []
-            ),
-            more_data=data.get("more_data"),
-        )
-    except ValidationError:
-        return AnswerExtras()

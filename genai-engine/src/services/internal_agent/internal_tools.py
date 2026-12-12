@@ -49,7 +49,7 @@ class InternalToolFailed(Exception):
 class InternalTool:
     """One tool. `name` is letters, digits and underscores, led by what it works on
     (`traces_search`), so tools of several services can sit in one request. `arguments`
-    takes plain fields with defaults: no nested models."""
+    takes plain fields, or lists whose items may be models of plain fields."""
 
     name: str
     description: str
@@ -67,9 +67,11 @@ class InternalTool:
         properties: dict[str, Any] = {}
         for name, spec in (schema.get("properties") or {}).items():
             prop: dict[str, Any] = {"type": spec.get("type", "string")}
-            for key in ("description", "enum", "items"):
+            for key in ("description", "enum"):
                 if key in spec:
                     prop[key] = spec[key]
+            if "items" in spec:
+                prop["items"] = _inlined(spec["items"], schema.get("$defs") or {})
             properties[name] = prop
         return {
             "type": "object",
@@ -77,6 +79,27 @@ class InternalTool:
             "required": list(schema.get("required") or []),
             "additionalProperties": False,
         }
+
+
+def _inlined(spec: Any, defs: dict[str, Any]) -> Any:
+    """A JSON schema with each model it refers to written in place, and without the
+    titles and defaults pydantic adds, which a model request does not need."""
+    if isinstance(spec, list):
+        return [_inlined(s, defs) for s in spec]
+    if not isinstance(spec, dict):
+        return spec
+    ref = spec.get("$ref")
+    if isinstance(ref, str):
+        return _inlined(defs[ref.rsplit("/", 1)[-1]], defs)
+    out: dict[str, Any] = {}
+    for key, value in spec.items():
+        if key in ("title", "default"):
+            continue
+        if key == "properties" and isinstance(value, dict):
+            out[key] = {name: _inlined(prop, defs) for name, prop in value.items()}
+        else:
+            out[key] = _inlined(value, defs)
+    return out
 
 
 class InternalToolResult(BaseModel):

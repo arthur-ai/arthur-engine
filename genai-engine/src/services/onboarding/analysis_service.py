@@ -108,24 +108,30 @@ from services.onboarding.analysis_explore import (
     STILL_UNSURE,
     UNREAD_CITED,
     agent_definitions,
-    answer_extras,
-    answer_of,
     first_message,
     reader_definitions,
     unread_cited,
     unusable,
 )
+from services.onboarding.answer import (
+    ANSWER_TOOL,
+    SubmitAnswer,
+    answer_tool,
+    cited_text,
+    decisions_of,
+    understanding_of,
+)
+from services.onboarding.outline import (
+    Decision,
+)
 from services.onboarding.outline import Declared as OutlineDeclared
 from services.onboarding.outline import (
     already_in_place_text,
     can_block_text,
-    parse_recommendation,
-    parse_understanding,
     read_declared,
 )
 from services.onboarding.report import (
     MAX_POLICIES_OFFERED,
-    MODEL_KEYS,
     TraceRead,
     catalog_findings,
     checked_from,
@@ -689,10 +695,16 @@ class OnboardingAnalysis:
         helpers: Optional[SubAgents] = None
         if helpers_on:
             helpers = self._helpers(source, calls)
+        # The answer is a call to submit_answer, which checks it against this run's
+        # policies; at a limit it is the one tool offered.
         tools = trace_and_catalog_tool_set(
             source,
-            more=[helpers.tool()] if helpers is not None else [],
+            more=[
+                *([helpers.tool()] if helpers is not None else []),
+                answer_tool(aliases),
+            ],
         )
+        answer_offered = [t for t in sent if t.function.name == ANSWER_TOOL]
 
         def read_ids() -> frozenset[str]:
             """The traces read in this run: by the model, and by its helpers."""
@@ -716,20 +728,22 @@ class OnboardingAnalysis:
             helpers=helpers_on,
         )
 
-        def accept(content: str) -> Optional[tuple[dict[str, Any], Any]]:
-            said = answer_of(content)
-            understanding = parse_understanding(said)
-            parsed = parse_recommendation(said, MODEL_KEYS, aliases)
-            if understanding is None or parsed is None:
-                return None
+        def accept(
+            arguments: str,
+        ) -> tuple[dict[str, Any], tuple[list[Decision], list[Decision]]]:
+            # submit_answer has taken these arguments: they fit and are complete.
+            given = SubmitAnswer.model_validate(json.loads(arguments))
+            understanding = understanding_of(given)
+            parsed = decisions_of(given)
             answer = understanding, parsed
-            extras = answer_extras(said)
-            step["confidence"] = extras.confidence()
-            step["more_data_given"] = extras.more_data_text() is not None
+            step["confidence"] = {
+                i.key: i.confidence for i in given.items if i.confidence is not None
+            }
+            step["more_data_given"] = bool(given.more_data.strip())
             # The loop sends an answer back only while rounds of tool calls remain,
             # and only once: evidence first, then doubt, then open questions.
             read_so_far = read_ids()
-            unread = unread_cited(content, read_so_far)
+            unread = unread_cited(cited_text(given), read_so_far)
             if unread:
                 raise SendBack(
                     UNREAD_CITED.format(
@@ -777,11 +791,11 @@ class OnboardingAnalysis:
                 EXPLORE_NAME,
                 filled,
                 asked,
-                sent,
-                answer_only=True,
+                answer_offered,
             ),
             # The trace source opens a database session per read (`trace_source`).
             parallel_tools=EXPLORE_PARALLEL_TOOLS,
+            answer_tool=ANSWER_TOOL,
         )
         before = calls.counts()
         outcome = loop.run(messages, variables)

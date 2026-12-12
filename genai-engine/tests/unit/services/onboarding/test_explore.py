@@ -31,10 +31,11 @@ from services.onboarding.analysis_explore import (
     EXPLORE_SYSTEM_PROMPT,
     EXPLORE_USER_MESSAGE,
     STILL_OPEN,
+    STILL_UNSURE,
     UNREAD_CITED,
-    answer_of,
     unread_cited,
 )
+from services.onboarding.answer import ANSWER_TOOL
 from services.onboarding.outline import ORGANIZATION_ONLY_REASON
 from services.onboarding.report import mark_relied_on
 from services.onboarding.result import (
@@ -56,6 +57,7 @@ from tests.unit.services.onboarding.analysis_fixtures import (
     _span,
     _support_trace,
     _trace,
+    answer_call,
     summary,
 )
 
@@ -80,6 +82,14 @@ def _results(variables: Mapping[str, str]) -> list[str]:
     return [v for k, v in variables.items() if k.startswith("result_")]
 
 
+def _answered(messages: list[OpenAIMessage], variables: Mapping[str, str]) -> str:
+    """What the last call to submit_answer was answered with, as its tool result."""
+    [call] = messages[-2].tool_calls or []
+    assert call.function.name == ANSWER_TOOL
+    assert messages[-1].tool_call_id == call.id
+    return variables[str(messages[-1].content)[3:-3]]
+
+
 @pytest.mark.unit_tests
 def test_the_first_message_holds_no_trace_content() -> None:
     rows = _rows()
@@ -101,6 +111,7 @@ def test_the_first_message_holds_no_trace_content() -> None:
         "tool_calls_search",
         "catalog_read",
         "delegate",
+        "submit_answer",
     ]
     assert set(variables) == {
         "source",
@@ -181,11 +192,32 @@ def test_an_answer_citing_a_trace_it_did_not_read_goes_back_once() -> None:
 
     result = _run(engine, rows)
 
-    # Sent back once with what was read (nothing); the same answer again is taken.
+    # Sent back once, as submit_answer's result, with what was read (nothing); the
+    # same answer again is taken.
     assert len(engine.sent) == 2
-    [note] = _notes(engine.sent[1][1])
-    assert note == UNREAD_CITED.format(unread=unread, read="(none)")
+    messages, variables, _ = engine.sent[1]
+    assert _notes(variables) == []
+    assert _answered(messages, variables) == UNREAD_CITED.format(
+        unread=unread,
+        read="(none)",
+    )
     assert result.outcome == OnboardingOutcome.COMPLETED
+    assert summary(engine.tracer)["output"]["sent_back"] == 1
+
+
+@pytest.mark.unit_tests
+def test_a_trace_cited_in_a_reason_is_checked_as_well() -> None:
+    rows = _rows()
+    unread = rows[0]["trace_id"]
+    recommendation = json.loads(_recommendation())
+    recommendation["items"][0]["reason"] = f"Trace {unread} shows a refund."
+    engine = FakeEngine(rows, recommendation=json.dumps(recommendation))
+
+    _run(engine, rows)
+
+    assert len(engine.sent) == 2
+    messages, variables, _ = engine.sent[1]
+    assert _answered(messages, variables).startswith(UNREAD_CITED.split("{")[0])
 
 
 @pytest.mark.unit_tests
@@ -293,10 +325,89 @@ def test_a_check_left_at_consider_goes_back_to_the_traces_once() -> None:
     result = _run(engine)
 
     assert len(engine.sent) == 2
-    [note] = _notes(engine.sent[1][1])
+    note = _answered(engine.sent[1][0], engine.sent[1][1])
     assert note.startswith(STILL_OPEN.split("{open}")[0])
     assert "catalog_read" in note
     assert len(_by_kind(result)) > 1
+
+
+@pytest.mark.unit_tests
+def test_an_unsure_answer_goes_back_to_the_traces_once() -> None:
+    engine = FakeEngine(
+        _rows(),
+        answer={
+            **SURE,
+            "sure": False,
+            "not_sure_about": "who starts a refund",
+            **json.loads(_recommendation()),
+        },
+    )
+
+    result = _run(engine)
+
+    # Sent back once as submit_answer's result; the same answer again is taken.
+    assert len(engine.sent) == 2
+    note = _answered(engine.sent[1][0], engine.sent[1][1])
+    assert note == STILL_UNSURE.format(about="who starts a refund")
+    assert result.outcome == OnboardingOutcome.COMPLETED
+    output = summary(engine.tracer)["output"]
+    assert (output["sent_back"], output["sure"]) == (1, False)
+
+
+def _broken(change: Any) -> dict[str, Any]:
+    """The fixture's answer, for a run given P1, with `change` made to it."""
+    answer = {"evidence": "", **SURE, **json.loads(_recommendation())}
+    change(answer)
+    return answer
+
+
+@pytest.mark.unit_tests
+@pytest.mark.parametrize(
+    ("change", "said"),
+    [
+        (
+            lambda a: a["items"].append(
+                {
+                    "key": "guardrail.sensitive_data",
+                    "strength": "consider",
+                    "reason": "",
+                }
+            ),
+            "items names what is not offered: guardrail.sensitive_data",
+        ),
+        (
+            lambda a: a["items"][0].update(strength="maybe"),
+            "items.0.strength: Input should be 'recommended', 'consider' or "
+            "'not_needed'",
+        ),
+        (lambda a: a["items"].pop(), "items leaves out: eval.response_relevance"),
+        (
+            lambda a: a["policies"][0].update(alias="P7"),
+            "policies names what is not offered: P7 (offered: P1)",
+        ),
+    ],
+)
+def test_an_answer_that_is_not_taken_is_told_why_and_corrected(
+    change: Any,
+    said: str,
+) -> None:
+    rows = _rows()
+    engine = FakeEngine(rows, [[answer_call(_broken(change), "first")]])
+
+    result = _run(engine, rows, policies=POLICIES)
+
+    # Answered as the call's error result, then the whole answer comes again and is
+    # taken: nothing of the first one is kept.
+    assert len(engine.sent) == 2
+    messages, variables, _ = engine.sent[1]
+    refused = _answered(messages, variables)
+    assert said in refused
+    assert result.outcome == OnboardingOutcome.COMPLETED
+    findings = _by_kind(result)
+    assert findings["guardrail.pii"].title == "PII guardrail: recommended"
+    assert findings["policy.match.P1"].title == "Your policy P1: worth considering"
+    output = summary(engine.tracer)["output"]
+    assert (output["sent_back"], output["tool_rounds"]) == (0, 0)
 
 
 def _profiles(n: int) -> list[list[ToolCall]]:
@@ -318,14 +429,17 @@ def test_a_run_that_reaches_its_ceiling_answers_from_what_it_has_marked_partial(
     result = _run(engine, rows)
 
     # The cost of these calls (a cent each) never reaches the budget: the ceiling
-    # ends the run, and the model is asked once, with no tool to call, to answer.
+    # ends the run, and the model is asked once, with submit_answer the one tool it
+    # may call, to answer.
     assert EXPLORE_LIMITS.tool_rounds == 40
     assert len(engine.sent) == EXPLORE_LIMITS.tool_rounds + 2
     assert engine.answer_only == [False] * (EXPLORE_LIMITS.tool_rounds + 1) + [True]
     messages, variables, tools = engine.sent[-1]
-    # The tools stay on the request, as on every call before it.
-    assert tools == engine.sent[0][2]
-    assert EXPLORE_LIMITS.rounds_used in variables.values()
+    assert tools == [t for t in engine.sent[0][2] if t.function.name == ANSWER_TOOL]
+    refused = [
+        v for v in variables.values() if v.startswith(EXPLORE_LIMITS.rounds_used)
+    ]
+    assert refused and all(f"calling {ANSWER_TOOL}" in v for v in refused)
     assert result.outcome == OnboardingOutcome.COMPLETED
     assert _by_kind(result)["profile"].detail == SURE["in_short"]
     assert _skipped(result)[-1] == ("analysis_partial", PARTIAL_REASONS["tool_rounds"])
@@ -385,35 +499,29 @@ def test_a_partial_run_whose_answer_does_not_fit_could_not_run() -> None:
 
     assert [s.kind for s in result.report.skipped] == ["analysis_could_not_run"]
     assert result.report.findings == []
+    # Each refused answer is sent back with what is wrong, while corrections remain.
+    assert engine.answer_only[-(EXPLORE_LIMITS.corrections + 1) :] == [True] * (
+        EXPLORE_LIMITS.corrections + 1
+    )
 
 
 @pytest.mark.unit_tests
 def test_confidence_and_more_data_are_read_and_recorded_but_not_reported() -> None:
     answer = {**SURE, **json.loads(_recommendation())}
     answer["items"][0]["confidence"] = "low"
-    answer["items"][1]["confidence"] = "certain"
+    answer["items"][1]["confidence"] = None
     answer["more_data"] = "Traces where a refund fails."
     engine = FakeEngine(_rows(), answer=answer)
 
     result = _run(engine)
 
     output = summary(engine.tracer)["output"]
-    # Only known values are kept; the text itself stays out of the run's root span.
+    # Only the confidences given are kept; the text stays out of the run's root span.
     assert output["confidence"] == {answer["items"][0]["key"]: "low"}
     assert output["more_data_given"] is True
     assert "Traces where a refund fails" not in json.dumps(output)
     finding = _by_kind(result)[answer["items"][0]["key"]]
     assert finding.title.endswith(": recommended")
-
-
-@pytest.mark.unit_tests
-def test_the_answer_is_what_is_between_the_tags() -> None:
-    reasoned = 'The calls show {"ok": true} only.\n<answer>{"sure": true}</answer>'
-    assert answer_of(reasoned) == '{"sure": true}'
-    assert answer_of('{"sure": true}') == '{"sure": true}'
-    # Two objects in a row, the first closed before the checks, are one answer.
-    split = '<answer>{"sure": true}\n,"items": []}</answer>'
-    assert json.loads(answer_of(split)) == {"sure": True, "items": []}
 
 
 @pytest.mark.unit_tests
@@ -723,7 +831,7 @@ def test_the_checks_already_in_place_are_told_to_the_model() -> None:
 @pytest.mark.unit_tests
 def test_the_model_does_not_judge_items_that_need_the_organizations_input() -> None:
     rows = _rows()
-    # Even a model that answers for them is not taken at its word.
+    # They are not among the keys the model may answer for.
     engine = FakeEngine(rows, recommendation=_recommendation("not_needed"))
 
     result = _run(engine, rows)
@@ -753,7 +861,7 @@ def test_a_tool_named_with_a_connector_id_is_matched_by_its_readable_name() -> N
         SpanProfile(name="update_ticket", kind="TOOL", position=2.0, traces=3),
     ]
 
-    # The model's names come without ids (`parse_understanding`), the span's with one.
+    # The model's names come without ids (`understanding_of`), the span's with one.
     mark_relied_on(spans, {}, ["mcp__wiki_read_page"])
 
     assert [s.lookup for s in spans] == [True, False]

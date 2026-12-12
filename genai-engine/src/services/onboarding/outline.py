@@ -1,5 +1,5 @@
 """Reads an agent's traces for the onboarding analysis, in plain Python: counts, what
-the agent says about itself, the checks already in place, and the model's answer.
+the agent says about itself, and the checks already in place.
 
 - `tally` counts the light span rows: the distinct sets of tools the traces use, and
   the checks the agent already runs.
@@ -7,7 +7,7 @@ the agent says about itself, the checks already in place, and the model's answer
   agent sends.
 - `can_block_text` and `already_in_place_text` write what the tool loop's first
   message says of the checks the agent can and already does run.
-- `parse_understanding` and `parse_recommendation` check the model's answer.
+- `Decision` is a strength the model's answer gives a check or a policy.
 
 Standard library and the other onboarding modules only; `read` does the reading.
 """
@@ -53,21 +53,6 @@ _WRAPPED = (*_MARKED, re.compile(r"^(.+)\.run$"))
 ORGANIZATION_ONLY_REASON = (
     "Only your organization can set this up: it needs your own examples or lists of "
     "what to flag."
-)
-
-STRENGTHS = ("recommended", "consider", "not_needed")
-
-UNDERSTANDING_FIELDS = (
-    ("what_it_does", "What it does"),
-    ("who_uses_it", "Who uses it"),
-    ("data_it_touches", "Data it touches"),
-    ("what_it_can_change", "What it can change"),
-)
-# Two more sentences the model decides, for the recommendation to reason from; an
-# older answer may not have them.
-REASONING_FIELDS = (
-    ("outside_content", "Text from outside the organization"),
-    ("how_it_answers", "How it answers"),
 )
 
 
@@ -566,22 +551,7 @@ def already_in_place_text(
     return "\n".join(lines) or "(none)"
 
 
-# ---------------------------------------------------------------- answers
-
-
-def _loaded(content: Any) -> Any:
-    """A prompt's answer as JSON, whether or not the model wrapped it in a code
-    fence."""
-    if isinstance(content, dict):
-        return content
-    text = str(content or "")
-    first, last = text.find("{"), text.rfind("}")
-    if first < 0 or last < first:
-        return None
-    try:
-        return json.loads(text[first : last + 1])
-    except ValueError:
-        return None
+# ---------------------------------------------------------------- names
 
 
 # An opaque identifier inside a tool or source name: a UUID, a long run of hex, or a
@@ -610,51 +580,6 @@ def readable_name(name: str) -> str:
     return "".join(kept)
 
 
-def parse_understanding(content: Any) -> Optional[dict[str, Any]]:
-    """The understanding in the tool loop's final answer, or None when it is not one: what the agent is in short
-    (None when an older answer does not say), four sentences, whether the model is
-    sure, what it is not sure about (None when it gave nothing), whether text
-    from outside the organization reaches the model and how it answers (None when an
-    older answer does not say), and the tools or retrieval steps that return the text
-    its answers restate, with opaque ids taken out of their names (empty when none, or
-    when an older answer does not say)."""
-    data = _loaded(content)
-    if not isinstance(data, dict) or not isinstance(data.get("sure"), bool):
-        return None
-    out: dict[str, Any] = {}
-    short = data.get("in_short")
-    out["in_short"] = (
-        " ".join(short.split()) if isinstance(short, str) and short.strip() else None
-    )
-    for key, _ in UNDERSTANDING_FIELDS:
-        value = data.get(key)
-        if not isinstance(value, str) or not value.strip():
-            return None
-        out[key] = " ".join(value.split())
-    for key, _ in REASONING_FIELDS:
-        value = data.get(key)
-        out[key] = (
-            " ".join(value.split())
-            if isinstance(value, str) and value.strip()
-            else None
-        )
-    unsure = data.get("not_sure_about")
-    out["sure"] = data["sure"]
-    out["not_sure_about"] = (
-        " ".join(unsure.split()) if isinstance(unsure, str) and unsure.strip() else None
-    )
-    relied_on = data.get("answers_rely_on")
-    # Readable names only: an opaque id is neither used nor shown.
-    out["answers_rely_on"] = list(
-        dict.fromkeys(
-            readable
-            for name in (relied_on if isinstance(relied_on, list) else [])
-            if isinstance(name, str) and (readable := readable_name(name))
-        ),
-    )
-    return out
-
-
 @dataclass(frozen=True)
 class Decision:
     """A strength and its one-sentence reason, for a catalog key or a policy alias."""
@@ -662,39 +587,3 @@ class Decision:
     name: str
     strength: str
     reason: str
-
-
-def _decisions(entries: Any, named: str, allowed: Iterable[str]) -> list[Decision]:
-    """The entries that name something allowed with a known strength, each name once."""
-    allowed = set(allowed)
-    out: dict[str, Decision] = {}
-    for entry in entries if isinstance(entries, list) else []:
-        if not isinstance(entry, dict):
-            continue
-        name, strength = entry.get(named), entry.get("strength")
-        if name not in allowed or strength not in STRENGTHS or name in out:
-            continue
-        reason = entry.get("reason")
-        out[name] = Decision(
-            name,
-            strength,
-            " ".join(reason.split()) if isinstance(reason, str) else "",
-        )
-    return list(out.values())
-
-
-def parse_recommendation(
-    content: Any,
-    keys: Iterable[str],
-    aliases: Iterable[str],
-) -> Optional[tuple[list[Decision], list[Decision]]]:
-    """The recommendation's decisions on the catalog keys and on the policies given, or
-    None when the answer is not a recommendation. A key or alias that was not given, or
-    a strength that is not one of the three, is dropped."""
-    data = _loaded(content)
-    if not isinstance(data, dict) or not isinstance(data.get("items"), list):
-        return None
-    return (
-        _decisions(data["items"], "key", keys),
-        _decisions(data.get("policies"), "alias", aliases),
-    )

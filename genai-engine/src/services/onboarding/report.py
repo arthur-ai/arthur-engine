@@ -739,7 +739,7 @@ def mark_relied_on(
     agent's answers rely on: Create lists it to tick, and the grounding checks can
     read it. A retriever
     is reference material already. Names are compared without their opaque ids, as
-    `parse_understanding` gives them."""
+    the answer gives them (`answer.understanding_of`)."""
     names = {readable_name(name) for name in relied_on} - {""}
     for s in spans:
         if s.reference or not (s.kind in TOOL_KINDS or s.tool_call):

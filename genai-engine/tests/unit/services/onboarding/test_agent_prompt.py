@@ -20,8 +20,8 @@ from services.onboarding.analysis_explore import (
     agent_definitions,
     unusable,
 )
+from services.onboarding.answer import ANSWER_TOOL
 from services.onboarding.result import COULD_NOT_RUN_REASON
-from services.trace_tools.catalog_tools import trace_and_catalog_definitions
 from tests.unit.services.onboarding.analysis_fixtures import (
     FakeEngine,
     _rows,
@@ -47,6 +47,11 @@ def _tools(**changes: Any) -> list[LLMTool]:
         if change is not None:
             change(tool)
     return tools
+
+
+def _without(name: str) -> list[LLMTool]:
+    """The shipped tools without the one named."""
+    return [t for t in _tools() if t.function.name != name]
 
 
 def _described(tool: LLMTool) -> None:
@@ -106,7 +111,7 @@ def test_the_tools_may_come_in_another_order() -> None:
 
 
 def test_a_version_without_delegate_fits_and_is_sent_as_it_is() -> None:
-    tools = trace_and_catalog_definitions()
+    tools = _without("delegate")
 
     (_, sent), output = _sent(FakeEngine(_rows()), shipped_agent_prompt(tools=tools))
 
@@ -116,10 +121,12 @@ def test_a_version_without_delegate_fits_and_is_sent_as_it_is() -> None:
 
 
 def test_only_an_optional_tool_may_be_left_out() -> None:
-    six = shipped_agent_prompt(tools=trace_and_catalog_definitions())
+    no_helpers = shipped_agent_prompt(tools=_without("delegate"))
+    no_answer = shipped_agent_prompt(tools=_without(ANSWER_TOOL))
 
-    assert unusable(six, agent_definitions(), optional=["delegate"]) is None
-    assert unusable(six, agent_definitions()) is not None
+    assert unusable(no_helpers, agent_definitions(), optional=["delegate"]) is None
+    assert unusable(no_helpers, agent_definitions()) is not None
+    assert unusable(no_answer, agent_definitions(), optional=["delegate"]) is not None
 
 
 @pytest.mark.parametrize(
@@ -160,6 +167,7 @@ def test_only_an_optional_tool_may_be_left_out() -> None:
         ),
         ({"tools": _tools()[1:]}, "its tools are not "),
         ({"tools": _tools()[1:-1]}, "its tools are not "),
+        ({"tools": _without(ANSWER_TOOL)}, "its tools are not "),
         ({"tools": [*_tools(), _tools()[0]]}, "its tools are not "),
         ({"tools": _tools(catalog_read=_renamed)}, "its tools are not "),
         (
@@ -169,6 +177,10 @@ def test_only_an_optional_tool_may_be_left_out() -> None:
         (
             {"tools": _tools(delegate=_argument_renamed)},
             "the arguments of its tool delegate are not the code's",
+        ),
+        (
+            {"tools": _tools(submit_answer=_argument_renamed)},
+            "the arguments of its tool submit_answer are not the code's",
         ),
     ],
 )

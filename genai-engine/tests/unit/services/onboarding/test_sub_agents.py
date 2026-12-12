@@ -26,7 +26,7 @@ from services.onboarding.analysis_explore import (
     reader_definitions,
 )
 from services.onboarding.analysis_service import PromptCompletion
-from services.trace_tools.catalog_tools import trace_and_catalog_definitions
+from services.onboarding.answer import ANSWER_TOOL
 from tests.unit.services.onboarding.analysis_fixtures import (
     FakeEngine,
     _rows,
@@ -41,16 +41,17 @@ pytestmark = pytest.mark.unit_tests
 HELPERS_SENTENCE = "Helpers (the delegate tool)"
 
 
+def _no_helpers() -> list[Any]:
+    """The shipped tools without delegate."""
+    return [t for t in agent_definitions() if t.function.name != DELEGATE]
+
+
 def _delegate(call_id: str, task: str) -> ToolCall:
     return ToolCall(
         id=call_id,
         type="function",
         function=ToolCallFunction(name=DELEGATE, arguments=json.dumps({"task": task})),
     )
-
-
-def _notes(variables: Mapping[str, str]) -> list[str]:
-    return [v for k, v in variables.items() if k.startswith("note_")]
 
 
 def _results(variables: Mapping[str, str]) -> list[str]:
@@ -85,7 +86,7 @@ def _reads(trace_id: str) -> Any:
     return reply
 
 
-def test_the_seven_tools_and_the_helpers_limits_are_sent() -> None:
+def test_the_tools_and_the_helpers_limits_are_sent() -> None:
     rows = _rows()
     engine = FakeEngine(rows)
 
@@ -97,7 +98,7 @@ def test_the_seven_tools_and_the_helpers_limits_are_sent() -> None:
         EXPLORE_USER_MESSAGE,
     ]
     assert tools == agent_definitions()
-    assert [t.function.name for t in tools][-1] == DELEGATE
+    assert [t.function.name for t in tools][-2:] == [DELEGATE, ANSWER_TOOL]
     assert HELPERS_SENTENCE in variables["limits"]
     assert f"{EXPLORE_HELPERS_PER_RUN} in this run" in variables["limits"]
     output = summary(engine.tracer)["output"]
@@ -120,12 +121,12 @@ def test_the_limits_give_numbers_and_no_order() -> None:
 def test_a_saved_prompt_without_delegate_runs_without_helpers() -> None:
     rows = _rows()
     engine = FakeEngine(rows)
-    engine.saved_prompt = shipped_agent_prompt(tools=trace_and_catalog_definitions())
+    engine.saved_prompt = shipped_agent_prompt(tools=_no_helpers())
 
     _run(engine, rows)
 
     _, variables, tools = engine.sent[0]
-    assert tools == trace_and_catalog_definitions()
+    assert tools == _no_helpers()
     assert "Helpers" not in variables["limits"]
     assert HELPERS_SENTENCE not in variables["limits"]
     output = summary(engine.tracer)["output"]
@@ -137,7 +138,7 @@ def test_a_saved_prompt_without_delegate_runs_without_helpers() -> None:
 def test_without_delegate_a_delegate_call_is_a_tool_the_run_does_not_have() -> None:
     rows = _rows()
     engine = FakeEngine(rows, [[_delegate("d1", "Read the failed runs.")]])
-    engine.saved_prompt = shipped_agent_prompt(tools=trace_and_catalog_definitions())
+    engine.saved_prompt = shipped_agent_prompt(tools=_no_helpers())
 
     _run(engine, rows)
 
@@ -150,7 +151,7 @@ def test_a_saved_prompt_that_does_not_fit_falls_back_with_helpers() -> None:
     rows = _rows()
     engine = FakeEngine(rows)
     engine.saved_prompt = shipped_agent_prompt(
-        tools=trace_and_catalog_definitions()[1:],
+        tools=_no_helpers()[1:],
     )
 
     _run(engine, rows)
@@ -203,9 +204,9 @@ def test_a_trace_only_a_helper_read_may_be_cited() -> None:
     _run(engine, rows)
 
     assert not any(
-        note.startswith(UNREAD_CITED.split("{")[0])
+        result.startswith(UNREAD_CITED.split("{")[0])
         for _, variables, _ in engine.sent
-        for note in _notes(variables)
+        for result in _results(variables)
     )
 
 
@@ -221,8 +222,9 @@ def test_a_trace_no_one_read_is_still_sent_back() -> None:
 
     _run(engine, rows)
 
-    notes = [note for _, variables, _ in engine.sent for note in _notes(variables)]
-    assert UNREAD_CITED.format(unread=unread, read=rows[0]["trace_id"]) in notes
+    # Sent back as submit_answer's result.
+    results = [r for _, variables, _ in engine.sent for r in _results(variables)]
+    assert UNREAD_CITED.format(unread=unread, read=rows[0]["trace_id"]) in results
 
 
 def test_a_helper_prompt_that_does_not_fit_sends_the_shipped_one() -> None:

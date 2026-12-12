@@ -16,7 +16,12 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Mapping
 from unittest.mock import MagicMock
 
-from arthur_common.models.llm_model_providers import LLMTool, OpenAIMessage, ToolCall
+from arthur_common.models.llm_model_providers import (
+    LLMTool,
+    OpenAIMessage,
+    ToolCall,
+    ToolCallFunction,
+)
 from arthur_common.models.response_schemas import (
     NestedSpanWithMetricsResponse,
     TraceResponse,
@@ -36,7 +41,8 @@ from services.onboarding.analysis_service import (
     OnboardingAnalysis,
     PromptCompletion,
 )
-from services.onboarding.result import CATALOG_KEYS
+from services.onboarding.answer import ANSWER_TOOL
+from services.onboarding.report import MODEL_KEYS
 from services.trace.internal_trace_service import (
     InternalTraceService,
     TraceSpanBuilder,
@@ -67,6 +73,14 @@ SURE = {
     "sure": True,
     "not_sure_about": "",
 }
+
+
+def answer_call(answer: Mapping[str, Any], call_id: str = "answer") -> ToolCall:
+    """A model's call to submit_answer with `answer` as its arguments."""
+    return ToolCall(
+        id=call_id,
+        function=ToolCallFunction(name=ANSWER_TOOL, arguments=json.dumps(answer)),
+    )
 
 
 def _span(
@@ -270,7 +284,7 @@ def _recommendation(strength: str = "recommended") -> str:
                     "strength": strength,
                     "reason": "The agent changes records for customers.",
                 }
-                for key in CATALOG_KEYS
+                for key in MODEL_KEYS
             ],
             "policies": [
                 {"alias": "P1", "strength": "consider", "reason": "It handles people."},
@@ -344,8 +358,10 @@ def _as_trace(row: Mapping[str, Any]) -> TraceResponse:
 class FakeEngine:
     """Serves `rows` as the GenAI Engine's trace addresses and trace source would, and
     answers the tool loop: each entry of `replies` is the tool calls of one model
-    reply; when they run out, it answers `answer` (SURE and `recommendation` unless
-    given), after `said`."""
+    reply; when they run out, or when submit_answer is the one tool offered, it calls
+    submit_answer with `answer` (SURE and `recommendation` unless given, each policy
+    the first message gives decided as its first policy is) and `said` as its
+    evidence."""
 
     def __init__(
         self,
@@ -372,7 +388,7 @@ class FakeEngine:
         # The span a model call is recorded under; the fake records none.
         self.parent: Any = None
         self.whole_read: list[str] = []
-        # For each model call, whether it was asked to answer with no tool call.
+        # For each model call, whether submit_answer was the one tool it was offered.
         self.answer_only: list[bool] = []
         self.asked: list[str] = []
         self.params: list[dict[str, Any]] = []
@@ -488,19 +504,39 @@ class FakeEngine:
                 )
             return self.helper_reply(variables, answer_only, calls - 1)
         self.sent.append((list(messages), dict(variables), tools))
-        self.answer_only.append(answer_only)
+        only_answer = [t.function.name for t in tools] == [ANSWER_TOOL]
+        self.answer_only.append(only_answer)
+        assert not answer_only
         # Asked to answer now, it answers, whatever calls it had left to make.
-        if self.replies and not answer_only:
+        if self.replies and not only_answer:
             return PromptCompletion(
                 content="",
                 cost_usd=0.01,
                 tool_calls=self.replies.pop(0),
             )
-        answer = self.answer or {**SURE, **json.loads(self.recommendation)}
         return PromptCompletion(
-            content=f"{self.said}\n<answer>{json.dumps(answer)}</answer>",
+            content="",
             cost_usd=0.01,
+            tool_calls=[answer_call(self.answer_given(variables))],
         )
+
+    def answer_given(self, variables: Mapping[str, str]) -> dict[str, Any]:
+        """The arguments of the call to submit_answer."""
+        answer = {
+            "evidence": self.said,
+            **(self.answer or {**SURE, **json.loads(self.recommendation)}),
+        }
+        decided = answer.get("policies")
+        if isinstance(decided, list) and decided:
+            # Each policy of the first message, as the first one given is decided: a
+            # policy's line starts with its alias, and its rules' lines are indented.
+            given = [
+                line.split()[0]
+                for line in variables.get("policies", "").splitlines()
+                if line.strip() and not line.startswith(" ") and line != "(none)"
+            ]
+            answer["policies"] = [{**decided[0], "alias": alias} for alias in given]
+        return answer
 
 
 class RecordingTracer(InternalTraceService):
