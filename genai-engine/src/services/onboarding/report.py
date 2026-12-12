@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
+from catalog.checks import CATALOG_KEYS, LABELS, NEEDS_INPUT
 from schemas.onboarding_schemas import (
     Finding,
     LookupTool,
@@ -24,7 +25,6 @@ from services.onboarding.outline import (
     ORGANIZATION_ONLY_REASON,
     Decision,
     Tallies,
-    kind_of,
     readable_name,
     row_tool,
     span_row,
@@ -33,10 +33,7 @@ from services.onboarding.outline import (
 from services.onboarding.read import MAX_TRACES as READ_TRACES
 from services.onboarding.read import count_traces, read_span_rows, read_widening_window
 from services.onboarding.result import (
-    CATALOG_KEYS,
-    LABELS,
     MODEL_STRENGTH,
-    NEEDS_INPUT,
     RETRIEVAL_KINDS,
     STRENGTH_WORDS,
     TOOL_KINDS,
@@ -48,6 +45,7 @@ from services.onboarding.result import (
     public_span_name,
     shown,
 )
+from services.trace_tools.rendering import kind_of
 
 # The OpenInference span kind the GenAI Engine gives the span around a validate call.
 GUARDRAIL_SPAN_KIND = "GUARDRAIL"

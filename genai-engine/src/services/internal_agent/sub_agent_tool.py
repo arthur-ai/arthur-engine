@@ -137,7 +137,8 @@ class SubAgents:
     first messages and their variables from its task, and `ask` makes one model call
     of a helper: the messages, their variables, the span to record it under, and
     whether it may call no tool. `budget_left` is what the calling run may still spend,
-    None for no cap: a helper's cap is the smaller of `limits.max_cost_usd` and it.
+    None for no cap: a helper stops when it is spent, or sooner at
+    `limits.max_cost_usd` when the limits set one.
     `name` names each helper's AGENT span, and `caller` is the name of the agent whose
     tool starts the helpers, recorded as that span's parent node."""
 

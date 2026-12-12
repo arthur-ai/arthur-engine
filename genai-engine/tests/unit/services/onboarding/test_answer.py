@@ -167,7 +167,6 @@ def test_an_answer_is_read_on_one_line_with_readable_names() -> None:
         _answer(
             what_it_does=" Helps  shop staff. ",
             in_short="",
-            how_it_answers="It passes on stock levels.",
             answers_rely_on=[
                 "mcp__5f0c2a8e-3b1d-4c7a-9e6f-2d8b1a4c7e90__wiki_read_page",
                 "mcp__wiki_read_page",
@@ -182,12 +181,6 @@ def test_an_answer_is_read_on_one_line_with_readable_names() -> None:
     assert understanding == {
         "in_short": None,
         "what_it_does": "Helps shop staff.",
-        "who_uses_it": SURE["who_uses_it"],
-        "data_it_touches": SURE["data_it_touches"],
-        "what_it_can_change": SURE["what_it_can_change"],
-        # Left out of the answer: none said.
-        "outside_content": None,
-        "how_it_answers": "It passes on stock levels.",
         "sure": True,
         "not_sure_about": None,
         "answers_rely_on": ["mcp__wiki_read_page", "faq"],

@@ -48,10 +48,6 @@ class OnboardingPolicy(BaseModel):
 class OnboardingAnalysisRequest(BaseModel):
     """What the ONBOARDING_ANALYSIS job asks of the analysis of the task in the path."""
 
-    # A field it does not declare is ignored, not refused: a caller that still sends
-    # a field the analysis no longer reads is analysed as before.
-    model_config = ConfigDict(extra="ignore")
-
     session_id: str | None = Field(
         default=None,
         max_length=128,

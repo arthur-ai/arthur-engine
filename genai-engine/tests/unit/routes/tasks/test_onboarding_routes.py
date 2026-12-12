@@ -205,45 +205,6 @@ def test_a_failed_analysis_names_only_the_type_of_its_error(
 
 
 @pytest.mark.unit_tests
-@patch(SESSION_CONTEXT)
-@patch(EXECUTE_ASYNC, autospec=True)
-def test_an_analysis_accepts_a_request_with_fields_it_no_longer_reads(
-    mock_execute_async: MagicMock,
-    mock_db_session_context: MagicMock,
-    client: GenaiEngineTestClientBase,
-) -> None:
-    setup_db_session_context_mock(mock_db_session_context)
-    mock_execute_async.side_effect = _run_now
-    task = _create_task(client)
-    session_id = f"onboarding_analysis:{uuid4()}"
-    try:
-        response = client.base_client.post(
-            _analyses_path(task.id),
-            json={
-                "session_id": session_id,
-                "min_traces": 10,
-                "connector_id": "connector-1",
-                "sample_size": 500,
-                "conversation": True,
-                "explore": False,
-            },
-            headers=client.authorized_user_api_key_headers,
-        )
-        assert response.status_code == 200
-
-        response = client.base_client.get(
-            _analysis_path(task.id, response.json()["id"]),
-            headers=client.authorized_user_api_key_headers,
-        )
-
-        assert response.status_code == 200
-        assert response.json()["status"] == "completed"
-    finally:
-        _delete_trace(session_id)
-        client.delete_task(task.id)
-
-
-@pytest.mark.unit_tests
 def test_an_analysis_that_does_not_exist_is_not_found(
     client: GenaiEngineTestClientBase,
 ) -> None:

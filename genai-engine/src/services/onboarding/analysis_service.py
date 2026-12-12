@@ -34,9 +34,8 @@ import logging
 import os
 import threading
 import time
-from contextlib import contextmanager
 from datetime import datetime, timezone
-from typing import Any, Callable, Iterator, Mapping, Optional, Protocol, cast
+from typing import Any, Callable, Mapping, Optional, Protocol, cast
 
 import litellm
 from arthur_common.models.common_schemas import (
@@ -389,7 +388,7 @@ class OnboardingAnalysis:
         self._calls: Optional[Calls] = None
         self._root: Optional[TraceSpanBuilder] = None
         self._progress = Progress(self.logger)
-        # What each step counted, and what the tool loop's run counted: on the root.
+        # What the read counted, and what the tool loop's run counted: on the root.
         self._steps: dict[str, dict[str, Any]] = {}
         self._explored: dict[str, Any] = {}
 
@@ -442,17 +441,6 @@ class OnboardingAnalysis:
             **self._steps,
         }
 
-    @contextmanager
-    def _step(self, name: str) -> Iterator[dict[str, Any]]:
-        """One step, with the counts the caller adds."""
-        counts: dict[str, Any] = {}
-        if self.tracer is not None and self._root is not None:
-            # The tool loop's run is one agent turn: its model calls and tool calls
-            # sit directly under the root, and what the steps before them counted is
-            # on the root itself.
-            self._steps[name] = counts
-        yield counts
-
     def _analyse(self, request: OnboardingAnalysisRequest) -> OnboardingAnalysisResult:
         """Every number the result carries comes from one read of the task's traces
         (`TraceRead`). That read is report data only: the model sees nothing taken
@@ -461,19 +449,23 @@ class OnboardingAnalysis:
         # Started with the run: its lines are timed from here, on the current logger.
         progress = self._progress = Progress(self.logger)
         progress.say(PLAN_LINE)
-        with self._step("read") as step:
-            read = TraceRead.of(
-                self.engine.get,
-                self.task_id,
-                start,
-                end,
-                request.eval_paths,
-            )
-            step["traces"] = read.totals.traces
-            step["analysed"] = len(read.traces)
-            step["spans"] = len(read.rows)
-            step["tool_sets"] = len(read.tallies.tool_sets)
-            step["window_days"] = round((end - read.start).total_seconds() / 86400)
+        # The tool loop's run is one agent turn: its model calls and tool calls sit
+        # directly under the root, and what the read before them counted is on the root
+        # itself.
+        step: dict[str, Any] = {}
+        self._steps["read"] = step
+        read = TraceRead.of(
+            self.engine.get,
+            self.task_id,
+            start,
+            end,
+            request.eval_paths,
+        )
+        step["traces"] = read.totals.traces
+        step["analysed"] = len(read.traces)
+        step["spans"] = len(read.rows)
+        step["tool_sets"] = len(read.tallies.tool_sets)
+        step["window_days"] = round((end - read.start).total_seconds() / 86400)
         # A wider window than asked when the one asked for held no traces.
         window = AnalysisWindow(start=read.start, end=end)
         progress.say(
@@ -838,8 +830,8 @@ class OnboardingAnalysis:
         A version that does not fit the code (`unusable`) is not run: the helpers send
         the text and tools shipped with the code on that version's model, or on the
         agent prompt's when the helper prompt cannot be read; the run records which.
-        A helper's spend counts toward the run's budget, and its cap is the smaller of
-        its own and what the run has left."""
+        A helper's spend counts toward the run's budget; its limits set no cap of their
+        own, so a helper stops when what the run has left is spent."""
         client = self.engine
         step = self._explored
         shipped = [

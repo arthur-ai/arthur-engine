@@ -1,22 +1,15 @@
-"""What the onboarding analysis's result is made of, apart from its Platform models: the
-catalog items and how strong a recommendation is, the organization's policies as the
-recommendation is told them, the decisions read from its reply, and the checks on what
-may be sent on (`public_span_name` on names, `leaks` on text).
+"""What the onboarding analysis's result is made of, apart from its Platform models: how
+strong a recommendation is, the organization's policies as the recommendation is told
+them, the decisions as taken from the model's `submit_answer` call, and the checks on
+what may be sent on (`public_span_name` on names, `leaks` on text).
 
-The catalog itself is `catalog.checks`; otherwise standard library only.
+The catalog items themselves are `catalog.checks`. Standard library only.
 """
 
 import re
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Mapping, Sequence
 
-from catalog import checks
-
-# The catalog items, their labels, and those that need the organization's own examples
-# or lists before they can run: one definition, in `catalog.checks`.
-CATALOG_KEYS = checks.CATALOG_KEYS
-LABELS = checks.LABELS
-NEEDS_INPUT = checks.NEEDS_INPUT
 STRENGTH_WORDS = {2: "recommended", 1: "worth considering", 0: "not needed"}
 MODEL_STRENGTH = {"recommended": 2, "consider": 1, "not_needed": 0}
 

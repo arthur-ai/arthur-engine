@@ -9,7 +9,8 @@ the agent says about itself, and the checks already in place.
   message says of the checks the agent can and already does run.
 - `Decision` is a strength the model's answer gives a check or a policy.
 
-Standard library and the other onboarding modules only; `read` does the reading.
+How a span is read (its kind, its attributes, the tool it ran) comes from
+`services.trace_tools.rendering`; `read` does the reading.
 """
 
 import json
@@ -18,35 +19,30 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Mapping, Optional, Sequence
 
-from services.onboarding.read import plain_text
 from services.onboarding.result import RULE_KEYS
+from services.trace_tools.rendering import (
+    CHECK_KINDS,
+    NOT_TOOL_KINDS,
+    first_named,
+    kind_of,
+    loaded_json,
+    marked_tool,
+    one_line,
+    routing,
+    span_attributes,
+    span_key,
+    tool_names,
+    unwrapped,
+    value_at,
+    value_ending,
+)
 
 TOOL_DESCRIPTION_CHARS = 160
-# Kinds of step that check the agent's traffic: checks it already runs, never tools.
-CHECK_KINDS = ("GUARDRAIL", "EVALUATOR")
-# Kinds that are never a tool step, whatever their attributes name.
-NOT_TOOL_KINDS = ("LLM", "AGENT", "RETRIEVER", "EMBEDDING", "RERANKER", *CHECK_KINDS)
 MAX_CHECK_NAMES = 10
 # A step of another kind whose name says it is a guard or a rail: a check the agent
 # already runs, recorded as a chain or an agent.
 _GUARD_NAME = re.compile(r"guard|(?:^|[^a-z])rails?(?:[^a-z]|$)", re.I)
 NO_KIND = "(none)"
-
-# A tool that hands the work to another agent (`handoff to Billing`, `transfer_to_x`,
-# `delegate_task_to_member`): routing, never counted as a tool.
-_ROUTING = re.compile(
-    r"^(?:handoff|hand_off|transfer)[ _]to(?:[ _]|$)|^delegate[ _]", re.I
-)
-# Span names that say they are a tool call and wrap the tool's name: `execute_tool x`,
-# `tool: 'x'`, `tool_call x`. A span of any kind but a model, agent or check kind named
-# so is a tool step.
-_MARKED = (
-    re.compile(r"^execute_tool\s+(.+)$"),
-    re.compile(r"""^tool:\s*['"]?([^'"]+?)['"]?$"""),
-    re.compile(r"^tool_call\s+(.+)$"),
-)
-# Span names that wrap a tool's name only when the span is already a tool step: `x.run`.
-_WRAPPED = (*_MARKED, re.compile(r"^(.+)\.run$"))
 
 # Why a catalog item only the organization can set up, from its own examples or
 # lists, is not decided from the traces.
@@ -56,41 +52,6 @@ ORGANIZATION_ONLY_REASON = (
 )
 
 
-def one_line(value: Any, chars: int) -> str:
-    """`value` on one line, non-text content replaced, at most `chars` long."""
-    return " ".join(plain_text(value).split())[:chars]
-
-
-def unwrapped(span_name: Any) -> str:
-    """A span name with a known wrapper around a tool's name taken off."""
-    name = str(span_name or "").strip()
-    for wrapper in _WRAPPED:
-        match = wrapper.match(name)
-        if match and match.group(1).strip():
-            return match.group(1).strip()
-    return name
-
-
-def marked_tool(span_name: Any) -> str:
-    """The tool a span name says it calls (`tool_call x`), or "" when it says none."""
-    name = str(span_name or "").strip()
-    for wrapper in _MARKED:
-        match = wrapper.match(name)
-        if match and match.group(1).strip():
-            return match.group(1).strip()
-    return ""
-
-
-def routing(tool: str) -> bool:
-    """Whether a tool hands the work to another agent rather than doing it."""
-    return bool(_ROUTING.match(tool))
-
-
-def _named(*values: Any) -> str:
-    """The first value that is a non-empty name."""
-    return next((v.strip() for v in values if isinstance(v, str) and v.strip()), "")
-
-
 def row_tool(row: Mapping[str, Any]) -> Optional[str]:
     """The tool a light span row ran, or None when it ran none: the engine's resolved
     `tool_name`, else the span name with its wrapper taken off. A span of a kind that
@@ -98,7 +59,7 @@ def row_tool(row: Mapping[str, Any]) -> Optional[str]:
     is one when the engine names its tool or its name says it calls one
     (`tool:get_order`, `tool_call findOrder`)."""
     kind = row.get("span_kind") or ""
-    named = _named(row.get("tool_name"))
+    named = first_named(row.get("tool_name"))
     if kind in NOT_TOOL_KINDS:
         return None
     if kind != "TOOL":
@@ -110,12 +71,12 @@ def span_row(span: Mapping[str, Any]) -> dict[str, Any]:
     """A whole trace's span as the light span row `row_tool` reads: its kind and name
     as recorded, and the tool name the engine resolves for a row (`tool.name`, else
     `gen_ai.tool.name`), which a whole span does not carry."""
-    attributes = _attributes(span)
+    attributes = span_attributes(span)
     return {
         "span_kind": span.get("span_kind"),
         "span_name": span.get("span_name"),
-        "tool_name": _named(
-            _at(attributes, "tool.name"), _at(attributes, "gen_ai.tool.name")
+        "tool_name": first_named(
+            value_at(attributes, "tool.name"), value_at(attributes, "gen_ai.tool.name")
         )
         or None,
     }
@@ -184,250 +145,6 @@ def guard_step(row: Mapping[str, Any]) -> bool:
 # ---------------------------------------------------------------- whole traces
 
 
-def _attributes(span: Mapping[str, Any]) -> dict[str, Any]:
-    raw = span.get("raw_data")
-    attributes = raw.get("attributes") if isinstance(raw, dict) else None
-    return attributes if isinstance(attributes, dict) else {}
-
-
-def _ending(data: Any, path: str) -> Any:
-    """The first value whose dotted path ends with `path` (`spring.ai.tool.call.result`
-    for `tool.call.result`), however the attributes nest; None when none does."""
-    want = path.split(".")
-
-    def walk(value: Any, keys: list[str]) -> Any:
-        if not isinstance(value, dict):
-            return value if keys[-len(want) :] == want else None
-        for key, inner in value.items():
-            found = walk(inner, keys + str(key).split("."))
-            if found is not None:
-                return found
-        return None
-
-    return walk(data, []) if isinstance(data, dict) else None
-
-
-def _at(data: Any, path: str) -> Any:
-    """The value at a dotted path, the attributes nested (`{"tool": {"name": x}}`),
-    with the dots kept in their keys (`{"tool.name": x}`), or a mix; None when absent.
-    """
-    if not isinstance(data, dict):
-        return None
-    parts = path.split(".")
-    for i in range(len(parts), 0, -1):
-        key = ".".join(parts[:i])
-        if key in data:
-            if i == len(parts):
-                return data[key]
-            found = _at(data[key], ".".join(parts[i:]))
-            if found is not None:
-                return found
-    return None
-
-
-# OpenTelemetry GenAI operations, as the span kinds they stand for.
-GEN_AI_KINDS = {
-    "chat": "LLM",
-    "text_completion": "LLM",
-    "generate_content": "LLM",
-    "execute_tool": "TOOL",
-    "invoke_agent": "AGENT",
-    "create_agent": "AGENT",
-    "embeddings": "EMBEDDING",
-    "retrieval": "RETRIEVER",
-}
-
-
-def kind_of(span: Mapping[str, Any]) -> str:
-    """The span's kind; for a span recorded with OpenTelemetry GenAI attributes only,
-    the kind its `gen_ai.operation.name` stands for; "" when neither says."""
-    if span.get("span_kind"):
-        return str(span["span_kind"])
-    operation = _at(_attributes(span), "gen_ai.operation.name")
-    return GEN_AI_KINDS.get(str(operation or "").strip().lower(), "")
-
-
-def _loaded_json(value: Any) -> Any:
-    if isinstance(value, str):
-        try:
-            return json.loads(value)
-        except ValueError:
-            return value
-    return value
-
-
-def _gen_ai_messages(value: Any, role: str = "user") -> list[dict[str, Any]]:
-    """OpenTelemetry GenAI messages (`{"role", "parts": [...]}`) in the shape the
-    OpenInference ones have: text as `content`, a `tool_call` part as a tool call, a
-    `tool_call_response` part as a `tool` message. A bare text (the older
-    `gen_ai.prompt` and `gen_ai.completion`) is one message of `role`.
-
-    A list of bare texts says nothing of who wrote each. Given (`role` user), the
-    first of several is taken as the instructions and the next as the ask, the rest
-    left out; returned (`role` assistant), they are one answer."""
-    value = _loaded_json(value)
-    if isinstance(value, str):
-        return [{"role": role, "content": value}] if value.strip() else []
-    if isinstance(value, list) and value and all(isinstance(v, str) for v in value):
-        texts = [v for v in value if v.strip()]
-        if not texts:
-            return []
-        if role != "user":
-            return [{"role": role, "content": " ".join(texts)}]
-        if len(value) == 1:
-            return [{"role": "user", "content": texts[0]}]
-        system = [{"role": "system", "content": value[0]}] if value[0].strip() else []
-        return system + [
-            {"role": "user", "content": v} for v in value[1:2] if v.strip()
-        ]
-    if isinstance(value, dict):
-        value = [value]
-    out: list[dict[str, Any]] = []
-    for message in value if isinstance(value, list) else []:
-        if not isinstance(message, dict):
-            continue
-        parts = message.get("parts")
-        if not isinstance(parts, list):
-            out.append({**message, "role": message.get("role") or role})
-            continue
-        texts, calls = [], []
-        for part in parts:
-            if not isinstance(part, dict):
-                continue
-            kind = part.get("type")
-            if kind == "text":
-                texts.append(str(part.get("content") or ""))
-            elif kind == "tool_call":
-                arguments = part.get("arguments")
-                calls.append(
-                    {
-                        "tool_call": {
-                            "id": part.get("id") or "",
-                            "function": {
-                                "name": part.get("name") or "?",
-                                "arguments": (
-                                    arguments
-                                    if isinstance(arguments, str)
-                                    else json.dumps(arguments, default=str)
-                                ),
-                            },
-                        },
-                    },
-                )
-            elif kind == "tool_call_response":
-                response = part.get("response", part.get("result"))
-                out.append(
-                    {
-                        "role": "tool",
-                        "tool_call_id": part.get("id") or "",
-                        "content": (
-                            response
-                            if isinstance(response, str)
-                            else json.dumps(response, default=str)
-                        ),
-                    },
-                )
-        if texts or calls:
-            out.append(
-                {
-                    "role": message.get("role") or role,
-                    "content": " ".join(texts),
-                    "tool_calls": calls,
-                },
-            )
-    return out
-
-
-def _output_messages(span: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """What a model call returned: OpenInference `llm.output_messages`, else the
-    OpenTelemetry GenAI `gen_ai.output.messages`, else `gen_ai.completion`."""
-    attributes = _attributes(span)
-    return _messages(_at(attributes, "llm.output_messages")) or _gen_ai_messages(
-        _at(attributes, "gen_ai.output.messages")
-        or _at(attributes, "gen_ai.completion"),
-        role="assistant",
-    )
-
-
-def _key(span: Mapping[str, Any], i: int) -> str:
-    return str(span.get("span_id") or f"#{i}")
-
-
-def tool_names(spans: Sequence[Mapping[str, Any]]) -> dict[str, str]:
-    """The tool each tool step of a whole trace ran, by span id, in start order: its
-    `tool.name`, else its `gen_ai.tool.name` or a tool definition's name, else the name
-    in the tool call of the model call before it (matched by call id, else in order),
-    else its span name with any wrapper taken off. A span of no tool kind is a tool
-    step when it names its tool or its name says it calls one. Guardrail and evaluator
-    steps are not tools, and a tool step inside another is that one's call, not a
-    second."""
-    names: dict[str, str] = {}
-    pending: list[tuple[str, str, str]] = []
-    for i, s in enumerate(spans):
-        kind = kind_of(s)
-        if kind == "LLM":
-            pending = [c for m in _output_messages(s) for c in _tool_calls(m)]
-            continue
-        attributes = _attributes(s)
-        own = _named(
-            _at(attributes, "tool.name"),
-            _at(attributes, "gen_ai.tool.name"),
-            _ending(attributes, "tool.definition.name"),
-        )
-        marked = marked_tool(s.get("span_name"))
-        if kind in NOT_TOOL_KINDS or (kind != "TOOL" and not own and not marked):
-            continue
-        call_id = str(
-            _at(attributes, "tool_call.id")
-            or _at(attributes, "gen_ai.tool.call.id")
-            or ""
-        )
-        call = next((c for c in pending if call_id and c[0] == call_id), None)
-        call = call or (pending[0] if pending else None)
-        if call is not None:
-            pending.remove(call)
-        called = call[1] if call is not None and call[1] != "?" else ""
-        names[_key(s, i)] = own or called or unwrapped(s.get("span_name"))
-    tool_ids = {
-        s.get("span_id")
-        for i, s in enumerate(spans)
-        if s.get("span_id") and _key(s, i) in names
-    }
-    return {
-        _key(s, i): names[_key(s, i)]
-        for i, s in enumerate(spans)
-        if _key(s, i) in names and s.get("parent_span_id") not in tool_ids
-    }
-
-
-def _messages(value: Any) -> list[dict[str, Any]]:
-    """OpenInference messages, as `[{"message": {...}}]` or as the messages themselves."""
-    out = []
-    for item in value if isinstance(value, list) else []:
-        message = item.get("message", item) if isinstance(item, dict) else None
-        if isinstance(message, dict):
-            out.append(message)
-    return out
-
-
-def _tool_calls(message: Mapping[str, Any]) -> list[tuple[str, str, str]]:
-    """The tools a model message calls: (call id, name, arguments)."""
-    calls = []
-    for call in message.get("tool_calls") or []:
-        call = call.get("tool_call", call) if isinstance(call, dict) else {}
-        function = call.get("function") if isinstance(call, dict) else None
-        function = function if isinstance(function, dict) else {}
-        arguments = function.get("arguments")
-        calls.append(
-            (
-                str(call.get("id") or ""),
-                str(function.get("name") or "?"),
-                arguments if isinstance(arguments, str) else json.dumps(arguments),
-            ),
-        )
-    return calls
-
-
 def _schema_tool(schema: Any) -> tuple[Optional[str], str]:
     """A tool's name and description from its JSON schema (OpenAI function style)."""
     if isinstance(schema, str):
@@ -471,24 +188,28 @@ def read_declared(whole_traces: Iterable[Sequence[Mapping[str, Any]]]) -> Declar
     for spans in whole_traces:
         names = tool_names(spans)
         for i, span in enumerate(spans):
-            attributes = _attributes(span)
+            attributes = span_attributes(span)
             if kind_of(span) == "LLM":
-                tools = _at(attributes, "llm.tools")
+                tools = value_at(attributes, "llm.tools")
                 for tool in tools if isinstance(tools, list) else []:
-                    schema = _at(tool, "tool.json_schema") or tool
+                    schema = value_at(tool, "tool.json_schema") or tool
                     declared.add_tool(*_schema_tool(schema))
-                definitions = _loaded_json(_at(attributes, "gen_ai.tool.definitions"))
+                definitions = loaded_json(
+                    value_at(attributes, "gen_ai.tool.definitions")
+                )
                 for tool in definitions if isinstance(definitions, list) else []:
                     declared.add_tool(*_schema_tool(tool))
-            elif _key(span, i) in names:
-                name, description = _schema_tool(_at(attributes, "tool.json_schema"))
-                own = _named(
-                    _at(attributes, "tool.description"),
-                    _at(attributes, "gen_ai.tool.description"),
-                    _ending(attributes, "tool.definition.description"),
+            elif span_key(span, i) in names:
+                name, description = _schema_tool(
+                    value_at(attributes, "tool.json_schema")
+                )
+                own = first_named(
+                    value_at(attributes, "tool.description"),
+                    value_at(attributes, "gen_ai.tool.description"),
+                    value_ending(attributes, "tool.definition.description"),
                 )
                 declared.add_tool(
-                    names[_key(span, i)] or name,
+                    names[span_key(span, i)] or name,
                     own if isinstance(own, str) and own else description,
                 )
     return declared

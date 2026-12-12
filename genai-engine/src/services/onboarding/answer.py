@@ -205,14 +205,12 @@ def _line(text: str) -> Optional[str]:
 
 
 def understanding_of(given: SubmitAnswer) -> dict[str, Any]:
-    """What the agent is, as the report reads it: each sentence on one line, None
-    where the answer left one empty, and the tools its answers rely on by readable
-    name only, each once."""
+    """What the run and the report read of the answer: each sentence on one line,
+    None where the answer left one empty, and the tools its answers rely on by
+    readable name only, each once."""
     return {
         "in_short": _line(given.in_short),
-        **{name: _line(getattr(given, name)) for name in DESCRIBED},
-        "outside_content": _line(given.outside_content),
-        "how_it_answers": _line(given.how_it_answers),
+        "what_it_does": _line(given.what_it_does),
         "sure": given.sure,
         "not_sure_about": _line(given.not_sure_about),
         # An opaque id in a name is neither used nor shown.

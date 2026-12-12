@@ -5,7 +5,6 @@ import json
 import pytest
 
 from catalog.checks import CATALOG_KEYS
-from services.onboarding import result
 from services.trace_tools.catalog_tools import trace_and_catalog_tool_set
 from services.trace_tools.trace_tools import TraceToolSet
 from tests.unit.services.trace_tools.fake_source import FakeTraceSource, make_trace
@@ -61,8 +60,3 @@ def test_catalog_read_gives_one_check_at_length(tools: TraceToolSet) -> None:
     assert unknown.is_error
     assert unknown.content.startswith("No check has the key eval.speed.")
     assert all(key in unknown.content for key in CATALOG_KEYS)
-
-
-@pytest.mark.unit_tests
-def test_the_analysis_names_the_checks_from_the_one_catalog() -> None:
-    assert result.CATALOG_KEYS == CATALOG_KEYS

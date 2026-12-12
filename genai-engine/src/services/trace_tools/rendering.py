@@ -117,18 +117,18 @@ def routing(tool: str) -> bool:
     return bool(_ROUTING.match(tool))
 
 
-def _named(*values: Any) -> str:
+def first_named(*values: Any) -> str:
     """The first value that is a non-empty name."""
     return next((v.strip() for v in values if isinstance(v, str) and v.strip()), "")
 
 
-def _attributes(span: Mapping[str, Any]) -> dict[str, Any]:
+def span_attributes(span: Mapping[str, Any]) -> dict[str, Any]:
     raw = span.get("raw_data")
     attributes = raw.get("attributes") if isinstance(raw, dict) else None
     return attributes if isinstance(attributes, dict) else {}
 
 
-def _ending(data: Any, path: str) -> Any:
+def value_ending(data: Any, path: str) -> Any:
     """The first value whose dotted path ends with `path` (`spring.ai.tool.call.result`
     for `tool.call.result`), however the attributes nest; None when none does."""
     want = path.split(".")
@@ -145,7 +145,7 @@ def _ending(data: Any, path: str) -> Any:
     return walk(data, []) if isinstance(data, dict) else None
 
 
-def _at(data: Any, path: str) -> Any:
+def value_at(data: Any, path: str) -> Any:
     """The value at a dotted path, the attributes nested (`{"tool": {"name": x}}`),
     with the dots kept in their keys (`{"tool.name": x}`), or a mix; None when absent.
     """
@@ -157,7 +157,7 @@ def _at(data: Any, path: str) -> Any:
         if key in data:
             if i == len(parts):
                 return data[key]
-            found = _at(data[key], ".".join(parts[i:]))
+            found = value_at(data[key], ".".join(parts[i:]))
             if found is not None:
                 return found
     return None
@@ -181,11 +181,11 @@ def kind_of(span: Mapping[str, Any]) -> str:
     the kind its `gen_ai.operation.name` stands for; "" when neither says."""
     if span.get("span_kind"):
         return str(span["span_kind"])
-    operation = _at(_attributes(span), "gen_ai.operation.name")
+    operation = value_at(span_attributes(span), "gen_ai.operation.name")
     return GEN_AI_KINDS.get(str(operation or "").strip().lower(), "")
 
 
-def _loaded_json(value: Any) -> Any:
+def loaded_json(value: Any) -> Any:
     if isinstance(value, str):
         try:
             return json.loads(value)
@@ -203,7 +203,7 @@ def _gen_ai_messages(value: Any, role: str = "user") -> list[dict[str, Any]]:
     A list of bare texts says nothing of who wrote each. Given (`role` user), the
     first of several is taken as the instructions and the next as the ask, the rest
     left out; returned (`role` assistant), they are one answer."""
-    value = _loaded_json(value)
+    value = loaded_json(value)
     if isinstance(value, str):
         return [{"role": role, "content": value}] if value.strip() else []
     if isinstance(value, list) and value and all(isinstance(v, str) for v in value):
@@ -277,7 +277,7 @@ def _gen_ai_messages(value: Any, role: str = "user") -> list[dict[str, Any]]:
 
 
 def _system_instructions(span: Mapping[str, Any]) -> list[dict[str, Any]]:
-    value = _loaded_json(_at(_attributes(span), "gen_ai.system_instructions"))
+    value = loaded_json(value_at(span_attributes(span), "gen_ai.system_instructions"))
     if isinstance(value, list):
         value = " ".join(
             str(p.get("content") or "") if isinstance(p, dict) else str(p)
@@ -290,10 +290,10 @@ def _system_instructions(span: Mapping[str, Any]) -> list[dict[str, Any]]:
 def _output_messages(span: Mapping[str, Any]) -> list[dict[str, Any]]:
     """What a model call returned: OpenInference `llm.output_messages`, else the
     OpenTelemetry GenAI `gen_ai.output.messages`, else `gen_ai.completion`."""
-    attributes = _attributes(span)
-    return _messages(_at(attributes, "llm.output_messages")) or _gen_ai_messages(
-        _at(attributes, "gen_ai.output.messages")
-        or _at(attributes, "gen_ai.completion"),
+    attributes = span_attributes(span)
+    return _messages(value_at(attributes, "llm.output_messages")) or _gen_ai_messages(
+        value_at(attributes, "gen_ai.output.messages")
+        or value_at(attributes, "gen_ai.completion"),
         role="assistant",
     )
 
@@ -302,12 +302,12 @@ def _input_messages(span: Mapping[str, Any]) -> list[dict[str, Any]]:
     """What a model call was given: OpenInference `llm.input_messages`, else the
     OpenTelemetry GenAI system instructions and `gen_ai.input.messages`, else
     `gen_ai.prompt`."""
-    attributes = _attributes(span)
-    return _messages(_at(attributes, "llm.input_messages")) or [
+    attributes = span_attributes(span)
+    return _messages(value_at(attributes, "llm.input_messages")) or [
         *_system_instructions(span),
         *_gen_ai_messages(
-            _at(attributes, "gen_ai.input.messages")
-            or _at(attributes, "gen_ai.prompt"),
+            value_at(attributes, "gen_ai.input.messages")
+            or value_at(attributes, "gen_ai.prompt"),
         ),
     ]
 
@@ -315,18 +315,18 @@ def _input_messages(span: Mapping[str, Any]) -> list[dict[str, Any]]:
 def _tool_io(span: Mapping[str, Any]) -> tuple[Any, Any]:
     """A tool step's input and output: the engine's fields, else the OpenTelemetry
     GenAI call arguments and result."""
-    attributes = _attributes(span)
+    attributes = span_attributes(span)
     return (
         span.get("input_content")
-        or _at(attributes, "gen_ai.tool.call.arguments")
-        or _ending(attributes, "tool.call.arguments"),
+        or value_at(attributes, "gen_ai.tool.call.arguments")
+        or value_ending(attributes, "tool.call.arguments"),
         span.get("output_content")
-        or _at(attributes, "gen_ai.tool.call.result")
-        or _ending(attributes, "tool.call.result"),
+        or value_at(attributes, "gen_ai.tool.call.result")
+        or value_ending(attributes, "tool.call.result"),
     )
 
 
-def _key(span: Mapping[str, Any], i: int) -> str:
+def span_key(span: Mapping[str, Any], i: int) -> str:
     return str(span.get("span_id") or f"#{i}")
 
 
@@ -345,18 +345,18 @@ def tool_names(spans: Sequence[Mapping[str, Any]]) -> dict[str, str]:
         if kind == "LLM":
             pending = [c for m in _output_messages(s) for c in _tool_calls(m)]
             continue
-        attributes = _attributes(s)
-        own = _named(
-            _at(attributes, "tool.name"),
-            _at(attributes, "gen_ai.tool.name"),
-            _ending(attributes, "tool.definition.name"),
+        attributes = span_attributes(s)
+        own = first_named(
+            value_at(attributes, "tool.name"),
+            value_at(attributes, "gen_ai.tool.name"),
+            value_ending(attributes, "tool.definition.name"),
         )
         marked = marked_tool(s.get("span_name"))
         if kind in NOT_TOOL_KINDS or (kind != "TOOL" and not own and not marked):
             continue
         call_id = str(
-            _at(attributes, "tool_call.id")
-            or _at(attributes, "gen_ai.tool.call.id")
+            value_at(attributes, "tool_call.id")
+            or value_at(attributes, "gen_ai.tool.call.id")
             or ""
         )
         call = next((c for c in pending if call_id and c[0] == call_id), None)
@@ -364,16 +364,16 @@ def tool_names(spans: Sequence[Mapping[str, Any]]) -> dict[str, str]:
         if call is not None:
             pending.remove(call)
         called = call[1] if call is not None and call[1] != "?" else ""
-        names[_key(s, i)] = own or called or unwrapped(s.get("span_name"))
+        names[span_key(s, i)] = own or called or unwrapped(s.get("span_name"))
     tool_ids = {
         s.get("span_id")
         for i, s in enumerate(spans)
-        if s.get("span_id") and _key(s, i) in names
+        if s.get("span_id") and span_key(s, i) in names
     }
     return {
-        _key(s, i): names[_key(s, i)]
+        span_key(s, i): names[span_key(s, i)]
         for i, s in enumerate(spans)
-        if _key(s, i) in names and s.get("parent_span_id") not in tool_ids
+        if span_key(s, i) in names and s.get("parent_span_id") not in tool_ids
     }
 
 
@@ -456,12 +456,16 @@ def error_text(span: Mapping[str, Any]) -> str:
     its first exception event's message; cut to ERROR_CHARS."""
     raw = span.get("raw_data")
     raw = raw if isinstance(raw, dict) else {}
-    message = _named(_at(raw.get("status"), "message"), span.get("status_message"))
+    message = first_named(
+        value_at(raw.get("status"), "message"), span.get("status_message")
+    )
     for event in raw.get("events") or []:
         if message:
             break
         if isinstance(event, dict) and event.get("name") == "exception":
-            message = _named(_at(event.get("attributes"), "exception.message"))
+            message = first_named(
+                value_at(event.get("attributes"), "exception.message")
+            )
     return one_line(message, ERROR_CHARS)
 
 
@@ -474,7 +478,7 @@ def _failed_steps(spans: Sequence[Mapping[str, Any]]) -> set[str]:
     return {
         key
         for i, s in enumerate(spans)
-        if (key := _key(s, i)) in names
+        if (key := span_key(s, i)) in names
         and (
             failed(s)
             or marks_error(_tool_io(s)[1])
@@ -492,9 +496,7 @@ def _error_lines(spans: Sequence[Mapping[str, Any]]) -> list[str]:
         message = error_text(s) if failed(s) else ""
         if not message:
             continue
-        line = (
-            f"error:  {names.get(_key(s, i)) or s.get('span_name') or '?'}: {message}"
-        )
+        line = f"error:  {names.get(span_key(s, i)) or s.get('span_name') or '?'}: {message}"
         if line not in lines:
             lines.append(line)
     return lines[:MAX_ERRORS]
@@ -515,7 +517,7 @@ _AGENT_WRAPPER = re.compile(r"^(?:invoke_agent|create_agent)\s+", re.I)
 def agent_name(span: Mapping[str, Any]) -> str:
     """An AGENT span's agent: `gen_ai.agent.name`, else its span name without an
     `invoke_agent` prefix. A guardrail that records itself as an agent is not one."""
-    name = _named(_at(_attributes(span), "gen_ai.agent.name"))
+    name = first_named(value_at(span_attributes(span), "gen_ai.agent.name"))
     name = name or _AGENT_WRAPPER.sub("", str(span.get("span_name") or "")).strip()
     return "" if "guardrail" in name.lower() else name
 
@@ -534,14 +536,16 @@ def agents_of(spans: Sequence[Mapping[str, Any]]) -> dict[str, str]:
                 name = agent_name(at)
                 break
             at = by_id.get(at.get("parent_span_id"))
-        out[_key(s, i)] = name
+        out[span_key(s, i)] = name
     return out
 
 
 def _call_id(span: Mapping[str, Any]) -> str:
-    attributes = _attributes(span)
+    attributes = span_attributes(span)
     return str(
-        _at(attributes, "tool_call.id") or _at(attributes, "gen_ai.tool.call.id") or ""
+        value_at(attributes, "tool_call.id")
+        or value_at(attributes, "gen_ai.tool.call.id")
+        or ""
     )
 
 
@@ -558,12 +562,12 @@ def _steps_from_history(
     by_name: dict[str, list[bool]] = {}
     failing = _failed_steps(spans)
     for i, s in enumerate(spans):
-        if _key(s, i) not in names:
+        if span_key(s, i) not in names:
             continue
-        ok = _key(s, i) not in failing
+        ok = span_key(s, i) not in failing
         if _call_id(s):
             by_id[_call_id(s)] = ok
-        by_name.setdefault(names[_key(s, i)], []).append(ok)
+        by_name.setdefault(names[span_key(s, i)], []).append(ok)
     steps: list[str] = []
     pending: list[tuple[str, str, str]] = []
     for message in [*this_turn(_history(last_llm))[1], *_output_messages(last_llm)]:
@@ -577,7 +581,9 @@ def _steps_from_history(
             call = call or (pending[0] if pending else ("", "", ""))
             if call in pending:
                 pending.remove(call)
-            name = (call[1] if call[1] != "?" else "") or _named(message.get("name"))
+            name = (call[1] if call[1] != "?" else "") or first_named(
+                message.get("name")
+            )
             name = name or "?"
             known = by_name.get(name) or []
             ok = known.pop(0) if known else True
@@ -610,11 +616,11 @@ def _steps_from_spans(
         if kind == "LLM":
             calls = [c for m in _output_messages(s) for c in _tool_calls(m)]
             steps.append(_model_line(calls))
-        elif _key(s, i) in names:
+        elif span_key(s, i) in names:
             steps.append(
                 _tool_line(
-                    names[_key(s, i)],
-                    _key(s, i) not in failing,
+                    names[span_key(s, i)],
+                    span_key(s, i) not in failing,
                     *_tool_io(s),
                     chars,
                 ),
@@ -633,18 +639,18 @@ def _steps_from_spans(
             steps.append(
                 f"{kind}  {name}  in: {one_line(s.get('input_content'), chars)}",
             )
-        if agents and len(steps) > before and agents.get(_key(s, i)):
-            steps[-1] = f"[{agents[_key(s, i)]}] {steps[-1]}"
+        if agents and len(steps) > before and agents.get(span_key(s, i)):
+            steps[-1] = f"[{agents[span_key(s, i)]}] {steps[-1]}"
     return steps
 
 
 def _documents(span: Mapping[str, Any]) -> str:
     """What a retrieval step found: how many documents, and the start of the first."""
-    documents = _loaded_json(_at(_attributes(span), "retrieval.documents"))
+    documents = loaded_json(value_at(span_attributes(span), "retrieval.documents"))
     if not isinstance(documents, list):
         return ""
     first = documents[0] if documents else None
-    text = _at(first, "document.content") if isinstance(first, dict) else first
+    text = value_at(first, "document.content") if isinstance(first, dict) else first
     text = one_line(text if isinstance(text, str) else "", DOCUMENT_CHARS)
     return f"  documents: {len(documents)}" + (f", first: {text}" if text else "")
 
@@ -711,7 +717,9 @@ def unwrapped_text(value: Any, depth: int = 3) -> str:
 
 def _content(span: Mapping[str, Any], side: str) -> Any:
     """A span's input or output value: the engine's field, else the attribute."""
-    return span.get(f"{side}_content") or _at(_attributes(span), f"{side}.value")
+    return span.get(f"{side}_content") or value_at(
+        span_attributes(span), f"{side}.value"
+    )
 
 
 def _usable(text: str) -> str:

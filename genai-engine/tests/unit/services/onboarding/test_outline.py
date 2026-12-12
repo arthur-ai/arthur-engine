@@ -11,16 +11,15 @@ from services.onboarding.outline import (
     read_declared,
     readable_name,
     tally,
-    tool_names,
 )
 from services.onboarding.read import (
     SPAN_CONTENT_CHARS,
     cut_content,
-    plain_text,
     read_span_rows,
     read_trace_window,
     read_widening_window,
 )
+from services.trace_tools.rendering import plain_text, tool_names
 
 pytestmark = pytest.mark.unit_tests
 

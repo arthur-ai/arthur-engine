@@ -14,7 +14,7 @@ from arthur_common.models.llm_model_providers import (
 )
 from pydantic import BaseModel
 
-from catalog.checks import catalog_text
+from catalog.checks import CATALOG_KEYS, NEEDS_INPUT, catalog_text
 from schemas.onboarding_schemas import (
     OnboardingAnalysisResult,
     OnboardingOutcome,
@@ -38,12 +38,7 @@ from services.onboarding.analysis_explore import (
 from services.onboarding.answer import ANSWER_TOOL
 from services.onboarding.outline import ORGANIZATION_ONLY_REASON
 from services.onboarding.report import mark_relied_on
-from services.onboarding.result import (
-    CATALOG_KEYS,
-    COULD_NOT_RUN_REASON,
-    NEEDS_INPUT,
-    PARTIAL_REASONS,
-)
+from services.onboarding.result import COULD_NOT_RUN_REASON, PARTIAL_REASONS
 from tests.unit.services.onboarding.analysis_fixtures import (
     POLICIES,
     SURE,

@@ -8,12 +8,14 @@ report, through two existing addresses:
   page arrives, so memory stays flat however many pages there are.
 
 Every function takes `get(path, params) -> dict`, so nothing here knows about HTTP and
-the tests need no network. Standard library only.
+the tests need no network. `plain_text` and `ERROR_CHARS` come from
+`services.trace_tools.rendering`.
 """
 
-import re
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Iterable, Mapping
+
+from services.trace_tools.rendering import ERROR_CHARS, plain_text
 
 Get = Callable[[str, Mapping[str, Any]], Any]
 
@@ -28,32 +30,8 @@ SPAN_PAGE_SIZE = 5000
 MAX_SPAN_PAGES = 40
 # A span row keeps this much of its input and of its output.
 SPAN_CONTENT_CHARS = 240
-# And this much of why it failed.
-ERROR_CHARS = 160
 # Only this much of a content field is looked at before it is cut.
 _SCAN_CHARS = 2000
-
-_DATA_URI = re.compile(r"data:([\w.+-]+)/[\w.+-]+;base64,[A-Za-z0-9+/=_-]*")
-# A long run with no space or punctuation: base64 or hex, not something to read.
-_BINARY_RUN = re.compile(r"[A-Za-z0-9+/=_-]{200,}")
-# How base64 PNG, JPEG, GIF and WebP data begins.
-_IMAGE_STARTS = ("iVBORw0KGgo", "/9j/", "R0lGOD", "UklGR")
-
-
-def plain_text(value: Any) -> str:
-    """`value` as text a person could read: image data becomes `[image]` and any other
-    long binary-looking run `[binary]`."""
-    if value is None:
-        return ""
-    text = value if isinstance(value, str) else str(value)
-    text = _DATA_URI.sub(
-        lambda m: "[image]" if m.group(1) == "image" else "[binary]",
-        text,
-    )
-    return _BINARY_RUN.sub(
-        lambda m: "[image]" if m.group(0).startswith(_IMAGE_STARTS) else "[binary]",
-        text,
-    )
 
 
 def cut_content(value: Any, chars: int = SPAN_CONTENT_CHARS) -> str:
