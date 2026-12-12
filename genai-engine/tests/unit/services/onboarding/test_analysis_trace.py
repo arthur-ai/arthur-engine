@@ -621,5 +621,5 @@ def test_a_sub_agents_run_is_an_agent_span_under_its_delegate_step(
         root.span_id
     }
     output = _attributes(root)["output"]["value"]
-    assert output["helpers_run"] == 1
+    assert output["sub_agents_run"] == 1
     assert output["llm_calls"] == 3

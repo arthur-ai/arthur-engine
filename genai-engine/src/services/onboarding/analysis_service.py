@@ -808,9 +808,9 @@ class OnboardingAnalysis:
         step["tool_calls"] = outcome.tool_calls
         step["traces_opened"] = len(tools.read_trace_ids)
         if sub_agents is not None:
-            step["helpers_run"] = len(sub_agents.runs)
-            step["helper_traces_read"] = len(sub_agents.read)
-            step["helper_cost_usd"] = round(sub_agents.cost_usd, 4)
+            step["sub_agents_run"] = len(sub_agents.runs)
+            step["sub_agent_traces_read"] = len(sub_agents.read)
+            step["sub_agent_cost_usd"] = round(sub_agents.cost_usd, 4)
         step["sent_back"] = outcome.sent_back
         step["ended_on_failed_call"] = outcome.ended_on_failure
         step["partial"] = outcome.partial

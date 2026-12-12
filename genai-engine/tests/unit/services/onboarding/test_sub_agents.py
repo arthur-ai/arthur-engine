@@ -102,7 +102,7 @@ def test_the_tools_and_the_sub_agents_limits_are_sent() -> None:
     assert f"{EXPLORE_SUB_AGENTS_PER_RUN} in this run" in variables["limits"]
     output = summary(engine.tracer)["output"]
     assert output["sub_agents"] is True
-    assert output["helpers_run"] == 0
+    assert output["sub_agents_run"] == 0
     assert output["reader_prompt_fallback"] is None
 
 
@@ -131,7 +131,7 @@ def test_a_saved_prompt_without_delegate_runs_without_sub_agents() -> None:
     output = summary(engine.tracer)["output"]
     assert output["prompt_fallback"] is None
     assert output["sub_agents"] is False
-    assert "helpers_run" not in output and "reader_prompt_version" not in output
+    assert "sub_agents_run" not in output and "reader_prompt_version" not in output
 
 
 def test_without_delegate_a_delegate_call_is_a_tool_the_run_does_not_have() -> None:
@@ -185,9 +185,9 @@ def test_a_delegate_call_runs_a_sub_agent_on_the_sub_agent_prompt_and_records_it
     assert result.startswith(f"- {read} shows a refund.")
     assert f"it read 1 traces: {read}" in result
     output = summary(engine.tracer)["output"]
-    assert output["helpers_run"] == 1
-    assert output["helper_traces_read"] == 1
-    assert output["helper_cost_usd"] == pytest.approx(0.04)
+    assert output["sub_agents_run"] == 1
+    assert output["sub_agent_traces_read"] == 1
+    assert output["sub_agent_cost_usd"] == pytest.approx(0.04)
     # The sub-agent's two model calls count as the run's.
     assert output["llm_calls"] == len(engine.sent) + 2
 
@@ -273,4 +273,4 @@ def test_a_sub_agent_prompt_that_cannot_be_read_still_lets_sub_agents_run() -> N
     assert len(engine.sub_agent_sent) == 1
     output = summary(engine.tracer)["output"]
     assert output["reader_prompt_fallback"] == "it could not be read (ValueError)"
-    assert output["helpers_run"] == 1
+    assert output["sub_agents_run"] == 1
