@@ -481,7 +481,6 @@ def test_the_tools_sent_are_the_six_the_code_sent_before_then_delegate(
         "traces_search",
         "trace_read",
         "tool_calls_search",
-        "catalog_list",
         "catalog_read",
         DELEGATE,
     ]

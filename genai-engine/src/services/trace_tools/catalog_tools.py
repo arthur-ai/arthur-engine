@@ -1,13 +1,14 @@
-"""Tools that read Arthur's catalog of checks (`catalog.checks`): the list, one line
-per check, and one check at length. With the trace tools they make the set a model
-investigates an application's traces with, to say which checks it needs."""
+"""The tool that reads Arthur's catalog of checks (`catalog.checks`): one check at
+length. The list of checks, one line each, is in the first message. With the trace
+tools it makes the set a model investigates an application's traces with, to say
+which checks it needs."""
 
 from typing import Sequence, cast
 
 from arthur_common.models.llm_model_providers import LLMTool
 from pydantic import BaseModel, Field
 
-from catalog.checks import CATALOG, CHECKS, catalog_text
+from catalog.checks import CATALOG, CHECKS
 from clients.trace_providers import TraceSource
 from services.internal_agent.internal_tools import (
     RESULT_CHARS,
@@ -17,20 +18,14 @@ from services.internal_agent.internal_tools import (
 from services.trace_tools.trace_tools import TraceToolSet
 
 
-class CatalogList(BaseModel):
-    pass
-
-
 class CatalogRead(BaseModel):
+    # The keys are offered to the model as an enum; any other key is answered with
+    # the list of keys, not refused as bad arguments.
     key: str = Field(
-        default="",
-        description="The check's key, as catalog_list gives it, for example "
+        description="The check's key, as the first message lists it, for example "
         "eval.groundedness.",
+        json_schema_extra={"enum": [c.key for c in CATALOG]},
     )
-
-
-def catalog_list(given: CatalogList) -> str:
-    return catalog_text()
 
 
 def catalog_read(given: CatalogRead) -> str:
@@ -56,15 +51,6 @@ def catalog_read(given: CatalogRead) -> str:
 def catalog_tools() -> list[InternalTool]:
     return [
         InternalTool(
-            name="catalog_list",
-            description=(
-                "The checks Arthur offers that you decide, one line each: its key and "
-                "what it flags or scores. The same list is in the first message."
-            ),
-            arguments=CatalogList,
-            run=catalog_list,
-        ),
-        InternalTool(
             name="catalog_read",
             description=(
                 "One check at length: what it reads in a trace, where it runs, and "
@@ -82,7 +68,7 @@ def trace_and_catalog_tool_set(
     result_chars: int = RESULT_CHARS,
     more: Sequence[InternalTool] = (),
 ) -> TraceToolSet:
-    """The trace tools on `source` and the catalog tools, then any `more`, as one
+    """The trace tools on `source` and the catalog tool, then any `more`, as one
     set."""
     return TraceToolSet(source, result_chars, more=[*catalog_tools(), *more])
 

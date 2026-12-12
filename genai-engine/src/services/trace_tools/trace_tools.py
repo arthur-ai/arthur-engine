@@ -152,7 +152,8 @@ class TracesSearch(_Window):
     )
     page_size: int = Field(
         default=DEFAULT_TRACES_PAGE,
-        description=f"How many traces to list, at most {MAX_TRACES_PAGE}.",
+        description=f"How many traces to list: {DEFAULT_TRACES_PAGE} when left out, at "
+        f"most {MAX_TRACES_PAGE}.",
     )
     page: str = Field(
         default="",
@@ -168,8 +169,8 @@ class TraceRead(BaseModel):
     )
     detail: Literal["outline", "full"] = Field(
         default="outline",
-        description="outline: the ask, the answer, the errors and the steps, each "
-        "shortened. full: every step with its whole input and output; much longer, "
+        description="outline, used when left out: the ask, the answer, the errors and "
+        "the steps, each shortened. full: every step with its whole input and output; much longer, "
         "so read one or two traces this way.",
     )
 
@@ -183,7 +184,8 @@ class ToolCallsSearch(_Window):
     user_id: str = Field(default="", description="Only calls for this user.")
     page_size: int = Field(
         default=DEFAULT_CALLS_PAGE,
-        description=f"How many calls to show, at most {MAX_CALLS_PAGE}.",
+        description=f"How many calls to show: {DEFAULT_CALLS_PAGE} when left out, at "
+        f"most {MAX_CALLS_PAGE}.",
     )
     page: str = Field(
         default="",

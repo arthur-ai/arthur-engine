@@ -1,10 +1,10 @@
-"""The catalog tools, alone and in one set with the trace tools."""
+"""The catalog tool, alone and in one set with the trace tools."""
 
 import json
 
 import pytest
 
-from catalog.checks import CATALOG_KEYS, MODEL_DECIDED, catalog_text
+from catalog.checks import CATALOG_KEYS
 from services.onboarding import result
 from services.trace_tools.catalog_tools import trace_and_catalog_tool_set
 from services.trace_tools.trace_tools import TraceToolSet
@@ -17,7 +17,7 @@ def tools() -> TraceToolSet:
 
 
 @pytest.mark.unit_tests
-def test_one_set_holds_the_trace_tools_then_the_catalog_tools(
+def test_one_set_holds_the_trace_tools_then_the_catalog_tool(
     tools: TraceToolSet,
 ) -> None:
     assert list(tools.tools) == [
@@ -25,20 +25,23 @@ def test_one_set_holds_the_trace_tools_then_the_catalog_tools(
         "traces_search",
         "trace_read",
         "tool_calls_search",
-        "catalog_list",
         "catalog_read",
     ]
 
 
 @pytest.mark.unit_tests
-def test_catalog_list_is_the_catalog_text(tools: TraceToolSet) -> None:
-    listed = tools.call("catalog_list", "{}")
+def test_catalog_read_requires_a_key_and_offers_the_catalog_keys(
+    tools: TraceToolSet,
+) -> None:
+    definition = tools.definitions()[-1]
+    parameters = definition.function.parameters
 
-    assert not listed.is_error
-    assert listed.content == catalog_text()
-    # One line per check a model decides, under two headings.
-    assert len(listed.content.splitlines()) == len(MODEL_DECIDED) + 2
-    assert "guardrail.sensitive_data" not in listed.content
+    assert definition.function.name == "catalog_read"
+    assert parameters is not None
+    assert parameters.required == ["key"]
+    assert parameters.properties["key"].enum == list(CATALOG_KEYS)
+
+    assert tools.call("catalog_read", "{}").is_error
 
 
 @pytest.mark.unit_tests

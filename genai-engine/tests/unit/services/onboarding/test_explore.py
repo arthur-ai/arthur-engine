@@ -99,7 +99,6 @@ def test_the_first_message_holds_no_trace_content() -> None:
         "traces_search",
         "trace_read",
         "tool_calls_search",
-        "catalog_list",
         "catalog_read",
         "delegate",
     ]
@@ -111,7 +110,7 @@ def test_the_first_message_holds_no_trace_content() -> None:
         "policies",
         "limits",
     }
-    # The catalog is the text catalog_list returns.
+    # The catalog is the list of checks, one line each.
     assert variables["catalog"] == catalog_text()
     assert "40 rounds of tool calls" in variables["limits"]
     assert "$1.00 spent on model calls" in variables["limits"]
