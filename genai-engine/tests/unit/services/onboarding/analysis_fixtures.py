@@ -299,7 +299,7 @@ def shipped_agent_prompt(**changes: Any) -> AgenticPrompt:
 
 
 def shipped_reader_prompt(**changes: Any) -> AgenticPrompt:
-    """The helper prompt as Arthur seeds it, as a saved version reads, with `changes`."""
+    """The sub-agent prompt as Arthur seeds it, as a saved version reads, with `changes`."""
     return _shipped(READER_PROMPT_NAME, **changes)
 
 
@@ -392,13 +392,13 @@ class FakeEngine:
         self.answer_only: list[bool] = []
         self.asked: list[str] = []
         self.params: list[dict[str, Any]] = []
-        # The saved agent prompt the run is given, and the helper prompt.
+        # The saved agent prompt the run is given, and the sub-agent prompt.
         self.saved_prompt = shipped_agent_prompt()
         self.saved_reader = shipped_reader_prompt()
-        # What a helper is asked and how it answers (`helper_reply`), by thread: the
-        # helpers of one reply run beside one another.
-        self.helper_sent: list[tuple[list[OpenAIMessage], dict[str, str], Any]] = []
-        self.helper_parents: list[Any] = []
+        # What a sub-agent is asked and how it answers (`sub_agent_reply`), by thread: the
+        # sub-agents of one reply run beside one another.
+        self.sub_agent_sent: list[tuple[list[OpenAIMessage], dict[str, str], Any]] = []
+        self.sub_agent_parents: list[Any] = []
         self._lock = threading.Lock()
 
     def default_model(self) -> DefaultModel | None:
@@ -470,14 +470,14 @@ class FakeEngine:
     def reader_prompt(self) -> AgenticPrompt:
         return self.saved_reader
 
-    def helper_reply(
+    def sub_agent_reply(
         self,
         variables: Mapping[str, str],
         answer_only: bool,
         calls: int,
     ) -> PromptCompletion:
-        """A helper's reply: its report at once. `calls` is how many model calls this
-        helper made before this one."""
+        """A sub-agent's reply: its report at once. `calls` is how many model calls this
+        sub-agent made before this one."""
         return PromptCompletion(
             content=f"- Refunds fail on old orders. Task: {variables['task']}",
             cost_usd=0.02,
@@ -495,14 +495,14 @@ class FakeEngine:
     ) -> PromptCompletion:
         if saved == READER_PROMPT_NAME or name == "onboarding_read_traces":
             with self._lock:
-                self.helper_sent.append((list(messages), dict(variables), tools))
-                self.helper_parents.append(parent)
+                self.sub_agent_sent.append((list(messages), dict(variables), tools))
+                self.sub_agent_parents.append(parent)
                 calls = sum(
                     1
-                    for _, sent, _ in self.helper_sent
+                    for _, sent, _ in self.sub_agent_sent
                     if sent.get("task") == variables.get("task")
                 )
-            return self.helper_reply(variables, answer_only, calls - 1)
+            return self.sub_agent_reply(variables, answer_only, calls - 1)
         self.sent.append((list(messages), dict(variables), tools))
         only_answer = [t.function.name for t in tools] == [ANSWER_TOOL]
         self.answer_only.append(only_answer)

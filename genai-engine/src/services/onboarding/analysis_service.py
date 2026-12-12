@@ -89,13 +89,13 @@ from services.internal_agent.sub_agent_tool import DELEGATE, SubAgents
 from services.onboarding.analysis_explore import (
     AGENT_PROMPT_NAME,
     EXPLORE_ATTEMPTS,
-    EXPLORE_HELPER_LIMITS,
-    EXPLORE_HELPER_REPORT_CHARS,
-    EXPLORE_HELPERS_PER_REPLY,
-    EXPLORE_HELPERS_PER_RUN,
     EXPLORE_LIMITS,
     EXPLORE_NAME,
     EXPLORE_PARALLEL_TOOLS,
+    EXPLORE_SUB_AGENT_LIMITS,
+    EXPLORE_SUB_AGENT_REPORT_CHARS,
+    EXPLORE_SUB_AGENTS_PER_REPLY,
+    EXPLORE_SUB_AGENTS_PER_RUN,
     EXPLORE_SYSTEM_PROMPT,
     EXPLORE_USER_MESSAGE,
     READER_MESSAGE_VARIABLES,
@@ -258,7 +258,7 @@ class CallFailed(Exception):
 class AnalysisEngine(Protocol):
     """What the analysis reads and runs: the agent task's traces through the addresses
     `read` takes and as a trace source for the tools, the default model, the task's
-    rules, the saved agent and helper prompts, and the tool loops' model calls: on the
+    rules, the saved agent and sub-agent prompts, and the tool loops' model calls: on the
     saved prompt named `saved`, recorded as `name` under `parent`, or under the
     engine's own `parent` when none is given."""
 
@@ -645,8 +645,8 @@ class OnboardingAnalysis:
         The messages and the tools' definitions are the saved agent prompt's; when
         that version does not fit the code (`unusable`), the ones shipped with the code
         instead, which the run records. When the tools sent include delegate, the
-        model may hand slices of the traces to helpers (`_helpers`), whose reads count
-        as its own; a saved version without delegate fits, and runs without helpers.
+        model may hand slices of the traces to sub-agents (`_sub_agents`), whose reads count
+        as its own; a saved version without delegate fits, and runs without sub-agents.
 
         The first message holds nothing read from a trace. The checks already in
         place are the task's rules and the guardrail and guard steps the light read
@@ -682,25 +682,27 @@ class OnboardingAnalysis:
                 OpenAIMessage(role=MessageRole.USER, content=EXPLORE_USER_MESSAGE),
             ]
             sent = agent_definitions()
-        helpers_on = any(t.function.name == DELEGATE for t in sent)
-        step["sub_agents"] = helpers_on
-        helpers: Optional[SubAgents] = None
-        if helpers_on:
-            helpers = self._helpers(source, calls)
+        sub_agents_on = any(t.function.name == DELEGATE for t in sent)
+        step["sub_agents"] = sub_agents_on
+        sub_agents: Optional[SubAgents] = None
+        if sub_agents_on:
+            sub_agents = self._sub_agents(source, calls)
         # The answer is a call to submit_answer, which checks it against this run's
         # policies; at a limit it is the one tool offered.
         tools = trace_and_catalog_tool_set(
             source,
             more=[
-                *([helpers.tool()] if helpers is not None else []),
+                *([sub_agents.tool()] if sub_agents is not None else []),
                 answer_tool(aliases),
             ],
         )
         answer_offered = [t for t in sent if t.function.name == ANSWER_TOOL]
 
         def read_ids() -> frozenset[str]:
-            """The traces read in this run: by the model, and by its helpers."""
-            return tools.read_trace_ids | (helpers.read if helpers else frozenset())
+            """The traces read in this run: by the model, and by its sub-agents."""
+            return tools.read_trace_ids | (
+                sub_agents.read if sub_agents else frozenset()
+            )
 
         rules = client.task_rules(self.task_id)
         in_place = already_in_place_text(read.tallies, rules)
@@ -717,7 +719,7 @@ class OnboardingAnalysis:
             ),
             catalog=catalog_text(),
             policies=_policies_text(policies) or "(none)",
-            helpers=helpers_on,
+            sub_agents=sub_agents_on,
         )
 
         def accept(
@@ -763,8 +765,8 @@ class OnboardingAnalysis:
             return answer
 
         def looking(round_number: int) -> None:
-            if helpers is not None:
-                helpers.new_reply()
+            if sub_agents is not None:
+                sub_agents.new_reply()
             if round_number == 1:
                 progress.say("Reading your agent's traces.")
 
@@ -795,10 +797,10 @@ class OnboardingAnalysis:
         step["tool_rounds"] = outcome.tool_rounds
         step["tool_calls"] = outcome.tool_calls
         step["traces_opened"] = len(tools.read_trace_ids)
-        if helpers is not None:
-            step["helpers_run"] = len(helpers.runs)
-            step["helper_traces_read"] = len(helpers.read)
-            step["helper_cost_usd"] = round(helpers.cost_usd, 4)
+        if sub_agents is not None:
+            step["helpers_run"] = len(sub_agents.runs)
+            step["helper_traces_read"] = len(sub_agents.read)
+            step["helper_cost_usd"] = round(sub_agents.cost_usd, 4)
         step["sent_back"] = outcome.sent_back
         step["ended_on_failed_call"] = outcome.ended_on_failure
         step["partial"] = outcome.partial
@@ -814,24 +816,24 @@ class OnboardingAnalysis:
         checked = checked_from(*parsed)
         step["missing"] = len(checked.missing)
         whole_by_id = dict(tools.read_traces)
-        for helper_tools in helpers.tool_sets if helpers else []:
-            whole_by_id.update(cast(TraceToolSet, helper_tools).read_traces)
+        for sub_agent_tools in sub_agents.tool_sets if sub_agents else []:
+            whole_by_id.update(cast(TraceToolSet, sub_agent_tools).read_traces)
         whole = list(whole_by_id.values())
         read.add_model_calls(whole)
         read.add_read_lookups(whole)
         return understanding, checked, rules, read_declared(whole), outcome.ended_by
 
-    def _helpers(self, source: TraceSource, calls: Calls) -> SubAgents:
-        """The run's helpers: each reads one slice of the traces with the trace tools
-        alone, on the saved helper prompt, and reports back to the model.
+    def _sub_agents(self, source: TraceSource, calls: Calls) -> SubAgents:
+        """The run's sub-agents: each reads one slice of the traces with the trace tools
+        alone, on the saved sub-agent prompt, and reports back to the model.
 
-        The helper prompt is read here, on the analysis's thread: the helpers run on
+        The sub-agent prompt is read here, on the analysis's thread: the sub-agents run on
         the tool calls' threads, which must not use the engine's database session.
-        A version that does not fit the code (`unusable`) is not run: the helpers send
+        A version that does not fit the code (`unusable`) is not run: the sub-agents send
         the text and tools shipped with the code on that version's model, or on the
-        agent prompt's when the helper prompt cannot be read; the run records which.
-        A helper's spend counts toward the run's budget; its limits set no cap of their
-        own, so a helper stops when what the run has left is spent."""
+        agent prompt's when the sub-agent prompt cannot be read; the run records which.
+        A sub-agent's spend counts toward the run's budget; its limits set no cap of their
+        own, so a sub-agent stops when what the run has left is spent."""
         client = self.engine
         step = self._explored
         shipped = [
@@ -855,7 +857,7 @@ class OnboardingAnalysis:
         else:
             engine_logger.warning(
                 f"The saved prompt {READER_PROMPT_NAME} is not run: {problem}. The "
-                "helpers send the text and tools they shipped with.",
+                "sub-agents send the text and tools they shipped with.",
             )
             messages, sent = shipped, reader_definitions()
         budget = EXPLORE_LIMITS.max_cost_usd
@@ -866,9 +868,9 @@ class OnboardingAnalysis:
 
         return SubAgents(
             tools=lambda: TraceToolSet(source),
-            read_ids=lambda helper_tools: cast(
+            read_ids=lambda sub_agent_tools: cast(
                 TraceToolSet,
-                helper_tools,
+                sub_agent_tools,
             ).read_trace_ids,
             messages=lambda task: (copy.deepcopy(messages), {"task": task}),
             ask=lambda asked, filled, parent, answer_only: calls.run(
@@ -880,10 +882,10 @@ class OnboardingAnalysis:
                 parent=parent,
                 saved=runs_on,
             ),
-            limits=EXPLORE_HELPER_LIMITS,
-            per_reply=EXPLORE_HELPERS_PER_REPLY,
-            per_run=EXPLORE_HELPERS_PER_RUN,
-            report_chars=EXPLORE_HELPER_REPORT_CHARS,
+            limits=EXPLORE_SUB_AGENT_LIMITS,
+            per_reply=EXPLORE_SUB_AGENTS_PER_REPLY,
+            per_run=EXPLORE_SUB_AGENTS_PER_RUN,
+            report_chars=EXPLORE_SUB_AGENT_REPORT_CHARS,
             budget_left=budget_left,
             name=READER_PROMPT_NAME,
             caller=ANALYSIS_NAME,
@@ -1075,8 +1077,8 @@ class InProcessEngine:
         return self._runnable_prompt(AGENT_PROMPT_NAME)[0]
 
     def reader_prompt(self) -> AgenticPrompt:
-        """The version of the saved helper prompt this run is given, as
-        `agent_prompt` reads the agent's. Read before any helper starts: the helpers
+        """The version of the saved sub-agent prompt this run is given, as
+        `agent_prompt` reads the agent's. Read before any sub-agent starts: the sub-agents
         run on other threads, which do not use this engine's database session."""
         return self._runnable_prompt(READER_PROMPT_NAME)[0]
 

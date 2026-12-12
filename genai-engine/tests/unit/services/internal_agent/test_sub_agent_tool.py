@@ -1,4 +1,4 @@
-"""Helpers (`sub_agent_tool`): a model hands a task to a helper loop with tools of its
+"""Sub-agents (`sub_agent_tool`): a model hands a task to a sub-agent loop with tools of its
 own, and reads back its report and a footer the harness writes."""
 
 import json
@@ -43,7 +43,7 @@ class _Read(BaseModel):
 
 
 class _Notes(InternalToolSet):
-    """A helper's tools: one read-only tool that reads a trace by id, and what it read."""
+    """A sub-agent's tools: one read-only tool that reads a trace by id, and what it read."""
 
     def __init__(self) -> None:
         self.read: list[str] = []
@@ -83,8 +83,8 @@ class _Parent:
         return self.turns.pop(0) if len(self.turns) > 1 else self.turns[0]
 
 
-class _Helpers:
-    """What every helper is asked, and how it replies: `reply(task, n)` for its n-th
+class _SubAgentModel:
+    """What every sub-agent is asked, and how it replies: `reply(task, n)` for its n-th
     model call; by default it reads the trace its task names, then reports."""
 
     def __init__(
@@ -127,7 +127,7 @@ class _Helpers:
 
 
 def _sub_agents(
-    helpers: _Helpers,
+    sub_agent_model: _SubAgentModel,
     per_reply: int = 4,
     per_run: int = 6,
     limits: LoopLimits = LoopLimits(tool_rounds=3, max_cost_usd=0.25),
@@ -136,7 +136,7 @@ def _sub_agents(
     report_chars: int = 2_000,
 ) -> SubAgents:
     return SubAgents(
-        tools=helpers.tools,
+        tools=sub_agent_model.tools,
         read_ids=lambda tools: getattr(tools, "read"),
         messages=lambda task: (
             [
@@ -145,7 +145,7 @@ def _sub_agents(
             ],
             {"task": task},
         ),
-        ask=helpers.ask,
+        ask=sub_agent_model.ask,
         limits=limits,
         per_reply=per_reply,
         per_run=per_run,
@@ -186,21 +186,21 @@ def _results(variables: dict[str, str]) -> list[str]:
     return [v for k, v in variables.items() if k.startswith("result_")]
 
 
-def test_the_description_says_when_a_helper_is_worth_it_and_gives_the_caps() -> None:
+def test_the_description_says_when_a_sub_agent_is_worth_it_and_gives_the_caps() -> None:
     said = description(4, 6)
 
     assert "roughly more than 200" in said
     assert "It is not worth it for a small set" in said
     assert "about how many traces to read" in said
     assert said.endswith(
-        "At most 4 helpers start in one reply, and 6 in this run; what they spend "
+        "At most 4 sub-agents start in one reply, and 6 in this run; what they spend "
         "counts toward your own limit.",
     )
 
 
-def test_a_helper_starts_fresh_with_only_its_task_and_its_own_tools() -> None:
-    helpers = _Helpers()
-    sub_agents = _sub_agents(helpers)
+def test_a_sub_agent_starts_fresh_with_only_its_task_and_its_own_tools() -> None:
+    sub_agent_model = _SubAgentModel()
+    sub_agents = _sub_agents(sub_agent_model)
 
     outcome, model = _run_parent(
         sub_agents,
@@ -211,55 +211,55 @@ def test_a_helper_starts_fresh_with_only_its_task_and_its_own_tools() -> None:
     )
 
     assert outcome.answer == "done"
-    task, messages, _ = helpers.asked[0]
+    task, messages, _ = sub_agent_model.asked[0]
     # A fresh conversation: its instructions and the task, nothing of the parent's.
     assert task == "Read the failed refunds, as in t1"
     assert [m.content for m in messages] == ["You read traces.", "{{ task }}"]
     [result] = _results(model.sent[1])
     report, footer = result.split("\n\n")
     assert report == "- The refund failed in t1."
-    # The footer is the harness's, from what the helper's tools really read.
+    # The footer is the harness's, from what the sub-agent's tools really read.
     assert footer == (
-        "(From the harness, not the helper: it read 1 traces: t1; it made 2 model "
+        "(From the harness, not the sub-agent: it read 1 traces: t1; it made 2 model "
         "calls and 1 tool calls; it finished by itself.)"
     )
     assert sub_agents.read == frozenset({"t1"})
 
 
-def test_a_helper_cannot_start_helpers_of_its_own() -> None:
+def test_a_sub_agent_cannot_start_sub_agents_of_its_own() -> None:
     def tries_to_delegate(task: str, n: int, answer_only: bool) -> _Turn:
         if n == 0:
             return _Turn(tool_calls=[_delegate("h1", "another slice")])
         return _Turn("- nothing more")
 
-    helpers = _Helpers(tries_to_delegate)
+    sub_agent_model = _SubAgentModel(tries_to_delegate)
 
     _, model = _run_parent(
-        _sub_agents(helpers),
+        _sub_agents(sub_agent_model),
         [_Turn(tool_calls=[_delegate("d1", "slice t1")]), _Turn("done")],
     )
 
-    # Only the one helper ran; its delegate call was answered as a tool it lacks.
-    assert {task for task, _, _ in helpers.asked} == {"slice t1"}
-    [helper_tools] = helpers.tool_sets
-    assert DELEGATE not in helper_tools.tools
+    # Only the one sub-agent ran; its delegate call was answered as a tool it lacks.
+    assert {task for task, _, _ in sub_agent_model.asked} == {"slice t1"}
+    [sub_agent_tools] = sub_agent_model.tool_sets
+    assert DELEGATE not in sub_agent_tools.tools
     [result] = _results(model.sent[1])
     assert result.startswith("- nothing more")
 
 
-def test_two_helpers_asked_for_in_one_reply_both_run_and_both_report() -> None:
+def test_two_sub_agents_asked_for_in_one_reply_both_run_and_both_report() -> None:
     both_in = threading.Barrier(2)
 
     def together(task: str, n: int, answer_only: bool) -> _Turn:
         if n == 0:
             # Each waits for the other: they run beside one another.
             both_in.wait(timeout=5)
-        return _Helpers._read_then_report(task, n, answer_only)
+        return _SubAgentModel._read_then_report(task, n, answer_only)
 
-    helpers = _Helpers(together)
+    sub_agent_model = _SubAgentModel(together)
 
     outcome, model = _run_parent(
-        _sub_agents(helpers),
+        _sub_agents(sub_agent_model),
         [
             _Turn(
                 tool_calls=[
@@ -277,9 +277,9 @@ def test_two_helpers_asked_for_in_one_reply_both_run_and_both_report() -> None:
     assert outcome.tool_calls == 2 + 2
 
 
-def test_a_helpers_spend_counts_toward_the_run_and_can_end_it_at_budget() -> None:
-    helpers = _Helpers()
-    sub_agents = _sub_agents(helpers)
+def test_a_sub_agents_spend_counts_toward_the_run_and_can_end_it_at_budget() -> None:
+    sub_agent_model = _SubAgentModel()
+    sub_agents = _sub_agents(sub_agent_model)
 
     outcome, model = _run_parent(
         sub_agents,
@@ -291,19 +291,19 @@ def test_a_helpers_spend_counts_toward_the_run_and_can_end_it_at_budget() -> Non
         limits=LoopLimits(max_cost_usd=0.1),
     )
 
-    # The parent's first call and the helper's two reach 0.11, and the parent's
+    # The parent's first call and the sub-agent's two reach 0.11, and the parent's
     # second 0.12: past the budget, so the second delegate call is not run and the
     # model answers, a third call.
     assert outcome.cost_usd == pytest.approx(0.13)
     assert outcome.model_calls == 3 + 2
     assert outcome.ended_by == LoopLimit.BUDGET
-    assert {task for task, _, _ in helpers.asked} == {"slice t1"}
+    assert {task for task, _, _ in sub_agent_model.asked} == {"slice t1"}
     assert BUDGET_USED in _results(model.sent[2])
 
 
-def test_a_helpers_cap_is_what_the_run_has_left_and_none_starts_past_it() -> None:
+def test_a_sub_agents_cap_is_what_the_run_has_left_and_none_starts_past_it() -> None:
     left = [0.07]
-    helpers = _Helpers(
+    sub_agent_model = _SubAgentModel(
         lambda task, n, answer_only: (
             _Turn(
                 tool_calls=[_call(f"h{n}", "trace_read", trace_id=f"t{n}")],
@@ -313,22 +313,22 @@ def test_a_helpers_cap_is_what_the_run_has_left_and_none_starts_past_it() -> Non
             else _Turn("- partial", cost_usd=0.05)
         )
     )
-    sub_agents = _sub_agents(helpers, budget_left=lambda: left[0])
+    sub_agents = _sub_agents(sub_agent_model, budget_left=lambda: left[0])
 
     first = sub_agents.run(sub_agents.tool().arguments(task="slice"))  # type: ignore[arg-type]
     left[0] = 0.0
     second = sub_agents.run(sub_agents.tool().arguments(task="another"))  # type: ignore[arg-type]
 
-    # Two calls reach 0.07, under the helper's own 0.25: the budget left stopped it.
+    # Two calls reach 0.07, under the sub-agent's own 0.25: the budget left stopped it.
     assert "it stopped at a limit (budget)" in first.content
     assert first.content.startswith("- partial")
     assert second.is_error and second.content.startswith("Not run: what this run")
     assert second.cost_usd == 0
 
 
-def test_past_the_helpers_a_run_may_start_a_call_is_not_run() -> None:
-    helpers = _Helpers()
-    sub_agents = _sub_agents(helpers, per_run=1)
+def test_past_the_sub_agents_a_run_may_start_a_call_is_not_run() -> None:
+    sub_agent_model = _SubAgentModel()
+    sub_agents = _sub_agents(sub_agent_model, per_run=1)
 
     _, model = _run_parent(
         sub_agents,
@@ -343,9 +343,9 @@ def test_past_the_helpers_a_run_may_start_a_call_is_not_run() -> None:
     assert len(sub_agents.runs) == 1
 
 
-def test_past_the_helpers_one_reply_may_start_a_call_is_not_run() -> None:
-    helpers = _Helpers()
-    sub_agents = _sub_agents(helpers, per_reply=1)
+def test_past_the_sub_agents_one_reply_may_start_a_call_is_not_run() -> None:
+    sub_agent_model = _SubAgentModel()
+    sub_agents = _sub_agents(sub_agent_model, per_reply=1)
 
     _, model = _run_parent(
         sub_agents,
@@ -364,47 +364,47 @@ def test_past_the_helpers_one_reply_may_start_a_call_is_not_run() -> None:
     assert _results(model.sent[2])[-1].startswith("- The refund failed in t3.")
 
 
-def test_a_helper_that_fails_or_gives_no_report_is_a_result_not_an_error() -> None:
+def test_a_sub_agent_that_fails_or_gives_no_report_is_a_result_not_an_error() -> None:
     def fails(task: str, n: int, answer_only: bool) -> _Turn:
         if task == "breaks":
             raise RuntimeError("provider down")
         return _Turn("   ")
 
-    helpers = _Helpers(fails)
-    sub_agents = _sub_agents(helpers)
+    sub_agent_model = _SubAgentModel(fails)
+    sub_agents = _sub_agents(sub_agent_model)
 
     broke = sub_agents.run(sub_agents.tool().arguments(task="breaks"))  # type: ignore[arg-type]
     silent = sub_agents.run(sub_agents.tool().arguments(task="silent"))  # type: ignore[arg-type]
 
     assert broke.is_error
-    assert broke.content.startswith("The helper could not finish (RuntimeError).")
+    assert broke.content.startswith("The sub-agent could not finish (RuntimeError).")
     assert "it failed." in broke.content
     assert silent.is_error
-    assert silent.content.startswith("The helper gave no report.")
+    assert silent.content.startswith("The sub-agent gave no report.")
 
 
 def test_a_long_report_is_cut_to_the_length_set() -> None:
-    helpers = _Helpers(lambda task, n, answer_only: _Turn("x" * 500))
-    sub_agents = _sub_agents(helpers, report_chars=100)
+    sub_agent_model = _SubAgentModel(lambda task, n, answer_only: _Turn("x" * 500))
+    sub_agents = _sub_agents(sub_agent_model, report_chars=100)
 
     result = sub_agents.run(sub_agents.tool().arguments(task="slice"))  # type: ignore[arg-type]
 
     report = result.content.split("\n\n(From the harness")[0]
     assert len(report) == 100
-    assert report.endswith("(The helper's report was cut to 100 characters.)")
+    assert report.endswith("(The sub-agent's report was cut to 100 characters.)")
 
 
 def _attributes(span: TraceSpanBuilder) -> dict[str, str]:
     return {a.key: a.value.string_value for a in span.attributes}
 
 
-def test_a_helpers_run_is_an_agent_span_under_the_delegate_calls_span() -> None:
+def test_a_sub_agents_run_is_an_agent_span_under_the_delegate_calls_span() -> None:
     tracer = InternalTraceService(MagicMock(), task_id="task", service_name="test")
     root = tracer.start_agent_span(name="run", agent_name="run")
-    helpers = _Helpers()
+    sub_agent_model = _SubAgentModel()
 
     _run_parent(
-        _sub_agents(helpers, tracer=tracer),
+        _sub_agents(sub_agent_model, tracer=tracer),
         [
             _Turn(
                 tool_calls=[_delegate("d1", "slice t1"), _delegate("d2", "slice t2")],
@@ -421,10 +421,10 @@ def test_a_helpers_run_is_an_agent_span_under_the_delegate_calls_span() -> None:
     delegates = [s for s in tracer.spans if s.name == DELEGATE]
     assert [s.parent_span_id for s in delegates] == [root.span_id] * 2
     for delegate in delegates:
-        # AGENT run -> TOOL delegate -> AGENT helper -> its own TOOL spans.
-        [helper] = under(delegate)
-        attributes = _attributes(helper)
-        assert helper.name == "reader"
+        # AGENT run -> TOOL delegate -> AGENT sub-agent -> its own TOOL spans.
+        [sub_agent] = under(delegate)
+        attributes = _attributes(sub_agent)
+        assert sub_agent.name == "reader"
         assert attributes["openinference.span.kind"] == "AGENT"
         assert attributes["agent.name"] == "reader"
         assert attributes["graph.node.id"] == "reader"
@@ -433,16 +433,18 @@ def test_a_helpers_run_is_an_agent_span_under_the_delegate_calls_span() -> None:
         assert (
             attributes["output.value"] == f"- The refund failed in {task.split()[-1]}."
         )
-        assert helper.status.code == helper.status.STATUS_CODE_OK
-        assert helper.end_time is not None
-        assert [s.name for s in under(helper)] == ["trace_read"]
-    # Each helper's model calls are asked to record under its AGENT span.
-    helper_spans = {s.span_id for d in delegates for s in under(d)}
-    assert {p.span_id for _, _, p in helpers.asked if p is not None} == helper_spans
-    assert all(p is not None for _, _, p in helpers.asked)
+        assert sub_agent.status.code == sub_agent.status.STATUS_CODE_OK
+        assert sub_agent.end_time is not None
+        assert [s.name for s in under(sub_agent)] == ["trace_read"]
+    # Each sub-agent's model calls are asked to record under its AGENT span.
+    sub_agent_spans = {s.span_id for d in delegates for s in under(d)}
+    assert {
+        p.span_id for _, _, p in sub_agent_model.asked if p is not None
+    } == sub_agent_spans
+    assert all(p is not None for _, _, p in sub_agent_model.asked)
 
 
-def test_a_failed_helpers_agent_span_ends_in_error() -> None:
+def test_a_failed_sub_agents_agent_span_ends_in_error() -> None:
     def fails(task: str, n: int, answer_only: bool) -> _Turn:
         raise RuntimeError("provider down")
 
@@ -450,18 +452,18 @@ def test_a_failed_helpers_agent_span_ends_in_error() -> None:
     root = tracer.start_agent_span(name="run", agent_name="run")
 
     _run_parent(
-        _sub_agents(_Helpers(fails), tracer=tracer),
+        _sub_agents(_SubAgentModel(fails), tracer=tracer),
         [_Turn(tool_calls=[_delegate("d1", "slice t1")]), _Turn("done")],
         tracer=tracer,
         parent=root,
     )
 
     [delegate] = [s for s in tracer.spans if s.name == DELEGATE]
-    [helper] = [s for s in tracer.spans if s.parent_span_id == delegate.span_id]
-    assert helper.status.code == helper.status.STATUS_CODE_ERROR
-    assert helper.status.message == "RuntimeError"
+    [sub_agent] = [s for s in tracer.spans if s.parent_span_id == delegate.span_id]
+    assert sub_agent.status.code == sub_agent.status.STATUS_CODE_ERROR
+    assert sub_agent.status.message == "RuntimeError"
     assert delegate.status.code == delegate.status.STATUS_CODE_ERROR
-    assert "output.value" in _attributes(helper)
+    assert "output.value" in _attributes(sub_agent)
 
 
 def test_an_agent_span_with_no_parent_is_a_root_span_as_before() -> None:

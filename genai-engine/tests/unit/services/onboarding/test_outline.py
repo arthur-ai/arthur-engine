@@ -184,7 +184,7 @@ def test_traces_are_grouped_by_the_set_of_tools_they_use() -> None:
         _trace_row("c", session="s2", user="u2"),
     ]
     spans = [
-        _row("a", "AGENT", "helper"),
+        _row("a", "AGENT", "sub-agent"),
         _row("a", "LLM", "model"),
         _row("a", "TOOL", "search", ms=10, given='{"q": "socks"}', returned="3"),
         _row("a", "TOOL", "search", status="Error", ms=30, given='{"q": "hats"}'),

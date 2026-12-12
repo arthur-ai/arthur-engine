@@ -105,7 +105,7 @@ def _inlined(spec: Any, defs: dict[str, Any]) -> Any:
 class InternalToolResult(BaseModel):
     content: str
     is_error: bool = False
-    # What answering the call spent on model calls of its own, such as a helper's run
+    # What answering the call spent on model calls of its own, such as a sub-agent's run
     # (`sub_agent_tool`): the loop adds it to its run's, and its budget counts it.
     cost_usd: float = 0.0
     model_calls: int = 0

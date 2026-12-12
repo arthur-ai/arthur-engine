@@ -1,6 +1,6 @@
-"""Helpers in the onboarding analysis: a run has them when the tools it sends include
+"""Sub-agents in the onboarding analysis: a run has them when the tools it sends include
 delegate, as the seeded prompt's do, and the model may then hand slices of the traces
-to helpers that run the saved helper prompt, whose reads count as its own. A saved
+to sub-agents that run the saved sub-agent prompt, whose reads count as its own. A saved
 version without delegate runs without them."""
 
 import json
@@ -16,7 +16,7 @@ from arthur_common.models.llm_model_providers import (
 
 from services.internal_agent.sub_agent_tool import DELEGATE
 from services.onboarding.analysis_explore import (
-    EXPLORE_HELPERS_PER_RUN,
+    EXPLORE_SUB_AGENTS_PER_RUN,
     EXPLORE_SYSTEM_PROMPT,
     EXPLORE_USER_MESSAGE,
     READER_SYSTEM_PROMPT,
@@ -38,10 +38,10 @@ from tests.unit.services.onboarding.analysis_fixtures import (
 
 pytestmark = pytest.mark.unit_tests
 
-HELPERS_SENTENCE = "Helpers (the delegate tool)"
+SUB_AGENTS_SENTENCE = "Sub-agents (the delegate tool)"
 
 
-def _no_helpers() -> list[Any]:
+def _no_sub_agents() -> list[Any]:
     """The shipped tools without delegate."""
     return [t for t in agent_definitions() if t.function.name != DELEGATE]
 
@@ -59,7 +59,7 @@ def _results(variables: Mapping[str, str]) -> list[str]:
 
 
 def _reads(trace_id: str) -> Any:
-    """A helper's replies: read `trace_id`, then report on it."""
+    """A sub-agent's replies: read `trace_id`, then report on it."""
 
     def reply(
         variables: Mapping[str, str],
@@ -86,7 +86,7 @@ def _reads(trace_id: str) -> Any:
     return reply
 
 
-def test_the_tools_and_the_helpers_limits_are_sent() -> None:
+def test_the_tools_and_the_sub_agents_limits_are_sent() -> None:
     rows = _rows()
     engine = FakeEngine(rows)
 
@@ -99,8 +99,8 @@ def test_the_tools_and_the_helpers_limits_are_sent() -> None:
     ]
     assert tools == agent_definitions()
     assert [t.function.name for t in tools][-2:] == [DELEGATE, ANSWER_TOOL]
-    assert HELPERS_SENTENCE in variables["limits"]
-    assert f"{EXPLORE_HELPERS_PER_RUN} in this run" in variables["limits"]
+    assert SUB_AGENTS_SENTENCE in variables["limits"]
+    assert f"{EXPLORE_SUB_AGENTS_PER_RUN} in this run" in variables["limits"]
     output = summary(engine.tracer)["output"]
     assert output["sub_agents"] is True
     assert output["helpers_run"] == 0
@@ -115,20 +115,20 @@ def test_the_limits_give_numbers_and_no_order() -> None:
 
     limits = engine.sent[0][1]["limits"]
     assert "must" not in limits
-    assert "HELPERS" not in limits
+    assert "SUB_AGENTS" not in limits
 
 
-def test_a_saved_prompt_without_delegate_runs_without_helpers() -> None:
+def test_a_saved_prompt_without_delegate_runs_without_sub_agents() -> None:
     rows = _rows()
     engine = FakeEngine(rows)
-    engine.saved_prompt = shipped_agent_prompt(tools=_no_helpers())
+    engine.saved_prompt = shipped_agent_prompt(tools=_no_sub_agents())
 
     _run(engine, rows)
 
     _, variables, tools = engine.sent[0]
-    assert tools == _no_helpers()
-    assert "Helpers" not in variables["limits"]
-    assert HELPERS_SENTENCE not in variables["limits"]
+    assert tools == _no_sub_agents()
+    assert "Sub-agents" not in variables["limits"]
+    assert SUB_AGENTS_SENTENCE not in variables["limits"]
     output = summary(engine.tracer)["output"]
     assert output["prompt_fallback"] is None
     assert output["sub_agents"] is False
@@ -138,41 +138,43 @@ def test_a_saved_prompt_without_delegate_runs_without_helpers() -> None:
 def test_without_delegate_a_delegate_call_is_a_tool_the_run_does_not_have() -> None:
     rows = _rows()
     engine = FakeEngine(rows, [[_delegate("d1", "Read the failed runs.")]])
-    engine.saved_prompt = shipped_agent_prompt(tools=_no_helpers())
+    engine.saved_prompt = shipped_agent_prompt(tools=_no_sub_agents())
 
     _run(engine, rows)
 
-    assert engine.helper_sent == []
+    assert engine.sub_agent_sent == []
     [result] = _results(engine.sent[1][1])
     assert result.startswith("There is no tool named delegate.")
 
 
-def test_a_saved_prompt_that_does_not_fit_falls_back_with_helpers() -> None:
+def test_a_saved_prompt_that_does_not_fit_falls_back_with_sub_agents() -> None:
     rows = _rows()
     engine = FakeEngine(rows)
     engine.saved_prompt = shipped_agent_prompt(
-        tools=_no_helpers()[1:],
+        tools=_no_sub_agents()[1:],
     )
 
     _run(engine, rows)
 
     _, variables, tools = engine.sent[0]
     assert tools == agent_definitions()
-    assert HELPERS_SENTENCE in variables["limits"]
+    assert SUB_AGENTS_SENTENCE in variables["limits"]
     output = summary(engine.tracer)["output"]
     assert output["prompt_fallback"].startswith("its tools are not ")
     assert output["sub_agents"] is True
 
 
-def test_a_delegate_call_runs_a_helper_on_the_helper_prompt_and_records_it() -> None:
+def test_a_delegate_call_runs_a_sub_agent_on_the_sub_agent_prompt_and_records_it() -> (
+    None
+):
     rows = _rows()
     read = rows[0]["trace_id"]
     engine = FakeEngine(rows, [[_delegate("d1", f"Read {read}.")]])
-    engine.helper_reply = _reads(read)  # type: ignore[method-assign]
+    engine.sub_agent_reply = _reads(read)  # type: ignore[method-assign]
 
     _run(engine, rows)
 
-    messages, variables, tools = engine.helper_sent[0]
+    messages, variables, tools = engine.sub_agent_sent[0]
     assert [m.content for m in messages[:2]] == [
         READER_SYSTEM_PROMPT,
         READER_USER_MESSAGE,
@@ -187,11 +189,11 @@ def test_a_delegate_call_runs_a_helper_on_the_helper_prompt_and_records_it() -> 
     assert output["helpers_run"] == 1
     assert output["helper_traces_read"] == 1
     assert output["helper_cost_usd"] == pytest.approx(0.04)
-    # The helper's two model calls count as the run's.
+    # The sub-agent's two model calls count as the run's.
     assert output["llm_calls"] == len(engine.sent) + 2
 
 
-def test_a_trace_only_a_helper_read_may_be_cited() -> None:
+def test_a_trace_only_a_sub_agent_read_may_be_cited() -> None:
     rows = _rows()
     read = rows[0]["trace_id"]
     engine = FakeEngine(
@@ -199,7 +201,7 @@ def test_a_trace_only_a_helper_read_may_be_cited() -> None:
         [[_delegate("d1", f"Read {read}.")]],
         said=f"Trace {read} shows a refund.",
     )
-    engine.helper_reply = _reads(read)  # type: ignore[method-assign]
+    engine.sub_agent_reply = _reads(read)  # type: ignore[method-assign]
 
     _run(engine, rows)
 
@@ -218,7 +220,7 @@ def test_a_trace_no_one_read_is_still_sent_back() -> None:
         [[_delegate("d1", f"Read {rows[0]['trace_id']}.")]],
         said=f"Trace {unread} shows a refund.",
     )
-    engine.helper_reply = _reads(rows[0]["trace_id"])  # type: ignore[method-assign]
+    engine.sub_agent_reply = _reads(rows[0]["trace_id"])  # type: ignore[method-assign]
 
     _run(engine, rows)
 
@@ -227,7 +229,7 @@ def test_a_trace_no_one_read_is_still_sent_back() -> None:
     assert UNREAD_CITED.format(unread=unread, read=rows[0]["trace_id"]) in results
 
 
-def test_a_helper_prompt_that_does_not_fit_sends_the_shipped_one() -> None:
+def test_a_sub_agent_prompt_that_does_not_fit_sends_the_shipped_one() -> None:
     rows = _rows()
     engine = FakeEngine(rows, [[_delegate("d1", "Read the failed runs.")]])
     engine.saved_reader = shipped_reader_prompt(
@@ -240,7 +242,7 @@ def test_a_helper_prompt_that_does_not_fit_sends_the_shipped_one() -> None:
 
     _run(engine, rows)
 
-    messages, _, tools = engine.helper_sent[0]
+    messages, _, tools = engine.sub_agent_sent[0]
     assert [m.content for m in messages[:2]] == [
         READER_SYSTEM_PROMPT,
         READER_USER_MESSAGE,
@@ -253,7 +255,7 @@ def test_a_helper_prompt_that_does_not_fit_sends_the_shipped_one() -> None:
     )
 
 
-def test_a_helper_prompt_that_cannot_be_read_still_lets_helpers_run() -> None:
+def test_a_sub_agent_prompt_that_cannot_be_read_still_lets_sub_agents_run() -> None:
     rows = _rows()
     engine = FakeEngine(rows, [[_delegate("d1", "Read the failed runs.")]])
 
@@ -264,7 +266,7 @@ def test_a_helper_prompt_that_cannot_be_read_still_lets_helpers_run() -> None:
 
     _run(engine, rows)
 
-    assert len(engine.helper_sent) == 1
+    assert len(engine.sub_agent_sent) == 1
     output = summary(engine.tracer)["output"]
     assert output["reader_prompt_fallback"] == "it could not be read (ValueError)"
     assert output["helpers_run"] == 1

@@ -1,21 +1,21 @@
-"""Helpers: a tool (`delegate`) with which a model in a loop hands one slice of its
-reading to a helper, a second loop that reads with tools of its own and reports back.
+"""Sub-agents: a tool (`delegate`) with which a model in a loop hands one slice of its
+reading to a sub-agent, a second loop that reads with tools of its own and reports back.
 
-A helper starts with a fresh conversation: the helper's instructions and the task the
+A sub-agent starts with a fresh conversation: the sub-agent's instructions and the task the
 model wrote, nothing of the model's own conversation. It has a fixed set of read-only
-tools, which never includes `delegate`, so a helper cannot start helpers of its own.
+tools, which never includes `delegate`, so a sub-agent cannot start sub-agents of its own.
 Only its final text comes back, cut to a stated length, followed by a footer the
-harness writes, not the helper: what it read, how many calls it made, and whether a
+harness writes, not the sub-agent: what it read, how many calls it made, and whether a
 limit stopped it.
 
-`delegate` is read-only, so the helpers a reply asks for run beside one another, as
+`delegate` is read-only, so the sub-agents a reply asks for run beside one another, as
 any read-only calls of one reply do. The harness caps them: so many per reply, so many
-per run, and each helper's rounds and spend. What a helper spends is returned with its
+per run, and each sub-agent's rounds and spend. What a sub-agent spends is returned with its
 result (`InternalToolResult.cost_usd`), so the loop that called it adds it to its own
 spend and its budget counts it.
 
-Each helper's run is recorded as one AGENT span, named for the helper, under the TOOL
-span of the call that started it (`current_tool_span`); the helper's model calls and
+Each sub-agent's run is recorded as one AGENT span, named for the sub-agent, under the TOOL
+span of the call that started it (`current_tool_span`); the sub-agent's model calls and
 tool calls are recorded under that AGENT span.
 """
 
@@ -45,36 +45,36 @@ from services.trace.internal_trace_service import (
 
 DELEGATE = "delegate"
 
-# What a delegate call past the caps, or one whose helper failed, is answered with.
+# What a delegate call past the caps, or one whose sub-agent failed, is answered with.
 PER_RUN_USED = (
-    "Not run: this run has started the {most} helpers it may. Read this slice "
+    "Not run: this run has started the {most} sub-agents it may. Read this slice "
     "yourself with the trace tools, or answer from what you have."
 )
 PER_REPLY_USED = (
-    "Not run: at most {most} helpers start in one reply. Ask for this one in your "
+    "Not run: at most {most} sub-agents start in one reply. Ask for this one in your "
     "next reply, if you still need it."
 )
 NO_BUDGET = "Not run: what this run may spend is spent. Answer from what you have."
-HELPER_FAILED = (
-    "The helper could not finish ({error}). Read this slice yourself with the trace "
+SUB_AGENT_FAILED = (
+    "The sub-agent could not finish ({error}). Read this slice yourself with the trace "
     "tools, or answer from what you have."
 )
 NO_REPORT = (
-    "The helper gave no report. Read this slice yourself with the trace tools, or "
+    "The sub-agent gave no report. Read this slice yourself with the trace tools, or "
     "answer from what you have."
 )
 NO_TASK = "delegate needs a task: the goal, the slice to read and what to return."
-CUT = "\n(The helper's report was cut to {chars} characters.)"
+CUT = "\n(The sub-agent's report was cut to {chars} characters.)"
 
 
 def description(per_reply: int, per_run: int) -> str:
     """What the model is told `delegate` is: when to use it and when not."""
     return (
-        "Hand one slice of the traces to a helper. A helper is a separate reader with "
+        "Hand one slice of the traces to a sub-agent. A sub-agent is a separate reader with "
         "its own conversation and the trace tools only (agent_profile, "
         "traces_search, trace_read, tool_calls_search): it searches and reads the "
         "slice you give it and returns a short report, which is all you see of its "
-        "work. Its reading does not fill your conversation, so helpers let you cover "
+        "work. Its reading does not fill your conversation, so sub-agents let you cover "
         "far more traces than you could read yourself, and several asked for in one "
         "reply read at the same time. It is worth it when the overview shows more "
         "traces than you can sample well alone, roughly more than 200: split the "
@@ -82,19 +82,19 @@ def description(per_reply: int, per_run: int) -> str:
         "such as the failed runs, the normal runs of the busiest tool, the runs of "
         "the other tools, and the slowest or longest runs. It is not worth it for a "
         "small set, a single look-up, or anything the overview already answers: a "
-        "helper costs several model calls, so reading yourself is cheaper and "
-        "quicker there. A helper does not see this conversation, so the task must "
+        "sub-agent costs several model calls, so reading yourself is cheaper and "
+        "quicker there. A sub-agent does not see this conversation, so the task must "
         "say everything it needs: the goal, the slice (the filter and the time "
         "window to search), about how many traces to read, and what to return. "
-        "Traces a helper read count as read by you, and its result lists their ids. "
-        f"At most {per_reply} helpers start in one reply, and {per_run} in this run; "
+        "Traces a sub-agent read count as read by you, and its result lists their ids. "
+        f"At most {per_reply} sub-agents start in one reply, and {per_run} in this run; "
         "what they spend counts toward your own limit."
     )
 
 
 class Delegate(BaseModel):
     task: str = Field(
-        description="The helper's whole task: the goal, the slice of traces to read "
+        description="The sub-agent's whole task: the goal, the slice of traces to read "
         "(the filter and the time window), about how many to read, and what to "
         "return.",
     )
@@ -116,8 +116,8 @@ def delegate_tool(
 
 
 @dataclass
-class HelperRun:
-    """What one helper did, as the harness counted it."""
+class SubAgentRun:
+    """What one sub-agent did, as the harness counted it."""
 
     task: str
     read: list[str] = field(default_factory=list)
@@ -129,18 +129,18 @@ class HelperRun:
 
 
 class SubAgents:
-    """The helpers of one run: the `delegate` tool, its caps, and what each helper
+    """The sub-agents of one run: the `delegate` tool, its caps, and what each sub-agent
     did (`runs`).
 
-    `tools` makes each helper's tool set, `read_ids` says which traces a set has read
-    (for the footer and for the caller's evidence check), `messages` makes a helper's
+    `tools` makes each sub-agent's tool set, `read_ids` says which traces a set has read
+    (for the footer and for the caller's evidence check), `messages` makes a sub-agent's
     first messages and their variables from its task, and `ask` makes one model call
-    of a helper: the messages, their variables, the span to record it under, and
+    of a sub-agent: the messages, their variables, the span to record it under, and
     whether it may call no tool. `budget_left` is what the calling run may still spend,
-    None for no cap: a helper stops when it is spent, or sooner at
+    None for no cap: a sub-agent stops when it is spent, or sooner at
     `limits.max_cost_usd` when the limits set one.
-    `name` names each helper's AGENT span, and `caller` is the name of the agent whose
-    tool starts the helpers, recorded as that span's parent node."""
+    `name` names each sub-agent's AGENT span, and `caller` is the name of the agent whose
+    tool starts the sub-agents, recorded as that span's parent node."""
 
     def __init__(
         self,
@@ -178,9 +178,9 @@ class SubAgents:
         self.name = name
         self.caller = caller
         self.tracer = tracer
-        # One per helper started, in the order started.
-        self.runs: list[HelperRun] = []
-        # Each helper's tool set, in the same order.
+        # One per sub-agent started, in the order started.
+        self.runs: list[SubAgentRun] = []
+        # Each sub-agent's tool set, in the same order.
         self.tool_sets: list[InternalToolSet] = []
         self._this_reply = 0
         self._lock = threading.Lock()
@@ -195,7 +195,7 @@ class SubAgents:
 
     @property
     def read(self) -> frozenset[str]:
-        """Every trace any helper has read."""
+        """Every trace any sub-agent has read."""
         with self._lock:
             return frozenset(i for run in self.runs for i in run.read)
 
@@ -205,7 +205,7 @@ class SubAgents:
             return sum(run.cost_usd for run in self.runs)
 
     def run(self, given: Delegate) -> InternalToolResult:
-        """Run one helper on `given.task`; never raises."""
+        """Run one sub-agent on `given.task`; never raises."""
         task = given.task.strip()
         if not task:
             return InternalToolResult(content=NO_TASK, is_error=True)
@@ -220,9 +220,9 @@ class SubAgents:
             else:
                 refused = None
                 self._this_reply += 1
-                helper = HelperRun(task=task)
+                sub_agent = SubAgentRun(task=task)
                 tools = self.tools()
-                self.runs.append(helper)
+                self.runs.append(sub_agent)
                 self.tool_sets.append(tools)
         if refused is not None:
             return InternalToolResult(content=refused, is_error=True)
@@ -232,7 +232,7 @@ class SubAgents:
         tracer = self.tracer
         parent = current_tool_span()
         span = self._start(tracer, parent, task) if tracer is not None else None
-        # The helper's calls are recorded under its AGENT span.
+        # The sub-agent's calls are recorded under its AGENT span.
         under = span if span is not None else parent
 
         def ask(answer_only: bool) -> Callable[..., ModelTurn]:
@@ -241,11 +241,11 @@ class SubAgents:
                 variables: dict[str, str],
             ) -> ModelTurn:
                 reply = self.ask(messages, variables, under, answer_only)
-                # Counted here, as each call returns, so a helper that fails later
+                # Counted here, as each call returns, so a sub-agent that fails later
                 # still reports what it spent.
                 with self._lock:
-                    helper.model_calls += 1
-                    helper.cost_usd += float(getattr(reply, "cost_usd", 0.0) or 0.0)
+                    sub_agent.model_calls += 1
+                    sub_agent.cost_usd += float(getattr(reply, "cost_usd", 0.0) or 0.0)
                 return reply
 
             return asked
@@ -280,11 +280,11 @@ class SubAgents:
             stopped_by = outcome.ended_by.value if outcome.ended_by else None
             tool_calls = outcome.tool_calls
         with self._lock:
-            helper.read = sorted(self.read_ids(tools))
-            helper.tool_calls = tool_calls
-            helper.stopped_by = stopped_by
+            sub_agent.read = sorted(self.read_ids(tools))
+            sub_agent.tool_calls = tool_calls
+            sub_agent.stopped_by = stopped_by
         if error is not None:
-            content = HELPER_FAILED.format(error=error)
+            content = SUB_AGENT_FAILED.format(error=error)
         elif report is None:
             content = NO_REPORT
         else:
@@ -293,18 +293,18 @@ class SubAgents:
                 report = report[: self.report_chars - len(note)] + note
             content = report
         if tracer is not None and span is not None:
-            # The helper's report as the tool returns it, without the harness's footer.
+            # The sub-agent's report as the tool returns it, without the harness's footer.
             tracer.set_tool_output(span, content)
             if report is None:
                 tracer.end_span_with_error(span, error or "no report")
             else:
                 tracer.end_span(span)
         return InternalToolResult(
-            content=content + "\n\n" + self._footer(helper),
+            content=content + "\n\n" + self._footer(sub_agent),
             is_error=report is None,
-            cost_usd=helper.cost_usd,
-            model_calls=helper.model_calls,
-            tool_calls=helper.tool_calls,
+            cost_usd=sub_agent.cost_usd,
+            model_calls=sub_agent.model_calls,
+            tool_calls=sub_agent.tool_calls,
         )
 
     def _start(
@@ -313,7 +313,7 @@ class SubAgents:
         parent: Optional[TraceSpanBuilder],
         task: str,
     ) -> Optional[TraceSpanBuilder]:
-        """The AGENT span of one helper's run, under the TOOL span of the call that
+        """The AGENT span of one sub-agent's run, under the TOOL span of the call that
         started it; none when that call is not recorded."""
         if parent is None:
             return None
@@ -328,19 +328,19 @@ class SubAgents:
             span.set_attribute(SpanAttributes.GRAPH_NODE_PARENT_ID, self.caller)
         return span
 
-    def _footer(self, helper: HelperRun) -> str:
-        """What the harness says of a helper's run, apart from its report."""
+    def _footer(self, sub_agent: SubAgentRun) -> str:
+        """What the harness says of a sub-agent's run, apart from its report."""
         read = (
-            f"it read {len(helper.read)} traces: {', '.join(helper.read)}"
-            if helper.read
+            f"it read {len(sub_agent.read)} traces: {', '.join(sub_agent.read)}"
+            if sub_agent.read
             else "it read no traces"
         )
         ended = {
             None: "it finished by itself",
             "failed": "it failed",
-        }.get(helper.stopped_by, f"it stopped at a limit ({helper.stopped_by})")
+        }.get(sub_agent.stopped_by, f"it stopped at a limit ({sub_agent.stopped_by})")
         return (
-            f"(From the harness, not the helper: {read}; it made "
-            f"{helper.model_calls} model calls and {helper.tool_calls} tool calls; "
+            f"(From the harness, not the sub-agent: {read}; it made "
+            f"{sub_agent.model_calls} model calls and {sub_agent.tool_calls} tool calls; "
             f"{ended}.)"
         )

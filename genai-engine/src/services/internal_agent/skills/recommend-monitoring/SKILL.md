@@ -20,7 +20,7 @@ One kind of tool is judged by what it can return, not only by what it returned i
 Your answer describes the whole application, so each large part of its traces should be sampled before you answer: the failed runs, each busy tool, and the unusually slow or long runs. Match the reading to how many traces the overview shows.
 
 - Up to about 200 traces: read them yourself.
-- More than about 200: hand two to four slices that do not overlap to helpers in one reply, then read a few traces yourself where a report leaves a doubt. When the overview reports failures, the failed runs are one of the slices.
+- More than about 200: hand two to four slices that do not overlap to sub-agents in one reply, then read a few traces yourself where a report leaves a doubt. When the overview reports failures, the failed runs are one of the slices.
 
 An agent that does one thing the same way every time needs less reading than its trace count suggests. When there is no delegate tool, read a spread of the traces yourself.
 

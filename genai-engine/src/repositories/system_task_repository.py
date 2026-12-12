@@ -83,7 +83,7 @@ def _default_model_prompt(
 def onboarding_analysis_prompts() -> dict[str, SeededPromptRequest]:
     """The onboarding analysis prompts as Arthur ships them, by name, on the default
     model: the agent's instructions, its first message and its tools, as the run sends
-    them, and the same for a helper that reads one slice of the traces for it."""
+    them, and the same for a sub-agent that reads one slice of the traces for it."""
     return {
         AGENT_PROMPT_NAME: _default_model_prompt(
             EXPLORE_SYSTEM_PROMPT,

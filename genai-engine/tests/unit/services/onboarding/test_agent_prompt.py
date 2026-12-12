@@ -121,11 +121,11 @@ def test_a_version_without_delegate_fits_and_is_sent_as_it_is() -> None:
 
 
 def test_only_an_optional_tool_may_be_left_out() -> None:
-    no_helpers = shipped_agent_prompt(tools=_without("delegate"))
+    no_sub_agents = shipped_agent_prompt(tools=_without("delegate"))
     no_answer = shipped_agent_prompt(tools=_without(ANSWER_TOOL))
 
-    assert unusable(no_helpers, agent_definitions(), optional=["delegate"]) is None
-    assert unusable(no_helpers, agent_definitions()) is not None
+    assert unusable(no_sub_agents, agent_definitions(), optional=["delegate"]) is None
+    assert unusable(no_sub_agents, agent_definitions()) is not None
     assert unusable(no_answer, agent_definitions(), optional=["delegate"]) is not None
 
 

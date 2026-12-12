@@ -64,7 +64,7 @@ Answer = TypeVar("Answer")
 TOOL_CALL_ID = "tool_call.id"
 
 # The TOOL span of the call being answered, in the thread answering it, while it is
-# answered: a tool that does recorded work of its own, such as a helper's run
+# answered: a tool that does recorded work of its own, such as a sub-agent's run
 # (`sub_agent_tool`), records that work under it.
 _TOOL_SPAN: ContextVar[Optional[TraceSpanBuilder]] = ContextVar(
     "tool_span",

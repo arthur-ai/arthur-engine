@@ -106,7 +106,7 @@ def test_the_seeded_prompt_is_what_the_loop_built_byte_for_byte(
 
 
 @pytest.mark.unit_tests
-def test_the_helper_prompt_is_seeded_production_with_the_four_trace_tools(
+def test_the_sub_agent_prompt_is_seeded_production_with_the_four_trace_tools(
     db_session: Session,
 ) -> None:
     saved = cast(

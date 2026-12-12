@@ -492,7 +492,7 @@ def test_the_tools_sent_are_those_the_code_sent_before_then_delegate_and_the_ans
             _on_default_model,
         ),
     ):
-        # What the loop sent before helpers existed: the tool set's definitions.
+        # What the loop sent before sub-agents existed: the tool set's definitions.
         engine.run_tools(
             [OpenAIMessage(role=MessageRole.USER, content="x")],
             {},
@@ -519,7 +519,7 @@ def test_the_tools_sent_are_those_the_code_sent_before_then_delegate_and_the_ans
 
 
 def _delegating_client() -> LLMClient:
-    """A provider client on which the agent hands one slice to a helper, the helper
+    """A provider client on which the agent hands one slice to a sub-agent, the sub-agent
     reports at once, and the agent then answers."""
     client = LLMClient(provider=ModelProvider.OPENAI, api_key="key")
 
@@ -555,7 +555,7 @@ def _delegating_client() -> LLMClient:
     return client
 
 
-def test_a_helpers_run_is_an_agent_span_under_its_delegate_step(
+def test_a_sub_agents_run_is_an_agent_span_under_its_delegate_step(
     analysis: _Analysis,
 ) -> None:
     analysis.client = _delegating_client()
@@ -567,9 +567,12 @@ def test_a_helpers_run_is_an_agent_span_under_its_delegate_step(
     root = _root(spans)
     [delegate] = [s for s in spans if s.span_name == DELEGATE]
     assert (delegate.span_kind, delegate.parent_span_id) == ("TOOL", root.span_id)
-    [helper] = [s for s in spans if s.span_name == READER_PROMPT_NAME]
-    assert (helper.span_kind, helper.parent_span_id) == ("AGENT", delegate.span_id)
-    attributes = _attributes(helper)
+    [sub_agent] = [s for s in spans if s.span_name == READER_PROMPT_NAME]
+    assert (sub_agent.span_kind, sub_agent.parent_span_id) == (
+        "AGENT",
+        delegate.span_id,
+    )
+    attributes = _attributes(sub_agent)
     assert attributes["agent"]["name"] == READER_PROMPT_NAME
     assert attributes["graph"]["node"] == {
         "id": READER_PROMPT_NAME,
@@ -578,7 +581,7 @@ def test_a_helpers_run_is_an_agent_span_under_its_delegate_step(
     assert attributes["input"]["value"] == "Read failed runs."
     assert attributes["output"]["value"] == "- Nothing failed."
     [call] = [s for s in spans if s.span_name == READER_NAME]
-    assert (call.span_kind, call.parent_span_id) == ("LLM", helper.span_id)
+    assert (call.span_kind, call.parent_span_id) == ("LLM", sub_agent.span_id)
     assert {s.parent_span_id for s in spans if s.span_name == EXPLORE_NAME} == {
         root.span_id
     }

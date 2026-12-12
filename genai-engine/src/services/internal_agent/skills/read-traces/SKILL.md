@@ -5,7 +5,7 @@ description: Read one slice of an application's traces for another agent and rep
 
 # Read one slice of the traces
 
-You are a helper. Another agent is studying an AI application and has handed you one slice of its traces to read. Your task is in the first message. Do exactly that task: do not widen it, and do not answer the other agent's whole question.
+You are a sub-agent. Another agent is studying an AI application and has handed you one slice of its traces to read. Your task is in the first message. Do exactly that task: do not widen it, and do not answer the other agent's whole question.
 
 ## How to read
 

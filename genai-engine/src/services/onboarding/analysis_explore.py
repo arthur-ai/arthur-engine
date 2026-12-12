@@ -19,10 +19,10 @@ instructions and the tools do not change between agents, so they come first in t
 request and a provider's prompt cache holds them from one run to the next.
 
 The seeded prompt lists delegate after the trace and catalog tools, and submit_answer
-last. With delegate, the model may hand slices of the traces to helpers, each running
+last. With delegate, the model may hand slices of the traces to sub-agents, each running
 the saved prompt `onboarding_trace_reader` (AGENT.md and the read-traces skill, the
 four trace tools) within the caps set here. A saved version without delegate still
-fits, and its runs have no helpers; one without submit_answer does not fit.
+fits, and its runs have no sub-agents; one without submit_answer does not fit.
 """
 
 import re
@@ -46,15 +46,15 @@ EXPLORE_NAME = "onboarding_explore"
 # definitions, its model and its settings.
 AGENT_PROMPT_NAME = "onboarding_agent"
 SKILL_NAME = "recommend-monitoring"
-# The saved prompt a helper runs (`delegate`): its messages, its
+# The saved prompt a sub-agent runs (`delegate`): its messages, its
 # tools' definitions, its model and its settings.
 READER_PROMPT_NAME = "onboarding_trace_reader"
 READER_SKILL_NAME = "read-traces"
-# The name a helper's model calls are recorded under.
+# The name a sub-agent's model calls are recorded under.
 READER_NAME = "onboarding_read_traces"
 
 # The caps of one run. A run reads for as long as it needs and is stopped by what it
-# spends, its helpers' spend included: the cap is set well above what a run needs, so
+# spends, its sub-agents' spend included: the cap is set well above what a run needs, so
 # it stops only one that has lost its way. The rounds are a ceiling for a model so cheap
 # that a dollar never stops it. Past either, the model answers from what it has.
 # The oldest results it has read are cleared once the conversation passes 200,000
@@ -71,22 +71,22 @@ EXPLORE_LIMITS = LoopLimits(
 # Read-only tool calls of one reply run this many at once, each on a database
 # session of its own (`EngineSource`), from a pool of 20 the model calls also hold.
 EXPLORE_PARALLEL_TOOLS = 4
-# Helpers: each reads one slice of the traces with the trace tools
+# Sub-agents: each reads one slice of the traces with the trace tools
 # and reports back (`services.internal_agent.sub_agent_tool`).
-# A helper's rounds of tool calls: enough to search a slice and read a spread of it.
-# A helper has no spending cap of its own: it stops when the run's budget is used.
-EXPLORE_HELPER_ROUNDS = 12
-# A helper's conversation is cleared past the same size as the run's.
-EXPLORE_HELPER_CLEAR_AT_CHARS = EXPLORE_LIMITS.clear_at_chars
-# The most helpers one run starts; a delegate call past it is not run.
-EXPLORE_HELPERS_PER_RUN = 6
-# The most helpers one reply starts: as many as run at once.
-EXPLORE_HELPERS_PER_REPLY = EXPLORE_PARALLEL_TOOLS
-# The most characters of a helper's report the run reads.
-EXPLORE_HELPER_REPORT_CHARS = 4_000
-EXPLORE_HELPER_LIMITS = LoopLimits(
-    tool_rounds=EXPLORE_HELPER_ROUNDS,
-    clear_at_chars=EXPLORE_HELPER_CLEAR_AT_CHARS,
+# A sub-agent's rounds of tool calls: enough to search a slice and read a spread of it.
+# A sub-agent has no spending cap of its own: it stops when the run's budget is used.
+EXPLORE_SUB_AGENT_ROUNDS = 12
+# A sub-agent's conversation is cleared past the same size as the run's.
+EXPLORE_SUB_AGENT_CLEAR_AT_CHARS = EXPLORE_LIMITS.clear_at_chars
+# The most sub-agents one run starts; a delegate call past it is not run.
+EXPLORE_SUB_AGENTS_PER_RUN = 6
+# The most sub-agents one reply starts: as many as run at once.
+EXPLORE_SUB_AGENTS_PER_REPLY = EXPLORE_PARALLEL_TOOLS
+# The most characters of a sub-agent's report the run reads.
+EXPLORE_SUB_AGENT_REPORT_CHARS = 4_000
+EXPLORE_SUB_AGENT_LIMITS = LoopLimits(
+    tool_rounds=EXPLORE_SUB_AGENT_ROUNDS,
+    clear_at_chars=EXPLORE_SUB_AGENT_CLEAR_AT_CHARS,
 )
 
 # A model call of the loop is tried this many times, waiting longer each time: a run
@@ -116,26 +116,26 @@ USER_MESSAGE_VARIABLES = (
 READER_SYSTEM_PROMPT = system_prompt(READER_SKILL_NAME)
 
 READER_USER_MESSAGE = "YOUR TASK\n{{ task }}"
-# The blank of a helper's first message.
+# The blank of a sub-agent's first message.
 READER_MESSAGE_VARIABLES = ("task",)
 
 
 def agent_definitions() -> list[LLMTool]:
     """The agent prompt's tools as Arthur seeds them: the trace and catalog tools, then
     delegate, then submit_answer."""
-    helpers = delegate_tool(
+    sub_agents = delegate_tool(
         lambda given: "",
-        EXPLORE_HELPERS_PER_REPLY,
-        EXPLORE_HELPERS_PER_RUN,
+        EXPLORE_SUB_AGENTS_PER_REPLY,
+        EXPLORE_SUB_AGENTS_PER_RUN,
     )
     return [
         *trace_and_catalog_definitions(),
-        *InternalToolSet([helpers, answer_tool()]).definitions(),
+        *InternalToolSet([sub_agents, answer_tool()]).definitions(),
     ]
 
 
 def reader_definitions() -> list[LLMTool]:
-    """A helper's tools: the four trace tools, with no catalog tool and no delegate.
+    """A sub-agent's tools: the four trace tools, with no catalog tool and no delegate.
     A definition never reads the source, so the set is made on none."""
     return TraceToolSet(cast(TraceSource, None)).definitions()
 
@@ -183,10 +183,10 @@ def first_message(
     already_in_place: str,
     catalog: str,
     policies: str,
-    helpers: bool = False,
+    sub_agents: bool = False,
 ) -> dict[str, str]:
     """The values of the first message's blanks: nothing read from a trace. With
-    `helpers`, the limits also say what the helpers may do."""
+    `sub_agents`, the limits also say what the sub-agents may do."""
     days = max(round((end - start).total_seconds() / 86400), 1)
     window = (
         f"{start.isoformat()} to {end.isoformat()} ({days} days)."
@@ -205,12 +205,12 @@ def first_message(
         "tool call is not run and you answer from what you have. One trace_read "
         f"reads at most {MAX_READ} traces."
     )
-    if helpers:
+    if sub_agents:
         limits += (
-            " Helpers (the delegate tool): at most "
-            f"{EXPLORE_HELPERS_PER_REPLY} start in one reply and "
-            f"{EXPLORE_HELPERS_PER_RUN} in this run; each has at most "
-            f"{EXPLORE_HELPER_ROUNDS} rounds of tool calls, and what they spend "
+            " Sub-agents (the delegate tool): at most "
+            f"{EXPLORE_SUB_AGENTS_PER_REPLY} start in one reply and "
+            f"{EXPLORE_SUB_AGENTS_PER_RUN} in this run; each has at most "
+            f"{EXPLORE_SUB_AGENT_ROUNDS} rounds of tool calls, and what they spend "
             "counts toward your own limit."
         )
     return {
