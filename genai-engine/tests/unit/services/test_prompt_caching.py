@@ -413,8 +413,8 @@ def test_static_template_suffix(template, expected):
 
 @pytest.mark.unit_tests
 def test_system_prompt_cache_key_is_stable_per_family():
-    key = system_prompt_cache_key("onboarding_recommendation")
-    assert key == system_prompt_cache_key("onboarding_recommendation")
+    key = system_prompt_cache_key("onboarding_agent")
+    assert key == system_prompt_cache_key("onboarding_agent")
     assert key != system_prompt_cache_key("__chatbot_prompt__")
     assert key.startswith("arthur-system-")
     assert len(key) <= 64
