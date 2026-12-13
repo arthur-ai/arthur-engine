@@ -47,6 +47,7 @@ from arthur_common.models.llm_model_providers import (
     LLMConfigSettings,
     LLMTool,
     MessageRole,
+    ModelProvider,
     OpenAIMessage,
     ToolCall,
     ToolCallFunction,
@@ -54,7 +55,11 @@ from arthur_common.models.llm_model_providers import (
 )
 from arthur_common.models.request_schemas import TraceQueryRequest
 from fastapi import HTTPException
-from litellm.utils import type_to_response_format_param
+from litellm.llms.anthropic.common_utils import AnthropicModelInfo
+from litellm.utils import (
+    supports_native_structured_output,
+    type_to_response_format_param,
+)
 from openinference.semconv.trace import SpanAttributes
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -193,6 +198,12 @@ _MODEL_CALLS = threading.BoundedSemaphore(
 # Client errors that a retry can get past, and a prompt too long for the model's window,
 # which the completions route answers 413 and the analysis has always retried.
 _RETRYABLE_CLIENT_ERRORS = {408, 413, 429}
+# How a model whose request cannot carry the reply's shape is told it, at the end of
+# the system message.
+SHAPE_IN_WORDS = (
+    "When you are done calling tools, reply with your answer as one JSON object in "
+    "this shape and nothing else:\n{schema}"
+)
 
 
 class Progress:
@@ -1141,13 +1152,16 @@ class InProcessEngine:
         named `name` under `parent` (the engine's own when None), holding everything
         sent. The request carries a cache breakpoint on its last message, which the
         next call of the loop reads back. With `answer_only` the model may call none of
-        the tools: they stay on the request, so the cache of them still holds. With
-        `response_format` a reply that calls no tool is JSON in that class's shape."""
+        the tools: they stay on the request, so the cache of them still holds. Bedrock
+        refuses a tool choice of none, so there the model is only asked to answer: a
+        call its reply still makes is not run (`answer_now`). With `response_format` a
+        reply that calls no tool is JSON in that class's shape."""
         try:
             prompt_as_saved, llm_client = self._runnable_prompt(saved)
             provider = prompt_as_saved.require_configured_provider()
         except Exception as e:
             raise _as_route_answers(e) from None
+        none_callable = answer_only and provider != ModelProvider.BEDROCK
         prompt = prompt_as_saved.model_copy(
             update={
                 "name": name,
@@ -1160,7 +1174,11 @@ class InProcessEngine:
                 ).model_copy(
                     update={
                         "response_format": None,
-                        **({"tool_choice": ToolChoiceEnum.NONE} if answer_only else {}),
+                        **(
+                            {"tool_choice": ToolChoiceEnum.NONE}
+                            if none_callable
+                            else {}
+                        ),
                     },
                 ),
             },
@@ -1169,7 +1187,11 @@ class InProcessEngine:
             prompt,
             llm_client,
             lambda completion_params: apply_conversation_caching(
-                _with_response_format(completion_params, response_format),
+                _with_response_format(
+                    completion_params,
+                    response_format,
+                    native=shape_is_native(provider, prompt.model_name),
+                ),
                 provider=provider,
                 model_name=prompt.model_name,
                 cache_key=system_prompt_cache_key(name),
@@ -1278,19 +1300,59 @@ class InProcessEngine:
         )
 
 
+def shape_is_native(provider: ModelProvider, model_name: str) -> bool:
+    """Whether LiteLLM sends a response format beside tools as the provider's own
+    structured output. Where it does not, on Claude (through Anthropic, Vertex AI or
+    Bedrock) and on Bedrock's other models, it stands the format in as one more tool,
+    `json_tool_call`, and forces the model to call it when the request names no tool
+    choice: the model could then call none of its own. Asked of the model's
+    `supports_native_structured_output`, as LiteLLM asks it; a model it cannot look up
+    is taken as not native. Other providers take the format as it is sent."""
+    try:
+        if provider == ModelProvider.BEDROCK:
+            return bool(supports_native_structured_output(model_name, provider.value))
+        if provider == ModelProvider.ANTHROPIC or (
+            provider == ModelProvider.VERTEX_AI and "claude" in model_name.lower()
+        ):
+            return bool(
+                AnthropicModelInfo.supports_model_capability(
+                    model_name,
+                    "supports_native_structured_output",
+                    provider.value,
+                ),
+            )
+    except Exception:
+        return False
+    return True
+
+
 def _with_response_format(
     completion_params: dict[str, Any],
     response_format: Optional[type[BaseModel]],
+    native: bool = True,
 ) -> dict[str, Any]:
     """`completion_params` asking for replies in the shape of `response_format`, as
     the JSON schema LiteLLM builds from the class. Not the class itself: given the
     class, the client parses the reply and raises on one that does not fit, so a reply
     cut short or refused would be lost with its cost, where the loop sends it back to
-    be corrected (`read_answer`)."""
-    if response_format is not None:
-        completion_params["response_format"] = type_to_response_format_param(
-            response_format,
-        )
+    be corrected (`read_answer`). Unless `native` (`shape_is_native`), no response
+    format is sent: the schema is told in words at the end of the system message, on
+    the messages built for this one request."""
+    if response_format is None:
+        return completion_params
+    shape = type_to_response_format_param(response_format)
+    if native or shape is None:
+        completion_params["response_format"] = shape
+        return completion_params
+    words = SHAPE_IN_WORDS.format(schema=json.dumps(shape["json_schema"]["schema"]))
+    messages = completion_params.setdefault("messages", [])
+    system = [m for m in messages if m.get("role") == MessageRole.SYSTEM.value]
+    if not system:
+        messages.insert(0, {"role": MessageRole.SYSTEM.value, "content": words})
+    elif isinstance(content := system[-1].get("content"), list):
+        content.append({"type": "text", "text": words})
+    else:
+        system[-1]["content"] = f"{content or ''}\n\n{words}".lstrip()
     return completion_params
 
 

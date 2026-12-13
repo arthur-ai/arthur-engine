@@ -169,6 +169,26 @@ def test_a_reply_that_is_not_json_says_so(content: str) -> None:
     assert "Invalid JSON" in wrong
 
 
+@pytest.mark.parametrize("opening", ["```json", "```", "```JSON "])
+def test_an_answer_in_one_code_fence_is_read(opening: str) -> None:
+    fenced = f"\n{opening}\n{json.dumps(_answer(), indent=2)}\n```\n"
+
+    assert read_answer(fenced, ("P1",)) == read_answer(json.dumps(_answer()), ("P1",))
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        # Words around the fence, or more than one fence, are not read past.
+        f"Here it is:\n```json\n{json.dumps(_answer())}\n```",
+        f"```json\n{json.dumps(_answer())}\n```\n```json\n{{}}\n```",
+    ],
+    ids=["words_around", "two_fences"],
+)
+def test_a_reply_that_is_more_than_one_fence_is_not_an_answer(content: str) -> None:
+    assert _wrong(content).startswith(NOT_READ.split("{")[0])
+
+
 def test_a_run_given_no_policies_takes_an_answer_with_none() -> None:
     assert read_answer(json.dumps(_answer(policies=[])), ())
     # An answer that leaves policies out entirely is read as deciding none.

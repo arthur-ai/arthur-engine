@@ -22,6 +22,7 @@ from arthur_common.models.llm_model_providers import (
     OpenAIMessage,
 )
 from fastapi import HTTPException
+from litellm.llms.anthropic.common_utils import AnthropicModelInfo
 from litellm.utils import type_to_response_format_param
 from sqlalchemy.orm import Session
 
@@ -46,6 +47,7 @@ from services.onboarding.analysis_service import (
     OnboardingAnalysis,
     OnboardingAnalysisService,
     TaskTraceReader,
+    shape_is_native,
 )
 from services.onboarding.answer import AgentAnswer
 from services.trace.internal_trace_service import InternalTraceService
@@ -293,6 +295,151 @@ def test_a_call_asked_to_answer_now_keeps_the_tools_and_may_call_none(
     # Both ask for the answer's shape, as the schema LiteLLM builds from the class.
     shape = type_to_response_format_param(AgentAnswer)
     assert asked["response_format"] == answer_only["response_format"] == shape
+
+
+def _requests_on(
+    analysis: _Analysis,
+    provider: ModelProvider,
+    model_name: str,
+    *calls: dict[str, Any],
+) -> tuple[list[dict[str, Any]], list[OpenAIMessage]]:
+    """What each of `calls` (run_tools's keyword arguments) sends the provider when the
+    seeded prompts run on `model_name`, all given the same messages; and those messages
+    afterwards."""
+    engine = analysis.analysis.engine
+    tracer = analysis.analysis.tracer
+    assert tracer is not None
+    engine.parent = tracer.start_agent_span(name=ANALYSIS_NAME, agent_name="test")
+    tools = InternalToolSet(catalog_tools()).definitions()
+    messages = [
+        OpenAIMessage(role=MessageRole.SYSTEM, content="You read an agent's traces."),
+        OpenAIMessage(role=MessageRole.USER, content="Which checks?"),
+    ]
+
+    def on_model(_: AgenticPromptRepository, prompt: AgenticPrompt) -> Any:
+        return prompt.model_copy(
+            update={"model_name": model_name, "model_provider": provider},
+        )
+
+    with (
+        patch(GET_CLIENT, return_value=analysis.client),
+        patch.object(AgenticPromptRepository, "_with_resolved_model", on_model),
+    ):
+        for kwargs in calls:
+            engine.run_tools(messages, {}, tools, **kwargs)
+    sent = [call.kwargs for call in analysis.client.completion.call_args_list]
+    return sent, messages
+
+
+@pytest.mark.parametrize(
+    "provider, model_name",
+    [
+        (ModelProvider.ANTHROPIC, "claude-haiku-5-5"),
+        (ModelProvider.ANTHROPIC, "claude-sonnet-5-5"),
+        (ModelProvider.OPENAI, "gpt-5.6-luna"),
+        (ModelProvider.OPENAI, "gpt-4o"),
+        (ModelProvider.GEMINI, "gemini-2.5-pro"),
+        (ModelProvider.BEDROCK, "us.anthropic.claude-sonnet-4-5-20250929-v1:0"),
+    ],
+)
+def test_a_model_held_to_the_shape_is_sent_it_with_the_messages_unchanged(
+    analysis: _Analysis,
+    provider: ModelProvider,
+    model_name: str,
+) -> None:
+    (shaped, words), _ = _requests_on(
+        analysis,
+        provider,
+        model_name,
+        {"response_format": AgentAnswer},
+        {},
+    )
+
+    assert shaped["response_format"] == type_to_response_format_param(AgentAnswer)
+    # The shape is the response format alone: the messages are those of a request
+    # asking for no shape.
+    assert json.dumps(shaped["messages"]) == json.dumps(words["messages"])
+
+
+@pytest.mark.parametrize(
+    "provider, model_name",
+    [
+        (ModelProvider.ANTHROPIC, "claude-sonnet-4-20250514"),
+        (ModelProvider.ANTHROPIC, "claude-3-5-haiku-20241022"),
+        (ModelProvider.VERTEX_AI, "claude-sonnet-4@20250514"),
+        (ModelProvider.BEDROCK, "anthropic.claude-3-5-haiku-20241022-v1:0"),
+        (ModelProvider.BEDROCK, "meta.llama3-1-70b-instruct-v1:0"),
+    ],
+)
+def test_a_model_not_held_to_the_shape_is_told_it_once_in_the_system_message(
+    analysis: _Analysis,
+    provider: ModelProvider,
+    model_name: str,
+) -> None:
+    shape = type_to_response_format_param(AgentAnswer)
+    assert shape is not None
+    told = json.dumps(shape["json_schema"]["schema"])
+
+    sent, messages = _requests_on(
+        analysis,
+        provider,
+        model_name,
+        {"response_format": AgentAnswer},
+        {"response_format": AgentAnswer},
+    )
+
+    # Two calls on the same messages, as two rounds of a loop: each request tells the
+    # shape once, and the messages the loop keeps do not.
+    for request in sent:
+        assert "response_format" not in request
+        [system] = [m for m in request["messages"] if m["role"] == "system"]
+        assert json.dumps(system).count(json.dumps(told)[1:-1]) == 1
+        assert json.dumps(request["messages"]).count("one JSON object") == 1
+        assert request["messages"][-1]["role"] == "user"
+    assert all(told not in str(m.content) for m in messages)
+
+
+def test_a_bedrock_call_asked_to_answer_now_names_no_tool_choice(
+    analysis: _Analysis,
+) -> None:
+    (asked, answer_only), _ = _requests_on(
+        analysis,
+        ModelProvider.BEDROCK,
+        "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+        {"response_format": AgentAnswer},
+        {"answer_only": True, "response_format": AgentAnswer},
+    )
+
+    # Bedrock refuses none; the same tools stay on the request.
+    assert "tool_choice" not in asked and "tool_choice" not in answer_only
+    assert answer_only["tools"] == asked["tools"]
+
+
+@pytest.mark.parametrize(
+    "provider, model_name",
+    [
+        (ModelProvider.ANTHROPIC, "claude-haiku-5-5"),
+        (ModelProvider.VERTEX_AI, "claude-sonnet-5-5"),
+        (ModelProvider.BEDROCK, "us.anthropic.claude-sonnet-4-5-20250929-v1:0"),
+    ],
+)
+def test_a_model_that_cannot_be_looked_up_is_not_held_to_the_shape(
+    provider: ModelProvider,
+    model_name: str,
+) -> None:
+    assert shape_is_native(provider, model_name)
+    with (
+        patch(
+            "services.onboarding.analysis_service.supports_native_structured_output",
+            side_effect=Exception("not mapped"),
+        ),
+        patch.object(
+            AnthropicModelInfo,
+            "supports_model_capability",
+            side_effect=Exception("not mapped"),
+        ),
+    ):
+        assert not shape_is_native(provider, model_name)
 
 
 def _first_request(db_session: Session, broken: bool = False) -> dict[str, Any]:

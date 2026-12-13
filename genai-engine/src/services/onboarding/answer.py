@@ -1,7 +1,8 @@
 """The onboarding agent's answer: the reply with no tool call it finishes its run with.
 
 Every model call of the run asks for replies in the shape of `AgentAnswer` (the
-request's response format): what the agent is, the evidence that decided it, a
+request's response format, or its schema in words where the provider cannot take one
+beside tools): what the agent is, the evidence that decided it, a
 strength for every check the model decides and for every policy given, and what more
 data would settle. A reply that calls tools is read as its calls; one that calls none
 is the answer. The schema lists the catalog keys the model may use and the strengths
@@ -17,6 +18,7 @@ provider that does not hold a reply to the schema may still leave a value out: a
 or list left out is read as empty, a confidence as not given.
 """
 
+import re
 from typing import Any, Literal, Optional, Sequence
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -40,6 +42,9 @@ NOT_TAKEN = (
 
 # How many of a reply's problems with the schema it is told.
 MOST_PROBLEMS = 5
+
+# A reply that is one Markdown code fence, with or without a language, and its body.
+_FENCED = re.compile(r"```[\w-]*[ \t]*\n(.*)\n[ \t]*```", re.DOTALL)
 
 Strength = Literal["recommended", "consider", "not_needed"]
 Confidence = Literal["high", "medium", "low"]
@@ -191,7 +196,12 @@ def answer_problems(given: AgentAnswer, aliases: Sequence[str]) -> list[str]:
 def read_answer(content: str, aliases: Sequence[str]) -> AgentAnswer:
     """The answer a reply with no tool call gives, in a run given the policies
     `aliases`. Raises `NotAnAnswer` saying what is wrong when the reply does not parse
-    (a refusal, or a reply cut short) or does not hold together."""
+    (a refusal, or a reply cut short) or does not hold together. One Markdown code
+    fence around the whole reply is read past: a model told the shape in words, not
+    held to it, may write its JSON in one."""
+    fenced = _FENCED.fullmatch(content.strip())
+    if fenced is not None and "```" not in fenced.group(1):
+        content = fenced.group(1)
     try:
         given = AgentAnswer.model_validate_json(content)
     except ValidationError as e:
