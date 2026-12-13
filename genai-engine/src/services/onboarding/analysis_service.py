@@ -63,6 +63,7 @@ from catalog.checks import catalog_text
 from clients.llm.llm_client import LLMClient
 from clients.trace_providers import EngineSource, TraceSource
 from repositories.agentic_prompts_repository import AgenticPromptRepository
+from repositories.continuous_evals_repository import ContinuousEvalsRepository
 from repositories.metrics_repository import MetricRepository
 from repositories.model_provider_repository import ModelProviderRepository
 from repositories.span_repository import SpanRepository
@@ -270,6 +271,8 @@ class AnalysisEngine(Protocol):
     def default_model(self) -> Optional[DefaultModel]: ...
 
     def task_rules(self, task_id: str) -> list[dict[str, Any]]: ...
+
+    def task_evals(self, task_id: str) -> list[dict[str, Any]]: ...
 
     def trace_source(self) -> TraceSource: ...
 
@@ -703,7 +706,11 @@ class OnboardingAnalysis:
             )
 
         rules = client.task_rules(self.task_id)
-        in_place = already_in_place_text(read.tallies, rules)
+        in_place = already_in_place_text(
+            read.tallies,
+            rules,
+            client.task_evals(self.task_id),
+        )
         variables = first_message(
             window.start,
             window.end,
@@ -1073,6 +1080,22 @@ class InProcessEngine:
         return [
             rule.model_dump(mode="json")
             for rule in self.task._to_response_model().rules
+        ]
+
+    def task_evals(self, task_id: str) -> list[dict[str, Any]]:
+        """The evals Arthur already runs on the task's traces (name, the eval each
+        runs, what it says it checks, enabled)."""
+        evals, _ = ContinuousEvalsRepository(self.db_session).list_continuous_evals(
+            task_id,
+        )
+        return [
+            {
+                "name": e.name,
+                "eval_name": e.llm_eval_name,
+                "description": e.description,
+                "enabled": e.enabled,
+            }
+            for e in evals
         ]
 
     def trace_source(self) -> TraceSource:

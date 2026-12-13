@@ -453,6 +453,9 @@ class FakeEngine:
     def task_rules(self, task_id: str) -> list[dict[str, Any]]:
         return []
 
+    def task_evals(self, task_id: str) -> list[dict[str, Any]]:
+        return []
+
     def trace_source(self) -> FakeTraceSource:
         return FakeTraceSource([_as_trace(r) for r in self.rows])
 

@@ -233,10 +233,13 @@ def can_block_text(calls_validate: bool) -> str:
 def already_in_place_text(
     t: Tallies,
     rules: Iterable[Mapping[str, Any]] = (),
+    evals: Iterable[Mapping[str, Any]] = (),
 ) -> str:
     """The checks the agent already runs, as the tool loop is told them: its guardrail
-    and evaluator steps, its guard or rail steps recorded as other kinds, and the
-    task's own rules in Arthur that are on, by name, type and catalog key."""
+    and evaluator steps, its guard or rail steps recorded as other kinds, the task's
+    own rules in Arthur that are on, by name, type and catalog key, and the evals
+    Arthur already runs on its traces, by name, the eval each runs and what it says
+    it checks."""
     lines = []
     if t.checks:
         lines.append(
@@ -267,6 +270,25 @@ def already_in_place_text(
                 + (f", {RULE_KEYS[r['type']]}" if r["type"] in RULE_KEYS else "")
                 + ")"
                 for r in on
+            ),
+        )
+    running = [
+        e
+        for e in evals
+        if isinstance(e, Mapping) and e.get("enabled") and e.get("name")
+    ]
+    if running:
+        lines.append(
+            "evals Arthur already runs on its traces: "
+            + "; ".join(
+                one_line(e["name"], 80)
+                + (f" (runs {e['eval_name']})" if e.get("eval_name") else "")
+                + (
+                    f": {one_line(e['description'], 120)}"
+                    if e.get("description")
+                    else ""
+                )
+                for e in running[:MAX_CHECK_NAMES]
             ),
         )
     return "\n".join(lines) or "(none)"

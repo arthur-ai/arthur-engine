@@ -590,7 +590,18 @@ def test_every_check_already_in_place_is_told() -> None:
         {"name": "House check", "type": "SomeNewRule", "enabled": True},
     ]
 
-    text = already_in_place_text(tally(traces, rows), rules)
+    evals = [
+        {
+            "name": "Grounded answer",
+            "eval_name": "groundedness",
+            "description": "Judges whether the answer rests on the retrieved text.",
+            "enabled": True,
+        },
+        {"name": "tool_selection", "eval_name": "tool_selection", "enabled": True},
+        {"name": "Old judge", "eval_name": "old-judge", "enabled": False},
+    ]
+
+    text = already_in_place_text(tally(traces, rows), rules, evals)
 
     assert text.splitlines() == [
         "guardrail and evaluator steps it already runs: input_screen (guardrail), "
@@ -599,6 +610,9 @@ def test_every_check_already_in_place_is_told() -> None:
         "(chain), Guardrail check (agent), safety_guard (no kind)",
         "rules already set on it in Arthur: No card numbers (PIIDataRule, "
         "guardrail.pii), House check (SomeNewRule)",
+        "evals Arthur already runs on its traces: Grounded answer (runs groundedness): "
+        "Judges whether the answer rests on the retrieved text.; tool_selection "
+        "(runs tool_selection)",
     ]
 
 

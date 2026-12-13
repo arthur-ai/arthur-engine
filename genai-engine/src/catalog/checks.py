@@ -85,7 +85,7 @@ CATALOG = (
         key="guardrail.hallucination",
         kind=CheckKind.GUARDRAIL,
         label="Hallucination guardrail",
-        summary="flags claims in a response that its context does not support.",
+        summary="flags claims in an answer that the retrieved text it rests on does not support.",
         description=(
             "It reads the question, the material the answer should rest on (a "
             "retrieval step's documents, or the output of a look-up tool), and the "
