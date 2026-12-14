@@ -33452,7 +33452,70 @@
                 "title": "SpanPath",
                 "description": "On how many of the traces holding a span the first span of that name, which is\nthe one a transform reads, carries an attribute path."
             },
-            "SpanProfile": {},
+            "SpanProfile": {
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "title": "Name"
+                    },
+                    "kind": {
+                        "type": "string",
+                        "title": "Kind"
+                    },
+                    "position": {
+                        "type": "number",
+                        "title": "Position"
+                    },
+                    "traces": {
+                        "type": "integer",
+                        "title": "Traces"
+                    },
+                    "reaches_outside": {
+                        "type": "boolean",
+                        "title": "Reaches Outside",
+                        "default": false
+                    },
+                    "reference": {
+                        "type": "boolean",
+                        "title": "Reference",
+                        "default": false
+                    },
+                    "model_call": {
+                        "type": "boolean",
+                        "title": "Model Call",
+                        "default": false
+                    },
+                    "tool_call": {
+                        "type": "boolean",
+                        "title": "Tool Call",
+                        "default": false
+                    },
+                    "paths": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/SpanPath"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Paths"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "name",
+                    "kind",
+                    "position",
+                    "traces"
+                ],
+                "title": "SpanProfile",
+                "description": "A span name with its kind and its average place in a trace by start time (0\nfor the first span), so the Platform can wire a transform to, say, the agent's\nlast LLM span. Names and kinds only, never content."
+            },
             "SpanWithMetricsResponse": {
                 "properties": {
                     "prompt_token_count": {

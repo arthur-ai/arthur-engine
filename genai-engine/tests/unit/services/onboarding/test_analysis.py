@@ -550,6 +550,14 @@ def test_a_tool_span_the_answers_rely_on_is_a_look_up() -> None:
     assert "lookup" not in spans[1].model_dump()
 
 
+def test_the_published_span_schema_names_its_fields() -> None:
+    schema = SpanProfile.model_json_schema(mode="serialization")
+
+    assert {"name", "kind", "position", "traces", "paths"} <= set(schema["properties"])
+    assert "lookup" not in schema["properties"]
+    assert "paths" not in _profile("plan", "LLM").model_dump()
+
+
 def test_the_report_lists_the_look_up_tools_with_their_span() -> None:
     spans = [
         _profile("plan", "LLM"),

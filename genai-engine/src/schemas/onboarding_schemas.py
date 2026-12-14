@@ -15,7 +15,6 @@ from pydantic import (
     ConfigDict,
     Field,
     field_validator,
-    model_serializer,
     model_validator,
 )
 
@@ -198,17 +197,10 @@ class SpanProfile(_EngineReport):
     # span whose attributes name the tool): what tool selection reads.
     tool_call: bool = False
     # Per path the request named, how many of the traces holding the span carry it.
-    # None when it named none: the Platform then wires as before.
-    paths: list[SpanPath] | None = None
-
-    @model_serializer(mode="wrap")
-    def _no_paths_key_without_counts(self, handler: Any) -> Any:
-        # A Platform that sends no paths refuses any field it does not declare, a null
-        # one included: without counts, the key is left out.
-        data = handler(self)
-        if isinstance(data, dict) and data.get("paths") is None:
-            data.pop("paths", None)
-        return data
+    # None when it named none: the Platform then wires as before. A Platform that
+    # sends no paths refuses any field it does not declare, a null one included:
+    # without counts, the key is left out.
+    paths: list[SpanPath] | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
 class LookupTool(_EngineReport):
