@@ -1,31 +1,19 @@
-"""The onboarding analysis: the trace analysis behind onboarding, run in the engine.
+"""The onboarding analysis: reads an agent task's recent traces once and returns one
+result.
 
-It reads the agent task's recent traces in-process, once, and hands one result back:
+1. Read the window, widened when it held no traces (`TraceRead`).
+2. With no traces, end `insufficient_traces`, still with the totals and span names.
+3. Otherwise one model runs the saved `onboarding_agent` prompt of the Arthur system
+   task and reads the traces with the trace and catalog tools (`_explore`). With no
+   model to run there are no findings, only `analysis_needs_model`; when a call fails or
+   no answer comes, only `analysis_could_not_run`. No rule stands in for the model.
 
-1. Read the window (the last 30 days unless the request says otherwise; a wider one when
-   that held no traces): the trace list for the totals, and the light span rows of the
-   newest traces for the tallies, the span names and the span profile (`TraceRead`).
-2. With no traces, end `insufficient_traces`, still with the totals and the span
-   names seen, so transforms can be built.
-3. Recommendations, from one model that runs the saved `onboarding_agent` prompt of
-   the Arthur system task (its messages, tools, model and settings) and reads the
-   traces with the trace and catalog tools (`_explore`), then answers what the agent
-   does and a strength and a sentence for each catalog item and organization policy.
-   With no default model there are no findings, only a skipped `analysis_needs_model`;
-   when a model call fails or no answer comes, only a skipped
-   `analysis_could_not_run`. No rule stands in for the model.
+GUARDRAIL spans count: a validate call made without a traceparent opens a trace whose
+only spans are GUARDRAIL ones, so a validate-only agent still has traces to analyse.
 
-Every trace read counts and is analysed, GUARDRAIL spans included. A validate call made
-without a traceparent opens a trace of its own whose only spans are GUARDRAIL ones: a
-validate-only agent has real traces to analyse, though no tool or retrieval spans.
-
-A run is recorded as one trace in the Arthur system task, as the chatbot records a turn:
-an AGENT root span for the whole analysis, with an LLM span per model call and a TOOL
-span per tool call under it, written once when the analysis ends.
-
-`OnboardingAnalysisExecutor` (`analysis_executor`) runs it in the background on a
-database session of its own, and stores every progress line and its result on the
-analysis's row, which the caller reads: the lines are what the wizard shows.
+A run is recorded as one trace in the Arthur system task: an AGENT root span with an LLM
+span per model call and a TOOL span per tool call, written when the analysis ends.
+`OnboardingAnalysisExecutor` runs it in the background on its own database session.
 """
 
 import copy
@@ -180,14 +168,11 @@ from utils.constants import (
     SYSTEM_ORG_ID,
 )
 
-# The name of the analysis's root span and agent in the system task.
 ANALYSIS_NAME = "onboarding_analysis"
 
-# What the engine logs about a run, apart from the lines the job is told.
+# The engine's own log, apart from the job's logger, whose lines the wizard shows.
 engine_logger = logging.getLogger(__name__)
 
-# The tool loop's first message when the traces show no check step and the task has
-# no rule on.
 NONE_IN_PLACE = (
     "None seen: no guardrail, evaluator, guard or rail steps in the traces, and no "
     "rules set on this agent in Arthur."
@@ -200,11 +185,10 @@ MAX_MODEL_CALLS_ENV = "ONBOARDING_MAX_MODEL_CALLS"
 _MODEL_CALLS = threading.BoundedSemaphore(
     max(1, int(os.environ.get(MAX_MODEL_CALLS_ENV) or 3)),
 )
-# Client errors that a retry can get past, and a prompt too long for the model's window,
-# which the completions route answers 413 and the analysis has always retried.
+# A timeout, a prompt too long for the model's window (which the completions route
+# answers 413) and a rate limit are retried; any other 4xx is not.
 _RETRYABLE_CLIENT_ERRORS = {408, 413, 429}
-# How a model whose request cannot carry the reply's shape is told it, at the end of
-# the system message.
+# Appended to the system message when the request cannot carry the reply's shape.
 SHAPE_IN_WORDS = (
     "When you are done calling tools, reply with your answer as one JSON object in "
     "this shape and nothing else:\n{schema}"
@@ -212,8 +196,8 @@ SHAPE_IN_WORDS = (
 
 
 class Progress:
-    """The job's progress lines. A line equal to the last one said is not said again.
-    Lines from any thread go through `logger`, at info."""
+    """The job's progress lines, logged at info. A line equal to the last one said is
+    not said again."""
 
     def __init__(
         self,
@@ -222,10 +206,9 @@ class Progress:
     ) -> None:
         self.logger = logger
         self.clock = clock
-        # (seconds since the analysis started, line): for the measurement report.
+        # (seconds since the analysis started, line)
         self.lines: list[tuple[float, str]] = []
         self._started = clock()
-        # The last line said.
         self._said: str | None = None
         self._lock = threading.Lock()
 
@@ -246,13 +229,10 @@ class PromptCompletion(BaseModel):
     cost_usd: float
     input_tokens: int = 0
     output_tokens: int = 0
-    # The tool calls the model made instead of, or beside, answering.
     tool_calls: list[ToolCall] = []
 
 
 class DefaultModel(BaseModel):
-    """The default model provider, which the saved agent prompt runs on."""
-
     provider: str
     model_name: str
 
@@ -273,13 +253,10 @@ class CallFailed(Exception):
 
 
 class AnalysisEngine(Protocol):
-    """What the analysis reads and runs: the agent task's traces through the addresses
-    `read` takes and as a trace source for the tools, the default model, the task's
-    rules, the saved agent and sub-agent prompts, and the tool loops' model calls: on the
-    saved prompt named `saved`, recorded as `name` under `parent`, or under the
-    engine's own `parent` when none is given."""
+    """What the analysis reads and runs. `run_tools` makes one model call on the saved
+    prompt `saved`, recorded as `name` under `parent`, or under the engine's own
+    `parent` when none is given."""
 
-    # The span the next prompt run is recorded under.
     parent: Optional[TraceSpanBuilder]
 
     def get(self, path: str, params: Mapping[str, Any]) -> Any: ...
@@ -321,7 +298,7 @@ class Calls:
     ) -> None:
         self.engine = engine
         self.attempts = attempts
-        # Waits out a retry's backoff; time.sleep, looked up when needed, by default.
+        # None looks up time.sleep at each retry, so a patched one is honoured.
         self.sleep = sleep
         self.calls = 0
         self.cost_usd = 0.0
@@ -349,10 +326,6 @@ class Calls:
         saved: str = AGENT_PROMPT_NAME,
         response_format: Optional[type[BaseModel]] = None,
     ) -> PromptCompletion:
-        """Run one model call of the tool loop named `prompt`, on the saved prompt
-        `saved`, recorded under `parent` when given; with `answer_only`, one that may
-        call none of `tools`; with `response_format`, one whose reply takes its
-        shape."""
         for attempt in range(self.attempts):
             try:
                 with _MODEL_CALLS:
@@ -403,22 +376,20 @@ class OnboardingAnalysis:
     ) -> None:
         self.engine = engine
         self.task_id = task_id
-        # The job's logger: what it is told goes to the Platform, and the wizard shows
-        # the newest line.
+        # The job's logger: its lines go to the Platform, and the wizard shows the
+        # newest one.
         self.logger = logger
         self.tracer = tracer
         self.now = now
         self._calls: Optional[Calls] = None
         self._root: Optional[TraceSpanBuilder] = None
         self._progress = Progress(self.logger)
-        # What the read counted, and what the tool loop's run counted: on the root.
+        # What the read and the tool loop counted, recorded on the root span.
         self._steps: dict[str, dict[str, Any]] = {}
         self._explored: dict[str, Any] = {}
 
     def run(self, request: OnboardingAnalysisRequest) -> OnboardingAnalysisResult:
-        """Run the analysis, recorded as one trace written once it ends, however it
-        ends. Counts and verdicts only on the root span: nothing read from the traces.
-        """
+        """The root span holds counts and verdicts only, nothing read from the traces."""
         tracer = self.tracer
         if tracer is not None:
             self._root = tracer.start_agent_span(
@@ -466,15 +437,12 @@ class OnboardingAnalysis:
 
     def _analyse(self, request: OnboardingAnalysisRequest) -> OnboardingAnalysisResult:
         """Every number the result carries comes from one read of the task's traces
-        (`TraceRead`). That read is report data only: the model sees nothing taken
-        from it, and reads the traces through its tools."""
+        (`TraceRead`). The model sees nothing taken from that read: it reads the traces
+        through its tools."""
         start, end = request.window(self.now())
-        # Started with the run: its lines are timed from here, on the current logger.
+        # Lines are timed from the start of the run, not of the object.
         progress = self._progress = Progress(self.logger)
         progress.say(PLAN_LINE)
-        # The tool loop's run is one agent turn: its model calls and tool calls sit
-        # directly under the root, and what the read before them counted is on the root
-        # itself.
         step: dict[str, Any] = {}
         self._steps["read"] = step
         read = TraceRead.of(
@@ -484,21 +452,15 @@ class OnboardingAnalysis:
             end,
             request.eval_paths,
         )
+        days = round((end - read.start).total_seconds() / 86400)
         step["traces"] = read.totals.traces
         step["analysed"] = len(read.traces)
         step["spans"] = len(read.rows)
         step["tool_sets"] = len(read.tallies.tool_sets)
-        step["window_days"] = round((end - read.start).total_seconds() / 86400)
-        # A wider window than asked when the one asked for held no traces.
+        step["window_days"] = days
         window = AnalysisWindow(start=read.start, end=end)
-        progress.say(
-            read_line(
-                read.totals,
-                round((end - read.start).total_seconds() / 86400),
-                len(read.traces),
-            ),
-        )
-        # The tool loop runs on any traces at all: how many is the model's to weigh.
+        progress.say(read_line(read.totals, days, len(read.traces)))
+        # Any trace at all is enough to run the model: how many is the model's to weigh.
         if read.totals.traces < 1:
             return OnboardingAnalysisResult(
                 outcome=OnboardingOutcome.INSUFFICIENT_TRACES,
@@ -540,15 +502,9 @@ class OnboardingAnalysis:
         self,
         request: OnboardingAnalysisRequest,
         read: TraceRead,
-        window: Optional[AnalysisWindow] = None,
-        widened: bool = False,
+        window: AnalysisWindow,
+        widened: bool,
     ) -> tuple[list[Finding], list[SkippedInsight], OutlineDeclared]:
-        """The recommendations, from one model that reads the traces with tools
-        (`_explore`) over `window`.
-
-        The profile's detail is the model's sentences. No default model: no findings,
-        only `analysis_needs_model`. A model call that fails, or no answer: no
-        findings, only `analysis_could_not_run`."""
         client = self.engine
         declared = OutlineDeclared()
         needs_model = [
@@ -572,7 +528,6 @@ class OnboardingAnalysis:
         calls = self._calls = Calls(client, attempts=EXPLORE_ATTEMPTS)
         progress = self._progress
         policies = list(request.policies)[:MAX_POLICIES_OFFERED]
-        aliases = [p.alias for p in policies]
         try:
             progress.say("Working out what your agent does.")
             understanding, checked, rules, declared, outcome = self._explore(
@@ -580,8 +535,7 @@ class OnboardingAnalysis:
                 calls,
                 progress,
                 policies,
-                aliases,
-                window or AnalysisWindow(start=read.start, end=self.now()),
+                window,
                 widened,
             )
         except CallFailed as e:
@@ -592,7 +546,6 @@ class OnboardingAnalysis:
             for key in checked.missing
         ]
         if outcome.ended_by is not None:
-            # A limit ended the run: the recommendations are what it had by then.
             skipped.append(
                 SkippedInsight(
                     kind="analysis_partial",
@@ -619,15 +572,12 @@ class OnboardingAnalysis:
         checked: Any,
         rules: list[dict[str, Any]],
     ) -> list[Finding]:
-        """The profile and one finding per catalog item, from what the model said."""
-        # The checks already in place are the task's own enabled rules, which the agent
-        # runs through validate: on the traces with a guardrail span, or every trace in
-        # the window when none has one.
+        # The task's enabled rules run through validate: on the traces with a guardrail
+        # span, or on every trace in the window when none has one.
         traces = len(read.window_traces)
         rule_keys = enabled_rule_keys(rules)
         already = {key: read.guardrail_traces or traces for key in rule_keys}
         spans = read.spans
-        # The tools or retrieval steps the model said the answers rest on are look-ups.
         mark_relied_on(
             spans,
             read.span_tools,
@@ -657,7 +607,6 @@ class OnboardingAnalysis:
         calls: Calls,
         progress: Progress,
         policies: list[Any],
-        aliases: list[str],
         window: AnalysisWindow,
         widened: bool,
     ) -> tuple[
@@ -667,22 +616,15 @@ class OnboardingAnalysis:
         OutlineDeclared,
         LoopOutcome[Any],
     ]:
-        """What the agent does and the checked recommendation, from one model that
-        reads the traces with the trace and catalog tools, recorded under the run's
-        AGENT span: an LLM span per model call and a TOOL span per tool call. Last,
-        how the run ended: by a limit, or on an answer its checks still sent back,
-        the answer is partial.
+        """What the agent does and the checked recommendation, and how the run ended.
 
-        The messages and the tools' definitions are the saved agent prompt's; when
-        that version does not fit the code (`unusable`), the ones shipped with the code
-        instead, which the run records. When the tools sent include delegate, the
-        model may hand slices of the traces to sub-agents (`_sub_agents`), whose reads count
-        as its own; a saved version without delegate fits, and runs without sub-agents.
+        The messages and tools are the saved agent prompt's; when that version does not
+        fit the code (`unusable`), the ones shipped with the code, which the run
+        records. A saved version without delegate fits, and runs without sub-agents.
 
-        The first message holds nothing read from a trace. The checks already in
-        place are the task's rules and the guardrail and guard steps the light read
-        names. What the report says of the agent's model calls and declared tools is
-        taken from the traces the model read."""
+        The first message holds nothing read from a trace. What the report says of the
+        agent's model calls and declared tools comes from the traces the model read."""
+        aliases = [p.alias for p in policies]
         client = self.engine
         source = client.trace_source()
         try:
@@ -724,7 +666,6 @@ class OnboardingAnalysis:
         )
 
         def read_ids() -> frozenset[str]:
-            """The traces read in this run: by the model, and by its sub-agents."""
             return tools.read_trace_ids | (
                 sub_agents.read if sub_agents else frozenset()
             )
@@ -799,8 +740,8 @@ class OnboardingAnalysis:
             if round_number == 1:
                 progress.say("Reading your agent's traces.")
 
-        # No step of its own: the model calls and the tool calls sit directly under
-        # the run's AGENT span, as a chatbot turn's and a coding agent's do.
+        # The model calls and tool calls sit directly under the run's AGENT span, as a
+        # chatbot turn's do.
         self.engine.parent = self._root
         loop = InternalAgentLoop(
             tools=tools,
@@ -870,11 +811,9 @@ class OnboardingAnalysis:
 
         The sub-agent prompt is read here, on the analysis's thread: the sub-agents run on
         the tool calls' threads, which must not use the engine's database session.
-        A version that does not fit the code (`unusable`) is not run: the sub-agents send
-        the text and tools shipped with the code on that version's model, or on the
-        agent prompt's when the sub-agent prompt cannot be read; the run records which.
-        A sub-agent's spend counts toward the run's budget; its limits set no cap of their
-        own, so a sub-agent stops when what the run has left is spent."""
+        A version that does not fit the code is not run: the sub-agents send the text and
+        tools shipped with the code, on the agent prompt's model when the sub-agent
+        prompt cannot be read. A sub-agent's spend counts toward the run's budget."""
         client = self.engine
         step = self._explored
         shipped = [
@@ -950,7 +889,6 @@ def _policies_text(policies: list[Any]) -> str:
     )
 
 
-# The trace addresses `read` asks for, and the query parameters it sends them.
 TRACES_PATH = "/api/v1/traces"
 SPANS_PATH = "/api/v1/traces/spans"
 _QUERY_PARAMS = {
@@ -965,11 +903,9 @@ _QUERY_PARAMS = {
 
 
 class TaskTraceReader:
-    """The trace addresses `read` asks for, answered in-process for one task: the same
-    repository calls and response models as the trace routes, as their JSON.
-
-    Only the task the analysis was started for is read: a query naming another task
-    is refused."""
+    """The trace routes `TraceRead` asks for, answered in-process for one task with the
+    same repository calls and response models. A query naming another task is
+    refused."""
 
     def __init__(self, db_session: Session, task: Task) -> None:
         self.task = task
@@ -1044,10 +980,8 @@ def recorded_input_messages(
     messages: list[OpenAIMessage],
     variables: Optional[list[VariableTemplateValue]],
 ) -> list[OpenAIMessage]:
-    """The prompt's messages as a span records them: rendered by the renderer the run
-    itself uses, on a copy, so the span shows what the provider is sent, each variable
-    in full. A template that does not render is recorded as it is written: recording
-    never fails the run."""
+    """The prompt's messages rendered as the provider is sent them, on a copy. A template
+    that does not render is recorded as written: recording never fails the run."""
     if not variables:
         return copy.deepcopy(messages)
     try:
@@ -1061,9 +995,7 @@ def recorded_input_messages(
 
 
 class InProcessEngine:
-    """The analysis's engine, in the engine itself: the task's traces
-    (`TaskTraceReader`), the default model, the task's rules, the saved agent prompt,
-    and the tool loop's model calls on that prompt's model, each recorded as an LLM
+    """`AnalysisEngine` inside the GenAI Engine: each model call is recorded as an LLM
     span under `parent`."""
 
     def __init__(
@@ -1082,8 +1014,7 @@ class InProcessEngine:
         # The version or tag to run, by prompt name; `production` for any not named.
         self.versions = dict(versions or {})
         self.parent: Optional[TraceSpanBuilder] = None
-        # Each saved prompt as it runs, and its provider's client, by name: read once,
-        # on the analysis's own thread, before any model call runs on another.
+        # Read once, on the analysis's own thread, before any model call runs on another.
         self._runnable: dict[str, tuple[AgenticPrompt, LLMClient]] = {}
 
     def get(self, path: str, params: Mapping[str, Any]) -> Any:
@@ -1099,16 +1030,12 @@ class InProcessEngine:
         )
 
     def task_rules(self, task_id: str) -> list[dict[str, Any]]:
-        """The task's own rules (type, enabled, where it applies): what the agent
-        already runs through validate."""
         return [
             rule.model_dump(mode="json")
             for rule in self.task._to_response_model().rules
         ]
 
     def task_evals(self, task_id: str) -> list[dict[str, Any]]:
-        """The evals Arthur already runs on the task's traces (name, the eval each
-        runs, what it says it checks, enabled)."""
         evals, _ = ContinuousEvalsRepository(self.db_session).list_continuous_evals(
             task_id,
         )
@@ -1123,20 +1050,17 @@ class InProcessEngine:
         ]
 
     def trace_source(self) -> TraceSource:
-        """The task's traces as the tool loop reads them: each read opens its own
-        database session, so the tools may run beside one another."""
+        """Each read opens its own database session, so the tools may run beside one
+        another."""
         return EngineSource(self.task.id, self.task.org_id)
 
     def agent_prompt(self) -> AgenticPrompt:
-        """The version of the saved agent prompt this run is given (`production`
-        unless the request names another), on the model it runs on. Read once: every
-        model call of the run uses the same version."""
+        """Read once: every model call of the run uses the same version."""
         return self._runnable_prompt(AGENT_PROMPT_NAME)[0]
 
     def reader_prompt(self) -> AgenticPrompt:
-        """The version of the saved sub-agent prompt this run is given, as
-        `agent_prompt` reads the agent's. Read before any sub-agent starts: the sub-agents
-        run on other threads, which do not use this engine's database session."""
+        """Read before any sub-agent starts: the sub-agents run on other threads, which
+        do not use this engine's database session."""
         return self._runnable_prompt(READER_PROMPT_NAME)[0]
 
     def _runnable_prompt(self, name: str) -> tuple[AgenticPrompt, LLMClient]:
@@ -1160,16 +1084,11 @@ class InProcessEngine:
         name: str = EXPLORE_NAME,
         response_format: Optional[type[BaseModel]] = None,
     ) -> PromptCompletion:
-        """Run one model call of a tool loop: `messages` (templates) with `tools`, on
-        the model and settings of the saved prompt `saved`, recorded as an LLM span
-        named `name` under `parent` (the engine's own when None), holding everything
-        sent. The request carries a cache breakpoint on its last message, which the
-        next call of the loop reads back. With `answer_only` the model may call none of
-        the tools: they stay on the request, so the cache of them still holds. Bedrock
-        refuses a tool choice of none, so there the model is only asked to answer, with
-        no saved tool choice forcing a call: a call its reply still makes is not run
-        (`answer_now`). With `response_format` a
-        reply that calls no tool is JSON in that class's shape."""
+        """One model call of a tool loop on the model and settings of the saved prompt
+        `saved`. The request carries a cache breakpoint on its last message, which the
+        next call reads back. With `answer_only` the tools stay on the request, so their
+        cache holds, but the model may call none of them; Bedrock refuses a tool choice
+        of none, so there a call the reply still makes is not run (`answer_now`)."""
         try:
             prompt_as_saved, llm_client = self._runnable_prompt(saved)
             provider = prompt_as_saved.require_configured_provider()
@@ -1177,8 +1096,8 @@ class InProcessEngine:
             raise _as_route_answers(e) from None
         none_callable = answer_only and provider != ModelProvider.BEDROCK
         saved_config = prompt_as_saved.config or LLMConfigSettings.model_validate({})
-        # Bedrock refuses none, but a saved choice that forces a tool call is lifted
-        # so the reply can be the answer.
+        # On Bedrock a saved choice that forces a tool call is lifted instead, so the
+        # reply can be the answer.
         answer_choice = (
             ToolChoiceEnum.NONE
             if none_callable
@@ -1193,8 +1112,7 @@ class InProcessEngine:
                 "name": name,
                 "messages": copy.deepcopy(messages),
                 "tools": tools,
-                # The saved version's response format is never sent: the answer's
-                # shape is the code's (`response_format`, below).
+                # The answer's shape is the code's, never the saved version's.
                 "config": saved_config.model_copy(
                     update={
                         "response_format": None,
@@ -1322,12 +1240,11 @@ class InProcessEngine:
 
 def shape_is_native(provider: ModelProvider, model_name: str) -> bool:
     """Whether LiteLLM sends a response format beside tools as the provider's own
-    structured output. Where it does not, on Claude (through Anthropic, Vertex AI or
-    Bedrock) and on Bedrock's other models, it stands the format in as one more tool,
+    structured output. Where it does not (Claude through Anthropic, Vertex AI or
+    Bedrock, and Bedrock's other models), it stands the format in as one more tool,
     `json_tool_call`, and forces the model to call it when the request names no tool
-    choice: the model could then call none of its own. Asked of the model's
-    `supports_native_structured_output`, as LiteLLM asks it; a model it cannot look up
-    is taken as not native. Other providers take the format as it is sent."""
+    choice: the model could then call none of its own. A model LiteLLM cannot look up
+    is taken as not native."""
     try:
         if provider == ModelProvider.BEDROCK:
             return bool(supports_native_structured_output(model_name, provider.value))
@@ -1351,13 +1268,11 @@ def _with_response_format(
     response_format: Optional[type[BaseModel]],
     native: bool = True,
 ) -> dict[str, Any]:
-    """`completion_params` asking for replies in the shape of `response_format`, as
-    the JSON schema LiteLLM builds from the class. Not the class itself: given the
-    class, the client parses the reply and raises on one that does not fit, so a reply
-    cut short or refused would be lost with its cost, where the loop sends it back to
-    be corrected (`read_answer`). Unless `native` (`shape_is_native`), no response
-    format is sent: the schema is told in words at the end of the system message, on
-    the messages built for this one request."""
+    """`completion_params` asking for replies in the shape of `response_format`, sent
+    as the JSON schema, not the class: given the class, the client raises on a reply
+    that does not fit, so a reply cut short would be lost with its cost instead of
+    sent back to be corrected. Unless `native`, the schema is told in words at the end
+    of the system message instead."""
     if response_format is None:
         return completion_params
     shape = type_to_response_format_param(response_format)
@@ -1377,9 +1292,8 @@ def _with_response_format(
 
 
 def _as_route_answers(error: Exception) -> Exception:
-    """`error` as the saved-prompt completions route answers it: what it answers with a
-    4xx other than a timeout, a rate limit or a prompt too long is refused, and the
-    same call would be refused again; anything else can be retried."""
+    """`error` as the saved-prompt completions route classes it: `PromptRejected` when
+    the same call would be refused again, else as it is, to be retried."""
     if isinstance(error, HTTPException):
         code = error.status_code
         if 400 <= code < 500 and code not in _RETRYABLE_CLIENT_ERRORS:
@@ -1391,8 +1305,8 @@ def _as_route_answers(error: Exception) -> Exception:
 
 
 def _names_its_model(client: AnalysisEngine) -> bool:
-    """The saved agent prompt names its own model, so it runs without a default one; a
-    version saved with the 'empty' placeholder, or one that cannot be read, does not."""
+    """Whether the saved agent prompt names its own model, so it runs without a default
+    one."""
     try:
         return bool(client.agent_prompt().model_provider != EMPTY_MODEL_PROVIDER)
     except Exception:
@@ -1400,8 +1314,8 @@ def _names_its_model(client: AnalysisEngine) -> bool:
 
 
 class OnboardingAnalysisService:
-    """Builds the analysis of `task` for one request, on `db_session`, which the
-    analysis uses until it ends: the session of the thread that runs it."""
+    """Builds the analysis of `task` for one request. `db_session` is the session of
+    the thread that runs it, used until it ends."""
 
     def __init__(self, db_session: Session, task: Task) -> None:
         self.db_session = db_session
