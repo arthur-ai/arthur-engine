@@ -15,6 +15,7 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
+from arthur_common.models.llm_model_providers import ModelProvider
 from pydantic import ValidationError
 
 from schemas.onboarding_schemas import (
@@ -66,6 +67,7 @@ from tests.unit.services.onboarding.analysis_fixtures import (
     _trace,
     _validate_only_trace,
     logger,
+    shipped_agent_prompt,
 )
 from tests.unit.services.onboarding.analysis_fixtures import summary as trace_summary
 from utils.constants import ARTHUR_SYSTEM_TASK_ID
@@ -192,6 +194,21 @@ def test_no_default_model_gives_no_findings_and_asks_for_one() -> None:
         ("analysis_needs_model", "Set a default model to analyse this agent's traces."),
     ]
     assert engine.sent == [] and engine.whole_read == []
+
+
+def test_a_saved_prompt_that_names_its_model_runs_without_a_default_model() -> None:
+    rows = _rows()
+    engine = _no_model(rows)
+    engine.saved_prompt = shipped_agent_prompt(
+        model_provider=ModelProvider.ANTHROPIC,
+        model_name="claude-sonnet-4-5",
+    )
+
+    report = _report(_Run(rows, engine_client=engine)())
+
+    assert report.findings
+    assert "analysis_needs_model" not in [s.kind for s in report.skipped]
+    assert engine.sent
 
 
 def test_an_engine_whose_default_model_cannot_be_read_could_not_run() -> None:

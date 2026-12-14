@@ -173,7 +173,12 @@ from services.trace.internal_trace_service import (
 )
 from services.trace_tools.catalog_tools import trace_and_catalog_tool_set
 from services.trace_tools.trace_tools import TraceToolSet
-from utils.constants import ARTHUR_SYSTEM_TASK_ID, PRODUCTION_TAG, SYSTEM_ORG_ID
+from utils.constants import (
+    ARTHUR_SYSTEM_TASK_ID,
+    EMPTY_MODEL_PROVIDER,
+    PRODUCTION_TAG,
+    SYSTEM_ORG_ID,
+)
 
 # The name of the analysis's root span and agent in the system task.
 ANALYSIS_NAME = "onboarding_analysis"
@@ -560,7 +565,7 @@ class OnboardingAnalysis:
                 + COULD_NOT_RUN_REASON,
             )
             return [], could_not_run, declared
-        if default_model is None:
+        if default_model is None and not _names_its_model(client):
             self.logger.info(NEEDS_MODEL_REASON)
             return [], needs_model, declared
 
@@ -1383,6 +1388,15 @@ def _as_route_answers(error: Exception) -> Exception:
     if isinstance(error, (litellm.AuthenticationError, ValueError)):
         return PromptRejected(400)
     return error
+
+
+def _names_its_model(client: AnalysisEngine) -> bool:
+    """The saved agent prompt names its own model, so it runs without a default one; a
+    version saved with the 'empty' placeholder, or one that cannot be read, does not."""
+    try:
+        return bool(client.agent_prompt().model_provider != EMPTY_MODEL_PROVIDER)
+    except Exception:
+        return False
 
 
 class OnboardingAnalysisService:
