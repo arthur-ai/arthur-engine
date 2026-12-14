@@ -294,7 +294,8 @@ class TraceToolSet(InternalToolSet):
         parts: list[str] = []
         notes: list[str] = []
         used = 0
-        read: list[str] = []
+        # Recorded as read only when every read succeeds: a failed call shows none.
+        read: dict[str, list[dict[str, Any]]] = {}
         for at, trace_id in enumerate(asked):
             trace = self.source.get_trace(trace_id)
             if trace is None:
@@ -321,8 +322,8 @@ class TraceToolSet(InternalToolSet):
                 break
             parts.append(block)
             used += len(block) + 2
-            read.append(trace_id)
-            self._read[trace_id] = spans
+            read[trace_id] = spans
+        self._read.update(read)
         if later:
             notes.append(
                 "(not read, to keep this result whole: "

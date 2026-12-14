@@ -347,6 +347,22 @@ def test_a_trace_whose_markers_grow_past_the_result_is_shown_as_an_outline() -> 
 
 
 @pytest.mark.unit_tests
+def test_a_trace_read_that_fails_marks_none_of_its_traces_read() -> None:
+    class Failing(FakeTraceSource):
+        def get_trace(self, trace_id: str) -> Any:
+            if trace_id == "t2":
+                raise RuntimeError("database down")
+            return super().get_trace(trace_id)
+
+    tools = TraceToolSet(Failing(_traces()))
+
+    _, is_error = _call(tools, "trace_read", trace_ids=["t1", "t2"])
+
+    assert is_error
+    assert tools.read_trace_ids == frozenset()
+
+
+@pytest.mark.unit_tests
 def test_trace_read_reads_at_most_eight_per_call() -> None:
     traces = [make_trace(f"t{n}", n) for n in range(1, 11)]
     tools = TraceToolSet(FakeTraceSource(traces))
