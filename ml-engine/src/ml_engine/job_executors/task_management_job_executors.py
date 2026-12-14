@@ -101,8 +101,13 @@ class RuleApplyOutcome:
             f"{len(self.conflicts)} conflicts"
         )
 
+    @property
+    def applied(self) -> bool:
+        """Every requested rule is on the task and switched on."""
+        return not (self.conflicts or self.left_disabled)
+
     def raise_if_not_applied(self, task_id: str) -> None:
-        if self.conflicts or self.left_disabled:
+        if not self.applied:
             raise RuleConflictException(task_id, self.conflicts, self.left_disabled)
 
 
@@ -1189,8 +1194,15 @@ class UpdateTaskJobExecutor(TaskManagementJobExecutor):
                 connector.disable_task_rule(task_id=task_id, rule_id=str(rule_id))
                 self.logger.info(f"Rule {rule_id} disabled")
 
-        # archive rules
-        if job_spec.rules_to_archive:
+        # archive rules - skipped when a requested rule was not applied: an edit is
+        # the old rule to archive and the new one to add, so the old rule stays until
+        # its replacement is on the task
+        if job_spec.rules_to_archive and not rules_outcome.applied:
+            self.logger.warning(
+                f"Not archiving {len(job_spec.rules_to_archive)} rule(s): "
+                "not every requested rule was applied",
+            )
+        elif job_spec.rules_to_archive:
             for rule_id in job_spec.rules_to_archive:
                 self.logger.info(f"Deleting rule: {rule_id}")
                 self._delete_task_rule_idempotent(

@@ -882,6 +882,48 @@ def test_update_job_does_not_let_an_archived_rule_stand_in() -> None:
     assert _names(engine) == ["PII leakage"]
 
 
+def test_update_job_keeps_the_old_rule_when_its_replacement_conflicts() -> None:
+    # an edit that renames "Blocked words" to a name another rule already has
+    old = _rule_response(_keywords("Blocked words", "alpha"))
+    taken = _rule_response(_keywords("Banned words", "beta"))
+    engine = FakeEngine([old, taken])
+    executor, upload = _executor(engine)
+    spec = UpdateModelTaskRulesJobSpec(
+        scope_model_id=uuid.uuid4(),
+        rules_to_archive=[uuid.UUID(old.id)],
+        rules_to_add=[_keywords("Banned words", "gamma"), _rules()[1]],
+    )
+
+    with pytest.raises(RuleConflictException, match="Banned words"):
+        executor.execute(spec)
+
+    # nothing is archived, and the rule that did not conflict is still added
+    assert _names(engine) == ["Banned words", "Blocked words", "SSN"]
+    assert engine.added == ["SSN"]
+    uploaded = sorted(rule.name for rule in upload.call_args.kwargs["task"].rules)
+    assert uploaded == ["Banned words", "Blocked words", "SSN"]
+
+
+def test_update_job_keeps_the_old_rule_when_its_replacement_is_left_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(task_management_job_executors, "REENABLE_DISABLED_RULES", False)
+    old = _rule_response(_keywords("Blocked words", "alpha"))
+    off = _switched_off(_keywords("Banned words", "gamma"))
+    engine = FakeEngine([old, off])
+    executor, _ = _executor(engine)
+    spec = UpdateModelTaskRulesJobSpec(
+        scope_model_id=uuid.uuid4(),
+        rules_to_archive=[uuid.UUID(old.id)],
+        rules_to_add=[_keywords("Banned words", "gamma")],
+    )
+
+    with pytest.raises(RuleConflictException):
+        executor.execute(spec)
+
+    assert _names(engine) == ["Banned words", "Blocked words"]
+
+
 def test_update_job_does_not_let_a_rule_it_switches_off_stand_in() -> None:
     old = _rule_response(_pii("PII check"))
     engine = FakeEngine([old])
