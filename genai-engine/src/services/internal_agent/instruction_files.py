@@ -50,11 +50,14 @@ def skill(name: str) -> Skill:
         for key, _, value in (line.partition(":") for line in head.splitlines())
         if key.strip()
     )
-    return Skill(
-        name=fields.get("name", ""),
-        description=fields.get("description", ""),
-        body=body.strip(),
-    )
+    description = fields.get("description", "")
+    # Each field is read on its own line: a YAML block (`description: >`) is not.
+    if fields.get("name") != name or not description or description[0] in ">|":
+        raise ValueError(
+            f"The {name} skill's front matter needs name: {name} and a one-line "
+            "description",
+        )
+    return Skill(name=name, description=description, body=body.strip())
 
 
 def system_prompt(skill_name: str) -> str:
