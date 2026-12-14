@@ -110,7 +110,7 @@ class InternalToolResult(BaseModel):
     content: str
     is_error: bool = False
     # What answering the call spent on model calls of its own, such as a sub-agent's run
-    # (`sub_agent_tool`): the loop adds it to its run's, and its budget counts it.
+    # (`sub_agent_tool`): the loop adds it to its run's.
     cost_usd: float = 0.0
     model_calls: int = 0
     tool_calls: int = 0

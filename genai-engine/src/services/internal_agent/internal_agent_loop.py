@@ -7,8 +7,8 @@ A service gives the loop `tools`, `ask` (how one model call is made and recorded
 optionally the answer's shape (`response_format`). The loop owns the order of the
 messages, the caps, what the model is told at a cap, and a TOOL span per tool call.
 
-The model stops when it has its answer; what a run may spend
-(`LoopLimits.max_cost_usd`) stops one that does not. A run that reaches a limit, or
+The model stops when it has its answer; its rounds of tool calls
+(`LoopLimits.tool_rounds`) stop one that does not. A run that reaches a limit, or
 keeps making the same call, is asked once more to answer from what it has, and ends on
 an answer marked partial, not on an error.
 
@@ -89,7 +89,6 @@ class Ask(Protocol):
 class LoopLimit(str, Enum):
     """What ended a run before the model chose to answer."""
 
-    BUDGET = "budget"
     TOOL_ROUNDS = "tool_rounds"
     REPEATED_CALLS = "repeated_calls"
 
@@ -98,9 +97,8 @@ class LoopLimit(str, Enum):
 class LoopLimits:
     """The caps of one run. A round is every tool call of one model reply.
 
-    A run that does not answer by itself is ended by its budget (`max_cost_usd`);
-    `tool_rounds` is a ceiling far above what a run needs, for a model whose calls cost
-    too little for the budget to stop it."""
+    A run that does not answer by itself is ended by its rounds (`tool_rounds`), a
+    ceiling far above what a run needs."""
 
     tool_rounds: int = 5
     # How many times a reply that is not an answer is sent back to be corrected.
@@ -108,7 +106,6 @@ class LoopLimits:
     # How many times an answer is sent back because the service wants more work
     # first (`SendBack`), while rounds are left.
     send_backs: int = 1
-    max_cost_usd: Optional[float] = None
     # How many replies that repeat a read already made (same tool, same arguments)
     # are answered with a nudge to do something else; the next one ends the run.
     repeat_nudges: int = 1
@@ -129,11 +126,6 @@ class LoopLimits:
             "calls. Answer now from what you have."
         )
 
-
-BUDGET_USED = (
-    "Not run: this run has spent what it may on model calls. Answer now from what "
-    "you have."
-)
 
 REPEATED_CALL = (
     "Not run: this run already made this call, with the same arguments, and its "
@@ -301,8 +293,6 @@ class InternalAgentLoop(Generic[Answer]):
                 return outcome
             outcome.model_calls += 1
             outcome.cost_usd += float(getattr(reply, "cost_usd", 0.0) or 0.0)
-            cap = self.limits.max_cost_usd
-            spent = cap is not None and outcome.cost_usd >= cap
             # Once a limit is reached, a reply is read as an answer whatever it calls.
             if answering or not reply.tool_calls:
                 # What is wrong with a reply that is not an answer, when `accept` says.
@@ -316,7 +306,7 @@ class InternalAgentLoop(Generic[Answer]):
                     outcome.unsettled = True
                     if outcome.sent_back >= self.limits.send_backs:
                         return outcome
-                    limit = outcome.ended_by or self._limit(outcome, spent)
+                    limit = outcome.ended_by or self._limit(outcome)
                     if limit is not None:
                         # More work was wanted, and a limit is what stopped it.
                         outcome.ended_by = limit
@@ -358,7 +348,7 @@ class InternalAgentLoop(Generic[Answer]):
                 for at, call in enumerate(reply.tool_calls)
                 if self._read_only(call) and (made[asks[at]] or asks[at] in asks[:at])
             }
-            limit = self._limit(outcome, spent)
+            limit = self._limit(outcome)
             if limit is None and repeated and nudges >= self.limits.repeat_nudges:
                 limit = LoopLimit.REPEATED_CALLS
             messages.append(
@@ -385,7 +375,6 @@ class InternalAgentLoop(Generic[Answer]):
                 # asked for its answer next.
                 outcome.ended_by = limit
                 refused = {
-                    LoopLimit.BUDGET: BUDGET_USED,
                     LoopLimit.TOOL_ROUNDS: self.limits.rounds_used,
                     LoopLimit.REPEATED_CALLS: STILL_REPEATING,
                 }[limit]
@@ -420,7 +409,7 @@ class InternalAgentLoop(Generic[Answer]):
                     result = next(ran)
                     made[asks[at]] += 1
                     # What the call spent on model calls of its own counts as the
-                    # run's, against its budget.
+                    # run's.
                     outcome.cost_usd += result.cost_usd
                     outcome.model_calls += result.model_calls
                     outcome.tool_calls += result.tool_calls
@@ -443,9 +432,7 @@ class InternalAgentLoop(Generic[Answer]):
                     )
         return outcome
 
-    def _limit(self, outcome: LoopOutcome[Answer], spent: bool) -> Optional[LoopLimit]:
-        if spent:
-            return LoopLimit.BUDGET
+    def _limit(self, outcome: LoopOutcome[Answer]) -> Optional[LoopLimit]:
         if outcome.tool_rounds >= self.limits.tool_rounds:
             return LoopLimit.TOOL_ROUNDS
         return None

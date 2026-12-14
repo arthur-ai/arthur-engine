@@ -51,10 +51,9 @@ READER_SKILL_NAME = "read-traces"
 # The name a sub-agent's model calls are recorded under.
 READER_NAME = "onboarding_read_traces"
 
-# The caps of one run. A run reads for as long as it needs and is stopped by what it
-# spends, its sub-agents' spend included: the cap is set well above what a run needs, so
-# it stops only one that has lost its way. The rounds are a ceiling for a model so cheap
-# that a dollar never stops it. Past either, the model answers from what it has.
+# The caps of one run. A run reads for as long as it needs and is stopped by its rounds
+# of tool calls: the cap is set well above what a run needs, so it stops only one that
+# has lost its way. Past it, the model answers from what it has.
 # The oldest results it has read are cleared once the conversation passes 200,000
 # characters (some 50,000 tokens): far past a whole run, and well within the window
 # of any model a prompt runs on, with room for the results of one more round.
@@ -63,7 +62,6 @@ READER_NAME = "onboarding_read_traces"
 EXPLORE_LIMITS = LoopLimits(
     tool_rounds=40,
     corrections=2,
-    max_cost_usd=1.0,
     clear_at_chars=200_000,
 )
 # Read-only tool calls of one reply run this many at once, each on a database
@@ -72,7 +70,6 @@ EXPLORE_PARALLEL_TOOLS = 4
 # Sub-agents: each reads one slice of the traces with the trace tools
 # and reports back (`services.internal_agent.sub_agent_tool`).
 # A sub-agent's rounds of tool calls: enough to search a slice and read a spread of it.
-# A sub-agent has no spending cap of its own: it stops when the run's budget is used.
 EXPLORE_SUB_AGENT_ROUNDS = 12
 # A sub-agent's conversation is cleared past the same size as the run's.
 EXPLORE_SUB_AGENT_CLEAR_AT_CHARS = EXPLORE_LIMITS.clear_at_chars
@@ -196,8 +193,7 @@ def first_message(
         "give these to stay within the window."
     )
     limits = (
-        f"At most {EXPLORE_LIMITS.tool_rounds} rounds of tool calls, and at most "
-        f"${EXPLORE_LIMITS.max_cost_usd:.2f} spent on model calls. Past either, a "
+        f"At most {EXPLORE_LIMITS.tool_rounds} rounds of tool calls. Past them, a "
         "tool call is not run and you answer from what you have. One trace_read "
         f"reads at most {MAX_READ} traces."
     )
@@ -206,8 +202,7 @@ def first_message(
             " Sub-agents (the delegate tool): at most "
             f"{EXPLORE_SUB_AGENTS_PER_REPLY} start in one reply and "
             f"{EXPLORE_SUB_AGENTS_PER_RUN} in this run; each has at most "
-            f"{EXPLORE_SUB_AGENT_ROUNDS} rounds of tool calls, and what they spend "
-            "counts toward your own limit."
+            f"{EXPLORE_SUB_AGENT_ROUNDS} rounds of tool calls."
         )
     return {
         "source": SOURCE_TEXT,

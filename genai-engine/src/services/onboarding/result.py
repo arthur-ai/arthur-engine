@@ -36,10 +36,6 @@ COULD_NOT_RUN_REASON = (
 # Why the recommendations of a run a limit ended are partial, by that limit
 # (`LoopLimit`).
 PARTIAL_REASONS = {
-    "budget": (
-        "The analysis reached what it may spend before it was done; the "
-        "recommendations rest on the traces it had read by then."
-    ),
     "tool_rounds": (
         "The analysis reached the most reads it may make before it was done; the "
         "recommendations rest on the traces it had read by then."

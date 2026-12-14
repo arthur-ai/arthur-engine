@@ -118,7 +118,7 @@ def test_the_first_message_holds_no_trace_content() -> None:
     # The catalog is the list of checks, one line each.
     assert variables["catalog"] == catalog_text()
     assert "40 rounds of tool calls" in variables["limits"]
-    assert "$1.00 spent on model calls" in variables["limits"]
+    assert "spent" not in variables["limits"]
     sent = "\n".join(variables.values())
     for row in rows:
         assert row["trace_id"] not in sent
@@ -430,9 +430,9 @@ def test_a_run_that_reaches_its_ceiling_answers_from_what_it_has_marked_partial(
 
     result = _run(engine, rows)
 
-    # The cost of these calls (a cent each) never reaches the budget: the ceiling
-    # ends the run, and the model is asked once, with no tool it may call, to answer:
-    # the same tools are sent, and the reply is asked to take the answer's shape.
+    # The ceiling ends the run, and the model is asked once, with no tool it may call,
+    # to answer: the same tools are sent, and the reply is asked to take the answer's
+    # shape.
     assert EXPLORE_LIMITS.tool_rounds == 40
     assert len(engine.sent) == EXPLORE_LIMITS.tool_rounds + 2
     assert engine.answer_only == [False] * (EXPLORE_LIMITS.tool_rounds + 1) + [True]
@@ -452,7 +452,7 @@ def test_a_run_that_reaches_its_ceiling_answers_from_what_it_has_marked_partial(
 
 
 @pytest.mark.unit_tests
-def test_a_run_that_spends_its_budget_answers_from_what_it_has_marked_partial() -> None:
+def test_what_a_run_spends_never_stops_it_and_is_recorded() -> None:
     rows = _rows()
 
     class Dear(FakeEngine):
@@ -464,15 +464,17 @@ def test_a_run_that_spends_its_budget_answers_from_what_it_has_marked_partial() 
 
     result = _run(engine, rows)
 
-    # 0.3 a call: the fourth call reaches the dollar and its calls are not run.
-    assert engine.answer_only == [False] * 4 + [True]
-    assert _skipped(result)[-1] == ("analysis_partial", PARTIAL_REASONS["budget"])
+    # 0.3 a call: every call of the ten replies runs, and the eleventh is the answer.
+    assert engine.answer_only == [False] * 11
+    assert "analysis_partial" not in [kind for kind, _ in _skipped(result)]
     output = summary(engine.tracer)["output"]
     assert (output["partial"], output["ended_by"], output["tool_rounds"]) == (
-        True,
-        "budget",
-        3,
+        False,
+        None,
+        10,
     )
+    # What the run spent is still recorded: eleven calls at 0.3.
+    assert output["cost_usd"] == pytest.approx(3.3)
 
 
 @pytest.mark.unit_tests

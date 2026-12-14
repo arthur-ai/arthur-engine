@@ -10,9 +10,9 @@ limit stopped it.
 
 `delegate` is read-only, so the sub-agents a reply asks for run beside one another, as
 any read-only calls of one reply do. The harness caps them: so many per reply, so many
-per run, and each sub-agent's rounds and spend. What a sub-agent spends is returned with its
+per run, and each sub-agent's rounds. What a sub-agent spends is returned with its
 result (`InternalToolResult.cost_usd`), so the loop that called it adds it to its own
-spend and its budget counts it.
+spend.
 
 Each sub-agent's run is recorded as one AGENT span, named for the sub-agent, under the TOOL
 span of the call that started it (`current_tool_span`); the sub-agent's model calls and
@@ -54,7 +54,6 @@ PER_REPLY_USED = (
     "Not run: at most {most} sub-agents start in one reply. Ask for this one in your "
     "next reply, if you still need it."
 )
-NO_BUDGET = "Not run: what this run may spend is spent. Answer from what you have."
 SUB_AGENT_FAILED = (
     "The sub-agent could not finish ({error}). Read this slice yourself with the trace "
     "tools, or answer from what you have."
@@ -87,8 +86,7 @@ def description(per_reply: int, per_run: int) -> str:
         "say everything it needs: the goal, the slice (the filter and the time "
         "window to search), about how many traces to read, and what to return. "
         "Traces a sub-agent read count as read by you, and its result lists their ids. "
-        f"At most {per_reply} sub-agents start in one reply, and {per_run} in this run; "
-        "what they spend counts toward your own limit."
+        f"At most {per_reply} sub-agents start in one reply, and {per_run} in this run."
     )
 
 
@@ -136,9 +134,7 @@ class SubAgents:
     (for the footer and for the caller's evidence check), `messages` makes a sub-agent's
     first messages and their variables from its task, and `ask` makes one model call
     of a sub-agent: the messages, their variables, the span to record it under, and
-    whether it may call no tool. `budget_left` is what the calling run may still spend,
-    None for no cap: a sub-agent stops when it is spent, or sooner at
-    `limits.max_cost_usd` when the limits set one.
+    whether it may call no tool.
     `name` names each sub-agent's AGENT span, and `caller` is the name of the agent whose
     tool starts the sub-agents, recorded as that span's parent node."""
 
@@ -161,7 +157,6 @@ class SubAgents:
         per_reply: int,
         per_run: int,
         report_chars: int,
-        budget_left: Callable[[], Optional[float]] = lambda: None,
         name: str,
         caller: Optional[str] = None,
         tracer: Optional[InternalTraceService] = None,
@@ -174,7 +169,6 @@ class SubAgents:
         self.per_reply = per_reply
         self.per_run = per_run
         self.report_chars = report_chars
-        self.budget_left = budget_left
         self.name = name
         self.caller = caller
         self.tracer = tracer
@@ -209,14 +203,11 @@ class SubAgents:
         task = given.task.strip()
         if not task:
             return InternalToolResult(content=NO_TASK, is_error=True)
-        left = self.budget_left()
         with self._lock:
             if len(self.runs) >= self.per_run:
                 refused: Optional[str] = PER_RUN_USED.format(most=self.per_run)
             elif self._this_reply >= self.per_reply:
                 refused = PER_REPLY_USED.format(most=self.per_reply)
-            elif left is not None and left <= 0:
-                refused = NO_BUDGET
             else:
                 refused = None
                 self._this_reply += 1
@@ -226,9 +217,6 @@ class SubAgents:
                 self.tool_sets.append(tools)
         if refused is not None:
             return InternalToolResult(content=refused, is_error=True)
-        cap = self.limits.max_cost_usd
-        if left is not None:
-            cap = left if cap is None else min(cap, left)
         tracer = self.tracer
         parent = current_tool_span()
         span = self._start(tracer, parent, task) if tracer is not None else None
@@ -260,7 +248,6 @@ class SubAgents:
                 tool_rounds=self.limits.tool_rounds,
                 corrections=self.limits.corrections,
                 send_backs=self.limits.send_backs,
-                max_cost_usd=cap,
                 repeat_nudges=self.limits.repeat_nudges,
                 clear_at_chars=self.limits.clear_at_chars,
             ),

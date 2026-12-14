@@ -751,7 +751,7 @@ class OnboardingAnalysis:
         the tool calls' threads, which must not use the engine's database session.
         A version that does not fit the code is not run: the sub-agents send the text and
         tools shipped with the code, on the agent prompt's model when the sub-agent
-        prompt cannot be read. A sub-agent's spend counts toward the run's budget."""
+        prompt cannot be read. A sub-agent's spend counts toward the run's."""
         client = self.engine
         step = self._explored
         shipped = [
@@ -778,12 +778,6 @@ class OnboardingAnalysis:
                 "sub-agents send the text and tools they shipped with.",
             )
             messages, sent = shipped, reader_definitions()
-        budget = EXPLORE_LIMITS.max_cost_usd
-        start = calls.cost_usd
-
-        def budget_left() -> Optional[float]:
-            return None if budget is None else budget - (calls.cost_usd - start)
-
         return SubAgents(
             tools=lambda: TraceToolSet(source),
             read_ids=lambda sub_agent_tools: cast(
@@ -804,7 +798,6 @@ class OnboardingAnalysis:
             per_reply=EXPLORE_SUB_AGENTS_PER_REPLY,
             per_run=EXPLORE_SUB_AGENTS_PER_RUN,
             report_chars=EXPLORE_SUB_AGENT_REPORT_CHARS,
-            budget_left=budget_left,
             name=READER_PROMPT_NAME,
             caller=ANALYSIS_NAME,
             tracer=self.tracer,

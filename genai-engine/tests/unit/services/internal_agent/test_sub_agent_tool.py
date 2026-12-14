@@ -17,9 +17,7 @@ from arthur_common.models.llm_model_providers import (
 from pydantic import BaseModel
 
 from services.internal_agent.internal_agent_loop import (
-    BUDGET_USED,
     InternalAgentLoop,
-    LoopLimit,
     LoopLimits,
 )
 from services.internal_agent.internal_tools import InternalTool, InternalToolSet
@@ -135,8 +133,7 @@ def _sub_agents(
     sub_agent_model: _SubAgentModel,
     per_reply: int = 4,
     per_run: int = 6,
-    limits: LoopLimits = LoopLimits(tool_rounds=3, max_cost_usd=0.25),
-    budget_left: Callable[[], Optional[float]] = lambda: None,
+    limits: LoopLimits = LoopLimits(tool_rounds=3),
     tracer: Optional[InternalTraceService] = None,
     report_chars: int = 2_000,
 ) -> SubAgents:
@@ -155,7 +152,6 @@ def _sub_agents(
         per_reply=per_reply,
         per_run=per_run,
         report_chars=report_chars,
-        budget_left=budget_left,
         name="reader",
         caller="run",
         tracer=tracer,
@@ -198,8 +194,7 @@ def test_the_description_says_when_a_sub_agent_is_worth_it_and_gives_the_caps() 
     assert "It is not worth it for a small set" in said
     assert "about how many traces to read" in said
     assert said.endswith(
-        "At most 4 sub-agents start in one reply, and 6 in this run; what they spend "
-        "counts toward your own limit.",
+        "At most 4 sub-agents start in one reply, and 6 in this run.",
     )
 
 
@@ -282,53 +277,25 @@ def test_two_sub_agents_asked_for_in_one_reply_both_run_and_both_report() -> Non
     assert outcome.tool_calls == 2 + 2
 
 
-def test_a_sub_agents_spend_counts_toward_the_run_and_can_end_it_at_budget() -> None:
+def test_a_sub_agents_spend_counts_toward_the_run_and_never_stops_it() -> None:
     sub_agent_model = _SubAgentModel()
     sub_agents = _sub_agents(sub_agent_model)
 
-    outcome, model = _run_parent(
+    outcome, _ = _run_parent(
         sub_agents,
         [
-            _Turn(tool_calls=[_delegate("d1", "slice t1")], cost_usd=0.01),
-            _Turn(tool_calls=[_delegate("d2", "slice t2")], cost_usd=0.01),
-            _Turn("done", cost_usd=0.01),
+            _Turn(tool_calls=[_delegate("d1", "slice t1")], cost_usd=1.0),
+            _Turn(tool_calls=[_delegate("d2", "slice t2")], cost_usd=1.0),
+            _Turn("done", cost_usd=1.0),
         ],
-        limits=LoopLimits(max_cost_usd=0.1),
     )
 
-    # The parent's first call and the sub-agent's two reach 0.11, and the parent's
-    # second 0.12: past the budget, so the second delegate call is not run and the
-    # model answers, a third call.
-    assert outcome.cost_usd == pytest.approx(0.13)
-    assert outcome.model_calls == 3 + 2
-    assert outcome.ended_by == LoopLimit.BUDGET
-    assert {task for task, _, _ in sub_agent_model.asked} == {"slice t1"}
-    assert BUDGET_USED in _results(model.sent[2])
-
-
-def test_a_sub_agents_cap_is_what_the_run_has_left_and_none_starts_past_it() -> None:
-    left = [0.07]
-    sub_agent_model = _SubAgentModel(
-        lambda task, n, answer_only: (
-            _Turn(
-                tool_calls=[_call(f"h{n}", "trace_read", trace_id=f"t{n}")],
-                cost_usd=0.05,
-            )
-            if not answer_only
-            else _Turn("- partial", cost_usd=0.05)
-        )
-    )
-    sub_agents = _sub_agents(sub_agent_model, budget_left=lambda: left[0])
-
-    first = sub_agents.run(sub_agents.tool().arguments(task="slice"))  # type: ignore[arg-type]
-    left[0] = 0.0
-    second = sub_agents.run(sub_agents.tool().arguments(task="another"))  # type: ignore[arg-type]
-
-    # Two calls reach 0.07, under the sub-agent's own 0.25: the budget left stopped it.
-    assert "it stopped at a limit (budget)" in first.content
-    assert first.content.startswith("- partial")
-    assert second.is_error and second.content.startswith("Not run: what this run")
-    assert second.cost_usd == 0
+    # The parent's three calls and each sub-agent's two are counted; however much
+    # was spent before it, the second sub-agent starts, and the model ends the run.
+    assert outcome.cost_usd == pytest.approx(3.0 + 0.1 + 0.1)
+    assert outcome.model_calls == 3 + 2 + 2
+    assert outcome.ended_by is None
+    assert {task for task, _, _ in sub_agent_model.asked} == {"slice t1", "slice t2"}
 
 
 def test_past_the_sub_agents_a_run_may_start_a_call_is_not_run() -> None:

@@ -16,7 +16,6 @@ from arthur_common.models.llm_model_providers import (
 from pydantic import BaseModel, ValidationError
 
 from services.internal_agent.internal_agent_loop import (
-    BUDGET_USED,
     CLEARED,
     NOT_AN_ANSWER,
     REPEATED_CALL,
@@ -229,46 +228,24 @@ def test_an_answer_can_be_sent_back_for_more_work_while_rounds_are_left() -> Non
 
 
 @pytest.mark.unit_tests
-def test_a_run_that_has_spent_its_budget_is_told_to_answer() -> None:
+def test_what_a_run_spends_is_counted_and_never_stops_it() -> None:
     model = _Model(
-        [
-            _Turn(tool_calls=[_call("c", a=1, b=1)], cost_usd=0.6),
-            _Turn("2", cost_usd=0.1),
-        ],
-    )
-    variables: dict[str, str] = {}
-
-    outcome = InternalAgentLoop(
-        tools=_tools(),
-        ask=model,
-        accept=_number,
-        limits=LoopLimits(max_cost_usd=0.5),
-    ).run([], variables)
-
-    # The call that crossed the cap is not run: the model is told why and answers.
-    assert BUDGET_USED in variables.values()
-    assert (outcome.answer, outcome.tool_rounds) == (2, 0)
-    assert round(outcome.cost_usd, 2) == 0.7
-    assert outcome.partial and outcome.ended_by == LoopLimit.BUDGET
-
-
-@pytest.mark.unit_tests
-def test_the_budget_not_the_rounds_ends_a_run_that_keeps_reading() -> None:
-    model = _Model(
-        [_Turn(tool_calls=[_call(f"c{n}", a=n, b=0)], cost_usd=0.1) for n in range(9)],
+        [_Turn(tool_calls=[_call(f"c{n}", a=n, b=0)], cost_usd=5.0) for n in range(4)]
+        + [_Turn("3", cost_usd=5.0)],
     )
 
     outcome = InternalAgentLoop(
         tools=_tools(),
         ask=model,
         accept=_number,
-        limits=LoopLimits(tool_rounds=40, max_cost_usd=0.45),
-        answer_now=_Model([_Turn("8", cost_usd=0.1)]),
+        limits=LoopLimits(tool_rounds=40),
     ).run([], {})
 
-    # Four replies' calls run; the fifth reply crosses the budget and is not run.
-    assert (outcome.tool_rounds, outcome.ended_by) == (4, LoopLimit.BUDGET)
-    assert (outcome.answer, outcome.model_calls) == (8, 6)
+    # Every reply's calls run, however much the replies cost, and the model ends the
+    # run on its own answer.
+    assert (outcome.tool_rounds, outcome.answer, outcome.model_calls) == (4, 3, 5)
+    assert outcome.cost_usd == pytest.approx(25.0)
+    assert not outcome.partial and outcome.ended_by is None
 
 
 @pytest.mark.unit_tests
@@ -277,14 +254,6 @@ def test_more_work_a_limit_keeps_from_being_asked_for_marks_the_answer_partial()
 ):
     def accept(content: str) -> Optional[int]:
         raise SendBack("Check it with sums_add.", _number(content))
-
-    spent = InternalAgentLoop(
-        tools=_tools(),
-        ask=_Model([_Turn("3", cost_usd=1.0)]),
-        accept=accept,
-        limits=LoopLimits(max_cost_usd=0.5),
-    ).run([], {})
-    assert (spent.answer, spent.sent_back, spent.ended_by) == (3, 0, LoopLimit.BUDGET)
 
     # Sent back as often as it may be: the run ends on its answer, not on a limit.
     used = InternalAgentLoop(
