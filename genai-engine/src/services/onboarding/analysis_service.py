@@ -1161,8 +1161,9 @@ class InProcessEngine:
         sent. The request carries a cache breakpoint on its last message, which the
         next call of the loop reads back. With `answer_only` the model may call none of
         the tools: they stay on the request, so the cache of them still holds. Bedrock
-        refuses a tool choice of none, so there the model is only asked to answer: a
-        call its reply still makes is not run (`answer_now`). With `response_format` a
+        refuses a tool choice of none, so there the model is only asked to answer, with
+        no saved tool choice forcing a call: a call its reply still makes is not run
+        (`answer_now`). With `response_format` a
         reply that calls no tool is JSON in that class's shape."""
         try:
             prompt_as_saved, llm_client = self._runnable_prompt(saved)
@@ -1170,6 +1171,18 @@ class InProcessEngine:
         except Exception as e:
             raise _as_route_answers(e) from None
         none_callable = answer_only and provider != ModelProvider.BEDROCK
+        saved_config = prompt_as_saved.config or LLMConfigSettings.model_validate({})
+        # Bedrock refuses none, but a saved choice that forces a tool call is lifted
+        # so the reply can be the answer.
+        answer_choice = (
+            ToolChoiceEnum.NONE
+            if none_callable
+            else (
+                ToolChoiceEnum.AUTO
+                if answer_only and saved_config.tool_choice is not None
+                else None
+            )
+        )
         prompt = prompt_as_saved.model_copy(
             update={
                 "name": name,
@@ -1177,16 +1190,10 @@ class InProcessEngine:
                 "tools": tools,
                 # The saved version's response format is never sent: the answer's
                 # shape is the code's (`response_format`, below).
-                "config": (
-                    prompt_as_saved.config or LLMConfigSettings.model_validate({})
-                ).model_copy(
+                "config": saved_config.model_copy(
                     update={
                         "response_format": None,
-                        **(
-                            {"tool_choice": ToolChoiceEnum.NONE}
-                            if none_callable
-                            else {}
-                        ),
+                        **({"tool_choice": answer_choice} if answer_choice else {}),
                     },
                 ),
             },

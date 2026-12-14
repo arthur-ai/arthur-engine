@@ -20,6 +20,7 @@ from arthur_common.models.llm_model_providers import (
     MessageRole,
     ModelProvider,
     OpenAIMessage,
+    ToolChoiceEnum,
 )
 from fastapi import HTTPException
 from litellm.llms.anthropic.common_utils import AnthropicModelInfo
@@ -302,10 +303,11 @@ def _requests_on(
     provider: ModelProvider,
     model_name: str,
     *calls: dict[str, Any],
+    tool_choice: Optional[ToolChoiceEnum] = None,
 ) -> tuple[list[dict[str, Any]], list[OpenAIMessage]]:
     """What each of `calls` (run_tools's keyword arguments) sends the provider when the
-    seeded prompts run on `model_name`, all given the same messages; and those messages
-    afterwards."""
+    seeded prompts run on `model_name`, saved with `tool_choice`, all given the same
+    messages; and those messages afterwards."""
     engine = analysis.analysis.engine
     tracer = analysis.analysis.tracer
     assert tracer is not None
@@ -318,7 +320,11 @@ def _requests_on(
 
     def on_model(_: AgenticPromptRepository, prompt: AgenticPrompt) -> Any:
         return prompt.model_copy(
-            update={"model_name": model_name, "model_provider": provider},
+            update={
+                "model_name": model_name,
+                "model_provider": provider,
+                "config": LLMConfigSettings(tool_choice=tool_choice),
+            },
         )
 
     with (
@@ -413,6 +419,22 @@ def test_a_bedrock_call_asked_to_answer_now_names_no_tool_choice(
     # Bedrock refuses none; the same tools stay on the request.
     assert "tool_choice" not in asked and "tool_choice" not in answer_only
     assert answer_only["tools"] == asked["tools"]
+
+
+def test_a_bedrock_call_asked_to_answer_now_is_not_held_to_a_saved_tool_choice(
+    analysis: _Analysis,
+) -> None:
+    (asked, answer_only), _ = _requests_on(
+        analysis,
+        ModelProvider.BEDROCK,
+        "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+        {"response_format": AgentAnswer},
+        {"answer_only": True, "response_format": AgentAnswer},
+        tool_choice=ToolChoiceEnum.REQUIRED,
+    )
+
+    assert asked["tool_choice"] == "required"
+    assert answer_only["tool_choice"] == "auto"
 
 
 @pytest.mark.parametrize(
