@@ -1,6 +1,6 @@
 """An in-memory TraceSource for tests of code that reads traces through one."""
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 from arthur_common.models.response_schemas import (
@@ -266,6 +266,8 @@ class FakeTraceSource(TraceSource):
 
 
 def _naive(moment: datetime) -> datetime:
+    if moment.tzinfo is not None:
+        moment = moment.astimezone(timezone.utc)
     return moment.replace(tzinfo=None)
 
 

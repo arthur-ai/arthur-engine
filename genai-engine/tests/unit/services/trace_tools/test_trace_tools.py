@@ -2,11 +2,18 @@
 JSON arguments."""
 
 import json
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import pytest
 
-from clients.trace_providers import SourceOverview, ToolStat, TraceFilter
+from clients.trace_providers import (
+    PageRequest,
+    SourceOverview,
+    ToolStat,
+    TraceFilter,
+    TraceQuery,
+)
 from services.trace_tools.trace_tools import (
     CALL_CHARS,
     DATA_BEGIN,
@@ -44,6 +51,19 @@ def tools() -> TraceToolSet:
 @pytest.mark.unit_tests
 def test_the_fake_source_meets_the_trace_source_contract() -> None:
     assert_trace_source_contract(FakeTraceSource(_traces()), tool_name="search")
+
+
+@pytest.mark.unit_tests
+def test_the_fake_source_reads_an_offset_bound_as_its_utc_instant() -> None:
+    # t1 starts at 12:01 UTC; 14:00+02:00 is 12:00 UTC.
+    bound = datetime(2026, 1, 1, 14, 0, tzinfo=timezone(timedelta(hours=2)))
+
+    result = FakeTraceSource(_traces()).list_traces(
+        TraceQuery(start_time=bound),
+        PageRequest(size=10),
+    )
+
+    assert "t1" in [row.trace_id for row in result.items]
 
 
 @pytest.mark.unit_tests
