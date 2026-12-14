@@ -523,7 +523,8 @@ class TraceRead:
         for row in rows:
             name = row.get("span_name")
             if name and len(name) <= MAX_SPAN_NAME_LENGTH:
-                names[public_span_name(name)] += 1
+                if not leaks(public_span_name(name)):
+                    names[public_span_name(name)] += 1
             tool = row_tool(row)
             if tool and name:
                 span_tools.setdefault(public_span_name(name), set()).add(
@@ -623,6 +624,7 @@ class TraceRead:
             if (s.kind == RETRIEVER_SPAN_KIND or s.name in tools)
             and s.kind != LLM_SPAN_KIND
             and s.name not in self.model_call_names
+            and not leaks(s.name)
         ]
         added.sort(key=lambda p: (-p.traces, p.name))
         room = MAX_SPAN_NAMES - max(len(self.spans), len(self.span_names))
@@ -679,7 +681,7 @@ def _row_profile(rows: Iterable[Mapping[str, Any]]) -> list[SpanProfile]:
     hold it, the most frequent names first, within the Platform's bounds. Places count
     every span, a span with no name or one too long to report included. A name the
     Platform is not sent as is (a connector's span) is left out: a transform matches the
-    exact name, so a rewritten one would match nothing."""
+    exact name, so a rewritten one would match nothing. So is one that `leaks`."""
     # name -> kind -> spans of that kind; and per name, its place sum, spans and traces.
     kinds: dict[str, Counter[str]] = {}
     places: dict[str, list[float]] = {}
@@ -702,7 +704,7 @@ def _row_profile(rows: Iterable[Mapping[str, Any]]) -> list[SpanProfile]:
             traces=len(traces[name]),
         )
         for name, by_kind in kinds.items()
-        if public_span_name(name) == name
+        if public_span_name(name) == name and not leaks(name)
     ]
     profiles.sort(key=lambda p: (-p.traces, p.name))
     return profiles[:MAX_SPAN_NAMES]

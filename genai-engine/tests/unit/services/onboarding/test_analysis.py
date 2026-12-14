@@ -1019,3 +1019,24 @@ def test_the_fake_engine_serves_only_the_window_asked_for() -> None:
 
     assert traces["count"] == 3
     assert later["trace_id"] not in {s["trace_id"] for s in spans["spans"]}
+
+
+def test_a_span_name_that_holds_personal_data_is_not_reported() -> None:
+    def trace(start: datetime) -> dict[str, Any]:
+        trace_id = uuid.uuid4().hex
+        return _trace(
+            trace_id,
+            [
+                _span(trace_id, "support_agent", "AGENT", start, seconds=5),
+                _span(trace_id, "plan", "LLM", start + timedelta(seconds=1)),
+                _span(
+                    trace_id, "ops@example.com", "CHAIN", start + timedelta(seconds=2)
+                ),
+            ],
+        )
+
+    report = _report(_Run([trace(_days_ago(i)) for i in range(5)])())
+
+    assert "plan" in report.span_names
+    assert "ops@example.com" not in report.span_names
+    assert "ops@example.com" not in {s.name for s in report.spans}
