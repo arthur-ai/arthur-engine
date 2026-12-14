@@ -56,12 +56,11 @@ GUARDRAIL_SPAN_KIND = "GUARDRAIL"
 MAX_SPAN_NAMES = 2000
 MAX_SPAN_NAME_LENGTH = 512
 
-# The longest look-up tool description the report carries.
 MAX_LOOKUP_DESCRIPTION = 160
 
 
 def lookup_description(texts: Iterable[str]) -> str | None:
-    """The declared descriptions of a look-up span's tools, as the tick list shows them."""
+    """A look-up span's declared tool descriptions, as the tick list shows them."""
     text = "; ".join(" ".join(t.split()) for t in texts if t and t.strip())
     if not text or leaks(text):
         return None
@@ -75,9 +74,7 @@ def _count(n: int, noun: str) -> str:
 
 
 def read_line(totals: Totals, days: float, analysed: int) -> str:
-    """What the read found: how many traces the window of `days` holds, every one
-    counted, and how many of the newest are looked at closely (`analysed`, their
-    steps tallied), which can be fewer."""
+    """How many traces the window holds, and how many of the newest are analysed."""
     if not totals.traces:
         return f"Found no traces from the last {days:g} days."
     parts = [
@@ -96,8 +93,6 @@ def read_line(totals: Totals, days: float, analysed: int) -> str:
 
 
 def session_verdict(finding: Finding) -> str | None:
-    """A finding's verdict for the job's trace: yes or no, and None for a finding that
-    gives none."""
     if "fired" in finding.values:
         return "yes" if finding.values["fired"] else "no"
     return None
@@ -106,7 +101,6 @@ def session_verdict(finding: Finding) -> str | None:
 MAX_TITLE_LENGTH = 300
 MAX_DETAIL_LENGTH = 2000
 
-# The organization's policies the recommendation matches, at most.
 MAX_POLICIES_OFFERED = 20
 
 
@@ -148,8 +142,6 @@ def lookup_tools(
     span_tools: Mapping[str, set[str]] | None = None,
     descriptions: Mapping[str, str] | None = None,
 ) -> list[LookupTool]:
-    """The look-up spans, by name, each with the tools it records and what they
-    declare they do."""
     out = []
     for s in sorted(spans, key=lambda s: s.name):
         if not s.lookup:
@@ -172,7 +164,6 @@ def mark_paths(
     paths: Sequence[str],
     counts: Mapping[tuple[str, str], list[int]],
 ) -> None:
-    """Gives each span its path counts, when the job spec named paths."""
     if not paths:
         return
     for s in spans:
@@ -464,21 +455,12 @@ ROW_PATHS = {INPUT_PATH: "input_content", OUTPUT_PATH: "output_content"}
 
 @dataclass
 class TraceRead:
-    """What the analysis reads, once, through the GenAI Engine's trace addresses, and
-    every number its result carries:
-
-    - the window's trace list (no spans, no content), for the totals, widened when
-      the window asked for holds no traces (`read_widening_window`), with two counts
-      of the same address filtered: traces with a span marked Error (the error rate)
-      and traces with a GUARDRAIL span (whether the agent calls validate);
-    - the light span rows of the newest READ_TRACES traces, for the tallies, the
-      span names and the span profile.
-
-    The span names and the span profile are counted over those newest traces, not over
-    every trace in the window; `add_read_lookups` adds the tools and retrievers only the
-    whole traces the model read show. Of the paths the job spec names, only the input
-    and the output value are counted: a light row says whether a span has them, and
-    nothing about other paths."""
+    """What the analysis reads, once, and every number its result carries: the
+    window's trace list for the totals (widened when the window asked for holds no
+    traces), with counts of the traces with an Error span and with a GUARDRAIL span;
+    and the light span rows of the newest READ_TRACES traces, over which the span names
+    and the span profile are counted. Of the paths the job spec names, only the input
+    and output value are counted: a light row says nothing about other paths."""
 
     # The start of the window read: the one asked for, or a wider one when it held
     # no traces.
@@ -737,9 +719,7 @@ def mark_relied_on(
 ) -> None:
     """Marks as a look-up each tool span whose tool (or name) the model said the
     agent's answers rely on: Create lists it to tick, and the grounding checks can
-    read it. A retriever
-    is reference material already. Names are compared without their opaque ids, as
-    the answer gives them (`answer.understanding_of`)."""
+    read it. Names are compared without their opaque ids, as the answer gives them."""
     names = {readable_name(name) for name in relied_on} - {""}
     for s in spans:
         if s.reference or not (s.kind in TOOL_KINDS or s.tool_call):
