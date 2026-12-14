@@ -1,7 +1,9 @@
+import functools
 import logging
 import uuid
+from collections import Counter
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Callable, Literal, Optional
 
 from arthur_common.models.enums import (
     AgenticAnnotationType,
@@ -101,6 +103,9 @@ def _build_trace(task_id: str, trace: TraceToJudge) -> TraceResponse:
     )[0]
 
 
+JudgeOutcome = Literal["judged", "reused", "left", "failed", "no_call", "not_sampled"]
+
+
 class TraceJudgeService:
     """Runs a task's enabled continuous evals on traces sent in a request, for
     traces kept in another tool. The traces are not stored; each verdict is, so a
@@ -109,6 +114,8 @@ class TraceJudgeService:
     def __init__(self, db_session: Session):
         self.db_session = db_session
         self.verdicts_repository = ContinuousEvalTraceVerdictsRepository(db_session)
+        self._quota_checked = False
+        self._quota_error: Optional[str] = None
 
     def judge_traces(
         self,
@@ -126,7 +133,6 @@ class TraceJudgeService:
         call_limit = Config.trace_judge_call_limit()
         if request.max_judge_calls is not None:
             call_limit = min(call_limit, request.max_judge_calls)
-
         stored = {
             (
                 verdict.continuous_eval_id,
@@ -134,128 +140,39 @@ class TraceJudgeService:
                 verdict.eval_version,
                 verdict.trace_id,
             ): verdict
-            for verdict in (
-                self.verdicts_repository.get_verdicts(
-                    task.id,
-                    [db_eval.id for db_eval in db_continuous_evals],
-                    [trace.trace_id for trace in request.traces],
-                )
-                if db_continuous_evals
-                else []
+            for verdict in self.verdicts_repository.get_verdicts(
+                task.id,
+                [db_eval.id for db_eval in db_continuous_evals],
+                [trace.trace_id for trace in request.traces],
             )
         }
 
-        judged = reused = left = failed = 0
-        quota_error: Optional[str] = None
-        quota_checked = False
+        counts: Counter[JudgeOutcome] = Counter()
         results = []
         for trace_to_judge in request.traces:
+            build_trace = functools.cache(
+                functools.partial(_build_trace, task.id, trace_to_judge),
+            )
             annotations = []
-            trace: Optional[TraceResponse] = None
             for db_eval in db_continuous_evals:
-                trace_id = trace_to_judge.trace_id
-                if not is_trace_sampled(trace_id, db_eval.sample_rate):
-                    continue
-                verdict = stored.get(
-                    (
-                        db_eval.id,
-                        db_eval.llm_eval_name,
-                        db_eval.llm_eval_version,
-                        trace_id,
-                    ),
-                )
-                if verdict is not None:
-                    reused += 1
-                    annotations.append(
-                        _annotation(
-                            db_eval,
-                            trace_id,
-                            _verdict_outcome(verdict),
-                            verdict.created_at,
+                annotation, outcome = self._judge_one(
+                    task,
+                    db_eval,
+                    trace_to_judge,
+                    build_trace,
+                    stored.get(
+                        (
+                            db_eval.id,
+                            db_eval.llm_eval_name,
+                            db_eval.llm_eval_version,
+                            trace_to_judge.trace_id,
                         ),
-                    )
-                    continue
-
-                try:
-                    trace = trace or _build_trace(task.id, trace_to_judge)
-                    prepared = prepare_continuous_eval_run(
-                        self.db_session,
-                        db_eval,
-                        trace,
-                    )
-                    # A run that needs no judge call is cheap to repeat, so it is not
-                    # stored: a trace read again with its late spans gets judged
-                    if isinstance(prepared, ContinuousEvalOutcome):
-                        annotations.append(
-                            _annotation(db_eval, trace_id, prepared, datetime.now()),
-                        )
-                        continue
-                    if judged + failed >= call_limit:
-                        left += 1
-                        continue
-                    if not quota_checked:
-                        quota_checked = True
-                        try:
-                            enforce_token_quota(task.org_id)
-                        except HTTPException as exc:
-                            quota_error = extract_token_limit_message(exc) or str(exc)
-                    if quota_error is not None:
-                        raise ValueError(quota_error)
-                    # Cache breakpoints are left off: whether one pays off is
-                    # counted from stored annotations, which these runs don't write
-                    outcome = run_prepared_continuous_eval(
-                        prepared,
-                        org_id=task.org_id,
-                        add_cache_breakpoint=False,
-                    )
-                except Exception as e:
-                    logger.error(
-                        f"Error judging trace {trace_id} with continuous eval "
-                        f"{db_eval.id}: {e}",
-                        exc_info=True,
-                    )
-                    failed += 1
-                    annotations.append(
-                        _annotation(
-                            db_eval,
-                            trace_id,
-                            ContinuousEvalOutcome(
-                                run_status=ContinuousEvalRunStatus.ERROR,
-                                annotation_description=extract_token_limit_message(e)
-                                or str(e),
-                            ),
-                            datetime.now(),
-                        ),
-                    )
-                    continue
-
-                judged += 1
-                verdict = self.verdicts_repository.save_verdict(
-                    DatabaseContinuousEvalTraceVerdict(
-                        continuous_eval_id=db_eval.id,
-                        eval_name=db_eval.llm_eval_name,
-                        eval_version=db_eval.llm_eval_version,
-                        trace_id=trace_id,
-                        task_id=task.id,
-                        org_id=task.org_id,
-                        run_status=outcome.run_status.value,
-                        annotation_score=outcome.annotation_score,
-                        annotation_description=outcome.annotation_description,
-                        cost=outcome.cost,
-                        trace_start_time=trace_to_judge.start_time.astimezone(
-                            timezone.utc,
-                        ).replace(tzinfo=None),
-                        created_at=datetime.now(),
                     ),
+                    calls_left=counts["judged"] + counts["failed"] < call_limit,
                 )
-                annotations.append(
-                    _annotation(
-                        db_eval,
-                        trace_id,
-                        _verdict_outcome(verdict),
-                        verdict.created_at,
-                    ),
-                )
+                counts[outcome] += 1
+                if annotation is not None:
+                    annotations.append(annotation)
             results.append(
                 JudgedTraceResponse(
                     trace_id=trace_to_judge.trace_id,
@@ -266,8 +183,101 @@ class TraceJudgeService:
         return JudgeTracesResponse(
             traces=results,
             continuous_eval_count=len(db_continuous_evals),
-            judged_count=judged,
-            reused_count=reused,
-            left_count=left,
-            failed_count=failed,
+            judged_count=counts["judged"],
+            reused_count=counts["reused"],
+            left_count=counts["left"],
+            failed_count=counts["failed"],
         )
+
+    def _judge_one(
+        self,
+        task: Task,
+        db_eval: DatabaseContinuousEval,
+        trace_to_judge: TraceToJudge,
+        build_trace: Callable[[], TraceResponse],
+        verdict: Optional[DatabaseContinuousEvalTraceVerdict],
+        calls_left: bool,
+    ) -> tuple[Optional[AgenticAnnotationResponse], JudgeOutcome]:
+        trace_id = trace_to_judge.trace_id
+        if not is_trace_sampled(trace_id, db_eval.sample_rate):
+            return None, "not_sampled"
+        if verdict is not None:
+            return (
+                _annotation(
+                    db_eval,
+                    trace_id,
+                    _verdict_outcome(verdict),
+                    verdict.created_at,
+                ),
+                "reused",
+            )
+
+        try:
+            prepared = prepare_continuous_eval_run(
+                self.db_session,
+                db_eval,
+                build_trace(),
+            )
+            # A run that needs no judge call is cheap to repeat, so it is not
+            # stored: a trace read again with its late spans gets judged
+            if isinstance(prepared, ContinuousEvalOutcome):
+                return (
+                    _annotation(db_eval, trace_id, prepared, datetime.now()),
+                    "no_call",
+                )
+            if not calls_left:
+                return None, "left"
+            self._enforce_quota_once(task.org_id)
+            # Cache breakpoints are left off: whether one pays off is counted from
+            # stored annotations, which these runs don't write
+            outcome = run_prepared_continuous_eval(
+                prepared,
+                org_id=task.org_id,
+                add_cache_breakpoint=False,
+            )
+        except Exception as e:
+            logger.error(
+                f"Error judging trace {trace_id} with continuous eval "
+                f"{db_eval.id}: {e}",
+                exc_info=True,
+            )
+            error = ContinuousEvalOutcome(
+                run_status=ContinuousEvalRunStatus.ERROR,
+                annotation_description=extract_token_limit_message(e) or str(e),
+            )
+            return _annotation(db_eval, trace_id, error, datetime.now()), "failed"
+
+        verdict = self.verdicts_repository.save_verdict(
+            DatabaseContinuousEvalTraceVerdict(
+                continuous_eval_id=db_eval.id,
+                eval_name=db_eval.llm_eval_name,
+                eval_version=db_eval.llm_eval_version,
+                trace_id=trace_id,
+                task_id=task.id,
+                org_id=task.org_id,
+                run_status=outcome.run_status.value,
+                annotation_score=outcome.annotation_score,
+                annotation_description=outcome.annotation_description,
+                cost=outcome.cost,
+                trace_start_time=trace_to_judge.start_time.astimezone(
+                    timezone.utc,
+                ).replace(tzinfo=None),
+                created_at=datetime.now(),
+            ),
+        )
+        return (
+            _annotation(
+                db_eval, trace_id, _verdict_outcome(verdict), verdict.created_at
+            ),
+            "judged",
+        )
+
+    def _enforce_quota_once(self, org_id: uuid.UUID) -> None:
+        if not self._quota_checked:
+            self._quota_checked = True
+            try:
+                enforce_token_quota(org_id)
+            except HTTPException as exc:
+                self._quota_error = extract_token_limit_message(exc) or str(exc)
+        if self._quota_error is not None:
+            raise ValueError(self._quota_error)
