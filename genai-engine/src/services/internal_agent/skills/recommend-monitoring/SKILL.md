@@ -75,7 +75,7 @@ In one reply you call tool_calls_search with tool_name fetch_notes, and traces_s
 
 You call trace_read with the ids of two traces that call fetch_notes and one failed trace. The answers in both quote the notes. You call catalog_read with key eval.groundedness to check that it can read a tool's output as the material an answer rests on. It can.
 
-So outside_content says customer-written notes reach the model through fetch_notes, answers_rely_on names fetch_notes, and the checks that follow from those two facts are recommended. Had the calls shown only a status and an id, neither fact would hold for this tool.
+So outside_content says customer-written notes reach the model through fetch_notes, answers_rely_on names fetch_notes, and the checks that follow from those two facts are recommended. Had the calls shown only a status and an id, answers_rely_on would not name fetch_notes, but outside_content still would if what it reads was written by customers.
 </example>
 
 ## Your answer
