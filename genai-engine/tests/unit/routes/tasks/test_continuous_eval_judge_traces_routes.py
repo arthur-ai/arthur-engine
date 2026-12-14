@@ -346,3 +346,42 @@ def test_judge_traces_needs_task_write(
         headers={"Authorization": f"Bearer {validation_key.key}"},
     )
     assert response.status_code == 403
+
+
+@pytest.mark.unit_tests
+@patch("clients.llm.llm_client.litellm.completion")
+def test_span_of_another_trace_is_rejected(
+    mock_completion: MagicMock,
+    client: GenaiEngineTestClientBase,
+    judge_task: JudgeTask,
+):
+    body = JudgeTracesRequest(traces=[_trace("one")]).model_dump(mode="json")
+    body["traces"][0]["spans"][0]["trace_id"] = uuid.uuid4().hex
+
+    response = client.base_client.post(
+        f"/api/v1/tasks/{judge_task.task_id}/continuous_evals/judge_traces",
+        json=body,
+        headers=client.authorized_user_api_key_headers,
+    )
+
+    assert response.status_code == 400
+    mock_completion.assert_not_called()
+
+
+@pytest.mark.unit_tests
+@patch("clients.llm.llm_client.litellm.completion")
+def test_duplicate_trace_ids_are_rejected(
+    mock_completion: MagicMock,
+    client: GenaiEngineTestClientBase,
+    judge_task: JudgeTask,
+):
+    trace = _trace("one").model_dump(mode="json")
+
+    response = client.base_client.post(
+        f"/api/v1/tasks/{judge_task.task_id}/continuous_evals/judge_traces",
+        json={"traces": [trace, trace]},
+        headers=client.authorized_user_api_key_headers,
+    )
+
+    assert response.status_code == 400
+    mock_completion.assert_not_called()
