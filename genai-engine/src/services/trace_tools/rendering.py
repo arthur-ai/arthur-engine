@@ -660,7 +660,9 @@ def _documents(span: Mapping[str, Any]) -> str:
 def _capped(steps: list[str], room: int = TRACE_CHARS) -> list[str]:
     """At most MAX_STEPS steps in about `room` characters: the first ones and the
     last one, how many were left out between them said. How a trace ends says most."""
-    if len(steps) <= MAX_STEPS and sum(len(x) + 3 for x in steps) <= room:
+    if not steps or (
+        len(steps) <= MAX_STEPS and sum(len(x) + 3 for x in steps) <= room
+    ):
         return steps
     for first in range(min(MAX_STEPS - 1, len(steps) - 1), 0, -1):
         kept = [*steps[:first], f"(+{len(steps) - first - 1} more steps)", steps[-1]]

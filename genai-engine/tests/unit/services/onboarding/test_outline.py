@@ -671,3 +671,10 @@ def test_a_model_only_trace_asks_its_current_turns_question() -> None:
     lines = outline(spans).splitlines()
 
     assert lines[:2] == ["ask:    any hats?", "answer: Two hats."]
+
+
+def test_a_trace_with_no_steps_and_a_head_too_long_is_cut() -> None:
+    shown = outline([_root(ask="socks " * 20)], limit=40)
+
+    assert len(shown) <= 40
+    assert shown.startswith("ask:")
