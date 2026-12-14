@@ -417,12 +417,13 @@ class FakeEngine:
                     if any(s["span_kind"] == params["span_types"] for s in r["spans"])
                 ]
             # The window: a trace whose start is in it.
-            if params.get("start_time"):
-                newest = [
-                    r
-                    for r in newest
-                    if params["start_time"][:19] <= r["start_time"][:19]
-                ]
+            newest = [
+                r
+                for r in newest
+                if params.get("start_time", "")[:19]
+                <= r["start_time"][:19]
+                <= params.get("end_time", "9999")[:19]
+            ]
             size, page = params["page_size"], params.get("page", 0)
             return {
                 "count": len(newest),
@@ -441,6 +442,10 @@ class FakeEngine:
                     ),
                 }
                 for r in newest
+                # The window, read as the trace list does: the trace starts in it.
+                if params.get("start_time", "")[:19]
+                <= r["start_time"][:19]
+                <= params.get("end_time", "9999")[:19]
                 for s in r["spans"]
             ]
             size = params["page_size"]

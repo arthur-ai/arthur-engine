@@ -62,6 +62,7 @@ from tests.unit.services.onboarding.analysis_fixtures import (
     _Run,
     _run,
     _span,
+    _support_trace,
     _trace,
     _validate_only_trace,
     logger,
@@ -974,3 +975,30 @@ def test_a_shown_reason_drops_fact_ids_and_internal_labels_anywhere() -> None:
         assert leftover not in shown(
             "Customers type to it (profile audience, F2), and (F3, F4) it acts (F5, )."
         )
+
+
+def test_the_fake_engine_serves_only_the_window_asked_for() -> None:
+    rows = _rows(3)
+    later = _support_trace(-1, "user-9", "session-9")
+    engine = FakeEngine([*rows, later])
+    window = {"task_ids": TASK_ID, "page": 0, "end_time": NOW.isoformat()}
+
+    traces = engine.get(
+        "/api/v1/traces",
+        {
+            **window,
+            "start_time": (NOW - timedelta(days=30)).isoformat(),
+            "page_size": 50,
+        },
+    )
+    spans = engine.get(
+        "/api/v1/traces/spans",
+        {
+            **window,
+            "start_time": (NOW - timedelta(days=30)).isoformat(),
+            "page_size": 500,
+        },
+    )
+
+    assert traces["count"] == 3
+    assert later["trace_id"] not in {s["trace_id"] for s in spans["spans"]}
