@@ -44,6 +44,7 @@ from dependencies import db_session_context, get_db_session
 from repositories.configuration_repository import ConfigurationRepository
 from repositories.trace_retention_repository import (
     DEFAULT_TRACE_RETENTION_BATCH_SIZE,
+    delete_expired_trace_verdicts,
     delete_trace_batch,
     get_expired_trace_ids,
 )
@@ -168,6 +169,13 @@ class TraceRetentionService(BaseQueueService[TraceRetentionJob]):
 
                     if self.shutdown_event.wait(INTER_BATCH_DELAY_SECONDS):
                         break
+
+                try:
+                    delete_expired_trace_verdicts(db_session, cutoff)
+                    db_session.commit()
+                except Exception:
+                    logger.exception("Deleting expired trace verdicts failed")
+                    db_session.rollback()
 
                 logger.info(
                     "Trace retention run complete: deleted %d traces "

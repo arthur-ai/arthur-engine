@@ -34,6 +34,7 @@ from schemas.request_schemas import (
     ContinuousEvalListFilterRequest,
     ContinuousEvalRunResultsListFilterRequest,
     CreateTestRunRequest,
+    JudgeTracesRequest,
     UpdateContinuousEvalRequest,
     validate_sample_rate,
 )
@@ -44,9 +45,11 @@ from schemas.response_schemas import (
     ContinuousEvalResponse,
     ContinuousEvalSpendResponse,
     ContinuousEvalTestRunResponse,
+    JudgeTracesResponse,
     ListContinuousEvalsResponse,
     ListContinuousEvalTestRunsResponse,
 )
+from services.continuous_eval.trace_judge_service import TraceJudgeService
 from utils.url_encoding import decode_path_param
 from utils.users import enforce_org_scope, permission_checker
 from utils.utils import common_pagination_parameters
@@ -507,6 +510,32 @@ def update_continuous_eval(
             raise HTTPException(status_code=404, detail=str(e))
         else:
             raise HTTPException(status_code=400, detail=str(e))
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@continuous_eval_routes.post(
+    "/tasks/{task_id}/continuous_evals/judge_traces",
+    summary="Judge traces the engine does not store",
+    description="Run the task's enabled continuous evals on traces sent in the request, "
+    "for traces kept in another tool, and return the results as annotations. The "
+    "traces are not stored. Each result is, so a trace sent again gets its result "
+    "back without a new judge call.",
+    response_model=JudgeTracesResponse,
+    tags=["Continuous Evals"],
+)
+@permission_checker(permissions=PermissionLevelsEnum.TASK_WRITE.value)
+@enforce_org_scope()
+def judge_traces(
+    judge_request: JudgeTracesRequest,
+    db_session: Session = Depends(get_db_session),
+    current_user: User | None = Depends(multi_validator.validate_api_multi_auth),
+    task: Task = Depends(get_validated_task),
+) -> JudgeTracesResponse:
+    try:
+        return TraceJudgeService(db_session).judge_traces(task, judge_request)
     except HTTPException:
         raise
     except Exception as e:

@@ -5,13 +5,16 @@ from typing import Any, Optional
 
 from arthur_common.models.common_schemas import VariableTemplateValue
 from arthur_common.models.enums import AgenticAnnotationType, ContinuousEvalRunStatus
+from arthur_common.models.response_schemas import TraceResponse
 from fastapi import HTTPException
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
 from db_models.agentic_annotation_models import DatabaseAgenticAnnotation
 from db_models.continuous_eval_test_run_models import DatabaseContinuousEvalTestRun
 from db_models.llm_eval_models import DatabaseContinuousEval
 from dependencies import get_db_session
+from repositories.base_evaluator import BaseEvaluator
 from repositories.evaluator_factory import get_evaluator
 from repositories.llm_evals_repository import LLMEvalsRepository
 from repositories.metrics_repository import MetricRepository
@@ -67,6 +70,157 @@ def runs_often_enough_to_cache(
         .count()
     )
     return recent_runs >= CACHE_BREAKPOINT_MIN_RECENT_RUNS
+
+
+class ContinuousEvalOutcome(BaseModel):
+    """The result of running a continuous eval on one trace."""
+
+    run_status: ContinuousEvalRunStatus
+    annotation_score: Optional[int] = None
+    annotation_description: Optional[str] = None
+    input_variables: Optional[list[VariableTemplateValue]] = None
+    cost: Optional[float] = None
+
+
+class PreparedContinuousEvalRun(BaseModel):
+    """A continuous eval ready to judge a trace: its variables are resolved."""
+
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    continuous_eval: ContinuousEval
+    eval_name: str
+    eval_version: str
+    eval_kind: EvalKind
+    evaluator: BaseEvaluator
+    resolved_variables: dict[str, str]
+
+
+def prepare_continuous_eval_run(
+    db_session: Session,
+    db_continuous_eval: DatabaseContinuousEval,
+    trace: TraceResponse,
+) -> PreparedContinuousEvalRun | ContinuousEvalOutcome:
+    """Extracts the continuous eval's variables from the trace with its transform.
+
+    Returns the outcome instead when the eval can't run on the trace: a span or a
+    variable is missing, or the mapped variables don't match the eval's. Makes no
+    judge call."""
+    trace_transform_repository = TraceTransformRepository(db_session)
+    trace_transform = trace_transform_repository.get_transform_by_id(
+        db_continuous_eval.transform_id,
+    )
+    if not trace_transform:
+        raise ValueError(
+            f"Transform {db_continuous_eval.transform_id} not found",
+        )
+
+    # Use pinned version's definition if set, otherwise use the latest version
+    if db_continuous_eval.transform_version_id is not None:
+        pinned_version = trace_transform_repository.get_version_by_id(
+            db_continuous_eval.transform_id,
+            db_continuous_eval.transform_version_id,
+        )
+        transform_definition = pinned_version.definition
+    else:
+        transform_definition = trace_transform_repository.get_latest_definition(
+            db_continuous_eval.transform_id,
+        )
+
+    # Execute the transform over the trace
+    transform_results = execute_transform(trace, transform_definition)
+    if len(transform_results.missing_spans) > 0:
+        return ContinuousEvalOutcome(
+            run_status=ContinuousEvalRunStatus.SKIPPED,
+            annotation_description=f"Spans {', '.join(transform_results.missing_spans)} not found in trace {trace.trace_id} skipping continuous eval execution for eval {db_continuous_eval.id}",
+        )
+    if len(transform_results.missing_variables) > 0:
+        return ContinuousEvalOutcome(
+            run_status=ContinuousEvalRunStatus.ERROR,
+            annotation_description=f"Could not extract variables: {', '.join(transform_results.missing_variables)} using transform {db_continuous_eval.transform_id} on trace {trace.trace_id}",
+        )
+
+    # Get the mapping from transform var to eval var
+    continuous_eval = ContinuousEval.from_db_model(db_continuous_eval)
+    mapping_dict: dict[str, str] = {}
+    for mapping in continuous_eval.transform_variable_mapping:
+        mapping_dict[mapping.transform_variable] = mapping.eval_variable
+
+    # Resolve transform variables into eval variable names
+    resolved_variables: dict[str, str] = {}
+    for variable in transform_results.variables:
+        if variable.name in mapping_dict:
+            resolved_variables[mapping_dict[variable.name]] = variable.value
+
+    eval_name = continuous_eval.llm_eval_name
+    if eval_name is None or continuous_eval.llm_eval_version is None:
+        raise ValueError(
+            f"Continuous eval {continuous_eval.id} has no eval configured.",
+        )
+    eval_version = str(continuous_eval.llm_eval_version)
+
+    # Look up the eval via the repository to get its eval_type for dispatching.
+    llm_eval = LLMEvalsRepository(db_session).get_llm_item(
+        continuous_eval.task_id,
+        eval_name,
+        eval_version,
+    )
+    eval_kind = EvalKind(llm_eval.eval_kind)
+    evaluator = get_evaluator(db_session, eval_kind)
+
+    # Validate that the resolved eval vars match what the evaluator expects
+    expected_vars = set(
+        evaluator.get_eval_variables(
+            continuous_eval.task_id,
+            eval_name,
+            eval_version,
+        ),
+    )
+    mapped_eval_vars = set(resolved_variables.keys())
+    if mapped_eval_vars != expected_vars:
+        return ContinuousEvalOutcome(
+            run_status=ContinuousEvalRunStatus.SKIPPED,
+            annotation_description=f"Mapped eval variables: {', '.join(mapped_eval_vars)} do not match eval variables: {', '.join(expected_vars)}",
+        )
+
+    return PreparedContinuousEvalRun(
+        continuous_eval=continuous_eval,
+        eval_name=eval_name,
+        eval_version=eval_version,
+        eval_kind=eval_kind,
+        evaluator=evaluator,
+        resolved_variables=resolved_variables,
+    )
+
+
+def run_prepared_continuous_eval(
+    prepared: PreparedContinuousEvalRun,
+    org_id: uuid.UUID,
+    add_cache_breakpoint: bool,
+) -> ContinuousEvalOutcome:
+    """Makes the judge call and returns its verdict."""
+    eval_run_result = prepared.evaluator.run(
+        task_id=prepared.continuous_eval.task_id,
+        eval_name=prepared.eval_name,
+        eval_version=prepared.eval_version,
+        variable_mapping=prepared.continuous_eval.transform_variable_mapping,
+        resolved_variables=prepared.resolved_variables,
+        org_id=org_id,
+        add_cache_breakpoint=add_cache_breakpoint,
+    )
+    return ContinuousEvalOutcome(
+        run_status=(
+            ContinuousEvalRunStatus.PASSED
+            if eval_run_result.score
+            else ContinuousEvalRunStatus.FAILED
+        ),
+        annotation_score=int(eval_run_result.score),
+        annotation_description=eval_run_result.reason,
+        input_variables=[
+            VariableTemplateValue(name=k, value=v)
+            for k, v in prepared.resolved_variables.items()
+        ],
+        cost=float(eval_run_result.cost) if eval_run_result.cost else None,
+    )
 
 
 class ContinuousEvalJob(BaseQueueJob):
@@ -247,91 +401,17 @@ class ContinuousEvalQueueService(BaseQueueService[ContinuousEvalJob]):
             if not trace:
                 raise ValueError(f"Trace {job.trace_id} not found")
 
-            # Verify the transform exists
-            trace_transform_repository = TraceTransformRepository(db_session)
-            trace_transform = trace_transform_repository.get_transform_by_id(
-                db_continuous_eval.transform_id,
+            prepared = prepare_continuous_eval_run(
+                db_session,
+                db_continuous_eval,
+                trace,
             )
-            if not trace_transform:
-                raise ValueError(
-                    f"Transform {db_continuous_eval.transform_id} not found",
-                )
-
-            # Use pinned version's definition if set, otherwise use the latest version
-            if db_continuous_eval.transform_version_id is not None:
-                pinned_version = trace_transform_repository.get_version_by_id(
-                    db_continuous_eval.transform_id,
-                    db_continuous_eval.transform_version_id,
-                )
-                transform_definition = pinned_version.definition
-            else:
-                transform_definition = trace_transform_repository.get_latest_definition(
-                    db_continuous_eval.transform_id,
-                )
-
-            # Execute the transform over the trace
-            transform_results = execute_transform(trace, transform_definition)
-            if len(transform_results.missing_spans) > 0:
+            if isinstance(prepared, ContinuousEvalOutcome):
                 self._update_annotation_status(
                     db_session,
                     job.annotation_id,
-                    ContinuousEvalRunStatus.SKIPPED.value,
-                    annotation_description=f"Spans {', '.join(transform_results.missing_spans)} not found in trace {job.trace_id} skipping continuous eval execution for eval {job.continuous_eval_id}",
-                )
-                return
-            if len(transform_results.missing_variables) > 0:
-                self._update_annotation_status(
-                    db_session,
-                    job.annotation_id,
-                    ContinuousEvalRunStatus.ERROR.value,
-                    annotation_description=f"Could not extract variables: {', '.join(transform_results.missing_variables)} using transform {db_continuous_eval.transform_id} on trace {job.trace_id}",
-                )
-                return
-
-            # Get the mapping from transform var to eval var
-            continuous_eval = ContinuousEval.from_db_model(db_continuous_eval)
-            mapping_dict: dict[str, str] = {}
-            for mapping in continuous_eval.transform_variable_mapping:
-                mapping_dict[mapping.transform_variable] = mapping.eval_variable
-
-            # Resolve transform variables into eval variable names
-            resolved_variables: dict[str, str] = {}
-            for variable in transform_results.variables:
-                if variable.name in mapping_dict:
-                    resolved_variables[mapping_dict[variable.name]] = variable.value
-
-            eval_name = continuous_eval.llm_eval_name
-            eval_version = str(continuous_eval.llm_eval_version)
-
-            if eval_name is None or continuous_eval.llm_eval_version is None:
-                raise ValueError(
-                    f"Continuous eval {continuous_eval.id} has no eval configured.",
-                )
-
-            # Look up the eval via the repository to get its eval_type for dispatching.
-            llm_eval = LLMEvalsRepository(db_session).get_llm_item(
-                continuous_eval.task_id,
-                eval_name,
-                eval_version,
-            )
-            eval_type = EvalKind(llm_eval.eval_kind)
-            evaluator = get_evaluator(db_session, eval_type)
-
-            # Validate that the resolved eval vars match what the evaluator expects
-            expected_vars = set(
-                evaluator.get_eval_variables(
-                    continuous_eval.task_id,
-                    eval_name,
-                    eval_version,
-                ),
-            )
-            mapped_eval_vars = set(resolved_variables.keys())
-            if mapped_eval_vars != expected_vars:
-                self._update_annotation_status(
-                    db_session,
-                    job.annotation_id,
-                    ContinuousEvalRunStatus.SKIPPED.value,
-                    annotation_description=f"Mapped eval variables: {', '.join(mapped_eval_vars)} do not match eval variables: {', '.join(expected_vars)}",
+                    prepared.run_status.value,
+                    annotation_description=prepared.annotation_description,
                 )
                 return
 
@@ -365,35 +445,22 @@ class ContinuousEvalQueueService(BaseQueueService[ContinuousEvalJob]):
 
             # annotation.org_id is denormalized at enqueue time so the
             # background worker doesn't need to chase task → org each call.
-            eval_run_result = evaluator.run(
-                task_id=continuous_eval.task_id,
-                eval_name=eval_name,
-                eval_version=eval_version,
-                variable_mapping=continuous_eval.transform_variable_mapping,
-                resolved_variables=resolved_variables,
+            outcome = run_prepared_continuous_eval(
+                prepared,
                 org_id=annotation.org_id,
                 add_cache_breakpoint=(
-                    eval_type == EvalKind.LLM_AS_A_JUDGE
+                    prepared.eval_kind == EvalKind.LLM_AS_A_JUDGE
                     and runs_often_enough_to_cache(db_session, job.continuous_eval_id)
                 ),
             )
-            run_status = (
-                ContinuousEvalRunStatus.PASSED.value
-                if eval_run_result.score
-                else ContinuousEvalRunStatus.FAILED.value
-            )
-            input_variables = [
-                VariableTemplateValue(name=k, value=v)
-                for k, v in resolved_variables.items()
-            ]
             self._update_annotation_status(
                 db_session,
                 job.annotation_id,
-                run_status,
-                input_variables=input_variables,
-                annotation_score=int(eval_run_result.score),
-                annotation_description=eval_run_result.reason,
-                cost=float(eval_run_result.cost) if eval_run_result.cost else None,
+                outcome.run_status.value,
+                input_variables=outcome.input_variables,
+                annotation_score=outcome.annotation_score,
+                annotation_description=outcome.annotation_description,
+                cost=outcome.cost,
             )
 
         except Exception as e:

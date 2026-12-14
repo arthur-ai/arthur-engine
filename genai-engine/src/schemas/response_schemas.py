@@ -1025,6 +1025,34 @@ class ContinuousEvalRerunResponse(BaseModel):
     trace_id: str = Field(description="ID of the trace that was rerun.")
 
 
+class JudgedTraceResponse(BaseModel):
+    trace_id: str = Field(description="ID of the trace")
+    annotations: List[AgenticAnnotationResponse] = Field(
+        description="The trace's continuous eval results, judged now or before",
+    )
+
+
+class JudgeTracesResponse(BaseModel):
+    traces: List[JudgedTraceResponse] = Field(
+        description="Results per trace, in the order of the request",
+    )
+    continuous_eval_count: int = Field(
+        description="Number of the task's enabled continuous evals",
+    )
+    judged_count: int = Field(description="Judge calls made for this request")
+    reused_count: int = Field(
+        description="Results returned from an earlier judge call, without a new one",
+    )
+    left_count: int = Field(
+        description="Judge calls not made because the limit was reached; they are "
+        "made when the trace is sent again",
+    )
+    failed_count: int = Field(
+        description="Judge calls that failed; they are retried when the trace is "
+        "sent again. An error before the judge call is not counted here",
+    )
+
+
 class ContinuousEvalTestRunResponse(BaseModel):
     id: UUID = Field(description="ID of the test run.")
     continuous_eval_id: UUID = Field(

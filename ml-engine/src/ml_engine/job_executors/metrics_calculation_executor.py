@@ -61,6 +61,7 @@ from metric_calculators.default_metric_calculator import DefaultMetricCalculator
 from metric_calculators.metric_calculator import MetricCalculator
 from tools.connector_constructor import ConnectorConstructor
 from tools.schema_interpreters import primary_timestamp_col_id
+from tools.trace_judge import TraceJudge
 from tools.validators import validate_schedule
 
 ML_ENGINE_AGGREGATION_TIMEOUT = Config.aggregation_timeout()
@@ -672,6 +673,7 @@ class MetricsCalculationExecutor(AggregationCalculationExecutor):
             self.connector_constructor,
             self.datasets_client,
             self.logger,
+            trace_judge=TraceJudge(self.connector_constructor, datasets, self.logger),
         )
         return dataset_loader.load_datasets(
             [ds.id for ds in datasets],

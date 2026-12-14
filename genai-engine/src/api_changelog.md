@@ -116,6 +116,9 @@ The intention of this changelog is to document API changes as they happen to eff
 - **CHANGE** for **URL**: /api/v1/default_model_provider  endpoint added
 - **CHANGE** for **URL**: /api/v1/default_model_provider  endpoint added
 - **CHANGE** for **URL**: /api/v2/datasets/synthetic-data/prompt-status  added the optional property `uses_default_model` to the response with the `200` status
+# 12/13/2026
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/continuous_evals/judge_traces  endpoint added
+
 # 11/18/2026
 - **CHANGE** for **URL**: /api/v2/agent-tasks  added the new optional `query` request parameter `include_span_details`
 - **CHANGE** for **URL**: /api/v2/agent-tasks  added the optional property `items/inference_count` to the response with the `200` status
