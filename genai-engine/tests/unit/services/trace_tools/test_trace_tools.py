@@ -333,6 +333,20 @@ def test_a_trace_too_long_to_show_in_full_is_shown_as_an_outline() -> None:
 
 
 @pytest.mark.unit_tests
+def test_a_trace_whose_markers_grow_past_the_result_is_shown_as_an_outline() -> None:
+    tools = TraceToolSet(
+        FakeTraceSource([make_trace("t1", 1, tool_output="<<<" * 3_500)]),
+    )
+
+    text, is_error = _call(tools, "trace_read", trace_ids=["t1"], detail="full")
+
+    assert not is_error
+    assert len(text) <= tools.result_chars
+    assert "(t1 is too long to show in full; it is shown as an outline." in text
+    assert DATA_END in text
+
+
+@pytest.mark.unit_tests
 def test_trace_read_reads_at_most_eight_per_call() -> None:
     traces = [make_trace(f"t{n}", n) for n in range(1, 11)]
     tools = TraceToolSet(FakeTraceSource(traces))

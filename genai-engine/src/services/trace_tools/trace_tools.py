@@ -303,19 +303,19 @@ class TraceToolSet(InternalToolSet):
                 used += len(missing) + 2
                 continue
             spans = trace_spans(trace)
+            heading = f"trace {identifier(trace_id)}, started {trace.start_time.isoformat()}\n"
             text = outline(spans, TRACE_CHARS, full=given.detail == "full")
-            if given.detail == "full" and not read and len(text) > budget:
+            block = heading + data_block(f"trace {trace_id}", text)
+            # Measured as sent: breaking up markers lengthens the text.
+            if given.detail == "full" and not read and len(block) > budget:
                 # Too long to show whole in one result: shown as an outline instead.
                 text = outline(spans, TRACE_CHARS)
+                block = heading + data_block(f"trace {trace_id}", text)
                 notes.append(
                     f"({identifier(trace_id)} is too long to show in full; it is shown "
                     "as an outline. tool_calls_search shows its tool calls at more "
                     "length.)",
                 )
-            block = (
-                f"trace {identifier(trace_id)}, started {trace.start_time.isoformat()}\n"
-                + data_block(f"trace {trace_id}", text)
-            )
             if read and used + len(block) + 2 > budget:
                 later = asked[at:] + later
                 break
