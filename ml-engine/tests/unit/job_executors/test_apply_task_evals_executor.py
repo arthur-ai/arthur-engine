@@ -9,7 +9,7 @@ last is `respond`.
 import logging
 import uuid
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 import requests
@@ -486,6 +486,39 @@ def test_the_job_fails_after_applying_the_rest_when_an_item_conflicts(
     # The judge still went in, and the Platform's copy of the task shows it.
     assert {ce["name"] for ce in engine.continuous_evals} == {"goal_accuracy"}
     upload.assert_called_once()
+
+
+def test_the_job_uploads_what_went_in_when_a_later_read_fails(
+    executor: tuple[ApplyTaskEvalsJobExecutor, FakeEngine, MagicMock],
+) -> None:
+    job, engine, upload = executor
+
+    with patch.object(
+        TaskEvalsApplier,
+        "_apply_continuous_evals",
+        side_effect=ConnectionError("engine unavailable"),
+    ):
+        with pytest.raises(ConnectionError, match="engine unavailable"):
+            job.execute(SPEC)
+
+    # The evals and transforms went in before the failure.
+    assert engine.posts
+    upload.assert_called_once()
+
+
+def test_a_failed_upload_after_a_failure_keeps_the_first_error(
+    executor: tuple[ApplyTaskEvalsJobExecutor, FakeEngine, MagicMock],
+) -> None:
+    job, _, upload = executor
+    upload.side_effect = RuntimeError("platform unavailable")
+
+    with patch.object(
+        TaskEvalsApplier,
+        "_apply_continuous_evals",
+        side_effect=ConnectionError("engine unavailable"),
+    ):
+        with pytest.raises(ConnectionError, match="engine unavailable"):
+            job.execute(SPEC)
 
 
 def test_the_job_refuses_a_task_that_is_not_the_applications(

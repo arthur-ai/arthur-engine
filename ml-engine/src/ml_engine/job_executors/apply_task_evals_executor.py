@@ -772,7 +772,22 @@ class ApplyTaskEvalsJobExecutor(TaskManagementJobExecutor):
                 f"{task_id}.",
             )
 
-        outcome = TaskEvalsApplier(connector, self.logger).apply(task_id, spec)
+        try:
+            outcome = TaskEvalsApplier(connector, self.logger).apply(task_id, spec)
+        except Exception:
+            # What went in before the failure stays on the task: the Platform's copy
+            # shows it, and the failure is the job's error, not the upload's.
+            try:
+                self.upload_final_task_state(
+                    model_id=model.id,
+                    task=connector.read_task(task_id=task_id),
+                    connector=connector,
+                )
+            except Exception as e:
+                self.logger.error(
+                    f"Could not upload the task state after the failure: {_reason(e)}",
+                )
+            raise
         for line in outcome.created:
             self.logger.info(f"Created {line}")
         for line in outcome.existing:
