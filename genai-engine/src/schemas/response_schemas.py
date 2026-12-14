@@ -1049,7 +1049,7 @@ class JudgeTracesResponse(BaseModel):
     )
     failed_count: int = Field(
         description="Judge calls that failed; they are retried when the trace is "
-        "sent again",
+        "sent again. An error before the judge call is not counted here",
     )
 
 

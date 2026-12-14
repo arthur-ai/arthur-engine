@@ -24943,7 +24943,7 @@
                     "failed_count": {
                         "type": "integer",
                         "title": "Failed Count",
-                        "description": "Judge calls that failed; they are retried when the trace is sent again"
+                        "description": "Judge calls that failed; they are retried when the trace is sent again. An error before the judge call is not counted here"
                     }
                 },
                 "type": "object",

@@ -106,6 +106,22 @@ def _build_trace(task_id: str, trace: TraceToJudge) -> TraceResponse:
 JudgeOutcome = Literal["judged", "reused", "left", "failed", "no_call", "not_sampled"]
 
 
+def _error_annotation(
+    db_eval: DatabaseContinuousEval,
+    trace_id: str,
+    e: Exception,
+) -> AgenticAnnotationResponse:
+    logger.error(
+        f"Error judging trace {trace_id} with continuous eval {db_eval.id}: {e}",
+        exc_info=True,
+    )
+    error = ContinuousEvalOutcome(
+        run_status=ContinuousEvalRunStatus.ERROR,
+        annotation_description=extract_token_limit_message(e) or str(e),
+    )
+    return _annotation(db_eval, trace_id, error, datetime.now())
+
+
 class TraceJudgeService:
     """Runs a task's enabled continuous evals on traces sent in a request, for
     traces kept in another tool. The traces are not stored; each verdict is, so a
@@ -228,6 +244,11 @@ class TraceJudgeService:
             if not calls_left:
                 return None, "left"
             self._enforce_quota_once(task.org_id)
+        except Exception as e:
+            # No judge call was made, so none is counted against the limit
+            return _error_annotation(db_eval, trace_id, e), "no_call"
+
+        try:
             # Cache breakpoints are left off: whether one pays off is counted from
             # stored annotations, which these runs don't write
             outcome = run_prepared_continuous_eval(
@@ -236,16 +257,7 @@ class TraceJudgeService:
                 add_cache_breakpoint=False,
             )
         except Exception as e:
-            logger.error(
-                f"Error judging trace {trace_id} with continuous eval "
-                f"{db_eval.id}: {e}",
-                exc_info=True,
-            )
-            error = ContinuousEvalOutcome(
-                run_status=ContinuousEvalRunStatus.ERROR,
-                annotation_description=extract_token_limit_message(e) or str(e),
-            )
-            return _annotation(db_eval, trace_id, error, datetime.now()), "failed"
+            return _error_annotation(db_eval, trace_id, e), "failed"
 
         verdict = self.verdicts_repository.save_verdict(
             DatabaseContinuousEvalTraceVerdict(

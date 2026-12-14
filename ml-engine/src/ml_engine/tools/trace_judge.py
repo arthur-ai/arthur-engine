@@ -75,8 +75,9 @@ class TraceJudge:
         rows: list[dict[str, Any]] | pd.DataFrame,
     ) -> None:
         """Sets the rows' annotations in place. A failure is logged and leaves the
-        rows as they were read: the metrics still compute, without eval results."""
-        if not isinstance(rows, list) or not rows:
+        rows not yet judged as they were read: the metrics still compute, without
+        their eval results."""
+        if isinstance(rows, list) and not rows:
             return
         connector_id = (
             dataset.connector.id
@@ -91,12 +92,19 @@ class TraceJudge:
             is None
         ):
             return
+        if not isinstance(rows, list):
+            self.logger.warning(
+                f"Dataset {dataset.id}'s trace provider returned a table, not a list "
+                "of trace rows; its traces are not judged.",
+            )
+            return
         try:
             self._judge(dataset, rows)
         except Exception as e:
             self.logger.error(
-                f"Could not run continuous evals on the traces of dataset {dataset.id}; "
-                "its metrics are computed without eval results.",
+                f"Could not run continuous evals on all traces of dataset {dataset.id}; "
+                "the metrics of the traces not judged are computed without eval "
+                "results.",
                 exc_info=e,
             )
 

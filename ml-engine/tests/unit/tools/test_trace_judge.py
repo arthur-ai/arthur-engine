@@ -358,14 +358,31 @@ def test_run_budget_is_passed_down_and_spent():
     assert budgets == [5, 3]
 
 
-@pytest.mark.parametrize("rows", [[], pd.DataFrame()])
-def test_nothing_to_judge_looks_up_nothing(rows: Any):
+def test_nothing_to_judge_looks_up_nothing():
     connector_constructor = Mock()
     judge = TraceJudge(connector_constructor, [], logger)
 
-    judge.annotate(Mock(spec=Dataset), rows)
+    judge.annotate(Mock(spec=Dataset), [])
 
     connector_constructor.get_connector_from_spec.assert_not_called()
+
+
+def test_trace_provider_returning_a_table_is_logged_and_not_judged(
+    caplog: pytest.LogCaptureFixture,
+):
+    connector_constructor = Mock()
+    connector_constructor.get_connector_from_spec.return_value = (
+        OtherProviderConnector(Mock(), logger)
+    )
+    judge = TraceJudge(connector_constructor, [], logger)
+
+    with caplog.at_level(logging.WARNING, logger="job_logger"):
+        judge.annotate(
+            Mock(spec=Dataset, id="traces", connector=Mock(id="provider")),
+            pd.DataFrame([{"trace_id": "a"}]),
+        )
+
+    assert "returned a table" in caplog.text
 
 
 def test_failed_request_keeps_its_allowance_spent():

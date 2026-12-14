@@ -29,6 +29,7 @@ from db_models.llm_eval_models import (
 )
 from schemas.request_schemas import JudgeTracesRequest, TraceToJudge
 from schemas.response_schemas import JudgeTracesResponse
+from services.continuous_eval.trace_judge_service import TraceJudgeService
 from tests.clients.base_test_client import (
     GenaiEngineTestClientBase,
     override_get_db_session,
@@ -296,6 +297,34 @@ def test_failed_judge_call_does_not_fail_the_batch(
     mock_completion.return_value = _judge_response(1)
     retry = _judge(client, judge_task.task_id, traces)
     assert (retry.judged_count, retry.reused_count, retry.failed_count) == (1, 1, 0)
+
+
+@pytest.mark.unit_tests
+@patch("clients.llm.llm_client.completion_cost", return_value=0.002)
+@patch("clients.llm.llm_client.litellm.completion")
+def test_error_before_the_judge_call_is_not_counted_as_a_call(
+    mock_completion: MagicMock,
+    mock_completion_cost: MagicMock,
+    client: GenaiEngineTestClientBase,
+    judge_task: JudgeTask,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setenv(constants.TRACE_JUDGE_CALL_LIMIT_ENV_VAR, "1")
+    mock_completion.return_value = _judge_response(1)
+
+    with patch.object(
+        TraceJudgeService,
+        "_enforce_quota_once",
+        side_effect=[RuntimeError("quota exceeded"), None],
+    ):
+        result = _judge(client, judge_task.task_id, [_trace("one"), _trace("two")])
+
+    assert (result.judged_count, result.failed_count, result.left_count) == (1, 0, 0)
+    assert [trace.annotations[0].run_status for trace in result.traces] == [
+        ContinuousEvalRunStatus.ERROR,
+        ContinuousEvalRunStatus.PASSED,
+    ]
+    assert mock_completion.call_count == 1
 
 
 @pytest.mark.unit_tests
