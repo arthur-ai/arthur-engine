@@ -17168,6 +17168,103 @@
                 }
             }
         },
+        "/api/v1/onboarding/analyses/external": {
+            "post": {
+                "tags": [
+                    "Onboarding"
+                ],
+                "summary": "Start an onboarding analysis of traces sent with the request",
+                "description": "For an agent whose traces are in another tool (e.g. Google Cloud Trace), with no task in this engine: stores a new onboarding analysis of the traces sent and starts it in the background, then returns it at once, queued. The analysis is the same tool-using agent as the task's, reading the traces sent instead of a task's; the task's rules and evals are none. Read it by its ID for its state, every progress line it has said and, once completed, its result.",
+                "operationId": "start_external_onboarding_analysis_api_v1_onboarding_analyses_external_post",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ExternalOnboardingAnalysisRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OnboardingAnalysisRun"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "API Key": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/onboarding/analyses/external/{analysis_id}": {
+            "get": {
+                "tags": [
+                    "Onboarding"
+                ],
+                "summary": "Get an onboarding analysis of traces sent with the request",
+                "description": "Returns an onboarding analysis of traces sent with the request: its state (queued, running, completed or failed), every progress line it has said in order, its result once completed, and only the type of the error when it failed.",
+                "operationId": "get_external_onboarding_analysis_api_v1_onboarding_analyses_external__analysis_id__get",
+                "security": [
+                    {
+                        "API Key": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "analysis_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "title": "Analysis ID",
+                            "description": "The ID of the analysis to retrieve"
+                        },
+                        "description": "The ID of the analysis to retrieve"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OnboardingAnalysisRun"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/tasks/{task_id}/demos/chatbot/stream": {
             "post": {
                 "tags": [
@@ -24017,6 +24114,86 @@
                 ],
                 "title": "ExternalInferenceResponse"
             },
+            "ExternalOnboardingAnalysisRequest": {
+                "properties": {
+                    "session_id": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 128
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Session Id",
+                        "description": "Recorded as the session of the analysis's trace in the Arthur system task, e.g. onboarding_analysis:<job id>:<run id>."
+                    },
+                    "start_timestamp": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "date-time"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Start Timestamp",
+                        "description": "The window's start; 30 days before its end when not given. A timestamp without an offset is read as UTC."
+                    },
+                    "end_timestamp": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "date-time"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "End Timestamp",
+                        "description": "The window's end; now when not given."
+                    },
+                    "policies": {
+                        "items": {
+                            "$ref": "#/components/schemas/OnboardingPolicy"
+                        },
+                        "type": "array",
+                        "title": "Policies"
+                    },
+                    "eval_paths": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "title": "Eval Paths"
+                    },
+                    "prompt_versions": {
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "type": "object",
+                        "title": "Prompt Versions",
+                        "description": "The version or tag of a system-task prompt to run, by prompt name, instead of `production`."
+                    },
+                    "traces": {
+                        "items": {
+                            "additionalProperties": true,
+                            "type": "object"
+                        },
+                        "type": "array",
+                        "title": "Traces",
+                        "description": "The traces to analyse, as the ML engine's connectors return them: one AGENTIC_TRACE_SCHEMA row a trace, its spans flat under `spans`."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "traces"
+                ],
+                "title": "ExternalOnboardingAnalysisRequest",
+                "description": "Onboarding Analysis for Traces from External Service Providers (e.g GCP, AWS, etc.)"
+            },
             "ExternalRuleResult": {
                 "properties": {
                     "id": {
@@ -28212,9 +28389,16 @@
                         "description": "ID of the analysis"
                     },
                     "task_id": {
-                        "type": "string",
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
                         "title": "Task Id",
-                        "description": "ID of the task analysed"
+                        "description": "ID of the task analysed; None for an analysis of traces sent with the request"
                     },
                     "status": {
                         "$ref": "#/components/schemas/OnboardingAnalysisStatus",
@@ -28280,13 +28464,12 @@
                 "type": "object",
                 "required": [
                     "id",
-                    "task_id",
                     "status",
                     "created_at",
                     "updated_at"
                 ],
                 "title": "OnboardingAnalysisRun",
-                "description": "A stored onboarding analysis of a task: its state, every line it said in order,\nand the result once it has completed."
+                "description": "A stored onboarding analysis of a task, or of traces sent with the request: its\nstate, every line it said in order, and the result once it has completed."
             },
             "OnboardingAnalysisStatus": {
                 "type": "string",

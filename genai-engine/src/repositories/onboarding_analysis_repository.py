@@ -34,13 +34,17 @@ class OnboardingAnalysisRepository:
         self,
         analysis_id: str,
         task_id: str | None = None,
+        sent: bool = False,
     ) -> DatabaseOnboardingAnalysis:
-        """Get database analysis by ID, of the task when one is given, or raise 404"""
+        """Get database analysis by ID, of the task when one is given, or of traces
+        sent with the request (no task) when `sent`, or raise 404"""
         q = self.db_session.query(DatabaseOnboardingAnalysis).filter(
             DatabaseOnboardingAnalysis.id == analysis_id,
         )
         if task_id is not None:
             q = q.filter(DatabaseOnboardingAnalysis.task_id == task_id)
+        if sent:
+            q = q.filter(DatabaseOnboardingAnalysis.task_id.is_(None))
         db_analysis = q.first()
         if not db_analysis:
             raise HTTPException(
@@ -72,8 +76,13 @@ class OnboardingAnalysisRepository:
             finished_at=db_analysis.finished_at,
         )
 
-    def create_analysis(self, task_id: str, analysis_id: str) -> OnboardingAnalysisRun:
-        """Create a new analysis, queued"""
+    def create_analysis(
+        self,
+        task_id: str | None,
+        analysis_id: str,
+    ) -> OnboardingAnalysisRun:
+        """Create a new analysis, queued; of traces sent with the request when
+        `task_id` is None"""
         now = datetime.now()
         db_analysis = DatabaseOnboardingAnalysis(
             id=analysis_id,
@@ -88,10 +97,19 @@ class OnboardingAnalysisRepository:
         self.db_session.refresh(db_analysis)
         return self._db_analysis_to_schema(db_analysis)
 
-    def get_analysis(self, task_id: str, analysis_id: str) -> OnboardingAnalysisRun:
-        """Get the task's analysis by ID. One left queued or running past
-        `STALE_AFTER` is marked failed first."""
-        db_analysis = self._get_db_analysis(analysis_id, task_id=task_id)
+    def get_analysis(
+        self,
+        task_id: str | None,
+        analysis_id: str,
+    ) -> OnboardingAnalysisRun:
+        """Get the task's analysis by ID, or, when `task_id` is None, the analysis of
+        traces sent with the request. One left queued or running past `STALE_AFTER`
+        is marked failed first."""
+        db_analysis = self._get_db_analysis(
+            analysis_id,
+            task_id=task_id,
+            sent=task_id is None,
+        )
         stale_before = datetime.now() - STALE_AFTER
         if db_analysis.status in UNFINISHED and db_analysis.updated_at < stale_before:
             logger.warning(

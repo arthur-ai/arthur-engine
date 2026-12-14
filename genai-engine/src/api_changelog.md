@@ -2,6 +2,15 @@ The intention of this changelog is to document API changes as they happen to eff
 
 ---
 
+# 12/14/2026
+- **BREAKING CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analyses  the response property `task_id` became optional for the status `200`
+- **BREAKING CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analyses  response property `task_id` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- **BREAKING CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analyses/{analysis_id}  the response property `task_id` became optional for the status `200`
+- **BREAKING CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analyses/{analysis_id}  response property `task_id` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- **CHANGE**  a breaking change was detected but the version is still `2.1.1185`
+- **CHANGE** for **URL**: /api/v1/onboarding/analyses/external  endpoint added
+- **CHANGE** for **URL**: /api/v1/onboarding/analyses/external/{analysis_id}  endpoint added
+
 # 12/09/2026
 - **BREAKING CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analysis  api path removed without deprecation
 - **CHANGE**  a breaking change was detected but the version is still `2.1.1173`

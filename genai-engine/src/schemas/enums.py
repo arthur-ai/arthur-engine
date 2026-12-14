@@ -173,6 +173,15 @@ class PermissionLevelsEnum(Enum):
             constants.CHAT_USER,
         ],
     )
+    # Onboarding analysis of traces sent with the request
+    # (POST /api/v1/onboarding/analyses/external). Admin-only, like TRACES_WRITE: no
+    # task, so no org to scope the analysis to; TENANT_USER is excluded.
+    EXTERNAL_ONBOARDING_ANALYSIS = frozenset(
+        [
+            constants.ORG_ADMIN,
+            constants.TASK_ADMIN,
+        ],
+    )
     USAGE_READ = frozenset(
         [
             constants.ORG_ADMIN,

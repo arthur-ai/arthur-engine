@@ -36,7 +36,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from clients.llm.llm_client import LLMClient
-from clients.trace_providers import EngineSource, TraceSource
+from clients.trace_providers import EngineSource, SentTraceSource, TraceSource
 from repositories.agentic_prompts_repository import AgenticPromptRepository
 from repositories.continuous_evals_repository import ContinuousEvalsRepository
 from repositories.metrics_repository import MetricRepository
@@ -354,7 +354,10 @@ class InProcessEngine:
 
     def trace_source(self) -> TraceSource:
         """Each read opens its own database session, so the tools may run beside one
-        another."""
+        another. The traces sent with the request when there is no task: already in
+        memory."""
+        if isinstance(self.reader, ExternalTraceReader):
+            return SentTraceSource(self.reader.spans)
         if self.task is None:
             raise ValueError("The analysis reads a task's traces or traces sent.")
         return EngineSource(self.task.id, self.task.org_id)

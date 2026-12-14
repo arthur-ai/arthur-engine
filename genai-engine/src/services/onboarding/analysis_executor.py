@@ -6,6 +6,7 @@ analysis's row that it is running, every progress line in order, and how it ende
 import logging
 import threading
 import traceback
+from typing import Any, Optional
 
 from sqlalchemy.orm import Session
 
@@ -59,10 +60,17 @@ def progress_logger(analysis_id: str) -> logging.Logger:
 
 
 class OnboardingAnalysisExecutor:
-    """Handles asynchronous execution of the onboarding analysis of `task`"""
+    """Handles asynchronous execution of the onboarding analysis of `task`, or of
+    `traces` sent with the request when the agent's traces are in another tool and
+    there is no task"""
 
-    def __init__(self, task: Task) -> None:
+    def __init__(
+        self,
+        task: Optional[Task],
+        traces: Optional[list[dict[str, Any]]] = None,
+    ) -> None:
         self.task = task
+        self.traces = traces
 
     def execute_analysis_async(
         self,
@@ -109,7 +117,11 @@ class OnboardingAnalysisExecutor:
         repo = OnboardingAnalysisRepository(db_session)
         try:
             repo.mark_running(analysis_id)
-            analysis = OnboardingAnalysisService(db_session, self.task).analysis(
+            analysis = OnboardingAnalysisService(
+                db_session,
+                self.task,
+                self.traces,
+            ).analysis(
                 request,
                 progress_logger(analysis_id),
             )

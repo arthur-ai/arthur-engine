@@ -305,3 +305,50 @@ def test_an_analysis_refuses_a_request_it_does_not_know(
         assert response.status_code == 400
     finally:
         client.delete_task(task.id)
+
+
+@pytest.mark.unit_tests
+@patch(EXECUTE_ASYNC, autospec=True)
+def test_an_analysis_of_traces_sent_is_queued_without_a_task(
+    mock_execute_async: MagicMock,
+    client: GenaiEngineTestClientBase,
+) -> None:
+    traces = [
+        {"trace_id": "trace-1", "start_time": "2026-12-08T12:00:00Z", "spans": []}
+    ]
+    response = client.base_client.post(
+        "/api/v1/onboarding/analyses/external",
+        json={"session_id": "onboarding_analysis:external", "traces": traces},
+        headers=client.authorized_user_api_key_headers,
+    )
+
+    assert response.status_code == 200
+    started = response.json()
+    assert started["task_id"] is None
+    assert started["status"] == "queued"
+    [(executor, called_id, request)] = [
+        c.args for c in mock_execute_async.call_args_list
+    ]
+    assert called_id == started["id"]
+    assert executor.task is None
+    assert executor.traces == traces
+    assert request.session_id == "onboarding_analysis:external"
+    assert not hasattr(request, "traces")
+
+    response = client.base_client.get(
+        f"/api/v1/onboarding/analyses/external/{started['id']}",
+        headers=client.authorized_user_api_key_headers,
+    )
+    assert response.status_code == 200
+    assert response.json()["status"] == "queued"
+
+    task = _create_task(client)
+    try:
+        # A task's route does not read an analysis of traces sent, nor the other way.
+        response = client.base_client.get(
+            _analysis_path(task.id, started["id"]),
+            headers=client.authorized_user_api_key_headers,
+        )
+        assert response.status_code == 404
+    finally:
+        client.delete_task(task.id)

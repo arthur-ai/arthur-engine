@@ -35,16 +35,18 @@ class DatabaseOnboardingSubmission(Base):
 
 
 class DatabaseOnboardingAnalysis(Base):
-    """One onboarding analysis of a task, run in the background: its state, every
-    line it said in order, and its result once it ends."""
+    """One onboarding analysis of a task, or of traces sent with the request when the
+    agent's traces are in another tool (no task), run in the background: its state,
+    every line it said in order, and its result once it ends."""
 
     __tablename__ = "onboarding_analyses"
 
     id: Mapped[str] = mapped_column(String, primary_key=True, index=True)
-    task_id: Mapped[str] = mapped_column(
+    # None for an analysis of traces sent with the request.
+    task_id: Mapped[str | None] = mapped_column(
         String,
         ForeignKey("tasks.id", ondelete="CASCADE"),
-        nullable=False,
+        nullable=True,
         index=True,
     )
     status: Mapped[OnboardingAnalysisStatus] = mapped_column(

@@ -1,0 +1,66 @@
+"""SentTraceSource over spans held in memory: the traces sent with an analysis request
+for an agent whose traces are in another tool."""
+
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from clients.trace_providers import PageRequest, SentTraceSource, TraceQuery
+from schemas.internal_schemas import Span
+from tests.unit.clients.trace_providers.contract import assert_trace_source_contract
+
+BASE_TIME = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+
+
+def _span(trace_id: str, span_id: str, kind: str, name: str, start: datetime) -> Span:
+    return Span(
+        id=f"id-{span_id}",
+        trace_id=trace_id,
+        span_id=span_id,
+        parent_span_id=None if kind == "AGENT" else f"{trace_id}-agent",
+        span_kind=kind,
+        span_name=name,
+        start_time=start,
+        end_time=start + timedelta(seconds=1),
+        session_id="session-1",
+        user_id="user-1",
+        status_code="Ok",
+        raw_data={"attributes": {}},
+        created_at=start,
+        updated_at=start,
+    )
+
+
+def _spans(count: int) -> list[Span]:
+    """Traces `t0`..`t{count - 1}`, each an agent span calling the search tool; higher
+    is newer."""
+    spans = []
+    for n in range(count):
+        start = BASE_TIME + timedelta(minutes=n)
+        spans += [
+            _span(f"t{n}", f"t{n}-agent", "AGENT", "agent", start),
+            _span(f"t{n}", f"t{n}-tool", "TOOL", "search", start),
+        ]
+    return spans
+
+
+@pytest.mark.unit_tests
+def test_the_sent_source_meets_the_trace_source_contract() -> None:
+    assert_trace_source_contract(SentTraceSource(_spans(5)), tool_name="search")
+
+
+@pytest.mark.unit_tests
+def test_a_page_marker_of_the_sent_source_holds_a_row_offset() -> None:
+    source = SentTraceSource(_spans(5))
+
+    first = source.list_traces(TraceQuery(), PageRequest(size=2))
+    second = source.list_traces(
+        TraceQuery(),
+        PageRequest(size=2, marker=first.next_marker),
+    )
+
+    assert first.next_marker == "2"
+    assert [row.trace_id for row in first.items] == ["t4", "t3"]
+    assert [row.trace_id for row in second.items] == ["t2", "t1"]
+    with pytest.raises(ValueError):
+        source.list_traces(TraceQuery(), PageRequest(size=3, marker="2"))

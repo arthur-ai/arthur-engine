@@ -9,7 +9,11 @@ from routers.route_handler import GenaiEngineRoute
 from routers.v2 import multi_validator
 from schemas.enums import PermissionLevelsEnum
 from schemas.internal_schemas import Task, User
-from schemas.onboarding_schemas import OnboardingAnalysisRequest, OnboardingAnalysisRun
+from schemas.onboarding_schemas import (
+    ExternalOnboardingAnalysisRequest,
+    OnboardingAnalysisRequest,
+    OnboardingAnalysisRun,
+)
 from services.onboarding.analysis_executor import OnboardingAnalysisExecutor
 from utils.users import enforce_org_scope, permission_checker
 
@@ -77,5 +81,68 @@ def get_onboarding_analysis(
         raise HTTPException(status_code=401, detail="Unauthorized")
     return OnboardingAnalysisRepository(db_session).get_analysis(
         task_id=task.id,
+        analysis_id=analysis_id,
+    )
+
+
+@onboarding_routes.post(
+    "/onboarding/analyses/external",
+    summary="Start an onboarding analysis of traces sent with the request",
+    description="For an agent whose traces are in another tool (e.g. Google Cloud "
+    "Trace), with no task in this engine: stores a new onboarding analysis of the "
+    "traces sent and starts it in the background, then returns it at once, queued. "
+    "The analysis is the same tool-using agent as the task's, reading the traces sent "
+    "instead of a task's; the task's rules and evals are none. Read it by its ID for "
+    "its state, every progress line it has said and, once completed, its result.",
+    response_model=OnboardingAnalysisRun,
+    status_code=status.HTTP_200_OK,
+    tags=["Onboarding"],
+)
+@permission_checker(permissions=PermissionLevelsEnum.EXTERNAL_ONBOARDING_ANALYSIS.value)
+def start_external_onboarding_analysis(
+    body: ExternalOnboardingAnalysisRequest,
+    db_session: Session = Depends(get_db_session),
+    current_user: User | None = Depends(multi_validator.validate_api_multi_auth),
+) -> OnboardingAnalysisRun:
+    if not current_user:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    analysis_id = str(uuid4())
+    analysis = OnboardingAnalysisRepository(db_session).create_analysis(
+        task_id=None,
+        analysis_id=analysis_id,
+    )
+    request = OnboardingAnalysisRequest.model_validate(
+        body.model_dump(exclude={"traces"}),
+    )
+    OnboardingAnalysisExecutor(None, body.traces).execute_analysis_async(
+        analysis_id,
+        request,
+    )
+    return analysis
+
+
+@onboarding_routes.get(
+    "/onboarding/analyses/external/{analysis_id}",
+    summary="Get an onboarding analysis of traces sent with the request",
+    description="Returns an onboarding analysis of traces sent with the request: its "
+    "state (queued, running, completed or failed), every progress line it has said in "
+    "order, its result once completed, and only the type of the error when it failed.",
+    response_model=OnboardingAnalysisRun,
+    tags=["Onboarding"],
+)
+@permission_checker(permissions=PermissionLevelsEnum.EXTERNAL_ONBOARDING_ANALYSIS.value)
+def get_external_onboarding_analysis(
+    analysis_id: str = Path(
+        ...,
+        description="The ID of the analysis to retrieve",
+        title="Analysis ID",
+    ),
+    db_session: Session = Depends(get_db_session),
+    current_user: User | None = Depends(multi_validator.validate_api_multi_auth),
+) -> OnboardingAnalysisRun:
+    if not current_user:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    return OnboardingAnalysisRepository(db_session).get_analysis(
+        task_id=None,
         analysis_id=analysis_id,
     )

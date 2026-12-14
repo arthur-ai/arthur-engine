@@ -7,6 +7,7 @@ fake provider client, so each call is recorded as the LLM span a real one would 
 
 import json
 import logging
+from datetime import datetime, timezone
 from typing import Any, Generator, Optional
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
@@ -28,6 +29,7 @@ from litellm.utils import type_to_response_format_param
 from sqlalchemy.orm import Session
 
 from clients.llm.llm_client import LLMClient, LLMModelResponse
+from clients.trace_providers import PageRequest, SentTraceSource, TraceQuery
 from db_models.telemetry_models import DatabaseSpan, DatabaseTraceMetadata
 from repositories.agentic_prompts_repository import AgenticPromptRepository
 from repositories.system_task_repository import SystemTaskRepository
@@ -768,6 +770,42 @@ def test_traces_sent_with_the_request_have_no_task_rules(db_session: Session) ->
     assert engine.task_rules(None) == []
     assert engine.task_evals(None) == []
     assert engine.get("/api/v1/traces", {"page": 0, "page_size": 10})["count"] == 2
+
+
+def test_the_tool_loop_reads_traces_sent_with_the_request(db_session: Session) -> None:
+    engine = InProcessEngine(
+        db_session,
+        None,
+        MagicMock(),
+        reader=ExternalTraceReader(EXTERNAL_TRACES),
+    )
+    source = engine.trace_source()
+    december = TraceQuery(
+        start_time=datetime(2026, 12, 1, tzinfo=timezone.utc),
+        end_time=datetime(2026, 12, 9, tzinfo=timezone.utc),
+    )
+
+    assert isinstance(source, SentTraceSource)
+    listed = source.list_traces(TraceQuery(), PageRequest(size=10))
+    assert [row.trace_id for row in listed.items] == ["trace-new", "trace-old"]
+    assert [row.failed for row in listed.items] == [True, False]
+    assert source.list_traces(december, PageRequest(size=10)).total == 1
+    overview = source.overview(december)
+    assert overview.trace_count == 1
+    assert overview.failed_trace_count == 1
+    assert [(t.tool_name, t.calls, t.errors) for t in overview.tool_stats] == [
+        ("execute_tool get_order_status", 1, 1),
+    ]
+    calls = source.list_tool_calls(
+        "execute_tool get_order_status",
+        TraceQuery(failed_only=True),
+        PageRequest(size=5),
+    )
+    assert [span.span_id for span in calls.items] == ["tool"]
+    whole = source.get_trace("trace-new")
+    assert whole is not None
+    assert [child.span_id for child in whole.root_spans[0].children] == ["tool"]
+    assert source.get_trace("trace-missing") is None
 
 
 def test_a_saved_versions_response_format_is_never_sent(

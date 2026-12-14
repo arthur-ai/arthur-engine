@@ -1,4 +1,5 @@
 from clients.trace_providers.engine_source import EngineSource
+from clients.trace_providers.sent_source import SentTraceSource
 from clients.trace_providers.trace_source import (
     MAX_PAGE_SIZE,
     PageRequest,
@@ -18,6 +19,7 @@ __all__ = [
     "EngineSource",
     "PageRequest",
     "PageResult",
+    "SentTraceSource",
     "SourceCapabilities",
     "SourceOverview",
     "ToolStat",

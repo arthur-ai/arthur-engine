@@ -282,11 +282,15 @@ class OnboardingProgressLine(BaseModel):
 
 
 class OnboardingAnalysisRun(BaseModel):
-    """A stored onboarding analysis of a task: its state, every line it said in order,
-    and the result once it has completed."""
+    """A stored onboarding analysis of a task, or of traces sent with the request: its
+    state, every line it said in order, and the result once it has completed."""
 
     id: str = Field(description="ID of the analysis")
-    task_id: str = Field(description="ID of the task analysed")
+    task_id: str | None = Field(
+        default=None,
+        description="ID of the task analysed; None for an analysis of traces sent "
+        "with the request",
+    )
     status: OnboardingAnalysisStatus = Field(description="Where the analysis is")
     progress: list[OnboardingProgressLine] = Field(
         default_factory=list,
