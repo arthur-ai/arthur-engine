@@ -30,14 +30,17 @@ from sqlalchemy.orm import Session
 
 from clients.llm.llm_client import LLMClient, LLMModelResponse
 from clients.trace_providers import PageRequest, SentTraceSource, TraceQuery
+from db_models.onboarding_models import DatabaseOnboardingAnalysis
 from db_models.telemetry_models import DatabaseSpan, DatabaseTraceMetadata
 from repositories.agentic_prompts_repository import AgenticPromptRepository
+from repositories.onboarding_analysis_repository import OnboardingAnalysisRepository
 from repositories.system_task_repository import SystemTaskRepository
 from schemas.agentic_prompt_schemas import AgenticPrompt
 from schemas.onboarding_schemas import OnboardingAnalysisRequest, OnboardingOutcome
 from schemas.request_schemas import CreateAgenticPromptRequest
 from services.internal_agent.internal_tools import InternalToolSet
 from services.internal_agent.sub_agent_tool import DELEGATE
+from services.onboarding.analysis_executor import OnboardingAnalysisExecutor
 from services.onboarding.analysis_explore import (
     AGENT_PROMPT_NAME,
     EXPLORE_ATTEMPTS,
@@ -787,6 +790,40 @@ def test_the_run_holds_no_database_connection_between_its_reads(
     ):
         engine.agent_prompt()
     assert not db_session.in_transaction()
+
+
+def test_the_run_holds_no_database_connection_when_it_starts(
+    db_session: Session,
+) -> None:
+    # Its first progress line takes a connection from the same pool, before its
+    # first read.
+    analysis_id = str(uuid4())
+    OnboardingAnalysisRepository(db_session).create_analysis(
+        task_id=TASK_ID,
+        analysis_id=analysis_id,
+    )
+    held: list[bool] = []
+
+    def analyse(*_: Any) -> Any:
+        held.append(db_session.in_transaction())
+        raise RuntimeError("stop")
+
+    try:
+        with patch.object(OnboardingAnalysis, "_analyse", analyse):
+            OnboardingAnalysisExecutor(
+                MagicMock(id=TASK_ID),
+            )._execute_analysis_with_session(
+                db_session,
+                analysis_id,
+                OnboardingAnalysisRequest(),
+            )
+    finally:
+        db_session.query(DatabaseOnboardingAnalysis).filter(
+            DatabaseOnboardingAnalysis.id == analysis_id,
+        ).delete(synchronize_session=False)
+        db_session.commit()
+
+    assert held == [False]
 
 
 def test_traces_sent_with_the_request_have_no_task_rules(db_session: Session) -> None:

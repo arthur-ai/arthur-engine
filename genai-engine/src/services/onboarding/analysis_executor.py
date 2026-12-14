@@ -125,6 +125,10 @@ class OnboardingAnalysisExecutor:
                 request,
                 progress_logger(analysis_id),
             )
+            # Ends the transaction the mark's refresh and the analysis's set-up reads
+            # began, so the run holds no connection when its first progress line takes
+            # one from the same pool. The run keeps nothing those reads loaded.
+            db_session.rollback()
             repo.mark_completed(analysis_id, analysis.run(request))
         except Exception as e:
             # The type and where it was raised, not the message: a message can quote
