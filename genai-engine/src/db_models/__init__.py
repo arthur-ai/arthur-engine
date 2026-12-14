@@ -59,6 +59,9 @@ from db_models.agentic_prompt_models import (
 )
 from db_models.secret_storage_models import DatabaseSecretStorage
 from db_models.continuous_eval_test_run_models import DatabaseContinuousEvalTestRun
+from db_models.continuous_eval_trace_verdict_models import (
+    DatabaseContinuousEvalTraceVerdict,
+)
 from db_models.llm_eval_models import DatabaseLLMEval, DatabaseLLMEvalVersionTag
 from db_models.notebook_models import DatabaseNotebook
 from db_models.rag_notebook_models import DatabaseRagNotebook
@@ -144,6 +147,7 @@ __all__ = [
     "DatabaseAgenticAnnotation",
     # Test run models
     "DatabaseContinuousEvalTestRun",
+    "DatabaseContinuousEvalTraceVerdict",
     # Agentic Prompt models
     "DatabaseAgenticPrompt",
     "DatabaseAgenticPromptVersionTag",
