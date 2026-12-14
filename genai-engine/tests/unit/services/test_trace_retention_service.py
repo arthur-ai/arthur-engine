@@ -69,6 +69,7 @@ def test_get_job_key() -> None:
 
 
 @pytest.mark.unit_tests
+@patch("services.trace_retention_service.delete_expired_trace_verdicts")
 @patch("services.trace_retention_service.delete_trace_batch")
 @patch("services.trace_retention_service.get_expired_trace_ids")
 @patch("services.trace_retention_service.db_session_context")
@@ -78,6 +79,7 @@ def test_execute_job_uses_config_retention_days_and_calls_repository(
     mock_db_session_ctx: MagicMock,
     mock_get_expired_trace_ids: MagicMock,
     mock_delete_trace_batch: MagicMock,
+    mock_delete_expired_trace_verdicts: MagicMock,
 ) -> None:
     """_execute_job uses trace_retention_days from config and calls repo with correct cutoff."""
     mock_db = _mock_db_session_ctx(mock_db_session_ctx)
@@ -98,7 +100,9 @@ def test_execute_job_uses_config_retention_days_and_calls_repository(
     expected_cutoff = now - timedelta(days=30)
     assert abs((cutoff - expected_cutoff).total_seconds()) < 2
     mock_delete_trace_batch.assert_called_once_with(mock_db, ["trace-1"])
-    mock_db.commit.assert_called_once()
+    mock_delete_expired_trace_verdicts.assert_called_once_with(mock_db, cutoff)
+    # One commit for the trace batch, one for the expired verdicts
+    assert mock_db.commit.call_count == 2
     assert service._consecutive_failures == 0
 
 

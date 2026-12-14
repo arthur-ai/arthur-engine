@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from db_models import (
     DatabaseAgenticAnnotation,
+    DatabaseContinuousEvalTraceVerdict,
     DatabaseMetricResult,
     DatabaseSpan,
     DatabaseTraceMetadata,
@@ -92,3 +93,15 @@ def delete_trace_batch(db_session: Session, trace_ids: list[str]) -> None:
         len(trace_ids),
         len(span_ids),
     )
+
+
+def delete_expired_trace_verdicts(db_session: Session, cutoff: datetime) -> int:
+    """Delete continuous eval verdicts on unstored traces that started before the
+    cutoff, so they expire with the same retention as stored traces."""
+    result = db_session.execute(
+        delete(DatabaseContinuousEvalTraceVerdict).where(
+            DatabaseContinuousEvalTraceVerdict.trace_start_time
+            < cutoff.astimezone(timezone.utc).replace(tzinfo=None)
+        )
+    )
+    return result.rowcount or 0
