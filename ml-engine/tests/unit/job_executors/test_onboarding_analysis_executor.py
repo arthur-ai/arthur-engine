@@ -108,6 +108,7 @@ COMPLETED_JSON: dict[str, Any] = {
                 "reference": False,
                 "model_call": False,
                 "tool_call": False,
+                "paths": None,
             },
             {
                 "name": "lookup_order",
@@ -915,7 +916,7 @@ def test_a_completed_result_is_a_valid_platform_upload() -> None:
     assert [s.kind for s in body.report.skipped] == ["eval.tool_selection"]
     if hasattr(body.report, "spans"):
         assert [s.name for s in body.report.spans] == [
-            s["name"] for s in result.report.spans or []
+            s["name"] for s in result.to_dict()["report"]["spans"] or []
         ]
     if hasattr(body.report, "lookup_tools"):
         assert [t.name for t in body.report.lookup_tools] == [
