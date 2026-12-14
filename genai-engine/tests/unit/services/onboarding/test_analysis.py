@@ -48,7 +48,7 @@ from services.onboarding.report import (
     read_line,
     span_gaps,
 )
-from services.onboarding.result import PLAN_LINE, is_model_call, shown
+from services.onboarding.result import PLAN_LINE, is_model_call, public_span_name, shown
 from services.trace.internal_trace_service import InternalTraceService
 from tests.unit.services.onboarding.analysis_fixtures import (
     NOW,
@@ -1040,6 +1040,29 @@ def test_a_span_name_that_holds_personal_data_is_not_reported() -> None:
     assert "plan" in report.span_names
     assert "ops@example.com" not in report.span_names
     assert "ops@example.com" not in {s.name for s in report.spans}
+
+
+def test_a_connector_span_name_that_holds_personal_data_is_not_reported() -> None:
+    # The connector id holds an ID number; once rewritten, the name no longer does.
+    name = "mcp__aaaaaaaa-123-45-6789-aaaaaaaaaaaaaaa__search"
+
+    def trace(start: datetime) -> dict[str, Any]:
+        trace_id = uuid.uuid4().hex
+        return _trace(
+            trace_id,
+            [
+                _span(trace_id, "support_agent", "AGENT", start, seconds=5),
+                _span(trace_id, "plan", "LLM", start + timedelta(seconds=1)),
+                _span(trace_id, name, "TOOL", start + timedelta(seconds=2)),
+            ],
+        )
+
+    report = _report(_Run([trace(_days_ago(i)) for i in range(5)])())
+
+    assert "plan" in report.span_names
+    assert public_span_name(name) == "mcp_app:search"
+    assert "mcp_app:search" not in report.span_names
+    assert name not in report.span_names
 
 
 @pytest.mark.parametrize(

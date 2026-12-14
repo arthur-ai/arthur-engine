@@ -505,7 +505,7 @@ class TraceRead:
         for row in rows:
             name = row.get("span_name")
             if name and len(name) <= MAX_SPAN_NAME_LENGTH:
-                if not leaks(public_span_name(name)):
+                if not leaks(name) and not leaks(public_span_name(name)):
                     names[public_span_name(name)] += 1
             tool = row_tool(row)
             if tool and name:
