@@ -1,39 +1,22 @@
 """APPLY_TASK_EVALS: puts the evals, transforms and continuous evals Create chose on an
-application's GenAI Engine task.
+application's GenAI Engine task, in that order, resolving each transform name to the id
+the engine gave it.
 
-The job follows the engine's own model: an eval (an LLM judge or an ML eval), a
-transform that reads named variables from a trace's spans, and a continuous eval that
-runs the eval on every new trace with the transform's variables. So it creates the evals
-first, then the transforms, then the continuous evals, resolving each transform name to
-the id the engine gave it.
+Every item is keyed by name. The engine would save a second eval version or transform
+under the same name, so the task is read first: an item with the same name and
+definition is done, and one with a different definition is a conflict for that item
+(and the continuous evals that depend on it) only. The rest still go in; the job fails
+at the end naming each item that did not, so the Create checklist offers Retry.
 
-Every item is keyed by name on the task. The engine would happily save a second eval
-version or a second transform under the same name, so the task is read first: an item
-with the same name and definition is done, and one with a different definition is a
-conflict for that item only, which also blocks the continuous evals that depend on it.
-The rest still go in; the job fails at the end, naming each item that did not, so the
-Create checklist shows it with Retry.
+A continuous eval's sample rate is not part of its definition: a different rate is
+updated in place. Nor is being turned off, but a disabled one scores nothing, so it is
+turned back on (REENABLE_DISABLED_EVALS) or the job fails naming it. One the engine
+turned off because its pinned eval version was deleted is never turned back on.
 
-A continuous eval's sample rate, the share of traces it scores, is not part of its
-definition: one already on the task with another rate is updated to the spec's, so a
-repeat Create with a new rate changes it rather than failing.
-
-Being turned off is not part of a continuous eval's definition either, but a disabled one
-scores nothing, so finding it is not "already there". With REENABLE_DISABLED_EVALS on, a
-disabled one that otherwise matches the spec is turned back on; with it off, it is left
-off and the job fails naming it, so Create never shows a task as done while one of its
-evals is off. One that differs from the spec is a conflict, enabled or not.
-
-The engine itself turns a continuous eval off when the eval version it is pinned to is
-deleted, and leaves it pinned there. Turning that one back on would score with a version
-that no longer exists, so in either mode it is left off and the job fails naming it.
-
-Two changes to a definition are upgrades rather than conflicts, both made in place. A
-transform variable that read the first span and is now asked for the last is saved as a
-new version of the same transform. An LLM judge whose instructions are ones the spec
-names as earlier (an older catalog's) gets the spec's as a new version of the same
-eval, on the model it had, and each continuous eval pinned to a version with earlier
-instructions is moved to it. Anything else that differs stays a conflict.
+Two differences are upgrades, made in place, not conflicts: a transform variable moved
+from the first span to the last, and an LLM judge whose instructions the spec names as
+earlier, which gets a new version on the model it had, with the continuous evals pinned
+to the earlier instructions moved to it.
 """
 
 import logging
@@ -45,7 +28,6 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from connectors.shield_connector import ShieldBaseConnector
 from job_executors.task_management_job_executors import TaskManagementJobExecutor
 
-APPLY_TASK_EVALS_JOB_TYPE = "apply_task_evals"
 LLM_AS_A_JUDGE = "llm_as_a_judge"
 PAGE_SIZE = 100
 # Whether a requested continuous eval found turned off on the task is turned back on (and
@@ -141,8 +123,6 @@ class ApplyTaskEvalsIncomplete(Exception):
 
 @dataclass
 class ApplyOutcome:
-    """What happened to each item, by kind and name."""
-
     created: list[str] = field(default_factory=list)
     existing: list[str] = field(default_factory=list)
     updated: list[str] = field(default_factory=list)
@@ -524,13 +504,11 @@ class TaskEvalsApplier:
         for spec in transforms:
             label = f"transform {spec.name}"
             same_name = existing.get(spec.name, [])
-            match = next((t for t in same_name if transform_matches(t, spec)), None)
-            if match is not None:
+            equal = [str(t["id"]) for t in same_name if transform_matches(t, spec)]
+            if equal:
                 outcome.existing.append(label)
-                ids[spec.name] = str(match["id"])
-                self._equal_transforms[spec.name] = [
-                    str(t["id"]) for t in same_name if transform_matches(t, spec)
-                ]
+                ids[spec.name] = equal[0]
+                self._equal_transforms[spec.name] = equal
                 continue
             upgrade = next(
                 (
