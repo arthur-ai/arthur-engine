@@ -78,6 +78,15 @@ def make_trace(trace_id: str, offset_seconds: int = 0) -> trace_v1.Trace:
     )
 
 
+def gen_ai_traces(traces: list[trace_v1.Trace]):
+    """Answers the listing by gen_ai.agent.name with the traces, and others with none."""
+    return lambda request: iter(traces if "gen_ai.agent.name" in request.filter else [])
+
+
+def filters(trace_client) -> list[str]:
+    return [c.kwargs["request"].filter for c in trace_client.list_traces.call_args_list]
+
+
 def log_entry(
     event_name: str,
     labels: dict | None = None,
@@ -167,7 +176,7 @@ def connector(trace_client) -> GoogleCloudTraceConnector:
 
 
 def test_read_returns_trace_rows_for_the_agent(connector, trace_client):
-    trace_client.list_traces.return_value = iter(
+    trace_client.list_traces.side_effect = gen_ai_traces(
         [make_trace("trace-1"), make_trace("trace-2", offset_seconds=10)],
     )
 
@@ -176,8 +185,11 @@ def test_read_returns_trace_rows_for_the_agent(connector, trace_client):
     request = trace_client.list_traces.call_args.kwargs["request"]
     assert request.project_id == "my-project"
     assert request.view == trace_v1.ListTracesRequest.ViewType.COMPLETE
-    assert request.filter == f"+gen_ai.agent.name:{AGENT_NAME}"
     assert request.order_by == "start desc"
+    assert filters(trace_client) == [
+        f"+gen_ai.agent.name:{AGENT_NAME}",
+        f"+agent.name:{AGENT_NAME}",
+    ]
 
     assert [row["trace_id"] for row in rows] == ["trace-1", "trace-2"]
     trace = rows[0]
@@ -188,8 +200,25 @@ def test_read_returns_trace_rows_for_the_agent(connector, trace_client):
     assert {span["span_kind"] for span in trace["spans"]} == {"AGENT", "LLM"}
 
 
+def test_read_finds_traces_naming_the_agent_the_openinference_way(
+    connector, trace_client
+):
+    openinference = make_trace("trace-2", offset_seconds=10)
+    for span in openinference.spans:
+        span.labels["agent.name"] = span.labels.pop("gen_ai.agent.name")
+    both = make_trace("trace-1")
+    both.spans[0].labels["agent.name"] = AGENT_NAME
+    trace_client.list_traces.side_effect = lambda request: iter(
+        [both] if "gen_ai" in request.filter else [openinference, both]
+    )
+
+    rows = connector.read(make_dataset(), START, START + timedelta(hours=1))
+
+    assert [row["trace_id"] for row in rows] == ["trace-2", "trace-1"]
+
+
 def test_read_returns_only_the_requested_page(connector, trace_client):
-    trace_client.list_traces.return_value = iter(
+    trace_client.list_traces.side_effect = gen_ai_traces(
         [make_trace("trace-1"), make_trace("trace-2"), make_trace("trace-3")],
     )
 
@@ -204,7 +233,7 @@ def test_read_returns_only_the_requested_page(connector, trace_client):
 
 
 def test_read_takes_content_from_the_spans(connector, trace_client, logging_session):
-    trace_client.list_traces.return_value = iter(
+    trace_client.list_traces.side_effect = gen_ai_traces(
         [
             with_content(
                 make_trace("trace-1"),
@@ -226,7 +255,7 @@ def test_read_takes_content_from_the_spans(connector, trace_client, logging_sess
 
 
 def test_read_takes_content_from_cloud_storage(connector, trace_client, storage_client):
-    trace_client.list_traces.return_value = iter(
+    trace_client.list_traces.side_effect = gen_ai_traces(
         [
             with_content(
                 make_trace("trace-1"),
@@ -255,7 +284,7 @@ def test_read_takes_content_from_cloud_storage(connector, trace_client, storage_
 def test_read_takes_content_from_cloud_logging(
     connector, trace_client, logging_session
 ):
-    trace_client.list_traces.return_value = iter([make_trace("trace-1")])
+    trace_client.list_traces.side_effect = gen_ai_traces([make_trace("trace-1")])
     logging_session.post.return_value = log_response(
         [
             log_entry(
@@ -282,7 +311,7 @@ def test_read_takes_content_from_earlier_cloud_logging_events(
     trace_client,
     logging_session,
 ):
-    trace_client.list_traces.return_value = iter([make_trace("trace-1")])
+    trace_client.list_traces.side_effect = gen_ai_traces([make_trace("trace-1")])
     # As Agent Engine wrote them to the reasoning engine's stdout log: one per message
     logging_session.post.return_value = log_response(
         [
@@ -328,7 +357,7 @@ def test_read_leaves_out_content_the_credentials_cannot_read(
     storage_client,
     caplog,
 ):
-    trace_client.list_traces.return_value = iter(
+    trace_client.list_traces.side_effect = gen_ai_traces(
         [
             with_content(
                 make_trace("trace-1"),
@@ -399,7 +428,7 @@ def test_read_fails_with_quota_message_when_rate_limited(connector, trace_client
 
 
 def test_test_connection_succeeds(connector, trace_client):
-    trace_client.list_traces.return_value = iter([])
+    trace_client.list_traces.side_effect = gen_ai_traces([])
 
     result = connector.test_connection()
 
@@ -416,8 +445,10 @@ def test_test_connection_fails_when_the_agent_has_no_traces(trace_client):
 
     result = GoogleCloudTraceConnector(connector_config, logger).test_connection()
 
-    request = trace_client.list_traces.call_args.kwargs["request"]
-    assert request.filter == "+gen_ai.agent.name:order_helpr"
+    assert filters(trace_client)[-2:] == [
+        "+gen_ai.agent.name:order_helpr",
+        "+agent.name:order_helpr",
+    ]
     assert result.connection_check_outcome == ConnectorCheckOutcome.FAILED
     assert result.failure_reason == (
         "No agent named order_helpr found in GCP project my-project in the last 7 days."
@@ -437,16 +468,19 @@ def test_test_connection_names_missing_role(connector, trace_client, caplog):
 def test_list_datasets_returns_one_dataset_per_agent(connector, trace_client):
     other_agent = make_trace("trace-3")
     for span in other_agent.spans:
-        span.labels["gen_ai.agent.name"] = "checkout_assistant"
-    trace_client.list_traces.return_value = iter(
-        [make_trace("trace-1"), make_trace("trace-2"), other_agent],
+        del span.labels["gen_ai.agent.name"]
+        span.labels["agent.name"] = "checkout_assistant"
+    trace_client.list_traces.side_effect = lambda request: iter(
+        [make_trace("trace-1"), make_trace("trace-2")]
+        if "gen_ai" in request.filter
+        else [other_agent]
     )
 
     datasets = connector.list_datasets().available_datasets
 
     request = trace_client.list_traces.call_args.kwargs["request"]
     assert request.view == trace_v1.ListTracesRequest.ViewType.COMPLETE
-    assert request.filter == "label:gen_ai.agent.name"
+    assert filters(trace_client) == ["label:gen_ai.agent.name", "label:agent.name"]
     assert [dataset.name for dataset in datasets] == [
         "checkout_assistant",
         AGENT_NAME,

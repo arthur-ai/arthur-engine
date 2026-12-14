@@ -1,3 +1,4 @@
+import heapq
 from datetime import datetime, timedelta, timezone
 from logging import Logger
 from typing import Any, Iterator
@@ -23,6 +24,10 @@ from arthur_common.models.connectors import (
 from arthur_common.tools.trace_builder import ProviderSpan, TraceBuilder
 from google.api_core.exceptions import PermissionDenied, ResourceExhausted
 from google.cloud import trace_v1
+from openinference.semconv.trace import SpanAttributes
+from opentelemetry.semconv._incubating.attributes.gen_ai_attributes import (
+    GEN_AI_AGENT_NAME,
+)
 
 from connectors.connector import Connector
 from connectors.connector_credentials import load_google_credentials
@@ -32,9 +37,8 @@ from connectors.gcp_trace_content import GoogleCloudTraceContentReader
 CLOUD_TRACE_COMPLETE_PAGE_SIZE = 100
 # Labels Cloud Trace predefines for a span that failed
 CLOUD_TRACE_ERROR_LABELS = ("/error/message", "/error/name")
-# OpenTelemetry GenAI conventions name the agent on its spans; ADK puts it on every
-# span of a request but the root, which is the web request that started it
-GEN_AI_AGENT_NAME_LABEL = "gen_ai.agent.name"
+# The labels naming the agent, by the OpenTelemetry GenAI and OpenInference conventions
+AGENT_NAME_LABELS = (GEN_AI_AGENT_NAME, SpanAttributes.AGENT_NAME)
 LIST_DATASETS_LOOKBACK = timedelta(days=7)
 TEST_CONNECTION_LOOKBACK = timedelta(hours=1)
 
@@ -50,9 +54,9 @@ class CloudTraceQuotaExceededError(Exception):
 class GoogleCloudTraceConnector(Connector):
     """Reads an agent's traces from Google Cloud Trace through the v1 read API.
 
-    A dataset is one agent, located by the gen_ai.agent.name on its spans. Traces are
-    read, not copied: each read returns AGENTIC_TRACE_SCHEMA rows built from the
-    spans Cloud Trace returns.
+    A dataset is one agent, located by the gen_ai.agent.name or agent.name on its
+    spans. Traces are read, not copied: each read returns AGENTIC_TRACE_SCHEMA rows
+    built from the spans Cloud Trace returns.
     """
 
     provider_project_field = GOOGLE_CLOUD_TRACE_AGENT_NAME_FIELD
@@ -98,12 +102,11 @@ class GoogleCloudTraceConnector(Connector):
             skip = (page - 1) * page_size
             limit = page_size
 
-        traces = self._list_traces(
-            view=trace_v1.ListTracesRequest.ViewType.COMPLETE,
+        traces = self._list_agent_traces(
             start_time=start_time,
             end_time=end_time,
             page_size=CLOUD_TRACE_COMPLETE_PAGE_SIZE,
-            trace_filter=f"+{GEN_AI_AGENT_NAME_LABEL}:{agent_name}",
+            agent_name=agent_name,
         )
         spans = []
         read_count = 0
@@ -146,16 +149,11 @@ class GoogleCloudTraceConnector(Connector):
             )
         # Reads a recent trace of the agent, and its prompts and responses
         trace = next(
-            self._list_traces(
-                view=trace_v1.ListTracesRequest.ViewType.COMPLETE,
+            self._list_agent_traces(
                 start_time=end_time - LIST_DATASETS_LOOKBACK,
                 end_time=end_time,
                 page_size=1,
-                trace_filter=(
-                    f"+{GEN_AI_AGENT_NAME_LABEL}:{self.agent_name}"
-                    if self.agent_name
-                    else f"label:{GEN_AI_AGENT_NAME_LABEL}"
-                ),
+                agent_name=self.agent_name,
             ),
             None,
         )
@@ -184,18 +182,17 @@ class GoogleCloudTraceConnector(Connector):
         """Lists one dataset per agent that sent traces in the last 7 days. The agent's
         name is not on the root span, so the traces are read whole."""
         end_time = datetime.now(timezone.utc)
-        traces = self._list_traces(
-            view=trace_v1.ListTracesRequest.ViewType.COMPLETE,
+        traces = self._list_agent_traces(
             start_time=end_time - LIST_DATASETS_LOOKBACK,
             end_time=end_time,
             page_size=CLOUD_TRACE_COMPLETE_PAGE_SIZE,
-            trace_filter=f"label:{GEN_AI_AGENT_NAME_LABEL}",
         )
         agent_names = {
-            span.labels[GEN_AI_AGENT_NAME_LABEL]
+            span.labels[label]
             for trace in traces
             for span in trace.spans
-            if span.labels.get(GEN_AI_AGENT_NAME_LABEL)
+            for label in AGENT_NAME_LABELS
+            if span.labels.get(label)
         }
         return PutAvailableDatasets(
             available_datasets=[
@@ -240,6 +237,41 @@ class GoogleCloudTraceConnector(Connector):
             end_time=span.end_time,
             status_code="Error" if is_error else "Unset",
             attributes=attributes,
+        )
+
+    def _list_agent_traces(
+        self,
+        start_time: datetime,
+        end_time: datetime,
+        page_size: int,
+        agent_name: str | None = None,
+    ) -> Iterator[trace_v1.Trace]:
+        """Yields traces naming the agent (any agent if none given) under either label,
+        newest first, each once."""
+        # Cloud Trace filters can't match one label or another, so each is listed alone.
+        listings = [
+            self._list_traces(
+                view=trace_v1.ListTracesRequest.ViewType.COMPLETE,
+                start_time=start_time,
+                end_time=end_time,
+                page_size=page_size,
+                trace_filter=(
+                    f"+{label}:{agent_name}" if agent_name else f"label:{label}"
+                ),
+            )
+            for label in AGENT_NAME_LABELS
+        ]
+        seen = set()
+        for trace in heapq.merge(*listings, key=self._trace_start, reverse=True):
+            if trace.trace_id not in seen:
+                seen.add(trace.trace_id)
+                yield trace
+
+    @staticmethod
+    def _trace_start(trace: trace_v1.Trace) -> datetime:
+        return min(
+            (span.start_time for span in trace.spans),
+            default=datetime.min.replace(tzinfo=timezone.utc),
         )
 
     def _list_traces(
