@@ -47,10 +47,9 @@ from services.onboarding.analysis_service import (
     ANALYSIS_NAME,
     OnboardingAnalysis,
     OnboardingAnalysisService,
-    TaskTraceReader,
-    shape_is_native,
 )
 from services.onboarding.answer import AgentAnswer
+from services.onboarding.in_process_engine import TaskTraceReader, shape_is_native
 from services.trace.internal_trace_service import InternalTraceService
 from services.trace_tools.catalog_tools import (
     catalog_tools,
@@ -452,7 +451,7 @@ def test_a_model_that_cannot_be_looked_up_is_not_held_to_the_shape(
     assert shape_is_native(provider, model_name)
     with (
         patch(
-            "services.onboarding.analysis_service.supports_native_structured_output",
+            "services.onboarding.in_process_engine.supports_native_structured_output",
             side_effect=Exception("not mapped"),
         ),
         patch.object(
