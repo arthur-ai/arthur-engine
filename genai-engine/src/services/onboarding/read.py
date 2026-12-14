@@ -65,13 +65,18 @@ TRACE_FIELDS = (
 )
 
 
-def _window(task_id: str, start: datetime | str, end: datetime | str) -> dict[str, Any]:
-    return {"task_ids": task_id, "start_time": _iso(start), "end_time": _iso(end)}
+def _window(
+    task_id: str | None,
+    start: datetime | str,
+    end: datetime | str,
+) -> dict[str, Any]:
+    task = {"task_ids": task_id} if task_id is not None else {}
+    return {**task, "start_time": _iso(start), "end_time": _iso(end)}
 
 
 def read_trace_window(
     get: Get,
-    task_id: str,
+    task_id: str | None,
     start: datetime | str,
     end: datetime | str,
     max_pages: int = MAX_TRACE_LIST_PAGES,
@@ -104,7 +109,7 @@ def _moment(moment: datetime | str) -> datetime:
 
 def read_widening_window(
     get: Get,
-    task_id: str,
+    task_id: str | None,
     start: datetime | str,
     end: datetime | str,
     wider_days: Iterable[int] = WIDER_WINDOWS_DAYS,
@@ -128,7 +133,7 @@ def read_widening_window(
 
 def count_traces(
     get: Get,
-    task_id: str,
+    task_id: str | None,
     start: datetime | str,
     end: datetime | str,
     **filters: Any,
@@ -169,7 +174,7 @@ def trim_span(span: Mapping[str, Any]) -> dict[str, Any]:
 
 def read_span_rows(
     get: Get,
-    task_id: str,
+    task_id: str | None,
     traces: Iterable[Mapping[str, Any]],
     end: datetime | str,
     page_size: int = SPAN_PAGE_SIZE,
@@ -187,7 +192,7 @@ def read_span_rows(
         body = get(
             "/api/v1/traces/spans",
             {
-                "task_ids": task_id,
+                **({"task_ids": task_id} if task_id is not None else {}),
                 "page": page,
                 "page_size": page_size,
                 "start_time": _iso(oldest),

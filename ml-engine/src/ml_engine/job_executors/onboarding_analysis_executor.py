@@ -17,6 +17,14 @@ said and, at the end, its result or the type of the exception it failed with. Th
    been on it, so the wizard does not go quiet.
 3. Uploads the result once the run is completed.
 
+For an agent whose traces are in another tool (a `provider_project` address, no task),
+the job first reads the traces through the job's connector (`_read_provider_traces`),
+then starts the analysis of the traces sent
+(`POST /api/v1/onboarding/analyses/external`) and reads it
+(`GET /api/v1/onboarding/analyses/external/{analysis_id}`) the same way. Those two
+routes are looked up in the generated client when the job runs, as the Platform's
+result route is: a client generated before them still loads this module.
+
 A run the engine marks failed, a start that is refused, reads that keep failing, or a
 wait longer than `WAIT_CEILING` all end the job as any failure does: a failed result
 naming only the exception's type is uploaded and the job fails. The run is not retried
@@ -40,7 +48,14 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Protocol
 
 import arthur_client.api_bindings as api_bindings
-from arthur_client.api_bindings import ApiClient
+import genai_client
+from arthur_client.api_bindings import (
+    ApiClient,
+    AvailableDataset,
+    DatasetLocator,
+    DatasetLocatorField,
+)
+from arthur_common.models.connectors import ConnectorPaginationOptions
 from genai_client import (
     OnboardingAnalysisRequest,
     OnboardingAnalysisResult,
@@ -59,6 +74,7 @@ from arthur_client_support import (
     ONBOARDING_RESULT_METHOD,
     ONBOARDING_RESULT_MODEL,
 )
+from tools.connector_constructor import ConnectorConstructor
 
 # The first line the analysis says, which the engine records first. Logged here only
 # when the job fails before it starts the analysis, so the wizard still shows the plan.
@@ -88,6 +104,20 @@ MAX_CONSECUTIVE_READ_FAILURES = 5
 # has not changed for 30 minutes, so a run still going after this is one the job
 # cannot follow any more.
 WAIT_CEILING = timedelta(minutes=35)
+# The window a provider's traces are read in when the spec names none.
+ONBOARDING_WINDOW = timedelta(days=30)
+# The most traces of a provider's project the job reads and sends to the engine.
+PROVIDER_TRACES_MAX = 500
+# The generated client's names for the analysis of traces sent with the request: its
+# request model, start method and read method.
+EXTERNAL_REQUEST_MODEL = "ExternalOnboardingAnalysisRequest"
+EXTERNAL_START_METHOD = (
+    "start_external_onboarding_analysis_api_v1_onboarding_analyses_external_post"
+)
+EXTERNAL_GET_METHOD = (
+    "get_external_onboarding_analysis_api_v1_onboarding_analyses_external_"
+    "analysis_id_get"
+)
 
 
 def prompt_versions() -> dict[str, str]:
@@ -140,11 +170,15 @@ class OnboardingPolicy(BaseModel):
 class OnboardingAnalysisJobSpec(BaseModel):
     """The ONBOARDING_ANALYSIS job spec, as far as the analysis reads it."""
 
-    # The Platform still sends `connector_id`, `min_traces`, `sample_size`, `sample`
-    # and `max_spans`; the engine's agent decides what to read, so they are ignored.
+    # The Platform still sends `min_traces`, `sample`, `max_spans` and
+    # `max_root_spans`; the engine's agent decides what to read, so they are ignored.
+    # `connector_id` and `sample_size` are read only for a provider's project: the job
+    # reads that many traces at most (`PROVIDER_TRACES_MAX`) through that connector.
     model_config = ConfigDict(extra="ignore")
 
     address: OnboardingAddress
+    connector_id: str | None = None
+    sample_size: int | None = None
     start_timestamp: datetime | None = None
     end_timestamp: datetime | None = None
     policies: list[OnboardingPolicy] = Field(default_factory=list)
@@ -152,6 +186,18 @@ class OnboardingAnalysisJobSpec(BaseModel):
     # span it reports, how many traces carry each; empty from a Platform that does not
     # send them, and then nothing is counted.
     eval_paths: list[str] = Field(default_factory=list)
+
+    @field_validator("sample_size", mode="before")
+    @classmethod
+    def _no_size_if_not_a_number(cls, value: Any) -> Any:
+        # Read only for a provider's project: a value it cannot use fails nothing.
+        return value if isinstance(value, int) else None
+
+    def window(self, now: datetime) -> tuple[datetime, datetime]:
+        """The window a provider's traces are read in: the spec's, else the
+        `ONBOARDING_WINDOW` up to `now`."""
+        end = self.end_timestamp or now
+        return self.start_timestamp or end - ONBOARDING_WINDOW, end
 
     @field_validator("start_timestamp", "end_timestamp")
     @classmethod
@@ -248,6 +294,7 @@ class OnboardingAnalysisExecutor:
         onboarding_api: OnboardingApi | None = None,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
+        connector_constructor: ConnectorConstructor | None = None,
     ) -> None:
         self.uploader = uploader
         self.logger = logger
@@ -256,6 +303,8 @@ class OnboardingAnalysisExecutor:
         self.onboarding_api = onboarding_api
         self.sleep = sleep
         self.clock = clock
+        # Builds the job's connector, which reads an agent's traces from another tool.
+        self.connector_constructor = connector_constructor
 
     def execute(
         self,
@@ -318,13 +367,8 @@ class OnboardingAnalysisExecutor:
         job_run_id: str,
         spec: OnboardingAnalysisJobSpec,
     ) -> OnboardingAnalysisResult:
-        """The engine's analysis of the spec's task, its lines logged as they come."""
-        if spec.address.task_id is None:
-            self.logger.info(PLAN_LINE)
-            # TODO: read a provider's project.
-            raise NotImplementedError(
-                "Onboarding analysis reads only traces in a GenAI Engine task so far.",
-            )
+        """The engine's analysis of the spec's task, or of the provider's traces the job
+        reads, its lines logged as they come."""
         if self.onboarding_api is None:
             self.logger.info(PLAN_LINE)
             raise OnboardingEngineMissing()
@@ -339,13 +383,114 @@ class OnboardingAnalysisExecutor:
             eval_paths=spec.eval_paths,
             prompt_versions=prompt_versions(),
         )
+        api = self.onboarding_api
+        if spec.address.task_id is None:
+            return self._analyse_sent(api, request, spec)
         task_id = str(spec.address.task_id)
-        run = self.onboarding_api.start_onboarding_analysis_api_v1_tasks_task_id_onboarding_analyses_post(
-            task_id,
-            request,
+        run = (
+            api.start_onboarding_analysis_api_v1_tasks_task_id_onboarding_analyses_post(
+                task_id,
+                request,
+                _request_timeout=REQUEST_TIMEOUT_SECONDS,
+            )
+        )
+
+        def read(analysis_id: str) -> OnboardingAnalysisRun:
+            return api.get_onboarding_analysis_api_v1_tasks_task_id_onboarding_analyses_analysis_id_get(
+                analysis_id,
+                task_id,
+                _request_timeout=REQUEST_TIMEOUT_SECONDS,
+            )
+
+        return _RunFollower(self, read, run.id).follow(run)
+
+    def _analyse_sent(
+        self,
+        api: OnboardingApi,
+        request: OnboardingAnalysisRequest,
+        spec: OnboardingAnalysisJobSpec,
+    ) -> OnboardingAnalysisResult:
+        """The engine's analysis of the provider's traces, read here and sent with the
+        request: the engine holds no task for the agent."""
+        if spec.address.provider_project is None:
+            self.logger.info(PLAN_LINE)
+            raise ValueError("The spec's address names neither a task nor a project.")
+        body_model = getattr(genai_client, EXTERNAL_REQUEST_MODEL, None)
+        start = getattr(api, EXTERNAL_START_METHOD, None)
+        get = getattr(api, EXTERNAL_GET_METHOD, None)
+        if body_model is None or start is None or get is None:
+            self.logger.info(PLAN_LINE)
+            raise NotImplementedError(
+                "This engine's GenAI Engine client has no route for an analysis of "
+                "traces sent with the request.",
+            )
+        body = body_model.model_validate(
+            {
+                **request.model_dump(by_alias=True),
+                "traces": self._read_provider_traces(spec),
+            },
+        )
+        run: OnboardingAnalysisRun = start(
+            body,
             _request_timeout=REQUEST_TIMEOUT_SECONDS,
         )
-        return _RunFollower(self, self.onboarding_api, task_id, run.id).follow(run)
+
+        def read(analysis_id: str) -> OnboardingAnalysisRun:
+            answer: OnboardingAnalysisRun = get(
+                analysis_id,
+                _request_timeout=REQUEST_TIMEOUT_SECONDS,
+            )
+            return answer
+
+        return _RunFollower(self, read, run.id).follow(run)
+
+    def _read_provider_traces(
+        self,
+        spec: OnboardingAnalysisJobSpec,
+    ) -> list[dict[str, Any]]:
+        """The provider's traces in the spec's window, newest `sample_size` (at most
+        `PROVIDER_TRACES_MAX`), as the job's connector reads them: one
+        AGENTIC_TRACE_SCHEMA row a trace, its spans flat under `spans`."""
+        if self.connector_constructor is None or spec.connector_id is None:
+            raise ValueError("The job cannot build its connector to read the traces.")
+        connector = self.connector_constructor.get_connector_from_spec(
+            spec.connector_id,
+        )
+        if not connector.provider_project_field:
+            raise ValueError(
+                f"Connector {spec.connector_id} cannot read a trace provider's project.",
+            )
+        now = datetime.now(timezone.utc)
+        start, end = spec.window(now)
+        dataset = AvailableDataset(
+            id=spec.connector_id,
+            created_at=now,
+            updated_at=now,
+            connector_id=spec.connector_id,
+            project_id="",
+            data_plane_id="",
+            dataset_locator=DatasetLocator(
+                fields=[
+                    DatasetLocatorField(
+                        key=connector.provider_project_field,
+                        value=spec.address.provider_project,
+                    ),
+                ],
+            ),
+        )
+        rows = connector.read(
+            dataset,
+            start,
+            end,
+            pagination_options=ConnectorPaginationOptions(
+                page=1,
+                page_size=min(
+                    spec.sample_size or PROVIDER_TRACES_MAX,
+                    PROVIDER_TRACES_MAX,
+                ),
+            ),
+        )
+        return rows if isinstance(rows, list) else rows.to_dict(orient="records")
 
 
 class _RunFollower:
@@ -355,15 +500,14 @@ class _RunFollower:
     def __init__(
         self,
         executor: OnboardingAnalysisExecutor,
-        api: OnboardingApi,
-        task_id: str,
+        read: Callable[[str], OnboardingAnalysisRun],
         analysis_id: str,
     ) -> None:
-        self.api = api
+        # Reads the run by its id: the task's route, or the route of traces sent.
+        self.read = read
         self.logger = executor.logger
         self.sleep = executor.sleep
         self.clock = executor.clock
-        self.task_id = task_id
         self.analysis_id = analysis_id
         self.started = self.clock()
         # How many of the run's lines are logged: lines are only ever added, so the
@@ -399,11 +543,7 @@ class _RunFollower:
                 raise OnboardingAnalysisTimedOut()
             self.sleep(POLL_SECONDS)
             try:
-                run = self.api.get_onboarding_analysis_api_v1_tasks_task_id_onboarding_analyses_analysis_id_get(
-                    self.analysis_id,
-                    self.task_id,
-                    _request_timeout=REQUEST_TIMEOUT_SECONDS,
-                )
+                run = self.read(self.analysis_id)
                 failures = 0
             except Exception:
                 failures += 1

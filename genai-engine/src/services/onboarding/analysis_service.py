@@ -87,6 +87,7 @@ from services.onboarding.answer import (
 )
 from services.onboarding.in_process_engine import (
     DefaultModel,
+    ExternalTraceReader,
     InProcessEngine,
     PromptCompletion,
     PromptRejected,
@@ -200,9 +201,9 @@ class AnalysisEngine(Protocol):
 
     def default_model(self) -> Optional[DefaultModel]: ...
 
-    def task_rules(self, task_id: str) -> list[dict[str, Any]]: ...
+    def task_rules(self, task_id: Optional[str]) -> list[dict[str, Any]]: ...
 
-    def task_evals(self, task_id: str) -> list[TaskEval]: ...
+    def task_evals(self, task_id: Optional[str]) -> list[TaskEval]: ...
 
     def trace_source(self) -> TraceSource: ...
 
@@ -306,7 +307,7 @@ class OnboardingAnalysis:
     def __init__(
         self,
         engine: AnalysisEngine,
-        task_id: str,
+        task_id: Optional[str],
         logger: logging.Logger,
         tracer: Optional[InternalTraceService] = None,
         now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
@@ -836,12 +837,19 @@ def _names_its_model(client: AnalysisEngine) -> bool:
 
 
 class OnboardingAnalysisService:
-    """Builds the analysis of `task` for one request. `db_session` is the session of
-    the thread that runs it, used until it ends."""
+    """Builds the analysis of `task`, or of the traces sent with the request when the
+    agent's traces are in another tool, for one request. `db_session` is the session
+    of the thread that runs it, used until it ends."""
 
-    def __init__(self, db_session: Session, task: Task) -> None:
+    def __init__(
+        self,
+        db_session: Session,
+        task: Optional[Task],
+        traces: Optional[list[dict[str, Any]]] = None,
+    ) -> None:
         self.db_session = db_session
         self.task = task
+        self.reader = ExternalTraceReader(traces) if traces is not None else None
 
     def analysis(
         self,
@@ -859,8 +867,9 @@ class OnboardingAnalysisService:
                 self.task,
                 tracer,
                 versions=request.prompt_versions,
+                reader=self.reader,
             ),
-            self.task.id,
+            self.task.id if self.task else None,
             logger,
             tracer=tracer,
         )

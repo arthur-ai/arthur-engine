@@ -13,6 +13,7 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import arthur_client.api_bindings as api_bindings
+import genai_client
 import pytest
 from arthur_client.api_bindings import ApiClient, Configuration
 from genai_client import ApiClient as GenaiApiClient
@@ -30,8 +31,12 @@ from pydantic import ValidationError
 
 from arthur_client_support import ONBOARDING_ANALYSIS_SUPPORTED
 from job_executors.onboarding_analysis_executor import (
+    EXTERNAL_GET_METHOD,
+    EXTERNAL_REQUEST_MODEL,
+    EXTERNAL_START_METHOD,
     HEARTBEAT_SECONDS,
     MAX_CONSECUTIVE_READ_FAILURES,
+    ONBOARDING_WINDOW,
     PLAN_LINE,
     POLL_SECONDS,
     REQUEST_TIMEOUT_SECONDS,
@@ -292,6 +297,59 @@ class FakeEngine:
         return answer
 
 
+# What `FakeEngine` records as the task of an analysis of traces sent with the request
+EXTERNAL = "external"
+
+
+class ExternalRequest(OnboardingAnalysisRequest):
+    """Stands in for the generated client's ExternalOnboardingAnalysisRequest, which a
+    client generated before the route lacks."""
+
+    traces: list[dict[str, Any]]
+
+
+class FakeExternalEngine(FakeEngine):
+    """`FakeEngine` with the generated client's two routes of traces sent with the
+    request, recorded with no task."""
+
+    def start_external(
+        self,
+        external_onboarding_analysis_request: ExternalRequest,
+        _request_timeout: Any = None,
+    ) -> OnboardingAnalysisRun:
+        return self.start_onboarding_analysis_api_v1_tasks_task_id_onboarding_analyses_post(
+            EXTERNAL,
+            external_onboarding_analysis_request,
+            _request_timeout,
+        )
+
+    def get_external(
+        self,
+        analysis_id: str,
+        _request_timeout: Any = None,
+    ) -> OnboardingAnalysisRun:
+        return self.get_onboarding_analysis_api_v1_tasks_task_id_onboarding_analyses_analysis_id_get(
+            analysis_id,
+            EXTERNAL,
+            _request_timeout,
+        )
+
+
+setattr(FakeExternalEngine, EXTERNAL_START_METHOD, FakeExternalEngine.start_external)
+setattr(FakeExternalEngine, EXTERNAL_GET_METHOD, FakeExternalEngine.get_external)
+
+
+@pytest.fixture
+def external_client(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The generated client as it is once generated with the routes of traces sent."""
+    monkeypatch.setattr(
+        genai_client,
+        EXTERNAL_REQUEST_MODEL,
+        ExternalRequest,
+        raising=False,
+    )
+
+
 class _Run:
     """One run of the job over a `FakeEngine` and a `FakeClock`, with a mock uploader
     and the job's logger recording each line it is told, with its level."""
@@ -308,12 +366,17 @@ class _Run:
         self.uploader = MagicMock()
         self.logger = logging.getLogger(f"test-onboarding-job-{id(self)}")
         self.logger.setLevel(logging.DEBUG)
+        # The job's connector, for an agent whose traces are in another tool
+        self.connector = MagicMock()
+        self.connector_constructor = MagicMock()
+        self.connector_constructor.get_connector_from_spec.return_value = self.connector
         self.executor = OnboardingAnalysisExecutor(
             self.uploader,
             self.logger,
             onboarding_api=self.engine,  # type: ignore[arg-type]
             sleep=self.clock.sleep,
             clock=self.clock,
+            connector_constructor=self.connector_constructor,
         )
 
     def spec(self, **fields: Any) -> dict[str, Any]:
@@ -614,16 +677,69 @@ def test_a_run_that_does_not_end_within_the_ceiling_fails() -> None:
     assert run.failure_message() == "The analysis failed (OnboardingAnalysisTimedOut)."
 
 
-def test_a_provider_project_is_not_read_yet(caplog: pytest.LogCaptureFixture) -> None:
+@pytest.mark.usefixtures("external_client")
+def test_a_provider_projects_traces_are_read_through_its_connector_and_sent() -> None:
     run = _Run()
-    caplog.set_level(logging.DEBUG)
-    spec = run.spec(address={"provider_project": "phoenix-project"})
+    run.engine = FakeExternalEngine(RECORDED, QUEUED)
+    run.executor.onboarding_api = run.engine  # type: ignore[assignment]
+    run.connector.provider_project_field = "agent_name"
+    traces = [{"trace_id": "trace-1", "spans": [{"span_id": "span-1"}]}]
+    run.connector.read.return_value = traces
+
+    result = run.executor.execute(
+        run.job_id,
+        "run-1",
+        run.spec(address={"provider_project": "order_helper"}, sample_size=800),
+    )
+
+    run.connector_constructor.get_connector_from_spec.assert_called_once_with(
+        "connector-1",
+    )
+    dataset, start, end = run.connector.read.call_args.args
+    assert {f.key: f.value for f in dataset.dataset_locator.fields} == {
+        "agent_name": "order_helper",
+    }
+    assert end - start == ONBOARDING_WINDOW
+    # A read returns at most a page of 500 traces
+    pagination = run.connector.read.call_args.kwargs["pagination_options"]
+    assert pagination.page_params == (1, 500)
+    [(task, body)] = run.engine.asked
+    assert task == EXTERNAL
+    assert isinstance(body, ExternalRequest)
+    assert body.traces == traces
+    assert body.session_id == "onboarding_analysis:job-1:run-1"
+    assert {asked_task for _, asked_task in run.engine.read_calls} == {EXTERNAL}
+    assert result == _completed_result()
+
+
+def test_a_client_without_the_routes_of_traces_sent_fails() -> None:
+    run = _Run()
+    run.connector.provider_project_field = "agent_name"
 
     with pytest.raises(NotImplementedError):
+        run.executor.execute(
+            run.job_id,
+            "run-1",
+            run.spec(address={"provider_project": "order_helper"}),
+        )
+
+    assert run.engine.asked == []
+    run.connector.read.assert_not_called()
+    assert run.failure_message() == "The analysis failed (NotImplementedError)."
+
+
+@pytest.mark.usefixtures("external_client")
+def test_a_connector_that_cannot_read_a_provider_project_fails() -> None:
+    run = _Run()
+    run.engine = FakeExternalEngine(RECORDED, QUEUED)
+    run.executor.onboarding_api = run.engine  # type: ignore[assignment]
+    run.connector.provider_project_field = None
+    spec = run.spec(address={"provider_project": "phoenix-project"})
+
+    with pytest.raises(ValueError, match="cannot read a trace provider's project"):
         run.executor.execute(run.job_id, "run-1", spec)
 
     assert run.engine.asked == []
-    assert _lines(caplog, run)[0] == ("INFO", PLAN_LINE)
     [result] = run.uploaded()
     assert result.outcome == OnboardingOutcome.FAILED
 
@@ -920,6 +1036,8 @@ def test_the_fields_the_platform_still_sends_are_read_without_them(
 
     assert set(spec.model_dump()) == {
         "address",
+        "connector_id",
+        "sample_size",
         "start_timestamp",
         "end_timestamp",
         "policies",

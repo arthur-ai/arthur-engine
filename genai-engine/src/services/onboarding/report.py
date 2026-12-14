@@ -484,7 +484,7 @@ class TraceRead:
     def of(
         cls,
         get: Callable[[str, Mapping[str, Any]], Any],
-        task_id: str,
+        task_id: str | None,
         start: datetime,
         end: datetime,
         eval_paths: Sequence[str] = (),
@@ -621,16 +621,16 @@ class TraceRead:
 
     @property
     def model_call_outputs(self) -> set[str]:
-        """Model-call span names whose first span in nearly every trace holding one
+        """Model-call span names whose last span in nearly every trace holding one
         carries an output value."""
         seen: dict[str, list[int]] = {}
         for spans in _rows_by_trace(self.rows).values():
-            first: set[str] = set()
+            last: dict[str, Mapping[str, Any]] = {}
             for row in spans:
                 name = public_span_name(str(row.get("span_name") or ""))
-                if name not in self.model_call_names or name in first:
-                    continue
-                first.add(name)
+                if name in self.model_call_names:
+                    last[name] = row
+            for name, row in last.items():
                 counts = seen.setdefault(name, [0, 0])
                 counts[0] += 1
                 counts[1] += bool(row.get("output_content"))
@@ -696,16 +696,19 @@ def _row_path_counts(
     rows: Iterable[Mapping[str, Any]], paths: Sequence[str]
 ) -> dict[tuple[str, str], list[int]]:
     """For each span name and path: [traces holding the span, of those whose first
-    span of that name carries the path]."""
+    span of that name carries an input path, or last span an output path]."""
     counts: dict[tuple[str, str], list[int]] = {}
     for spans in _rows_by_trace(rows).values():
-        seen: set[str] = set()
+        first: dict[str, Mapping[str, Any]] = {}
+        last: dict[str, Mapping[str, Any]] = {}
         for row in spans:
             name = str(row.get("span_name") or "")
-            if not name or name in seen:
-                continue
-            seen.add(name)
+            if name:
+                first.setdefault(name, row)
+                last[name] = row
+        for name in first:
             for path in paths:
+                row = last[name] if path == OUTPUT_PATH else first[name]
                 count = counts.setdefault((name, path), [0, 0])
                 count[0] += 1
                 count[1] += bool(row.get(ROW_PATHS[path]))

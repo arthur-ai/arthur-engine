@@ -40,6 +40,7 @@ from arthur_common.models.task_job_specs import (
     CreateModelTaskJobSpec,
     DeleteModelTaskJobSpec,
     FetchModelTaskJobSpec,
+    TraceSource,
     UpdateModelTaskRulesJobSpec,
 )
 
@@ -772,10 +773,14 @@ class _TaskDatasetAndModelCreator(_ValidationKeyManager):
         models_client: ModelsV1Api,
         tasks_client: TasksV1Api,
         logger: logging.Logger,
+        trace_source: TraceSource | None = None,
+        provider_project_field: str | None = None,
     ) -> None:
         self.conn = conn
         self.task = task
         self.onboarding_identifier = onboarding_identifier
+        self.trace_source = trace_source
+        self.provider_project_field = provider_project_field
         self.datasets_client = datasets_client
         self.models_client = models_client
         self.tasks_client = tasks_client
@@ -790,35 +795,66 @@ class _TaskDatasetAndModelCreator(_ValidationKeyManager):
         #          └── "<name> - guardrails"  (GUARDRAILS: inferences + rule results)
         #
         # Both bind to the same task via the task_id locator; one model links both.
+        # When the agent's traces are in another tool, the traces dataset reads them
+        # through the provider's connector instead, located by the provider's project.
+        task_connector_and_locator = (
+            self.conn.connector_config.id,
+            DatasetLocator(
+                fields=[
+                    DatasetLocatorField(
+                        key=SHIELD_DATASET_TASK_ID_FIELD,
+                        value=self.task.id,
+                    ),
+                ],
+            ),
+        )
+        traces_connector_and_locator = task_connector_and_locator
+        if self.trace_source is not None:
+            if not self.provider_project_field:
+                raise ValueError(
+                    f"Connector {self.trace_source.connector_id} is not a trace "
+                    "provider's.",
+                )
+            traces_connector_and_locator = (
+                str(self.trace_source.connector_id),
+                DatasetLocator(
+                    fields=[
+                        DatasetLocatorField(
+                            key=self.provider_project_field,
+                            value=self.trace_source.provider_project,
+                        ),
+                    ],
+                ),
+            )
         dataset_specs = [
             (
                 "traces",
                 common_to_client_put_dataset_schema(AGENTIC_TRACE_SCHEMA()),
                 DatasetKind.TRACES,
+                traces_connector_and_locator,
             ),
             (
                 "guardrails",
                 common_to_client_put_dataset_schema(SHIELD_SCHEMA()),
                 DatasetKind.GUARDRAILS,
+                task_connector_and_locator,
             ),
         ]
 
         # enter rollback block so we can clean up datasets if any later creation fails
         datasets: list[Dataset] = []
         try:
-            for name_suffix, dataset_schema, kind in dataset_specs:
+            for (
+                name_suffix,
+                dataset_schema,
+                kind,
+                (connector_id, dataset_locator),
+            ) in dataset_specs:
                 dataset = self.datasets_client.post_connector_dataset(
-                    connector_id=self.conn.connector_config.id,
+                    connector_id=connector_id,
                     post_dataset=PostDataset(
                         name=f"{self.task.name} - {name_suffix}",
-                        dataset_locator=DatasetLocator(
-                            fields=[
-                                DatasetLocatorField(
-                                    key=SHIELD_DATASET_TASK_ID_FIELD,
-                                    value=self.task.id,
-                                ),
-                            ],
-                        ),
+                        dataset_locator=dataset_locator,
                         dataset_schema=dataset_schema,
                         kind=kind,
                     ),
@@ -876,9 +912,11 @@ class TaskCreator:
         models_client: ModelsV1Api,
         tasks_client: TasksV1Api,
         logger: logging.Logger,
+        provider_project_field: str | None = None,
     ) -> None:
         self.conn = conn
         self.job_spec = job_spec
+        self.provider_project_field = provider_project_field
         self.datasets_client = datasets_client
         self.models_client = models_client
         self.tasks_client = tasks_client
@@ -945,6 +983,8 @@ class TaskCreator:
             models_client=self.models_client,
             tasks_client=self.tasks_client,
             logger=self.logger,
+            trace_source=self.job_spec.trace_source,
+            provider_project_field=self.provider_project_field,
         )
         model, datasets = dataset_model_creator.create()
         return model, datasets, task
@@ -1054,6 +1094,11 @@ class CreateTaskJobExecutor(TaskManagementJobExecutor):
         conn: ShieldBaseConnector = self.get_shield_connector_from_connector_id(
             str(job_spec.connector_id),
         )
+        provider_project_field = None
+        if job_spec.trace_source is not None:
+            provider_project_field = self.connector_constructor.get_connector_from_spec(
+                str(job_spec.trace_source.connector_id),
+            ).provider_project_field
         creator = TaskCreator(
             conn=conn,
             job_spec=job_spec,
@@ -1061,6 +1106,7 @@ class CreateTaskJobExecutor(TaskManagementJobExecutor):
             models_client=self.models_client,
             tasks_client=self.tasks_client,
             logger=self.logger,
+            provider_project_field=provider_project_field,
         )
         model, _, task = creator.create()
         self.upload_final_task_state(

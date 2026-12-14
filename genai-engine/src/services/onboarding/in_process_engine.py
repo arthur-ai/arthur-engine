@@ -5,6 +5,7 @@ the Arthur system task, each recorded as an LLM span."""
 import copy
 import json
 import logging
+from datetime import datetime, timezone
 from typing import Any, Mapping, Optional
 
 import litellm
@@ -43,7 +44,7 @@ from repositories.model_provider_repository import ModelProviderRepository
 from repositories.span_repository import SpanRepository
 from repositories.tasks_metrics_repository import TasksMetricsRepository
 from schemas.agentic_prompt_schemas import AgenticPrompt
-from schemas.internal_schemas import Task
+from schemas.internal_schemas import Span, Task
 from schemas.request_schemas import PromptCompletionRequest
 from schemas.response_schemas import SpanListResponse, TraceListResponse
 from services.onboarding.analysis_explore import (
@@ -197,6 +198,76 @@ class TaskTraceReader:
         )
 
 
+class ExternalTraceReader:
+    """Reads an external agent's traces, which the ML engine sends in the request."""
+
+    def __init__(self, traces: list[dict[str, Any]]) -> None:
+        self.traces = sorted(
+            ({k: v for k, v in trace.items() if k != "spans"} for trace in traces),
+            key=lambda trace: self._time(trace.get("start_time")),
+            reverse=True,
+        )
+        self.spans = sorted(
+            (
+                Span.model_validate(span)
+                for trace in traces
+                for span in trace.get("spans") or []
+            ),
+            key=lambda span: span.start_time,
+            reverse=True,
+        )
+
+    def get(self, path: str, params: Mapping[str, Any]) -> Any:
+        if path not in (TRACES_PATH, SPANS_PATH):
+            raise ValueError(f"The analysis does not read {path}.")
+        unknown = set(params) - _QUERY_PARAMS
+        if unknown:
+            raise ValueError(f"The analysis does not filter on {sorted(unknown)}.")
+        start = self._time(params.get("start_time"))
+        end = self._time(params.get("end_time"), default=datetime.max)
+        if path == TRACES_PATH:
+            traces = [
+                trace
+                for trace in self.traces
+                if start <= self._time(trace.get("start_time")) <= end
+                and self._matches(trace["trace_id"], params)
+            ]
+            return {
+                "count": len(traces),
+                "traces": [
+                    {k: v for k, v in trace.items() if v is not None}
+                    for trace in self._page(traces, params)
+                ],
+            }
+        spans = [span for span in self.spans if start <= span.start_time <= end]
+        return SpanListResponse(
+            count=len(spans),
+            spans=[
+                span._to_metadata_response_model() for span in self._page(spans, params)
+            ],
+        ).model_dump(mode="json", exclude_none=True)
+
+    def _time(self, value: Any, default: datetime = datetime.min) -> datetime:
+        if not value:
+            return default.replace(tzinfo=timezone.utc)
+        moment = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+    def _matches(self, trace_id: str, params: Mapping[str, Any]) -> bool:
+        spans = [span for span in self.spans if span.trace_id == trace_id]
+        if params.get("status_code") and not any(
+            span.status_code == params["status_code"] for span in spans
+        ):
+            return False
+        return not params.get("span_types") or any(
+            span.span_kind == params["span_types"] for span in spans
+        )
+
+    def _page(self, rows: list[Any], params: Mapping[str, Any]) -> list[Any]:
+        page, page_size = int(params.get("page", 0)), int(params["page_size"])
+        return rows[page * page_size : (page + 1) * page_size]
+
+
 def recorded_input_messages(
     renderer: ChatCompletionService,
     messages: list[OpenAIMessage],
@@ -217,20 +288,26 @@ def recorded_input_messages(
 
 
 class InProcessEngine:
-    """`AnalysisEngine` inside the GenAI Engine: each model call is recorded as an LLM
-    span under `parent`."""
+    """`AnalysisEngine` inside the GenAI Engine: the task's traces, or the traces sent
+    with the request when there is no task. Each model call is recorded as an LLM span
+    under `parent`."""
 
     def __init__(
         self,
         db_session: Session,
-        task: Task,
+        task: Optional[Task],
         tracer: InternalTraceService,
         versions: Optional[Mapping[str, str]] = None,
+        reader: Optional[TaskTraceReader | ExternalTraceReader] = None,
     ) -> None:
+        if reader is None:
+            if task is None:
+                raise ValueError("The analysis reads a task's traces or traces sent.")
+            reader = TaskTraceReader(db_session, task)
         self.db_session = db_session
         self.task = task
         self.tracer = tracer
-        self.reader = TaskTraceReader(db_session, task)
+        self.reader = reader
         self.prompts = AgenticPromptRepository(db_session)
         self.chat_completion_service = ChatCompletionService()
         # The version or tag to run, by prompt name; `production` for any not named.
@@ -251,13 +328,17 @@ class InProcessEngine:
             model_name=default.model_name,
         )
 
-    def task_rules(self, task_id: str) -> list[dict[str, Any]]:
+    def task_rules(self, task_id: Optional[str]) -> list[dict[str, Any]]:
+        if self.task is None:
+            return []
         return [
             rule.model_dump(mode="json")
             for rule in self.task._to_response_model().rules
         ]
 
-    def task_evals(self, task_id: str) -> list[TaskEval]:
+    def task_evals(self, task_id: Optional[str]) -> list[TaskEval]:
+        if task_id is None:
+            return []
         evals, _ = ContinuousEvalsRepository(self.db_session).list_continuous_evals(
             task_id,
         )
@@ -274,6 +355,8 @@ class InProcessEngine:
     def trace_source(self) -> TraceSource:
         """Each read opens its own database session, so the tools may run beside one
         another."""
+        if self.task is None:
+            raise ValueError("The analysis reads a task's traces or traces sent.")
         return EngineSource(self.task.id, self.task.org_id)
 
     def agent_prompt(self) -> AgenticPrompt:
