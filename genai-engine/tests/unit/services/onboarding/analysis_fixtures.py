@@ -40,6 +40,7 @@ from services.onboarding.analysis_service import (
     OnboardingAnalysis,
     PromptCompletion,
 )
+from services.onboarding.in_process_engine import TaskEval
 from services.onboarding.report import MODEL_KEYS
 from services.trace.internal_trace_service import (
     InternalTraceService,
@@ -458,7 +459,7 @@ class FakeEngine:
     def task_rules(self, task_id: str) -> list[dict[str, Any]]:
         return []
 
-    def task_evals(self, task_id: str) -> list[dict[str, Any]]:
+    def task_evals(self, task_id: str) -> list[TaskEval]:
         return []
 
     def trace_source(self) -> FakeTraceSource:

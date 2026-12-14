@@ -6,6 +6,7 @@ from typing import Any, Mapping
 
 import pytest
 
+from services.onboarding.in_process_engine import TaskEval
 from services.onboarding.outline import (
     already_in_place_text,
     read_declared,
@@ -591,14 +592,14 @@ def test_every_check_already_in_place_is_told() -> None:
     ]
 
     evals = [
-        {
-            "name": "Grounded answer",
-            "eval_name": "groundedness",
-            "description": "Judges whether the answer rests on the retrieved text.",
-            "enabled": True,
-        },
-        {"name": "tool_selection", "eval_name": "tool_selection", "enabled": True},
-        {"name": "Old judge", "eval_name": "old-judge", "enabled": False},
+        TaskEval(
+            name="Grounded answer",
+            eval_name="groundedness",
+            description="Judges whether the answer rests on the retrieved text.",
+            enabled=True,
+        ),
+        TaskEval(name="tool_selection", eval_name="tool_selection", enabled=True),
+        TaskEval(name="Old judge", eval_name="old-judge", enabled=False),
     ]
 
     text = already_in_place_text(tally(traces, rows), rules, evals)

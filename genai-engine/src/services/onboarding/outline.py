@@ -17,7 +17,7 @@ import json
 import re
 from collections import Counter
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Mapping, Optional, Sequence
+from typing import TYPE_CHECKING, Any, Iterable, Mapping, Optional, Sequence
 
 from services.onboarding.result import RULE_KEYS
 from services.trace_tools.rendering import (
@@ -36,6 +36,9 @@ from services.trace_tools.rendering import (
     value_at,
     value_ending,
 )
+
+if TYPE_CHECKING:
+    from services.onboarding.in_process_engine import TaskEval
 
 TOOL_DESCRIPTION_CHARS = 160
 MAX_CHECK_NAMES = 10
@@ -233,7 +236,7 @@ def can_block_text(calls_validate: bool) -> str:
 def already_in_place_text(
     t: Tallies,
     rules: Iterable[Mapping[str, Any]] = (),
-    evals: Iterable[Mapping[str, Any]] = (),
+    evals: Iterable["TaskEval"] = (),
 ) -> str:
     """The checks the agent already runs, as the tool loop is told them: its guardrail
     and evaluator steps, its guard or rail steps recorded as other kinds, the task's
@@ -273,22 +276,14 @@ def already_in_place_text(
                 for r in on
             ),
         )
-    running = [
-        e
-        for e in evals
-        if isinstance(e, Mapping) and e.get("enabled") and e.get("name")
-    ]
+    running = [e for e in evals if e.enabled and e.name]
     if running:
         lines.append(
             "evals Arthur already runs on its traces: "
             + "; ".join(
-                one_line(e["name"], 80)
-                + (f" (runs {e['eval_name']})" if e.get("eval_name") else "")
-                + (
-                    f": {one_line(e['description'], 120)}"
-                    if e.get("description")
-                    else ""
-                )
+                one_line(e.name, 80)
+                + (f" (runs {e.eval_name})" if e.eval_name else "")
+                + (f": {one_line(e.description, 120)}" if e.description else "")
                 for e in running[:MAX_CHECK_NAMES]
             ),
         )

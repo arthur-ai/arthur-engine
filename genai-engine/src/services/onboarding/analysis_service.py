@@ -90,6 +90,7 @@ from services.onboarding.in_process_engine import (
     InProcessEngine,
     PromptCompletion,
     PromptRejected,
+    TaskEval,
 )
 from services.onboarding.outline import (
     Decision,
@@ -201,7 +202,7 @@ class AnalysisEngine(Protocol):
 
     def task_rules(self, task_id: str) -> list[dict[str, Any]]: ...
 
-    def task_evals(self, task_id: str) -> list[dict[str, Any]]: ...
+    def task_evals(self, task_id: str) -> list[TaskEval]: ...
 
     def trace_source(self) -> TraceSource: ...
 

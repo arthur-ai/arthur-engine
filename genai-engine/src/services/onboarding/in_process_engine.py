@@ -94,6 +94,13 @@ class DefaultModel(BaseModel):
     model_name: str
 
 
+class TaskEval(BaseModel):
+    name: str
+    eval_name: Optional[str] = None
+    description: Optional[str] = None
+    enabled: bool
+
+
 class PromptRejected(Exception):
     """The call was refused (as the completions route answers a 4xx other than a
     timeout, a rate limit or a prompt too long): the same call would be refused again.
@@ -250,17 +257,17 @@ class InProcessEngine:
             for rule in self.task._to_response_model().rules
         ]
 
-    def task_evals(self, task_id: str) -> list[dict[str, Any]]:
+    def task_evals(self, task_id: str) -> list[TaskEval]:
         evals, _ = ContinuousEvalsRepository(self.db_session).list_continuous_evals(
             task_id,
         )
         return [
-            {
-                "name": e.name,
-                "eval_name": e.llm_eval_name,
-                "description": e.description,
-                "enabled": e.enabled,
-            }
+            TaskEval(
+                name=e.name,
+                eval_name=e.llm_eval_name,
+                description=e.description,
+                enabled=e.enabled,
+            )
             for e in evals
         ]
 
