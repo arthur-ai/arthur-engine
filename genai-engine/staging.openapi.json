@@ -16457,6 +16457,65 @@
                 }
             }
         },
+        "/api/v1/tasks/{task_id}/continuous_evals/judge_traces": {
+            "post": {
+                "tags": [
+                    "Continuous Evals"
+                ],
+                "summary": "Judge traces the engine does not store",
+                "description": "Run the task's enabled continuous evals on traces sent in the request, for traces kept in another tool, and return the results as annotations. The traces are not stored. Each result is, so a trace sent again gets its result back without a new judge call.",
+                "operationId": "judge_traces_api_v1_tasks__task_id__continuous_evals_judge_traces_post",
+                "security": [
+                    {
+                        "API Key": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "task_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "title": "Task Id"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JudgeTracesRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JudgeTracesResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/continuous_evals/results/{run_id}/rerun": {
             "post": {
                 "tags": [
@@ -24817,6 +24876,109 @@
                     "properties"
                 ],
                 "title": "JsonSchema"
+            },
+            "JudgeTracesRequest": {
+                "properties": {
+                    "traces": {
+                        "items": {
+                            "$ref": "#/components/schemas/TraceToJudge"
+                        },
+                        "type": "array",
+                        "maxItems": 100,
+                        "minItems": 1,
+                        "title": "Traces",
+                        "description": "Traces to judge with the task's enabled continuous evals"
+                    },
+                    "max_judge_calls": {
+                        "anyOf": [
+                            {
+                                "type": "integer",
+                                "minimum": 0.0
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Max Judge Calls",
+                        "description": "Most new judge calls to make for this request. Can lower the engine's own limit, never raise it."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "traces"
+                ],
+                "title": "JudgeTracesRequest",
+                "description": "Request schema for judging traces the engine does not store"
+            },
+            "JudgeTracesResponse": {
+                "properties": {
+                    "traces": {
+                        "items": {
+                            "$ref": "#/components/schemas/JudgedTraceResponse"
+                        },
+                        "type": "array",
+                        "title": "Traces",
+                        "description": "Results per trace, in the order of the request"
+                    },
+                    "continuous_eval_count": {
+                        "type": "integer",
+                        "title": "Continuous Eval Count",
+                        "description": "Number of the task's enabled continuous evals"
+                    },
+                    "judged_count": {
+                        "type": "integer",
+                        "title": "Judged Count",
+                        "description": "Judge calls made for this request"
+                    },
+                    "reused_count": {
+                        "type": "integer",
+                        "title": "Reused Count",
+                        "description": "Results returned from an earlier judge call, without a new one"
+                    },
+                    "left_count": {
+                        "type": "integer",
+                        "title": "Left Count",
+                        "description": "Judge calls not made because the limit was reached; they are made when the trace is sent again"
+                    },
+                    "failed_count": {
+                        "type": "integer",
+                        "title": "Failed Count",
+                        "description": "Judge calls that failed; they are retried when the trace is sent again"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "traces",
+                    "continuous_eval_count",
+                    "judged_count",
+                    "reused_count",
+                    "left_count",
+                    "failed_count"
+                ],
+                "title": "JudgeTracesResponse"
+            },
+            "JudgedTraceResponse": {
+                "properties": {
+                    "trace_id": {
+                        "type": "string",
+                        "title": "Trace Id",
+                        "description": "ID of the trace"
+                    },
+                    "annotations": {
+                        "items": {
+                            "$ref": "#/components/schemas/AgenticAnnotationResponse"
+                        },
+                        "type": "array",
+                        "title": "Annotations",
+                        "description": "The trace's continuous eval results, judged now or before"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "trace_id",
+                    "annotations"
+                ],
+                "title": "JudgedTraceResponse"
             },
             "KeywordDetailsResponse": {
                 "properties": {
@@ -34975,6 +35137,37 @@
                 ],
                 "title": "TraceTimeSeriesResponse",
                 "description": "Response for time-bucketed trace metrics for a single task."
+            },
+            "TraceToJudge": {
+                "properties": {
+                    "trace_id": {
+                        "type": "string",
+                        "title": "Trace Id",
+                        "description": "ID of the trace"
+                    },
+                    "start_time": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Start Time",
+                        "description": "Start time of the earliest span in the trace"
+                    },
+                    "spans": {
+                        "items": {
+                            "$ref": "#/components/schemas/SpanWithMetricsResponse"
+                        },
+                        "type": "array",
+                        "minItems": 1,
+                        "title": "Spans",
+                        "description": "The trace's spans, flat, in the shape the trace API returns them"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "trace_id",
+                    "start_time",
+                    "spans"
+                ],
+                "title": "TraceToJudge"
             },
             "TraceTransformDefinition": {
                 "properties": {

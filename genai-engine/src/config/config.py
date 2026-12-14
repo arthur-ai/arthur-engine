@@ -24,6 +24,14 @@ class Config:
         return int(max_api_key_limit)
 
     @classmethod
+    def trace_judge_call_limit(cls) -> int:
+        """Most judge calls one request to judge unstored traces may make."""
+        trace_judge_call_limit = (
+            get_env_var(constants.TRACE_JUDGE_CALL_LIMIT_ENV_VAR, default="25") or "25"
+        )
+        return int(trace_judge_call_limit)
+
+    @classmethod
     def app_secret_key(cls) -> str:
         return get_env_var(
             constants.GENAI_ENGINE_APP_SECRET_KEY_ENV_VAR,

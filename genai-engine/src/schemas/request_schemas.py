@@ -19,6 +19,7 @@ from arthur_common.models.llm_model_providers import (
     ToolChoice,
     ToolChoiceEnum,
 )
+from arthur_common.models.response_schemas import SpanWithMetricsResponse
 from arthur_common.models.task_eval_schemas import TraceTransformDefinition
 from fastapi import HTTPException, Query
 from litellm.types.llms.anthropic import AnthropicThinkingParam
@@ -1181,6 +1182,33 @@ class CreateTestRunRequest(BaseModel):
         description="List of trace IDs to test the continuous eval against",
         min_length=1,
         max_length=50,
+    )
+
+
+class TraceToJudge(BaseModel):
+    trace_id: str = Field(description="ID of the trace")
+    start_time: datetime = Field(
+        description="Start time of the earliest span in the trace",
+    )
+    spans: List[SpanWithMetricsResponse] = Field(
+        description="The trace's spans, flat, in the shape the trace API returns them",
+        min_length=1,
+    )
+
+
+class JudgeTracesRequest(BaseModel):
+    """Request schema for judging traces the engine does not store"""
+
+    traces: List[TraceToJudge] = Field(
+        description="Traces to judge with the task's enabled continuous evals",
+        min_length=1,
+        max_length=100,
+    )
+    max_judge_calls: Optional[int] = Field(
+        default=None,
+        ge=0,
+        description="Most new judge calls to make for this request. Can lower the "
+        "engine's own limit, never raise it.",
     )
 
 
