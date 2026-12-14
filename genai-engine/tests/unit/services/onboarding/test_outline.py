@@ -628,3 +628,27 @@ def test_opaque_ids_are_taken_out_of_names() -> None:
         )
     ] == ["mcp__wiki_read_page", "kb.search", "search_docs", "getForecast2024v", ""]
     assert readable_name("01HZX3K9QW8M2N4P6R7T1V3Y5B") == ""
+
+
+def test_a_tool_step_inside_another_takes_no_call_from_the_steps_after_it() -> None:
+    outer = _tool("t1", 2, "search")
+    outer["raw_data"] = {"attributes": {"tool_call": {"id": "a"}}}
+    nested = _tool("h1", 3, "http_request")
+    nested["parent_span_id"] = "t1"
+    spans = [
+        _root(),
+        _llm(
+            "l1",
+            1,
+            [{"role": "user", "content": "update my order"}],
+            {
+                "role": "assistant",
+                "tool_calls": [_call("search", "a"), _call("update_order", "b")],
+            },
+        ),
+        outer,
+        nested,
+        _tool("t2", 4, "execute"),
+    ]
+
+    assert tool_names(spans) == {"t1": "search", "t2": "update_order"}

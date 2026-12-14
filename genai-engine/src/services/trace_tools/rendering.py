@@ -339,6 +339,7 @@ def tool_names(spans: Sequence[Mapping[str, Any]]) -> dict[str, str]:
     steps are not tools, and a tool step inside another is that one's call, not a
     second."""
     names: dict[str, str] = {}
+    tool_ids: set[Any] = set()
     pending: list[tuple[str, str, str]] = []
     for i, s in enumerate(spans):
         kind = kind_of(s)
@@ -359,17 +360,18 @@ def tool_names(spans: Sequence[Mapping[str, Any]]) -> dict[str, str]:
             or value_at(attributes, "gen_ai.tool.call.id")
             or ""
         )
-        call = next((c for c in pending if call_id and c[0] == call_id), None)
-        call = call or (pending[0] if pending else None)
+        call = None
+        # A step inside another is left out below, so it takes no call from the
+        # steps after it.
+        if s.get("parent_span_id") not in tool_ids:
+            call = next((c for c in pending if call_id and c[0] == call_id), None)
+            call = call or (pending[0] if pending else None)
         if call is not None:
             pending.remove(call)
         called = call[1] if call is not None and call[1] != "?" else ""
         names[span_key(s, i)] = own or called or unwrapped(s.get("span_name"))
-    tool_ids = {
-        s.get("span_id")
-        for i, s in enumerate(spans)
-        if s.get("span_id") and span_key(s, i) in names
-    }
+        if s.get("span_id"):
+            tool_ids.add(s.get("span_id"))
     return {
         span_key(s, i): names[span_key(s, i)]
         for i, s in enumerate(spans)
