@@ -180,7 +180,7 @@ wheels = [
 
 [[package]]
 name = "arthur-common"
-version = "2.4.123"
+version = "2.4.124"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "datasketches" },
@@ -199,9 +199,9 @@ dependencies = [
     { name = "types-requests" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/af/4a/dc12e6e624d1efa67777b9b7b012a30787b8ead5892c917dfcbb93688843/arthur_common-2.4.123.tar.gz", hash = "sha256:56478aa2070d311267c273a0e397996fe0ef2ccc060a2c104b5703cd4120635d", size = 14807627, upload-time = "2026-12-14T21:06:01.937Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/97/29/3135d09e790a0e6541bce9085c9d9a56878cd1ccc67687658132ba140d04/arthur_common-2.4.124.tar.gz", hash = "sha256:ae15d8873134143a2c121604f6db7fd353f1d50ede0ace7959273fb20a1e4113", size = 14807633, upload-time = "2026-12-14T22:55:12.947Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/39/5e/028041673203969303775087f4f89c8578014689d559a49f4e6d22ac285f/arthur_common-2.4.123-py3-none-any.whl", hash = "sha256:0216f4532cbd67e1286e2ad3c9a98efd0c80c5c3395cad884f9b691fc2fc1421", size = 136537, upload-time = "2026-12-14T21:06:00.276Z" },
+    { url = "https://files.pythonhosted.org/packages/83/72/085eaced646d975225ac9312fb39896d7a4307bc98df76040134915c715b/arthur_common-2.4.124-py3-none-any.whl", hash = "sha256:b402d959860f0669598eb867d5f05071778d4082f626d0c325689c7f24949255", size = 136540, upload-time = "2026-12-14T22:55:11.444Z" },
 ]
 
 [[package]]
@@ -1624,7 +1624,7 @@ linters = [
 requires-dist = [
     { name = "adlfs", specifier = "==2026.8.0" },
     { name = "arthur-client", specifier = "==1.4.3180" },
-    { name = "arthur-common", specifier = "==2.4.123" },
+    { name = "arthur-common", specifier = "==2.4.124" },
     { name = "azure-ai-projects", specifier = "==2.4.0" },
     { name = "azure-identity", specifier = "==1.27.1" },
     { name = "boto3", specifier = ">=1.43,<2" },
@@ -2308,15 +2308,15 @@ wheels = [
 
 [[package]]
 name = "python-benedict"
-version = "0.40.1"
+version = "0.41.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "python-slugify" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/03/2f/7ffab590225f6cfe0e83517ca1a128904f8e9e287b52d8b65e160319f0e5/python_benedict-0.40.1.tar.gz", hash = "sha256:2a6feb884b6055e0b1669d5d2ff838d01d7dbe29f3982e4c86886979e1967e6d", size = 68402, upload-time = "2026-10-20T16:54:36.341Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/4a/99/a6aa8be5003dc75c50e4cb5b4bb40f771733b780a2f0314d916519dccc1d/python_benedict-0.41.0.tar.gz", hash = "sha256:e1dc1394cd66f110ff3f29bb31af0c1985e6b503107f6841507941f92306a91d", size = 69654, upload-time = "2026-11-28T10:11:28.761Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/23/af/eb72e4ed7bd8955b01fb02fb52cc973d9c5c27926a851a3589ee4e583e8c/python_benedict-0.40.1-py3-none-any.whl", hash = "sha256:23d20f9dd99625ed12cc4fa59cb3b46ea6987ce502b1219ddb84d6947a427f49", size = 67092, upload-time = "2026-10-20T16:54:34.798Z" },
+    { url = "https://files.pythonhosted.org/packages/bb/fa/13aeb27197827bdcc8509ece14c68e928db361322b792512be4869cd0988/python_benedict-0.41.0-py3-none-any.whl", hash = "sha256:95becf5c9d9e41df4ae9073c777a8788d791af050db425c97ec026197fdea2e9", size = 68370, upload-time = "2026-11-28T10:11:27.208Z" },
 ]
 
 [[package]]
