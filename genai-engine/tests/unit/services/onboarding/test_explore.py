@@ -195,6 +195,8 @@ def test_an_answer_citing_a_trace_it_did_not_read_goes_back_once() -> None:
     )
     assert result.outcome == OnboardingOutcome.COMPLETED
     assert summary(engine.tracer)["output"]["sent_back"] == 1
+    # It still cites what it did not read: the result says it is not checked.
+    assert _skipped(result)[-1] == ("analysis_partial", PARTIAL_REASONS["unsettled"])
 
 
 @pytest.mark.unit_tests
@@ -342,6 +344,7 @@ def test_an_unsure_answer_goes_back_to_the_traces_once() -> None:
     note = _sent_back(engine.sent[1][0], engine.sent[1][1])
     assert note == STILL_UNSURE.format(about="who starts a refund")
     assert result.outcome == OnboardingOutcome.COMPLETED
+    assert _skipped(result)[-1] == ("analysis_partial", PARTIAL_REASONS["unsettled"])
     output = summary(engine.tracer)["output"]
     assert (output["sent_back"], output["sure"]) == (1, False)
 

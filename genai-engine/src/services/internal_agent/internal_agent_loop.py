@@ -214,6 +214,8 @@ class LoopOutcome(Generic[Answer]):
     repeated_calls: int = 0
     # Tool results cleared to make room.
     cleared_results: int = 0
+    # `answer` is one `accept` sent back, never replaced by one it took.
+    unsettled: bool = False
 
     @property
     def partial(self) -> bool:
@@ -338,6 +340,7 @@ class InternalAgentLoop(Generic[Answer]):
                     accepted, wrong = None, str(not_one)
                 except SendBack as back:
                     outcome.answer = back.answer
+                    outcome.unsettled = True
                     if outcome.sent_back >= self.limits.send_backs:
                         return outcome
                     limit = outcome.ended_by or self._limit(outcome, spent)
@@ -359,6 +362,7 @@ class InternalAgentLoop(Generic[Answer]):
                     continue
                 if accepted is not None:
                     outcome.answer = accepted
+                    outcome.unsettled = False
                     return outcome
                 # A reply that is not an answer keeps any answer sent back before it.
                 if corrections >= self.limits.corrections:

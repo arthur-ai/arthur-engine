@@ -293,6 +293,8 @@ def test_more_work_a_limit_keeps_from_being_asked_for_marks_the_answer_partial()
         accept=accept,
     ).run([], {})
     assert (used.answer, used.sent_back, used.partial) == (3, 1, False)
+    # The answer it ends on is one `accept` still sent back.
+    assert used.unsettled
 
 
 @pytest.mark.unit_tests

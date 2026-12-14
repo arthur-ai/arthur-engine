@@ -48,6 +48,10 @@ PARTIAL_REASONS = {
         "The analysis kept repeating reads it had made and was stopped; the "
         "recommendations rest on the traces it had read by then."
     ),
+    "unsettled": (
+        "The analysis ended on an answer that had not passed its own checks: it was "
+        "unsure, left a check open, or cited traces it had not read."
+    ),
 }
 
 RETRIEVAL_KINDS = {"RETRIEVER", "EMBEDDING", "RERANKER"}

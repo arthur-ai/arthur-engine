@@ -89,7 +89,7 @@ from schemas.request_schemas import PromptCompletionRequest
 from schemas.response_schemas import SpanListResponse, TraceListResponse
 from services.internal_agent.internal_agent_loop import (
     InternalAgentLoop,
-    LoopLimit,
+    LoopOutcome,
     SendBack,
 )
 from services.internal_agent.sub_agent_tool import DELEGATE, SubAgents
@@ -570,7 +570,7 @@ class OnboardingAnalysis:
         aliases = [p.alias for p in policies]
         try:
             progress.say("Working out what your agent does.")
-            understanding, checked, rules, declared, ended_by = self._explore(
+            understanding, checked, rules, declared, outcome = self._explore(
                 read,
                 calls,
                 progress,
@@ -586,12 +586,19 @@ class OnboardingAnalysis:
             SkippedInsight(kind=key, reason="analysis_could_not_run")
             for key in checked.missing
         ]
-        if ended_by is not None:
+        if outcome.ended_by is not None:
             # A limit ended the run: the recommendations are what it had by then.
             skipped.append(
                 SkippedInsight(
                     kind="analysis_partial",
-                    reason=PARTIAL_REASONS[ended_by.value],
+                    reason=PARTIAL_REASONS[outcome.ended_by.value],
+                ),
+            )
+        elif outcome.unsettled:
+            skipped.append(
+                SkippedInsight(
+                    kind="analysis_partial",
+                    reason=PARTIAL_REASONS["unsettled"],
                 ),
             )
         return (
@@ -653,12 +660,13 @@ class OnboardingAnalysis:
         Any,
         list[dict[str, Any]],
         OutlineDeclared,
-        Optional[LoopLimit],
+        LoopOutcome[Any],
     ]:
         """What the agent does and the checked recommendation, from one model that
         reads the traces with the trace and catalog tools, recorded under the run's
         AGENT span: an LLM span per model call and a TOOL span per tool call. Last,
-        the limit that ended the run, when one did: the answer is then partial.
+        how the run ended: by a limit, or on an answer its checks still sent back,
+        the answer is partial.
 
         The messages and the tools' definitions are the saved agent prompt's; when
         that version does not fit the code (`unusable`), the ones shipped with the code
@@ -849,7 +857,7 @@ class OnboardingAnalysis:
         whole = list(whole_by_id.values())
         read.add_model_calls(whole)
         read.add_read_lookups(whole)
-        return understanding, checked, rules, read_declared(whole), outcome.ended_by
+        return understanding, checked, rules, read_declared(whole), outcome
 
     def _sub_agents(self, source: TraceSource, calls: Calls) -> SubAgents:
         """The run's sub-agents: each reads one slice of the traces with the trace tools
