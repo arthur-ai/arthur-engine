@@ -18,7 +18,8 @@ GENAI_ENGINE_INTERNAL_INGRESS_HOST: ""
 GENAI_ENGINE_MAX_PAGE_SIZE: 1500
 ###############################################
 # Most continuous eval judge calls one metrics run makes for traces read from a
-# trace provider; traces past it are judged by the next run
+# trace provider. A trace past it is judged by a later run only if that run's
+# window still contains it (lookback longer than the schedule's interval)
 TRACE_JUDGE_CALLS_PER_RUN: 100
 ###############################################
 # Aggregation Config settings
