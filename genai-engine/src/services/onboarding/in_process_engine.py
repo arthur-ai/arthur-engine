@@ -316,11 +316,25 @@ class InProcessEngine:
         # Read once, on the analysis's own thread, before any model call runs on another.
         self._runnable: dict[str, tuple[AgenticPrompt, LLMClient]] = {}
 
+    def _done_reading(self) -> None:
+        """Ends the read's transaction, so the run holds no connection while it waits on
+        model calls: its progress lines and tool reads take theirs from the same pool.
+        Nothing is written on this session until the run ends."""
+        self.db_session.rollback()
+
     def get(self, path: str, params: Mapping[str, Any]) -> Any:
-        return self.reader.get(path, params)
+        try:
+            return self.reader.get(path, params)
+        finally:
+            self._done_reading()
 
     def default_model(self) -> Optional[DefaultModel]:
-        default = ModelProviderRepository(self.db_session).get_default_model_provider()
+        try:
+            default = ModelProviderRepository(
+                self.db_session,
+            ).get_default_model_provider()
+        finally:
+            self._done_reading()
         if not default.provider or not default.model_name:
             return None
         return DefaultModel(
@@ -339,9 +353,12 @@ class InProcessEngine:
     def task_evals(self, task_id: Optional[str]) -> list[TaskEval]:
         if task_id is None:
             return []
-        evals, _ = ContinuousEvalsRepository(self.db_session).list_continuous_evals(
-            task_id,
-        )
+        try:
+            evals, _ = ContinuousEvalsRepository(
+                self.db_session,
+            ).list_continuous_evals(task_id)
+        finally:
+            self._done_reading()
         return [
             TaskEval(
                 name=e.name,
@@ -373,11 +390,14 @@ class InProcessEngine:
 
     def _runnable_prompt(self, name: str) -> tuple[AgenticPrompt, LLMClient]:
         if name not in self._runnable:
-            saved, llm_client, _ = self.prompts.runnable_prompt(
-                ARTHUR_SYSTEM_TASK_ID,
-                name,
-                self.versions.get(name, PRODUCTION_TAG),
-            )
+            try:
+                saved, llm_client, _ = self.prompts.runnable_prompt(
+                    ARTHUR_SYSTEM_TASK_ID,
+                    name,
+                    self.versions.get(name, PRODUCTION_TAG),
+                )
+            finally:
+                self._done_reading()
             self._runnable[name] = saved, llm_client
         return self._runnable[name]
 

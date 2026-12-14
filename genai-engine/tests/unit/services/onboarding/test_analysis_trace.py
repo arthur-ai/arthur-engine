@@ -759,6 +759,36 @@ def test_an_external_reader_refuses_what_the_analysis_does_not_read() -> None:
         reader.get("/api/v1/tasks", {})
 
 
+def test_the_run_holds_no_database_connection_between_its_reads(
+    db_session: Session,
+) -> None:
+    # Between its reads the run waits on model calls, while its progress lines and
+    # tool reads take connections from the same pool.
+    engine = InProcessEngine(db_session, MagicMock(id=TASK_ID), MagicMock())
+
+    engine.get("/api/v1/traces", {"task_ids": TASK_ID, "page": 0, "page_size": 10})
+    assert not db_session.in_transaction()
+    engine.get(
+        "/api/v1/traces/spans",
+        {"task_ids": TASK_ID, "page": 0, "page_size": 10},
+    )
+    assert not db_session.in_transaction()
+    engine.default_model()
+    assert not db_session.in_transaction()
+    engine.task_evals(TASK_ID)
+    assert not db_session.in_transaction()
+    with (
+        patch(GET_CLIENT, return_value=_client()),
+        patch.object(
+            AgenticPromptRepository,
+            "_with_resolved_model",
+            _on_default_model,
+        ),
+    ):
+        engine.agent_prompt()
+    assert not db_session.in_transaction()
+
+
 def test_traces_sent_with_the_request_have_no_task_rules(db_session: Session) -> None:
     engine = InProcessEngine(
         db_session,
