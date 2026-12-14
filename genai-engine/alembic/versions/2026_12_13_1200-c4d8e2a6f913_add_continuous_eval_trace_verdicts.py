@@ -1,7 +1,7 @@
 """add continuous_eval_trace_verdicts
 
 Revision ID: c4d8e2a6f913
-Revises: b1194cd9c938
+Revises: c3e8a1f5d7b2
 Create Date: 2026-12-13 12:00:00.000000
 
 continuous_eval_trace_verdicts holds a continuous eval's verdict on a trace the
@@ -16,7 +16,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision = "c4d8e2a6f913"
-down_revision = "b1194cd9c938"
+down_revision = "c3e8a1f5d7b2"
 branch_labels = None
 depends_on = None
 
