@@ -729,9 +729,10 @@ def _usable(text: str) -> str:
 
 
 def _first_ask(llm_spans: Sequence[Mapping[str, Any]]) -> str:
-    """The first user message the first model call was given."""
+    """The last user message the first model call was given: the current turn's, when
+    it carries earlier turns."""
     for span in llm_spans[:1]:
-        for message in _input_messages(span):
+        for message in reversed(_input_messages(span)):
             if message.get("role") == "user":
                 return _message_text(message)
     return ""

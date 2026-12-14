@@ -19,7 +19,7 @@ from services.onboarding.read import (
     read_trace_window,
     read_widening_window,
 )
-from services.trace_tools.rendering import plain_text, tool_names
+from services.trace_tools.rendering import outline, plain_text, tool_names
 
 pytestmark = pytest.mark.unit_tests
 
@@ -652,3 +652,22 @@ def test_a_tool_step_inside_another_takes_no_call_from_the_steps_after_it() -> N
     ]
 
     assert tool_names(spans) == {"t1": "search", "t2": "update_order"}
+
+
+def test_a_model_only_trace_asks_its_current_turns_question() -> None:
+    spans = [
+        _llm(
+            "l1",
+            1,
+            [
+                {"role": "user", "content": "any socks?"},
+                {"role": "assistant", "content": "Three pairs."},
+                {"role": "user", "content": "any hats?"},
+            ],
+            {"role": "assistant", "content": "Two hats."},
+        ),
+    ]
+
+    lines = outline(spans).splitlines()
+
+    assert lines[:2] == ["ask:    any hats?", "answer: Two hats."]
