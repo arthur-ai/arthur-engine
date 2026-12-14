@@ -26,7 +26,7 @@ fits, and its runs have no sub-agents.
 
 import re
 from datetime import datetime
-from typing import Iterable, Optional, Sequence, cast
+from typing import Any, Iterable, Optional, Sequence, cast
 
 from arthur_common.models.llm_model_providers import LLMTool, MessageRole
 
@@ -219,9 +219,29 @@ def first_message(
     }
 
 
-def _arguments(tool: LLMTool) -> set[str]:
+def _shape(schema: Any) -> Any:
+    """A JSON schema without its descriptions, required names in order: what a call
+    must send. A property is still kept when its name is `description`."""
+    if isinstance(schema, list):
+        return [_shape(x) for x in schema]
+    if not isinstance(schema, dict):
+        return schema
+    return {
+        key: (
+            {name: _shape(s) for name, s in value.items()}
+            if key == "properties"
+            else sorted(value) if key == "required" else _shape(value)
+        )
+        for key, value in schema.items()
+        if key != "description"
+    }
+
+
+def _arguments(tool: LLMTool) -> Any:
     parameters = tool.function.parameters
-    return set(parameters.properties) if parameters else set()
+    return _shape(
+        parameters.model_dump(mode="json", exclude_none=True) if parameters else {}
+    )
 
 
 def unusable(
@@ -233,7 +253,8 @@ def unusable(
     """Why a saved version of a prompt cannot run with this code's tools and first
     message, or None when it can: it must be a system message then a user message,
     the user message must keep every one of `blanks`, and its tools must be the
-    code's tools by name, each taking the arguments the code reads. A tool named in
+    code's tools by name, each taking the arguments the code reads, of the same types
+    and required alike. A tool named in
     `optional` may be left out."""
     roles = [getattr(m.role, "value", m.role) for m in saved.messages]
     if roles != [MessageRole.SYSTEM.value, MessageRole.USER.value] or not all(

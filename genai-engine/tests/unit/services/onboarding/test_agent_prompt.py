@@ -61,6 +61,23 @@ def _renamed(tool: LLMTool) -> None:
     tool.function.name = "checks_read"
 
 
+def _argument_retyped(tool: LLMTool) -> None:
+    assert tool.function.parameters is not None
+    for prop in tool.function.parameters.properties.values():
+        prop.type = "integer"
+
+
+def _required_changed(tool: LLMTool) -> None:
+    assert tool.function.parameters is not None
+    tool.function.parameters.required = []
+
+
+def _arguments_described(tool: LLMTool) -> None:
+    assert tool.function.parameters is not None
+    for prop in tool.function.parameters.properties.values():
+        prop.description = "As the editor wrote it."
+
+
 def _argument_renamed(tool: LLMTool) -> None:
     assert tool.function.parameters is not None
     tool.function.parameters.properties = {
@@ -106,6 +123,12 @@ def test_an_edited_version_that_fits_is_sent_as_it_is() -> None:
     assert read.function.description == "Read one check, as the editor wrote it."
     assert output["prompt_version"] == 4
     assert output["prompt_fallback"] is None
+
+
+def test_an_edit_to_argument_descriptions_only_fits() -> None:
+    edited = shipped_agent_prompt(tools=_tools(delegate=_arguments_described))
+
+    assert unusable(edited, agent_definitions()) is None
 
 
 def test_the_tools_may_come_in_another_order() -> None:
@@ -183,6 +206,14 @@ def test_only_an_optional_tool_may_be_left_out() -> None:
         ),
         (
             {"tools": _tools(delegate=_argument_renamed)},
+            "the arguments of its tool delegate are not the code's",
+        ),
+        (
+            {"tools": _tools(delegate=_argument_retyped)},
+            "the arguments of its tool delegate are not the code's",
+        ),
+        (
+            {"tools": _tools(delegate=_required_changed)},
             "the arguments of its tool delegate are not the code's",
         ),
     ],
