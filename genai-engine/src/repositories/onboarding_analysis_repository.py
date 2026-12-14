@@ -92,15 +92,18 @@ class OnboardingAnalysisRepository:
         """Get the task's analysis by ID. One left queued or running past
         `STALE_AFTER` is marked failed first."""
         db_analysis = self._get_db_analysis(analysis_id, task_id=task_id)
-        if (
-            db_analysis.status in UNFINISHED
-            and datetime.now() - db_analysis.updated_at > STALE_AFTER
-        ):
+        stale_before = datetime.now() - STALE_AFTER
+        if db_analysis.status in UNFINISHED and db_analysis.updated_at < stale_before:
             logger.warning(
                 f"Marking onboarding analysis {analysis_id} as failed: unchanged "
                 f"since {db_analysis.updated_at}.",
             )
-            self._finish(db_analysis, OnboardingAnalysisStatus.FAILED, ANALYSIS_LOST)
+            self._finish(
+                db_analysis,
+                OnboardingAnalysisStatus.FAILED,
+                ANALYSIS_LOST,
+                unchanged_before=stale_before,
+            )
         return self._db_analysis_to_schema(db_analysis)
 
     def mark_running(self, analysis_id: str) -> None:
@@ -149,10 +152,12 @@ class OnboardingAnalysisRepository:
         status: OnboardingAnalysisStatus,
         error_type: str | None = None,
         result: dict[str, Any] | None = None,
+        unchanged_before: datetime | None = None,
     ) -> None:
         now = datetime.now()
         if self._update_unfinished(
             db_analysis,
+            unchanged_before,
             status=status.value,
             error_type=error_type,
             result=result,
@@ -165,25 +170,27 @@ class OnboardingAnalysisRepository:
         else:
             logger.warning(
                 f"Onboarding analysis {db_analysis.id} had already finished as "
-                f"{db_analysis.status}; not marked {status.value}.",
+                f"{db_analysis.status}, or changed since it was read; not marked "
+                f"{status.value}.",
             )
 
     def _update_unfinished(
         self,
         db_analysis: DatabaseOnboardingAnalysis,
+        unchanged_before: datetime | None = None,
         **values: Any,
     ) -> bool:
         """Write `values` to the analysis in one update that applies only while it is
-        queued or running; False when it had already finished and nothing changed."""
+        queued or running, and, given `unchanged_before`, has not changed since then;
+        False when nothing changed."""
         columns: dict[Any, Any] = dict(values)
-        changed = (
-            self.db_session.query(DatabaseOnboardingAnalysis)
-            .filter(
-                DatabaseOnboardingAnalysis.id == db_analysis.id,
-                DatabaseOnboardingAnalysis.status.in_([s.value for s in UNFINISHED]),
-            )
-            .update(columns, synchronize_session=False)
+        q = self.db_session.query(DatabaseOnboardingAnalysis).filter(
+            DatabaseOnboardingAnalysis.id == db_analysis.id,
+            DatabaseOnboardingAnalysis.status.in_([s.value for s in UNFINISHED]),
         )
+        if unchanged_before is not None:
+            q = q.filter(DatabaseOnboardingAnalysis.updated_at < unchanged_before)
+        changed = q.update(columns, synchronize_session=False)
         self.db_session.commit()
         self.db_session.refresh(db_analysis)
         return changed > 0

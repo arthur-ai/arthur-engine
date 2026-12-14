@@ -241,3 +241,36 @@ def test_a_completed_analysis_is_never_marked_again(db_session: Session) -> None
     assert read.status == OnboardingAnalysisStatus.COMPLETED
     assert read.result == result
     assert read.error_type is None
+
+
+@pytest.mark.unit_tests
+def test_progress_written_after_a_stale_read_keeps_the_run_alive(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    repo = OnboardingAnalysisRepository(db_session)
+    analysis_id = _created(repo)
+    repo.mark_running(analysis_id)
+    db_analysis = db_session.get(DatabaseOnboardingAnalysis, analysis_id)
+    assert db_analysis is not None
+    db_analysis.updated_at = datetime.now() - STALE_AFTER * 2
+    db_session.commit()
+    read_stale = repo._get_db_analysis
+
+    def read_then_worker_reports(*args: object, **kwargs: object) -> object:
+        stale = read_stale(*args, **kwargs)
+        worker_session = override_get_db_session()
+        OnboardingAnalysisRepository(worker_session).add_progress(
+            analysis_id,
+            "Reading your agent's traces.",
+            "info",
+        )
+        worker_session.close()
+        return stale
+
+    monkeypatch.setattr(repo, "_get_db_analysis", read_then_worker_reports)
+
+    read = repo.get_analysis(TASK_ID, analysis_id)
+
+    assert read.status == OnboardingAnalysisStatus.RUNNING
+    assert read.error_type is None
