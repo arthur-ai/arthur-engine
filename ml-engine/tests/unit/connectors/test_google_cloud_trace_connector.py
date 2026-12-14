@@ -214,7 +214,8 @@ def test_read_finds_traces_naming_the_agent_the_openinference_way(
 
     rows = connector.read(make_dataset(), START, START + timedelta(hours=1))
 
-    assert [row["trace_id"] for row in rows] == ["trace-2", "trace-1"]
+    # Listed newest first across both labels; the rows come back oldest first.
+    assert [row["trace_id"] for row in rows] == ["trace-1", "trace-2"]
 
 
 def test_read_returns_only_the_requested_page(connector, trace_client):
