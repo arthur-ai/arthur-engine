@@ -742,3 +742,25 @@ def test_replies_accept_refuses_past_the_corrections_end_the_run_without_one() -
     ).run([], {})
 
     assert outcome.answer is None and outcome.model_calls == 3
+
+
+@pytest.mark.unit_tests
+def test_a_tool_that_raises_is_logged_by_type_only(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    tools = InternalToolSet(
+        [
+            InternalTool(
+                "sums_add",
+                "Add two numbers.",
+                _Add,
+                MagicMock(side_effect=RuntimeError("customer text from a trace")),
+            ),
+        ],
+    )
+
+    result = tools.call("sums_add", '{"a": 1, "b": 2}')
+
+    assert result.content == "sums_add failed (RuntimeError). Go on without it."
+    assert "Internal tool sums_add failed (RuntimeError)" in caplog.text
+    assert "customer text" not in caplog.text

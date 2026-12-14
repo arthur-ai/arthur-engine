@@ -12,6 +12,8 @@ itself within the loop.
 """
 
 import json
+import logging
+import traceback
 from dataclasses import dataclass
 from typing import Any, Callable, Sequence
 
@@ -22,6 +24,8 @@ from arthur_common.models.llm_model_providers import (
     ToolFunction,
 )
 from pydantic import BaseModel, ValidationError
+
+logger = logging.getLogger(__name__)
 
 # The most characters one result holds; a longer one is cut and says so.
 RESULT_CHARS = 12_000
@@ -183,6 +187,12 @@ class InternalToolSet:
         except InternalToolFailed as e:
             return InternalToolResult(content=str(e), is_error=True)
         except Exception as e:
+            # The type and where it was raised, not the message: a message can quote
+            # the traces read.
+            logger.error(
+                f"Internal tool {name} failed ({type(e).__name__}):\n"
+                + "".join(traceback.format_tb(e.__traceback__)),
+            )
             return InternalToolResult(
                 content=f"{name} failed ({type(e).__name__}). Go on without it.",
                 is_error=True,
