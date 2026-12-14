@@ -1181,6 +1181,12 @@ class TraceToJudge(BaseModel):
         min_length=1,
     )
 
+    @model_validator(mode="after")
+    def validate_spans_belong_to_trace(self) -> "TraceToJudge":
+        if any(span.trace_id != self.trace_id for span in self.spans):
+            raise ValueError(f"Every span must belong to trace {self.trace_id}")
+        return self
+
 
 class JudgeTracesRequest(BaseModel):
     """Request schema for judging traces the engine does not store"""
@@ -1196,6 +1202,13 @@ class JudgeTracesRequest(BaseModel):
         description="Most new judge calls to make for this request. Can lower the "
         "engine's own limit, never raise it.",
     )
+
+    @model_validator(mode="after")
+    def validate_unique_trace_ids(self) -> "JudgeTracesRequest":
+        trace_ids = [trace.trace_id for trace in self.traces]
+        if len(set(trace_ids)) != len(trace_ids):
+            raise ValueError("Each trace may be sent once per request")
+        return self
 
 
 class ContinuousEvalTransformVariableMappingRequest(BaseModel):
