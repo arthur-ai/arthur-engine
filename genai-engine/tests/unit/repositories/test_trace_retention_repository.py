@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import datetime, timedelta, timezone
+from typing import Generator
 from utils.constants import DEFAULT_ORG_ID
 
 import pytest
@@ -467,17 +468,38 @@ def test_delete_trace_batch_preserves_resource_metadata() -> None:
         )
 
 
+@pytest.fixture
+def verdict_task_ids() -> Generator[list[str], None, None]:
+    """Task ids whose verdicts and task rows are removed after the test, whether it
+    failed or not."""
+    task_ids: list[str] = []
+    yield task_ids
+
+    db_session = override_get_db_session()
+    try:
+        db_session.execute(
+            delete(DatabaseContinuousEvalTraceVerdict).where(
+                DatabaseContinuousEvalTraceVerdict.task_id.in_(task_ids)
+            )
+        )
+        db_session.commit()
+    finally:
+        _cleanup_trace_data(db_session, task_ids=task_ids)
+
+
 @pytest.mark.unit_tests
-def test_delete_expired_trace_verdicts_removes_only_expired() -> None:
+def test_delete_expired_trace_verdicts_removes_only_expired(
+    verdict_task_ids: list[str],
+) -> None:
     """Verdicts on unstored traces expire by their trace's start time."""
     db_session = override_get_db_session()
     task_id = _make_task(db_session)
-    continuous_eval_id = uuid.uuid4()
+    verdict_task_ids.append(task_id)
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     for trace_id, started in (("old", now - timedelta(days=10)), ("new", now)):
         db_session.add(
             DatabaseContinuousEvalTraceVerdict(
-                continuous_eval_id=continuous_eval_id,
+                continuous_eval_id=uuid.uuid4(),
                 eval_name="answer_quality",
                 eval_version=1,
                 trace_id=trace_id,
@@ -500,13 +522,8 @@ def test_delete_expired_trace_verdicts_removes_only_expired() -> None:
     assert deleted == 1
     remaining = db_session.scalars(
         select(DatabaseContinuousEvalTraceVerdict.trace_id).where(
-            DatabaseContinuousEvalTraceVerdict.continuous_eval_id == continuous_eval_id,
+            DatabaseContinuousEvalTraceVerdict.task_id == task_id,
         ),
     ).all()
     assert remaining == ["new"]
-    db_session.execute(
-        delete(DatabaseContinuousEvalTraceVerdict).where(
-            DatabaseContinuousEvalTraceVerdict.continuous_eval_id == continuous_eval_id,
-        ),
-    )
-    _cleanup_trace_data(db_session, task_ids=[task_id])
+    db_session.close()
