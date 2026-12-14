@@ -245,7 +245,7 @@ def already_in_place_text(
         lines.append(
             "guardrail and evaluator steps it already runs: "
             + ", ".join(
-                f"{name} ({kind.lower()})"
+                f"{one_line(name, 80)} ({kind.lower()})"
                 for (name, kind), _ in t.checks.most_common(MAX_CHECK_NAMES)
             ),
         )
@@ -253,7 +253,8 @@ def already_in_place_text(
         lines.append(
             "guard or rail steps recorded as other kinds of step: "
             + ", ".join(
-                f"{name} ({'no kind' if kind in ('', NO_KIND) else kind.lower()})"
+                f"{one_line(name, 80)} "
+                f"({'no kind' if kind in ('', NO_KIND) else kind.lower()})"
                 for (name, kind), _ in t.guard_steps.most_common(MAX_CHECK_NAMES)
             ),
         )
