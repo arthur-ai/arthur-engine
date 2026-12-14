@@ -251,9 +251,10 @@ def test_google_cloud_trace_rows_get_annotations_the_aggregation_counts():
             "connectors.google_cloud_trace_connector.trace_v1.TraceServiceClient",
         ) as client_class,
         patch(
-            "connectors.google_credentials.load_credentials_from_dict",
+            "connectors.connector_credentials.load_credentials_from_dict",
             return_value=(Mock(), "my-project"),
         ),
+        patch("connectors.gcp_trace_content.with_scopes_if_required"),
     ):
         client_class.return_value.list_traces.return_value = iter(
             [
