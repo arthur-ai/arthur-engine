@@ -51,6 +51,11 @@ class TraceJudge:
     Works for any connector that declares provider_project_field: the rows only need
     the AGENTIC_TRACE_SCHEMA shape every trace connector returns. Traces stored in the
     engine already carry their annotations and are left alone.
+
+    A run makes at most TRACE_JUDGE_CALLS_PER_RUN judge calls. A trace left unjudged
+    is judged by a later run only if that run's window still contains it, which needs
+    the schedule's lookback to be longer than its interval; otherwise its window's
+    eval metrics stay incomplete.
     """
 
     def __init__(
@@ -131,16 +136,23 @@ class TraceJudge:
         for start in range(0, len(rows), TRACE_JUDGE_BATCH_SIZE):
             batch = rows[start : start + TRACE_JUDGE_BATCH_SIZE]
             traces = [TraceRow.model_validate(row) for row in batch]
+            # Spent before the request: if it fails, the engine may still have made
+            # the calls. A response gives back what it did not use.
+            allowance, self.calls_left = self.calls_left, 0
             result = JudgeTracesResult.model_validate(
                 engine.genai_json(
                     "POST",
                     f"/api/v1/tasks/{task_id}/continuous_evals/judge_traces",
                     body={
                         "traces": [trace.model_dump(mode="json") for trace in traces],
-                        "max_judge_calls": self.calls_left,
+                        "max_judge_calls": allowance,
                     },
                     timeout=TRACE_JUDGE_TIMEOUT_SECONDS,
                 ),
+            )
+            self.calls_left = max(
+                0,
+                allowance - result.judged_count - result.failed_count,
             )
             if result.continuous_eval_count == 0:
                 self.logger.info(
@@ -157,10 +169,6 @@ class TraceJudge:
                     annotation.model_dump(mode="json")
                     for annotation in annotations.get(trace.trace_id, [])
                 ]
-            self.calls_left = max(
-                0,
-                self.calls_left - result.judged_count - result.failed_count,
-            )
             judged += result.judged_count
             reused += result.reused_count
             left += result.left_count
@@ -168,6 +176,12 @@ class TraceJudge:
 
         self.logger.info(
             f"Continuous evals on {len(rows)} traces of dataset {dataset.id}: "
-            f"{judged} judged, {reused} reused, {failed} failed and {left} left for "
-            "the next run.",
+            f"{judged} judged, {reused} reused, {failed} failed, {left} left.",
         )
+        if left:
+            self.logger.warning(
+                f"{left} judge calls were left for dataset {dataset.id}: the run's "
+                "limit (TRACE_JUDGE_CALLS_PER_RUN) was reached. Their traces are "
+                "judged only if a later run's window still contains them; until "
+                "then this window's eval metrics are incomplete.",
+            )

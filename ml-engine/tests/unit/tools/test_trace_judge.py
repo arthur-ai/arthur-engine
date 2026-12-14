@@ -171,11 +171,12 @@ def fake_engine(
     }
 
 
-def load_traces(
+def make_model(
     traces_connector: Connector,
     engine: Mock,
-) -> tuple[Any, Dataset]:
-    """Loads the model's traces dataset the way the metrics job does."""
+) -> tuple[Dataset, Dataset, Mock]:
+    """A model's traces and guardrails datasets, and a connector constructor that
+    returns their connectors."""
     traces_dataset = make_dataset(
         TRACES_CONNECTOR_ID,
         GOOGLE_CLOUD_TRACE_AGENT_NAME_FIELD,
@@ -191,6 +192,18 @@ def load_traces(
     connectors = {TRACES_CONNECTOR_ID: traces_connector, ENGINE_CONNECTOR_ID: engine}
     connector_constructor = Mock()
     connector_constructor.get_connector_from_spec.side_effect = connectors.__getitem__
+    return traces_dataset, guardrails_dataset, connector_constructor
+
+
+def load_traces(
+    traces_connector: Connector,
+    engine: Mock,
+) -> tuple[Any, Dataset]:
+    """Loads the model's traces dataset the way the metrics job does."""
+    traces_dataset, guardrails_dataset, connector_constructor = make_model(
+        traces_connector,
+        engine,
+    )
     datasets_client = Mock()
     datasets_client.get_dataset.return_value = traces_dataset
 
@@ -352,3 +365,88 @@ def test_nothing_to_judge_looks_up_nothing(rows: Any):
     judge.annotate(Mock(spec=Dataset), rows)
 
     connector_constructor.get_connector_from_spec.assert_not_called()
+
+
+def test_failed_request_keeps_its_allowance_spent():
+    """The engine may have made judge calls before the request failed, so the
+    allowance sent with it stays spent for the rest of the run."""
+    engine = make_engine(side_effect=requests.ReadTimeout("read timed out"))
+    provider = OtherProviderConnector(Mock(), logger)
+    traces_dataset, guardrails_dataset, connector_constructor = make_model(
+        provider,
+        engine,
+    )
+    rows = provider.read(traces_dataset, START, END)
+
+    with patch("tools.trace_judge.Config.trace_judge_calls_per_run", return_value=5):
+        judge = TraceJudge(
+            connector_constructor,
+            [traces_dataset, guardrails_dataset],
+            logger,
+        )
+        judge.annotate(traces_dataset, rows)
+        judge.annotate(traces_dataset, rows)
+
+    budgets = [
+        call.kwargs["body"]["max_judge_calls"]
+        for call in engine.genai_json.call_args_list
+    ]
+    assert budgets == [5, 0]
+
+
+def test_unused_allowance_is_given_back_when_no_eval_is_enabled():
+    engine = make_engine(
+        return_value={
+            "traces": [],
+            "continuous_eval_count": 0,
+            "judged_count": 0,
+            "reused_count": 0,
+            "left_count": 0,
+            "failed_count": 0,
+        },
+    )
+    provider = OtherProviderConnector(Mock(), logger)
+    traces_dataset, guardrails_dataset, connector_constructor = make_model(
+        provider,
+        engine,
+    )
+
+    with patch("tools.trace_judge.Config.trace_judge_calls_per_run", return_value=5):
+        judge = TraceJudge(
+            connector_constructor,
+            [traces_dataset, guardrails_dataset],
+            logger,
+        )
+        judge.annotate(traces_dataset, provider.read(traces_dataset, START, END))
+
+    assert judge.calls_left == 5
+
+
+def test_traces_left_unjudged_are_logged_as_a_warning(
+    caplog: pytest.LogCaptureFixture,
+):
+    def engine_leaving_all(
+        method: str,
+        path: str,
+        body: dict[str, Any],
+        timeout: tuple[float, float],
+    ) -> dict[str, Any]:
+        return {
+            "traces": [
+                {"trace_id": trace["trace_id"], "annotations": []}
+                for trace in body["traces"]
+            ],
+            "continuous_eval_count": 1,
+            "judged_count": 0,
+            "reused_count": 0,
+            "left_count": len(body["traces"]),
+            "failed_count": 0,
+        }
+
+    engine = make_engine(side_effect=engine_leaving_all)
+
+    with caplog.at_level(logging.WARNING, logger="job_logger"):
+        load_traces(OtherProviderConnector(Mock(), logger), engine)
+
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert any("3 judge calls were left" in message for message in warnings)
