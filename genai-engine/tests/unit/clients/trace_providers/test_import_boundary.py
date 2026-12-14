@@ -2,6 +2,7 @@
 onboarding analysis and the chatbot may import them, never the other way round."""
 
 import ast
+from importlib.util import resolve_name
 from pathlib import Path
 from types import ModuleType
 
@@ -13,16 +14,39 @@ import services.internal_agent
 import services.trace_tools
 
 FORBIDDEN = ("services.onboarding", "services.chatbot")
+SRC = Path(catalog.__file__ or "").parent.parent
 
 
-def _imported_modules(path: Path) -> list[str]:
+def _imported_modules(path: Path, package: str) -> list[str]:
+    """Every module `path`, a file of `package`, imports, and each name a from-import
+    takes from one, as it may be a module too; relative imports resolved."""
     modules = []
     for node in ast.walk(ast.parse(path.read_text(), filename=str(path))):
         if isinstance(node, ast.Import):
             modules += [alias.name for alias in node.names]
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            modules.append(node.module)
+        elif isinstance(node, ast.ImportFrom):
+            base = resolve_name("." * node.level + (node.module or ""), package)
+            modules += [base, *(f"{base}.{alias.name}" for alias in node.names)]
     return modules
+
+
+def _package_of(path: Path) -> str:
+    return ".".join(path.parent.relative_to(SRC).parts)
+
+
+@pytest.mark.unit_tests
+def test_the_guard_sees_a_package_named_in_a_from_import_and_relative_imports(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "module.py"
+    path.write_text(
+        "from services import onboarding\nfrom ..chatbot import chatbot_service\n"
+    )
+
+    modules = _imported_modules(path, "services.trace_tools")
+
+    assert "services.onboarding" in modules
+    assert "services.chatbot.chatbot_service" in modules
 
 
 @pytest.mark.unit_tests
@@ -45,7 +69,7 @@ def test_shared_packages_import_no_onboarding_or_chatbot_code(
     offending = [
         f"{path.name}: {module}"
         for path in files
-        for module in _imported_modules(path)
+        for module in _imported_modules(path, _package_of(path))
         if any(module == f or module.startswith(f"{f}.") for f in FORBIDDEN)
     ]
     assert offending == []
