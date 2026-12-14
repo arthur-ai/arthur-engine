@@ -360,7 +360,7 @@ def test_list_traces_maps_query_to_repository_filters(
             min_duration_ms=1500,
             max_duration_ms=3000,
         ),
-        PageRequest(size=10, marker="2"),
+        PageRequest(size=10, marker="20"),
     )
 
     call = repo.calls_to("get_traces_metadata")[0]
@@ -391,7 +391,7 @@ def test_list_traces_maps_rows_and_marks_failed(
 
     assert [row.trace_id for row in result.items] == ["t5", "t4", "t3"]
     assert result.total == 5
-    assert result.next_marker == "1"
+    assert result.next_marker == "3"
     t5 = result.items[0]
     assert t5.duration_ms == 2000
     assert t5.span_count == 3
@@ -399,7 +399,7 @@ def test_list_traces_maps_rows_and_marks_failed(
     assert t5.user_id == "user-1"
     assert all(row.failed is False for row in result.items)
 
-    last = source.list_traces(TraceQuery(), PageRequest(size=3, marker="1"))
+    last = source.list_traces(TraceQuery(), PageRequest(size=3, marker="3"))
     assert [row.trace_id for row in last.items] == ["t2", "t1"]
     assert {row.trace_id: row.failed for row in last.items} == {
         "t2": True,
@@ -417,6 +417,21 @@ def test_list_traces_maps_rows_and_marks_failed(
 def test_list_traces_rejects_a_marker_it_did_not_issue(source: EngineSource) -> None:
     with pytest.raises(ValueError):
         source.list_traces(TraceQuery(), PageRequest(size=3, marker="abc"))
+
+
+@pytest.mark.unit_tests
+def test_a_marker_does_not_skip_rows_when_the_page_size_changes(
+    source: EngineSource,
+) -> None:
+    first = source.list_traces(TraceQuery(), PageRequest(size=2))
+    assert [row.trace_id for row in first.items] == ["t5", "t4"]
+
+    with pytest.raises(ValueError):
+        source.list_traces(TraceQuery(), PageRequest(size=3, marker=first.next_marker))
+    rest = source.list_traces(
+        TraceQuery(), PageRequest(size=1, marker=first.next_marker)
+    )
+    assert [row.trace_id for row in rest.items] == ["t3"]
 
 
 @pytest.mark.unit_tests
@@ -462,7 +477,7 @@ def test_list_tool_calls_pages(source: EngineSource) -> None:
 
     assert first.total == 4
     assert [s.trace_id for s in first.items] == ["t5", "t3"]
-    assert first.next_marker == "1"
+    assert first.next_marker == "2"
     assert [s.trace_id for s in second.items] == ["t2", "t1"]
     assert second.next_marker is None
 

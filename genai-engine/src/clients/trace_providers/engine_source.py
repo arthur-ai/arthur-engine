@@ -78,16 +78,21 @@ def engine_span_repository() -> Iterator[SpanRepository]:
         )
 
 
-def _page_index(marker: Optional[str]) -> int:
+def _page_index(marker: Optional[str], size: int) -> int:
+    """The page that starts at the row offset `marker` holds. The repository pages by
+    index, so an offset that is not a multiple of `size` cannot be continued."""
     if marker is None:
         return 0
-    if not marker.isdigit():
-        raise ValueError(f"Not a page marker of this source: {marker!r}.")
-    return int(marker)
+    if not marker.isdigit() or int(marker) % size:
+        raise ValueError(
+            f"Not a page marker of this source for size {size}: {marker!r}."
+        )
+    return int(marker) // size
 
 
 def _next_marker(page_index: int, size: int, total: int) -> Optional[str]:
-    return str(page_index + 1) if (page_index + 1) * size < total else None
+    end = (page_index + 1) * size
+    return str(end) if end < total else None
 
 
 def _pagination(page_index: int, size: int) -> PaginationParameters:
@@ -181,7 +186,7 @@ class EngineSource(TraceSource):
         page: PageRequest,
     ) -> PageResult[TraceRow]:
         check_supported(query, TRACE_FILTERS, "list_traces")
-        page_index = _page_index(page.marker)
+        page_index = _page_index(page.marker, page.size)
         with self.repository() as repo:
             total, traces = repo.get_traces_metadata(
                 filters=self._filters(query),
@@ -257,7 +262,7 @@ class EngineSource(TraceSource):
         """TOOL spans whose span name is `tool_name`: the engine's tool filter matches
         the span name, not the `tool.name` attribute."""
         check_supported(query, TOOL_CALL_FILTERS, "list_tool_calls")
-        page_index = _page_index(page.marker)
+        page_index = _page_index(page.marker, page.size)
         filters = self._filters(
             query.model_copy(update={"tool_name": tool_name}),
             span_types=[SPAN_KIND_TOOL],
