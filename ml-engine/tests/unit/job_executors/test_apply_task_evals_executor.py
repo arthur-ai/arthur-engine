@@ -1554,6 +1554,28 @@ def test_a_continuous_eval_on_either_of_two_equal_transforms_is_already_there() 
     assert "continuous eval goal_accuracy" in outcome.existing
 
 
+def test_every_same_name_transform_on_the_first_span_is_upgraded() -> None:
+    engine = FakeEngine()
+    apply(engine)
+    # A second transform with the same name and definition, listed first; the
+    # continuous evals are on the other one.
+    original = next(t for t in engine.transforms if t["name"] == "question_and_answer")
+    engine.transforms.insert(0, {**original, "id": "first-copy"})
+
+    outcome = apply(engine, _with_last_answer())
+
+    assert outcome.conflicts == [] and outcome.errors == []
+    patched = {path.split("/")[-1] for path, _ in _transform_patches(engine)}
+    assert {"first-copy", original["id"]} <= patched
+    assert "continuous eval goal_accuracy" in outcome.existing
+    _as_the_engine_echoes(engine)
+
+    retried = apply(engine, _with_last_answer())
+
+    assert retried.conflicts == [] and retried.errors == []
+    assert "continuous eval goal_accuracy" in retried.existing
+
+
 def test_a_spec_repeating_a_variable_name_is_not_an_upgrade() -> None:
     engine = FakeEngine()
     apply(engine)

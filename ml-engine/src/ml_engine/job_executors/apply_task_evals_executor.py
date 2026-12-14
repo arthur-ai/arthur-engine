@@ -505,24 +505,18 @@ class TaskEvalsApplier:
             label = f"transform {spec.name}"
             same_name = existing.get(spec.name, [])
             equal = [str(t["id"]) for t in same_name if transform_matches(t, spec)]
-            if equal:
-                outcome.existing.append(label)
-                ids[spec.name] = equal[0]
-                self._equal_transforms[spec.name] = equal
-                continue
-            upgrade = next(
-                (
-                    (t, upgraded)
-                    for t in same_name
-                    if (upgraded := selector_upgrades(t, spec)) is not None
-                ),
-                None,
-            )
-            if upgrade is not None:
+            # Every transform of the name that reads the first span is upgraded, not
+            # only the first listed: a continuous eval may be on any of them.
+            upgrades = [
+                (t, upgraded)
+                for t in same_name
+                if (upgraded := selector_upgrades(t, spec)) is not None
+            ]
+            failed = False
+            for found, upgraded in upgrades:
                 # A new version of the same transform: the continuous evals on it are
                 # not pinned to a version, so they read the last span from the next
                 # trace on.
-                found, upgraded = upgrade
                 try:
                     self.connector.genai_json(
                         "PATCH",
@@ -535,12 +529,20 @@ class TaskEvalsApplier:
                     )
                 except Exception as e:
                     outcome.errors.append(f"{label}: {_reason(e)}")
+                    failed = True
                     continue
                 outcome.updated.append(
                     f"{label}: {', '.join(upgraded)} moved from the first span to "
                     "the last",
                 )
-                ids[spec.name] = str(found["id"])
+                equal.append(str(found["id"]))
+            if equal:
+                if not upgrades:
+                    outcome.existing.append(label)
+                ids[spec.name] = equal[0]
+                self._equal_transforms[spec.name] = equal
+                continue
+            if failed:
                 continue
             if same_name:
                 outcome.conflicts.append(
