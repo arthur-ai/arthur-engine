@@ -10,13 +10,19 @@ that does is refused when it is loaded.
 from functools import cache
 from pathlib import Path
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, ValidationError
 
 HERE = Path(__file__).parent
 AGENT_FILE = HERE / "instructions" / "AGENT.md"
 SKILLS_DIR = HERE / "skills"
 FRONT_MATTER = "---"
 TEMPLATE_SYNTAX = ("{{", "{%", "{#")
+
+
+class SkillFrontMatter(BaseModel):
+    name: str
+    # Each field is read on its own line: a YAML block (`description: >`) is not.
+    description: str = Field(pattern=r"^[^>|]")
 
 
 class Skill(BaseModel):
@@ -50,14 +56,17 @@ def skill(name: str) -> Skill:
         for key, _, value in (line.partition(":") for line in head.splitlines())
         if key.strip()
     )
-    description = fields.get("description", "")
-    # Each field is read on its own line: a YAML block (`description: >`) is not.
-    if fields.get("name") != name or not description or description[0] in ">|":
-        raise ValueError(
-            f"The {name} skill's front matter needs name: {name} and a one-line "
-            "description",
-        )
-    return Skill(name=name, description=description, body=body.strip())
+    refused = ValueError(
+        f"The {name} skill's front matter needs name: {name} and a one-line "
+        "description",
+    )
+    try:
+        front = SkillFrontMatter.model_validate(fields)
+    except ValidationError as e:
+        raise refused from e
+    if front.name != name:
+        raise refused
+    return Skill(name=name, description=front.description, body=body.strip())
 
 
 def system_prompt(skill_name: str) -> str:

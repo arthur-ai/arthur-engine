@@ -48,6 +48,8 @@ def test_a_file_with_template_syntax_is_refused(tmp_path: Path) -> None:
         "name: another-skill\ndescription: Reads traces.",
         "name: front-matter-check\ndescription: >",
         "name: front-matter-check\ndescrption: Reads traces.",
+        "description: Reads traces.",
+        "name: front-matter-check\ndescription:",
     ],
 )
 def test_a_skill_whose_front_matter_does_not_name_and_describe_it_is_refused(
