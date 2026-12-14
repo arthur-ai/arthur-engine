@@ -1,34 +1,19 @@
-"""A model that works in a loop with tools (`agent_tools`), for any service.
+"""A model that works in a loop with tools, for any service: when its reply calls
+tools, every call is answered and the model is asked again; a reply that calls none is
+the answer.
 
-One run: the model is asked; when its reply calls tools, every call of the reply is
-answered and the model is asked again with the results; when its reply calls none,
-the reply is the answer. That is the loop a coding agent runs.
+A service gives the loop `tools`, `ask` (how one model call is made and recorded) and
+`accept` (the reply's text as the service's result, or None when it is not one), and
+optionally the answer's shape (`response_format`). The loop owns the order of the
+messages, the caps, what the model is told at a cap, and a TOOL span per tool call.
 
-A service gives the loop three things and keeps everything else its own:
+The model stops when it has its answer; what a run may spend
+(`LoopLimits.max_cost_usd`) stops one that does not. A run that reaches a limit, or
+keeps making the same call, is asked once more to answer from what it has, and ends on
+an answer marked partial, not on an error.
 
-- `tools`: the `InternalToolSet` the model may call;
-- `ask`: how one model call is made (which model, which prompt, how it is recorded);
-- `accept`: what counts as an answer, turning the reply's text into the service's own
-  result, or None when it is not one.
-
-A service may also give the shape its answer takes (`response_format`, a Pydantic
-class): every model call of the run asks for replies in that shape, so a reply that
-calls no tool is the answer's JSON, which `accept` reads. An `accept` that can say what
-is wrong with a reply raises `NotAnAnswer`, and the model is told that instead.
-
-The loop owns what is the same for every service: the order of the messages, the caps,
-what the model is told when a cap is reached or an answer does not fit, and a TOOL span
-per tool call, written with the engine's own trace service, so a run reads in the trace
-viewer as a coding agent's turn does: model call, tool calls, model call.
-
-No count of rounds is what a run is meant to stop on: the model stops when it has its
-answer, and what a run may spend (`LoopLimits.max_cost_usd`) stops one that does not.
-A run that reaches a limit, or that keeps making the same call, is asked once more,
-with no tool to call, to answer from what it has: it ends on an answer marked partial
-(`LoopOutcome.ended_by`), not on an error.
-
-Messages are templates, as every prompt the engine runs is: text that comes from a
-model or from a tool goes in as a variable, never as template text.
+Messages are templates: text from a model or a tool goes in as a variable, never as
+template text.
 """
 
 import json
@@ -73,7 +58,7 @@ _TOOL_SPAN: ContextVar[Optional[TraceSpanBuilder]] = ContextVar(
 
 
 def current_tool_span() -> Optional[TraceSpanBuilder]:
-    """The TOOL span of the call this thread is answering, when the run is recorded."""
+    """The TOOL span of the call this thread is answering, if recorded."""
     return _TOOL_SPAN.get()
 
 
@@ -104,11 +89,8 @@ class Ask(Protocol):
 class LoopLimit(str, Enum):
     """What ended a run before the model chose to answer."""
 
-    # What the run may spend on model calls is spent.
     BUDGET = "budget"
-    # The ceiling on rounds of tool calls is reached.
     TOOL_ROUNDS = "tool_rounds"
-    # The model kept making calls it had already made.
     REPEATED_CALLS = "repeated_calls"
 
 
@@ -126,7 +108,6 @@ class LoopLimits:
     # How many times an answer is sent back because the service wants more work
     # first (`SendBack`), while rounds are left.
     send_backs: int = 1
-    # What a run may spend on model calls before it is told to answer; None is no cap.
     max_cost_usd: Optional[float] = None
     # How many replies that repeat a read already made (same tool, same arguments)
     # are answered with a nudge to do something else; the next one ends the run.
@@ -143,7 +124,6 @@ class LoopLimits:
 
     @property
     def rounds_used(self) -> str:
-        """What a tool call past the cap is answered with."""
         return (
             f"Not run: this run has used its {self.tool_rounds} rounds of tool "
             "calls. Answer now from what you have."
@@ -165,7 +145,6 @@ STILL_REPEATING = (
     "you have."
 )
 
-# What a cleared tool result reads as.
 CLEARED = (
     "(The result of this {tool} call was cleared to make room. Call it again if you "
     "need it.)"
@@ -210,16 +189,13 @@ class LoopOutcome(Generic[Answer]):
     # The limit that ended the run before the model chose to answer: `answer` is then
     # what it answered from what it had.
     ended_by: Optional[LoopLimit] = None
-    # Calls not run because the run had made them already.
     repeated_calls: int = 0
-    # Tool results cleared to make room.
     cleared_results: int = 0
     # `answer` is one `accept` sent back, never replaced by one it took.
     unsettled: bool = False
 
     @property
     def partial(self) -> bool:
-        """The run was ended by a limit, not by the model."""
         return self.ended_by is not None
 
 
@@ -247,7 +223,6 @@ def _asks(call: ToolCall) -> str:
 
 
 def _size(messages: list[OpenAIMessage], variables: dict[str, str]) -> int:
-    """The conversation's size in characters: its messages and what fills them."""
     return sum(len(str(m.content or "")) for m in messages) + sum(
         len(text) for text in variables.values()
     )
@@ -272,10 +247,10 @@ class InternalAgentLoop(Generic[Answer]):
         self.ask = ask
         self.accept = accept
         self.limits = limits
-        # Where the TOOL spans go: under `parent`, beside the caller's LLM spans.
+        # TOOL spans go under `parent`, beside the caller's LLM spans.
         self.tracer = tracer
         self.parent = parent
-        # Told the number of each round of tool calls as it starts, from 1.
+        # Told each round's number, from 1, as it starts.
         self.on_round = on_round
         # How the model is asked for its answer once a limit is reached: with no tool
         # it may call. `ask` when None; a call the reply still makes is not run.
@@ -284,8 +259,6 @@ class InternalAgentLoop(Generic[Answer]):
         # tools that share nothing one thread at a time must hold, such as a
         # database session.
         self.parallel_tools = parallel_tools
-        # The shape every model call of the run asks replies to take; None for a reply
-        # in words.
         self.response_format = response_format
 
     def run(
@@ -471,7 +444,6 @@ class InternalAgentLoop(Generic[Answer]):
         return outcome
 
     def _limit(self, outcome: LoopOutcome[Answer], spent: bool) -> Optional[LoopLimit]:
-        """The limit a run has reached, budget first."""
         if spent:
             return LoopLimit.BUDGET
         if outcome.tool_rounds >= self.limits.tool_rounds:
@@ -548,7 +520,6 @@ class InternalAgentLoop(Generic[Answer]):
         return results
 
     def _start(self, call: ToolCall) -> Optional[TraceSpanBuilder]:
-        """The TOOL span of one call, when the run is recorded."""
         tracer, parent = self.tracer, self.parent
         if tracer is None or parent is None:
             return None
@@ -562,7 +533,6 @@ class InternalAgentLoop(Generic[Answer]):
         call: ToolCall,
         span: Optional[TraceSpanBuilder],
     ) -> InternalToolResult:
-        """Answer one call, recorded on `span` when there is one."""
         if span is not None:
             # Timed from when the call runs, not from when its reply was read.
             span.start_time = datetime.now(timezone.utc)
