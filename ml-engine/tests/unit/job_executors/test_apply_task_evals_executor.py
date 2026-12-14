@@ -113,6 +113,12 @@ SPEC: dict[str, Any] = {
 }
 
 
+def _page(items: list[Any], params: dict[str, Any] | None) -> list[Any]:
+    size = (params or {}).get("page_size", len(items))
+    start = (params or {}).get("page", 0) * size
+    return items[start : start + size]
+
+
 class FakeEngine:
     """The GenAI Engine routes the job calls, over one task's state."""
 
@@ -147,14 +153,17 @@ class FakeEngine:
                     n for n in self.deleted_versions if n not in self.evals
                 ]
                 return {
-                    "llm_metadata": [
-                        {
-                            "name": n,
-                            "versions": self.versions.get(n, 1),
-                            "deleted_versions": self.deleted_versions.get(n, []),
-                        }
-                        for n in names
-                    ],
+                    "llm_metadata": _page(
+                        [
+                            {
+                                "name": n,
+                                "versions": self.versions.get(n, 1),
+                                "deleted_versions": self.deleted_versions.get(n, []),
+                            }
+                            for n in names
+                        ],
+                        params,
+                    ),
                 }
             if path.startswith(f"{base}/llm_evals/") and path.split("/")[-1].isdigit():
                 return self.history[(path.split("/")[6], int(path.split("/")[-1]))]
@@ -169,9 +178,9 @@ class FakeEngine:
                     raise requests.HTTPError(response=response)
                 return self.evals[name]
             if path == f"{base}/traces/transforms":
-                return {"transforms": self.transforms}
+                return {"transforms": _page(self.transforms, params)}
             if path == f"{base}/continuous_evals":
-                return {"evals": self.continuous_evals}
+                return {"evals": _page(self.continuous_evals, params)}
         if method == "POST":
             self.posts.append(path)
             if path.startswith(f"{base}/llm_evals/"):
@@ -299,6 +308,22 @@ def test_a_repeat_makes_no_duplicates() -> None:
     assert outcome.created == []
     assert len(outcome.existing) == 8
     assert len(engine.transforms) == 3 and len(engine.continuous_evals) == 3
+
+
+def test_a_repeat_finds_a_transform_on_the_second_page() -> None:
+    engine = FakeEngine()
+    apply(engine)
+    others = [
+        {"id": str(uuid.uuid4()), "name": f"other_{n}", "definition": {}}
+        for n in range(101)
+    ]
+    engine.transforms[:0] = others
+    posted = len(engine.posts)
+
+    outcome = apply(engine)
+
+    assert len(engine.posts) == posted
+    assert outcome.conflicts == [] and outcome.errors == []
 
 
 def test_a_different_definition_is_a_conflict_for_that_item_only() -> None:
