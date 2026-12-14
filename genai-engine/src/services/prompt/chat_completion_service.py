@@ -493,6 +493,9 @@ class ChatCompletionService:
                 input_tokens, output_tokens, total_tokens = self._extract_token_counts(
                     complete_response,
                 )
+                cache_read_tokens, cache_write_tokens = (
+                    self._extract_cache_token_counts(complete_response)
+                )
 
                 data = AgenticPromptRunResponse(
                     content=msg.content,
@@ -501,6 +504,8 @@ class ChatCompletionService:
                     input_tokens=input_tokens,
                     output_tokens=output_tokens,
                     total_tokens=total_tokens,
+                    cache_read_tokens=cache_read_tokens,
+                    cache_write_tokens=cache_write_tokens,
                 ).model_dump_json()
 
                 yield format_sse(SSEEventType.FINAL_RESPONSE, data)
