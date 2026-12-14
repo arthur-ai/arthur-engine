@@ -48,7 +48,7 @@ from services.onboarding.report import (
     read_line,
     span_gaps,
 )
-from services.onboarding.result import PLAN_LINE, shown
+from services.onboarding.result import PLAN_LINE, is_model_call, shown
 from services.trace.internal_trace_service import InternalTraceService
 from tests.unit.services.onboarding.analysis_fixtures import (
     NOW,
@@ -1040,3 +1040,18 @@ def test_a_span_name_that_holds_personal_data_is_not_reported() -> None:
     assert "plan" in report.span_names
     assert "ops@example.com" not in report.span_names
     assert "ops@example.com" not in {s.name for s in report.spans}
+
+
+@pytest.mark.parametrize(
+    ("operation", "model_call"),
+    [("embeddings", False), ("chat", True), (None, True)],
+)
+def test_an_untyped_span_is_a_model_call_by_its_gen_ai_operation(
+    operation: str | None,
+    model_call: bool,
+) -> None:
+    gen_ai: dict[str, Any] = {"request": {"model": "text-embedding-3-small"}}
+    if operation:
+        gen_ai["operation"] = {"name": operation}
+
+    assert is_model_call({"span_name": "embed_query"}, {"gen_ai": gen_ai}) == model_call

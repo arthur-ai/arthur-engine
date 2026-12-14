@@ -102,6 +102,16 @@ def leaks(text: str) -> list[str]:
     return [kind for kind, pattern in _LEAKS.items() if pattern.search(text)]
 
 
+# The OpenTelemetry GenAI operations that are not a model call.
+GEN_AI_NOT_MODEL_CALLS = (
+    "embeddings",
+    "execute_tool",
+    "invoke_agent",
+    "create_agent",
+    "retrieval",
+)
+
+
 def is_model_call(s: Mapping[str, Any], attrs: Mapping[str, Any]) -> bool:
     """Whether a span records a model call: kind LLM, or any kind whose attributes carry
     what a model call records (a model name, token counts, input or output messages).
@@ -112,6 +122,12 @@ def is_model_call(s: Mapping[str, Any], attrs: Mapping[str, Any]) -> bool:
     # a model call the trace checks and evals read; a tool step can carry the model's
     # message that called it (Bedrock), but it runs the tool.
     if s.get("span_kind") in RETRIEVAL_KINDS | TOOL_KINDS:
+        return False
+    gen_ai = attrs.get("gen_ai")
+    operation = gen_ai.get("operation") if isinstance(gen_ai, dict) else None
+    # The same holds of a step of no kind that names a GenAI operation other than a
+    # model call.
+    if isinstance(operation, dict) and operation.get("name") in GEN_AI_NOT_MODEL_CALLS:
         return False
     llm = attrs.get("llm")
     if isinstance(llm, dict) and any(
@@ -126,7 +142,6 @@ def is_model_call(s: Mapping[str, Any], attrs: Mapping[str, Any]) -> bool:
         )
     ):
         return True
-    gen_ai = attrs.get("gen_ai")
     if isinstance(gen_ai, dict) and (gen_ai.get("usage") or gen_ai.get("request")):
         return True
     # A model name with token usage beside it, in the span's metadata.
