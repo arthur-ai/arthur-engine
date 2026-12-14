@@ -57,6 +57,10 @@ def _results(variables: Mapping[str, str]) -> list[str]:
     return [v for k, v in variables.items() if k.startswith("result_")]
 
 
+def _notes(variables: Mapping[str, str]) -> list[str]:
+    return [v for k, v in variables.items() if k.startswith("note_")]
+
+
 def _reads(trace_id: str) -> Any:
     """A sub-agent's replies: read `trace_id`, then report on it."""
 
@@ -204,11 +208,9 @@ def test_a_trace_only_a_sub_agent_read_may_be_cited() -> None:
 
     _run(engine, rows)
 
-    assert not any(
-        result.startswith(UNREAD_CITED.split("{")[0])
-        for _, variables, _ in engine.sent
-        for result in _results(variables)
-    )
+    # The delegate round, then the answer: no call to correct a citation.
+    assert len(engine.sent) == 2
+    assert _notes(engine.sent[-1][1]) == []
 
 
 def test_a_trace_no_one_read_is_still_sent_back() -> None:
@@ -224,12 +226,7 @@ def test_a_trace_no_one_read_is_still_sent_back() -> None:
     _run(engine, rows)
 
     # Sent back as a user message.
-    notes = [
-        v
-        for _, variables, _ in engine.sent
-        for k, v in variables.items()
-        if k.startswith("note_")
-    ]
+    notes = [note for _, variables, _ in engine.sent for note in _notes(variables)]
     assert UNREAD_CITED.format(unread=unread, read=rows[0]["trace_id"]) in notes
 
 
