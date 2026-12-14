@@ -4751,9 +4751,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"eslint-plugin-import-x@npm:4.19.1":
-  version: 4.19.1
-  resolution: "eslint-plugin-import-x@npm:4.19.1"
+"eslint-plugin-import-x@npm:4.20.0":
+  version: 4.20.0
+  resolution: "eslint-plugin-import-x@npm:4.20.0"
   dependencies:
     "@typescript-eslint/types": "npm:^8.56.0"
     cjs-module-lexer: "npm:^2.2.1"
@@ -4778,7 +4778,7 @@ __metadata:
       optional: true
     eslint-import-resolver-node:
       optional: true
-  checksum: 10c0/1be44f8b0a86862b28b4d324bfc3586f62a13014572d8f498d675ce8bcbd09ae90a3a2696a63893f626257c07729d2e87f13f5722735ac1ac834ce3655459ea0
+  checksum: 10c0/e17a4ab596b9679021f9e1f565de132927375d8f8b135407df174c6371d16e833d1217a770fa907c2ac0b0b5941be0a377515f7f47ee8a5e4663807005d4f77a
   languageName: node
   linkType: hard
 
@@ -8799,7 +8799,7 @@ __metadata:
     dayjs: "npm:1.11.23"
     eslint: "npm:10.16.0"
     eslint-config-prettier: "npm:10.2.0"
-    eslint-plugin-import-x: "npm:4.19.1"
+    eslint-plugin-import-x: "npm:4.20.0"
     eslint-plugin-react-hooks: "npm:7.1.1"
     eslint-plugin-react-refresh: "npm:0.5.8"
     globals: "npm:17.15.0"
