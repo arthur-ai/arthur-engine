@@ -19,6 +19,7 @@ from duckdb import DuckDBPyConnection
 from tools.connector_constructor import ConnectorConstructor
 from tools.converters import client_to_common_dataset_schema
 from tools.dataset_utils import get_dataset_or_available_dataset_from_id
+from tools.trace_judge import TraceJudge
 
 
 class DatasetLoader:
@@ -27,11 +28,14 @@ class DatasetLoader:
         connector_constructor: ConnectorConstructor,
         datasets_client: DatasetsV1Api,
         logger: Logger,
+        trace_judge: TraceJudge | None = None,
     ):
         self.conn = duckdb.connect()
         self.connector_constructor = connector_constructor
         self.datasets_client = datasets_client
         self.logger = logger
+        # Sets continuous eval results on traces read from a trace provider
+        self.trace_judge = trace_judge
         # Keyed by physical dataset id; a joined dataset has no entry since its sides' totals don't add up to its own.
         self.total_counts: dict[str, int | None] = {}
 
@@ -78,6 +82,8 @@ class DatasetLoader:
             filters,
             pagination_options,
         )
+        if self.trace_judge is not None:
+            self.trace_judge.annotate(dataset, rows)
         return self.load_rows(conn, dataset, rows)
 
     def read_physical_dataset(

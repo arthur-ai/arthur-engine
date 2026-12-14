@@ -54,3 +54,10 @@ class Config:
             settings.GENAI_ENGINE_MAX_PAGE_SIZE,
             "GENAI_ENGINE_MAX_PAGE_SIZE",
         )
+
+    @staticmethod
+    def trace_judge_calls_per_run() -> int:
+        return arthur_common_config.convert_to_int(
+            settings.TRACE_JUDGE_CALLS_PER_RUN,
+            "TRACE_JUDGE_CALLS_PER_RUN",
+        )

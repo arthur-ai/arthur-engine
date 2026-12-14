@@ -874,6 +874,7 @@ class ShieldBaseConnector(Connector, ABC):
         path: str,
         body: Any = None,
         params: dict[str, Any] | None = None,
+        timeout: tuple[float, float] = GENAI_JSON_TIMEOUT_SECONDS,
     ) -> Any:
         """One GenAI Engine call by path, with this connector's host and key, its JSON
         body parsed. For routes whose request models the generated client gets wrong
@@ -886,7 +887,7 @@ class ShieldBaseConnector(Connector, ABC):
             headers={"Authorization": f"Bearer {config.access_token}"},
             json=body,
             params=params,
-            timeout=GENAI_JSON_TIMEOUT_SECONDS,
+            timeout=timeout,
         )
         resp.raise_for_status()
         return resp.json() if resp.content else None
