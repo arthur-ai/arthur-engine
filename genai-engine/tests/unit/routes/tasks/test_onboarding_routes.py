@@ -170,6 +170,7 @@ def test_a_failed_analysis_names_only_the_type_of_its_error(
     mock_execute_async: MagicMock,
     mock_db_session_context: MagicMock,
     client: GenaiEngineTestClientBase,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     setup_db_session_context_mock(mock_db_session_context)
     mock_execute_async.side_effect = _run_now
@@ -199,6 +200,9 @@ def test_a_failed_analysis_names_only_the_type_of_its_error(
         assert failed["result"] is None
         assert failed["finished_at"] is not None
         assert "customer text" not in response.text
+        # Nor in the engine's own log.
+        assert f"{failed['id']} failed (RuntimeError)" in caplog.text
+        assert "customer text" not in caplog.text
     finally:
         _delete_trace(session_id)
         client.delete_task(task.id)

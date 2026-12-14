@@ -5,6 +5,7 @@ analysis's row that it is running, every progress line in order, and how it ende
 
 import logging
 import threading
+import traceback
 
 from sqlalchemy.orm import Session
 
@@ -114,7 +115,12 @@ class OnboardingAnalysisExecutor:
             )
             repo.mark_completed(analysis_id, analysis.run(request))
         except Exception as e:
-            logger.exception(f"Onboarding analysis {analysis_id} failed")
+            # The type and where it was raised, not the message: a message can quote
+            # the traces read.
+            logger.error(
+                f"Onboarding analysis {analysis_id} failed ({type(e).__name__}):\n"
+                + "".join(traceback.format_tb(e.__traceback__)),
+            )
             try:
                 # A failed flush or commit leaves the session unusable until it is
                 # rolled back; without this the FAILED mark below fails too.
