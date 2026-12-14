@@ -11,8 +11,7 @@ class GenaiEngineOpenAIProvider(Enum):
 
 
 # Local path where docker-entrypoint.sh writes the private cert downloaded from
-# GENAI_ENGINE_OPENAI_PRIVATE_CERT_DOWNLOAD_URL (mirrors postgres-cert.pem /
-# keycloak-cert.pem).
+# GENAI_ENGINE_OPENAI_PRIVATE_CERT_DOWNLOAD_URL (mirrors postgres-cert.pem).
 OPENAI_PRIVATE_CERT_PATH = "openai-cert.pem"
 
 
@@ -23,12 +22,9 @@ class OpenAISettings(BaseSettings):
     GENAI_ENGINE_OPENAI_RATE_LIMIT_TOKENS_PER_PERIOD: int
     GENAI_ENGINE_OPENAI_RATE_LIMIT_PERIOD_SECONDS: int
     GENAI_ENGINE_OPENAI_GPT_NAMES_ENDPOINTS_KEYS: str | None = Field(...)
-    GENAI_ENGINE_OPENAI_EMBEDDINGS_NAMES_ENDPOINTS_KEYS: str | None = Field(
-        default=None,
-    )
     OPENAI_API_VERSION: str | None = Field(default="2025-02-01-preview")
     # TLS verification for outbound LLM / OpenAI-compatible proxy calls. Mirrors the
-    # Postgres/Keycloak private-cert pattern: GENAI_ENGINE_OPENAI_PRIVATE_CERT_DOWNLOAD_URL
+    # Postgres private-cert pattern: GENAI_ENGINE_OPENAI_PRIVATE_CERT_DOWNLOAD_URL
     # is fetched by docker-entrypoint.sh into OPENAI_PRIVATE_CERT_PATH and trusted as the
     # CA for the LLM endpoint (e.g. a LiteLLM proxy fronted with a private/self-signed
     # cert). Set GENAI_ENGINE_OPENAI_VERIFY_SSL=false to disable verification entirely
@@ -68,19 +64,6 @@ class OpenAISettings(BaseSettings):
         value: str | None,
     ) -> str:
         return _check_url(value, "GENAI_ENGINE_OPENAI_GPT_NAMES_ENDPOINTS_KEYS")
-
-    @field_validator("GENAI_ENGINE_OPENAI_EMBEDDINGS_NAMES_ENDPOINTS_KEYS")
-    @classmethod
-    def check_url_for_genai_engine_openai_embeddings_names_endpoints_keys(
-        cls,
-        value: str | None,
-    ) -> str:
-        if value:
-            return _check_url(
-                value,
-                "GENAI_ENGINE_OPENAI_EMBEDDINGS_NAMES_ENDPOINTS_KEYS",
-            )
-        return ""
 
 
 def _check_url(value: str | None, field_name: str) -> str:

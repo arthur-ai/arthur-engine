@@ -5,8 +5,6 @@ from schemas.custom_exceptions import (
     RequiresAuthenticationException,
 )
 
-from . import auth_constants
-
 
 def get_token_from_bearer(authorization_header: str | None) -> str:
     if authorization_header is None:
@@ -24,10 +22,8 @@ def get_token_from_bearer(authorization_header: str | None) -> str:
         raise BadCredentialsException
 
 
-def get_bearer_access_token_from_cookie_or_header(request: StarletteRequest) -> str:
-    authorization_token = request.cookies.get(auth_constants.ACCESS_TOKEN_COOKIE_NAME)
-    if authorization_token is None:
-        authorization_token = request.headers.get("Authorization")
+def get_bearer_token_from_header(request: StarletteRequest) -> str:
+    authorization_token = request.headers.get("Authorization")
 
     if authorization_token:
         return get_token_from_bearer(authorization_token)
