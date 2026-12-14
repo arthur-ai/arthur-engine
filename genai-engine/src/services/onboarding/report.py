@@ -325,31 +325,34 @@ def span_gaps(
     spans: list[SpanProfile],
     calls_validate: bool | None,
     model_call_outputs: Iterable[str] = (),
+    complete: bool = True,
 ) -> dict[str, str]:
     """The catalog items Create cannot wire to this agent's spans, with why. The same
     rules as the Platform's onboarding eval catalog, which builds the evals from these
     spans. The evals always read spans; a check reads them only as a continuous eval,
     which it is when the agent does not call validate. `model_call_outputs` names the
     model-call spans that carry an output value: tool selection reads the first model
-    call's output value when no model call is an LLM span."""
+    call's output value when no model call is an LLM span. When the spans were not all
+    read (`complete` False), a kind of span not among them may be in the rest, so no
+    item is unavailable for lacking one."""
     has_llm = any(s.kind == LLM_SPAN_KIND or s.model_call for s in spans)
     has_reference = any(s.reference for s in spans)
     has_tool = any(s.kind == TOOL_SPAN_KIND or s.tool_call for s in spans)
     gaps: dict[str, str] = {}
     trace_checks = _TRACE_CHECKS if calls_validate is False else ()
-    if not has_llm:
+    if not has_llm and complete:
         for key in (*trace_checks, *(k for k in CATALOG_KEYS if k.startswith("eval."))):
             gaps[key] = NO_LLM_SPANS
         return gaps
     # With a look-up tool the user may tick at Create, the recommendation's strength
     # stands; the check is wired only to a ticked tool.
-    if not has_reference and not any(s.lookup for s in spans):
+    if complete and not has_reference and not any(s.lookup for s in spans):
         gaps["eval.groundedness"] = NO_RETRIEVAL_SPANS
         if "guardrail.hallucination" in trace_checks:
             gaps["guardrail.hallucination"] = NO_RETRIEVAL_SPANS
-    if not has_tool:
+    if complete and not has_tool:
         gaps["eval.tool_selection"] = NO_TOOL_SPANS
-    elif not any(s.kind == LLM_SPAN_KIND for s in spans):
+    elif complete and not any(s.kind == LLM_SPAN_KIND for s in spans):
         # The Platform's catalog picks the first model call by position, then name.
         first = min(
             (s for s in spans if s.model_call), key=lambda s: (s.position, s.name)
@@ -475,6 +478,9 @@ class TraceRead:
     spans: list[SpanProfile]
     span_tools: dict[str, set[str]]
     model_call_names: set[str]
+    # Every span of the traces read was read: False when the span pages stopped at
+    # their cap.
+    spans_complete: bool = True
 
     @property
     def calls_validate(self) -> bool:
@@ -491,7 +497,9 @@ class TraceRead:
     ) -> "TraceRead":
         window_traces, count, start = read_widening_window(get, task_id, start, end)
         traces = window_traces[:READ_TRACES]
-        rows = read_span_rows(get, task_id, traces, end) if traces else []
+        rows, spans_complete = (
+            read_span_rows(get, task_id, traces, end) if traces else ([], True)
+        )
         failing = (
             count_traces(get, task_id, start, end, status_code="Error") if count else 0
         )
@@ -530,6 +538,7 @@ class TraceRead:
                 for r in rows
                 if r.get("span_kind") == LLM_SPAN_KIND and r.get("span_name")
             },
+            spans_complete=spans_complete,
         )
         mark_model_calls(read.spans, read.model_call_names, set(span_tools))
         paths = [p for p in eval_paths if p in ROW_PATHS]

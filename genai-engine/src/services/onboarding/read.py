@@ -179,13 +179,14 @@ def read_span_rows(
     end: datetime | str,
     page_size: int = SPAN_PAGE_SIZE,
     max_pages: int = MAX_SPAN_PAGES,
-) -> list[dict[str, Any]]:
+) -> tuple[list[dict[str, Any]], bool]:
     """The trimmed span rows of `traces`: every span of the task from the oldest of
-    those traces on, a page at a time, keeping only the spans of those traces."""
+    those traces on, a page at a time, keeping only the spans of those traces; and
+    whether every span was read, False when the pages stopped at `max_pages`."""
     starts = [str(t["start_time"]) for t in traces if t.get("start_time")]
     ids = {t.get("trace_id") for t in traces}
     if not starts:
-        return []
+        return [], True
     oldest = min(starts, key=_iso)
     rows: list[dict[str, Any]] = []
     for page in range(max_pages):
@@ -207,5 +208,5 @@ def read_span_rows(
             if isinstance(s, dict) and s.get("trace_id") in ids
         ]
         if len(spans) < page_size:
-            break
-    return rows
+            return rows, True
+    return rows, False

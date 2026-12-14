@@ -521,7 +521,12 @@ class OnboardingAnalysis:
             read.span_tools,
             understanding.get("answers_rely_on") or [],
         )
-        gaps = span_gaps(spans, read.calls_validate, read.model_call_outputs)
+        gaps = span_gaps(
+            spans,
+            read.calls_validate,
+            read.model_call_outputs,
+            complete=read.spans_complete,
+        )
         return [
             Finding(
                 kind="profile",

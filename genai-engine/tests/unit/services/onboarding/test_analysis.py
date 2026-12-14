@@ -38,6 +38,7 @@ from services.onboarding.analysis_service import (
 )
 from services.onboarding.report import (
     NO_LLM_SPANS,
+    NO_READABLE_TOOL_CHOICE,
     NO_RETRIEVAL_SPANS,
     NO_TOOL_SPANS,
     TraceRead,
@@ -549,6 +550,22 @@ def test_span_gaps_match_what_create_can_wire() -> None:
     assert no_llm["eval.goal_accuracy"] == NO_LLM_SPANS
 
 
+def test_spans_read_in_part_never_claim_a_kind_of_span_is_missing() -> None:
+    # The span pages stopped at their cap: a kind not among the spans read may be in
+    # the ones not read.
+    absent = {NO_LLM_SPANS, NO_RETRIEVAL_SPANS, NO_TOOL_SPANS, NO_READABLE_TOOL_CHOICE}
+    for spans in (
+        [_profile("job", "CHAIN")],
+        [_profile("ChatOpenAI", "LLM")],
+        [
+            _profile("plan", "CHAIN").model_copy(update={"model_call": True}),
+            _profile("search", "TOOL"),
+        ],
+    ):
+        gaps = span_gaps(spans, calls_validate=False, complete=False)
+        assert not absent & set(gaps.values()), gaps
+
+
 def test_a_tool_span_the_answers_rely_on_is_a_look_up() -> None:
     spans = [
         _profile("plan", "LLM"),
@@ -848,6 +865,32 @@ def test_the_read_line_says_how_many_were_found_and_how_many_looked_at_closely()
     assert read_line(_window_totals(0, 0, 0), 365, 0) == (
         "Found no traces from the last 365 days."
     )
+
+
+def test_a_run_whose_span_pages_stopped_at_their_cap_claims_no_span_is_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rows = [_agent_trace(_days_ago(i / 4)) for i in range(6)]
+
+    def unavailable(result: Any) -> list[str]:
+        return [
+            f.title for f in _report(result).findings if ": unavailable: " in f.title
+        ]
+
+    # Read whole, these traces hold no retrieved material, and the read says so.
+    assert any(NO_RETRIEVAL_SPANS in t for t in unavailable(_Run(rows)()))
+
+    read = onboarding_report.read_span_rows
+
+    def one_page(*args: Any, **kwargs: Any) -> Any:
+        return read(*args, **{**kwargs, "page_size": 1, "max_pages": 1})
+
+    monkeypatch.setattr(onboarding_report, "read_span_rows", one_page)
+    result = _Run(rows)()
+
+    # One full page, then the cap: the rest of the spans were never read.
+    absent = (NO_LLM_SPANS, NO_RETRIEVAL_SPANS, NO_TOOL_SPANS, NO_READABLE_TOOL_CHOICE)
+    assert not [t for t in unavailable(result) if any(a in t for a in absent)]
 
 
 def test_a_busy_agents_read_line_says_only_the_newest_were_looked_at_closely(

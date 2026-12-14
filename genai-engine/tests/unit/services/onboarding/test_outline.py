@@ -137,13 +137,13 @@ def test_the_trace_list_and_span_rows_are_read_through_the_injected_get() -> Non
     traces, count = read_trace_window(
         get, "task-1", "2026-10-01T00:00:00", "2026-12-01T00:00:00"
     )
-    rows = read_span_rows(get, "task-1", traces[:1], "2026-12-01T00:00:00Z")
+    rows, complete = read_span_rows(get, "task-1", traces[:1], "2026-12-01T00:00:00Z")
 
     assert [t["trace_id"] for t in traces] == ["a", "b"] and count == 2
     assert asked[0][1]["task_ids"] == "task-1" and asked[0][1]["page_size"] == 500
     assert asked[0][1]["start_time"] == "2026-10-01T00:00:00.000000Z"
     # Only the spans of the traces listed, each content field cut as the page arrives.
-    assert [r["trace_id"] for r in rows] == ["a"]
+    assert [r["trace_id"] for r in rows] == ["a"] and complete
     assert len(rows[0]["input_content"]) == SPAN_CONTENT_CHARS
     assert "raw_data" not in rows[0]
     assert asked[1][1]["start_time"] == "2026-11-01T00:00:00.000000Z"
@@ -157,10 +157,28 @@ def test_span_pages_are_read_until_a_short_one() -> None:
         full = params["page"] < 2
         return {"spans": [_row("a", "LLM", "model")] * (2 if full else 1)}
 
-    rows = read_span_rows(get, "task-1", [_trace_row("a")], "2026-12-01", page_size=2)
+    rows, complete = read_span_rows(
+        get, "task-1", [_trace_row("a")], "2026-12-01", page_size=2
+    )
 
     assert pages == [0, 1, 2]
-    assert len(rows) == 5
+    assert len(rows) == 5 and complete
+
+
+def test_span_pages_stopped_at_their_cap_are_marked_incomplete() -> None:
+    pages: list[int] = []
+
+    def get(path: str, params: Mapping[str, Any]) -> Any:
+        pages.append(params["page"])
+        return {"spans": [_row("a", "LLM", "model")] * 2}
+
+    rows, complete = read_span_rows(
+        get, "task-1", [_trace_row("a")], "2026-12-01", page_size=2, max_pages=3
+    )
+
+    # Every page was full, so there may be more spans than were read.
+    assert pages == [0, 1, 2]
+    assert len(rows) == 6 and not complete
 
 
 def test_non_text_content_is_replaced() -> None:
@@ -297,7 +315,7 @@ def test_the_span_rows_keep_the_engines_tool_name() -> None:
     def get(path: str, params: Mapping[str, Any]) -> Any:
         return {"spans": [{**_row("a", "TOOL", "ai.toolCall"), "tool_name": "x"}]}
 
-    [row] = read_span_rows(get, "task-1", [_trace_row("a")], "2026-12-01")
+    [row], _ = read_span_rows(get, "task-1", [_trace_row("a")], "2026-12-01")
 
     assert row["tool_name"] == "x"
 
