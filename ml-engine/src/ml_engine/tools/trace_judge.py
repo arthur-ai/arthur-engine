@@ -180,8 +180,9 @@ class TraceJudge:
         )
         if left:
             self.logger.warning(
-                f"{left} judge calls were left for dataset {dataset.id}: the run's "
-                "limit (TRACE_JUDGE_CALLS_PER_RUN) was reached. Their traces are "
-                "judged only if a later run's window still contains them; until "
-                "then this window's eval metrics are incomplete.",
+                f"{left} judge calls were left for dataset {dataset.id}: a judge call "
+                "limit was reached, this run's (TRACE_JUDGE_CALLS_PER_RUN) or the "
+                "engine's per request. Their traces are judged only if a later run's "
+                "window still contains them; until then this window's eval metrics "
+                "are incomplete.",
             )
