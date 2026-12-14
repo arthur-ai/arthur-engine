@@ -360,12 +360,11 @@ def tool_names(spans: Sequence[Mapping[str, Any]]) -> dict[str, str]:
             or value_at(attributes, "gen_ai.tool.call.id")
             or ""
         )
-        call = None
+        call = next((c for c in pending if call_id and c[0] == call_id), None)
         # A step inside another is left out below, so it takes no call from the
-        # steps after it.
-        if s.get("parent_span_id") not in tool_ids:
-            call = next((c for c in pending if call_id and c[0] == call_id), None)
-            call = call or (pending[0] if pending else None)
+        # steps after it by position.
+        if call is None and s.get("parent_span_id") not in tool_ids:
+            call = pending[0] if pending else None
         if call is not None:
             pending.remove(call)
         called = call[1] if call is not None and call[1] != "?" else ""

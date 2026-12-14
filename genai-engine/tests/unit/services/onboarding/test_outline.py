@@ -689,3 +689,38 @@ def test_a_recorded_check_name_is_told_on_one_short_line() -> None:
     lines = text.splitlines()
     assert len(lines) == 2
     assert all(len(line) < 200 for line in lines)
+
+
+def test_a_tool_step_inside_another_takes_its_own_call_by_id() -> None:
+    outer = _tool("t1", 2, "search")
+    outer["raw_data"] = {"attributes": {"tool_call": {"id": "a"}}}
+    inner = _llm(
+        "l2",
+        3,
+        [{"role": "user", "content": "find socks"}],
+        {"role": "assistant", "tool_calls": [_call("lookup_stock", "x")]},
+    )
+    inner["parent_span_id"] = "t1"
+    nested = _tool("h1", 4, "http_request")
+    nested["parent_span_id"] = "t1"
+    nested["raw_data"] = {"attributes": {"tool_call": {"id": "x"}}}
+    after = _tool("t2", 5, "execute")
+    after["raw_data"] = {"attributes": {"tool_call": {"id": "b"}}}
+    spans = [
+        _root(),
+        _llm(
+            "l1",
+            1,
+            [{"role": "user", "content": "update my order"}],
+            {
+                "role": "assistant",
+                "tool_calls": [_call("search", "a"), _call("update_order", "b")],
+            },
+        ),
+        outer,
+        inner,
+        nested,
+        after,
+    ]
+
+    assert tool_names(spans) == {"t1": "search", "t2": "execute"}
