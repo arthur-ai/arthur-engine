@@ -67,6 +67,20 @@ def test_the_fake_source_reads_an_offset_bound_as_its_utc_instant() -> None:
 
 
 @pytest.mark.unit_tests
+def test_the_fake_source_honours_both_duration_bounds() -> None:
+    source = FakeTraceSource(_traces())
+
+    def listed(**bounds: float) -> list[str]:
+        query = TraceQuery(**bounds)
+        return [r.trace_id for r in source.list_traces(query, PageRequest()).items]
+
+    # Every trace takes two seconds.
+    assert listed(min_duration_ms=3000) == []
+    assert listed(max_duration_ms=1000) == []
+    assert len(listed(min_duration_ms=2000, max_duration_ms=2000)) == 5
+
+
+@pytest.mark.unit_tests
 def test_the_tool_set_has_the_four_read_only_tools(tools: TraceToolSet) -> None:
     assert list(tools.tools) == [
         "agent_profile",

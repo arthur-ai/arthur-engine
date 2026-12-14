@@ -153,6 +153,7 @@ class FakeTraceSource(TraceSource):
     def _matches(self, trace: TraceResponse, query: TraceQuery) -> bool:
         spans = _flat(trace)
         root = trace.root_spans[0]
+        duration_ms = (trace.end_time - trace.start_time).total_seconds() * 1000
         return (
             (query.start_time is None or trace.start_time >= _naive(query.start_time))
             and (query.end_time is None or trace.end_time <= _naive(query.end_time))
@@ -170,6 +171,8 @@ class FakeTraceSource(TraceSource):
                 not query.span_name
                 or any(s.span_name == query.span_name for s in spans)
             )
+            and (query.min_duration_ms is None or duration_ms >= query.min_duration_ms)
+            and (query.max_duration_ms is None or duration_ms <= query.max_duration_ms)
         )
 
     def overview(self, query: TraceQuery) -> SourceOverview:
