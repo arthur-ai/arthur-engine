@@ -403,7 +403,8 @@ class TaskEvalsApplier:
         evals: list[TaskEvalSpec],
         outcome: ApplyOutcome,
     ) -> set[str]:
-        """The evals now on the task as the spec defines them, by name."""
+        """The evals now on the task as the spec defines them, by name, and the evals on
+        the task that the spec does not define (made by hand)."""
         live = self.live_evals(task_id)
         ready: set[str] = set()
         default_model: tuple[str, str] | None = None
@@ -492,7 +493,7 @@ class TaskEvalsApplier:
                 continue
             outcome.created.append(label)
             ready.add(spec.name)
-        return ready
+        return ready | (live - {spec.name for spec in evals})
 
     def _ready_judge(self, spec: TaskEvalSpec, saved: dict[str, Any] | None) -> None:
         version = (saved or {}).get("version")

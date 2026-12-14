@@ -326,6 +326,22 @@ def test_a_repeat_finds_a_transform_on_the_second_page() -> None:
     assert outcome.conflicts == [] and outcome.errors == []
 
 
+def test_a_continuous_eval_may_use_an_eval_made_by_hand() -> None:
+    engine = FakeEngine()
+    apply(engine)
+    engine.continuous_evals.clear()
+    spec = {**SPEC, "evals": [e for e in SPEC["evals"] if e["name"] != "pii"]}
+
+    outcome = apply(engine, spec)
+
+    assert outcome.errors == []
+    assert {ce["name"] for ce in engine.continuous_evals} == {
+        "pii_input",
+        "pii_output",
+        "goal_accuracy",
+    }
+
+
 def test_a_different_definition_is_a_conflict_for_that_item_only() -> None:
     engine = FakeEngine()
     engine.transforms.append(
