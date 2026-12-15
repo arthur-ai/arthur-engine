@@ -69,16 +69,15 @@ class GoogleCloudTraceContentReader:
         self._objects: dict[str, str | None] = {}
 
     def fill_content(self, spans: list[ProviderSpan]) -> None:
-        """Sets the content attributes of the model call spans missing them."""
-        missing = [
-            span
-            for span in spans
-            if self._is_model_call(span) and not self._has_content(span)
-        ]
-        for span in missing:
+        """Sets the content attributes of the model call spans missing them. A span
+        with its messages inline may still reference its system instructions, so every
+        model call is read from Cloud Storage; only those still missing messages are
+        looked up in Cloud Logging."""
+        model_calls = [span for span in spans if self._is_model_call(span)]
+        for span in model_calls:
             self._fill_from_storage(span["attributes"])
         self._fill_from_logging(
-            [span for span in missing if not self._has_content(span)],
+            [span for span in model_calls if not self._has_content(span)],
         )
 
     def _is_model_call(self, span: ProviderSpan) -> bool:
@@ -146,11 +145,14 @@ class GoogleCloudTraceContentReader:
                 return
             batch = set(trace_ids[start : start + CLOUD_LOGGING_TRACES_PER_QUERY])
             batch_spans = [span for span in spans if span["trace_id"] in batch]
-            entries_by_span: dict[str, list[dict[str, Any]]] = {}
+            # A span id is unique only within its trace: two traces of a batch may
+            # share one.
+            entries_by_span: dict[tuple[str, str], list[dict[str, Any]]] = {}
             for entry in self._list_log_entries(batch_spans):
-                entries_by_span.setdefault(entry.get("spanId", ""), []).append(entry)
+                key = (_entry_trace_id(entry), entry.get("spanId", ""))
+                entries_by_span.setdefault(key, []).append(entry)
             for span in batch_spans:
-                entries = entries_by_span.get(span["span_id"])
+                entries = entries_by_span.get((span["trace_id"], span["span_id"]))
                 if entries:
                     self._fill_from_log_entries(span["attributes"], entries)
 
@@ -182,7 +184,8 @@ class GoogleCloudTraceContentReader:
                 )
                 return []
             if not response.ok:
-                self._logging_unreadable = True
+                # Not a lack of access, which no later request would fix: the next
+                # batch is still asked for.
                 self._add_problem(
                     f"Could not read the agent's prompts and responses from Cloud "
                     f"Logging in GCP project {self.project_id}. Error: "
@@ -308,3 +311,9 @@ class GoogleCloudTraceContentReader:
         if problem not in self.problems:
             self.problems.append(problem)
             self.logger.warning(problem)
+
+
+def _entry_trace_id(entry: dict[str, Any]) -> str:
+    """The trace id of a log entry, whose trace field names it in full:
+    projects/<project>/traces/<trace id>."""
+    return str(entry.get("trace") or "").rpartition("/traces/")[2]

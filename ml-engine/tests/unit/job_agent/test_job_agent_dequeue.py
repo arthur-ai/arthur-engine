@@ -103,34 +103,50 @@ def test_the_dequeue_declares_onboarding_analysis_only_when_the_client_can(
         assert "onboarding_analysis" not in body
 
 
+@pytest.mark.parametrize(
+    ("can_run", "can_declare"),
+    [(True, True), (True, False), (False, True)],
+)
 def test_the_dequeue_declares_onboarding_analysis_when_the_client_can(
     app_plane_http_server: HTTPServer,
     test_data_plane_user: User,
     monkeypatch: pytest.MonkeyPatch,
+    can_run: bool,
+    can_declare: bool,
 ) -> None:
-    # No published client has the field yet: stand in one that has it.
-    monkeypatch.setattr(job_agent, "ONBOARDING_ANALYSIS_SUPPORTED", True)
-    monkeypatch.setattr(job_agent, "DEQUEUE_DECLARES_ONBOARDING_ANALYSIS", True)
+    # No published client has the field yet: stand in one that has it, or has one
+    # half of what the job needs.
+    monkeypatch.setattr(job_agent, "ONBOARDING_ANALYSIS_SUPPORTED", can_run)
+    monkeypatch.setattr(job_agent, "DEQUEUE_DECLARES_ONBOARDING_ANALYSIS", can_declare)
     monkeypatch.setattr(
         job_agent, "JobDequeueParameters", _DequeueParametersWithOnboarding
     )
 
     body = _dequeue_body(app_plane_http_server, test_data_plane_user)
 
-    assert body["onboarding_analysis"] is True
+    if can_run and can_declare:
+        assert body["onboarding_analysis"] is True
+    else:
+        assert "onboarding_analysis" not in body
 
 
 def test_a_client_without_any_field_sends_the_old_request(
     app_plane_http_server: HTTPServer,
     test_data_plane_user: User,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # Whatever client is installed, stand in one with none of the fields.
+    for capability in (
+        "TEST_DISCOVERY_SOURCE_SUPPORTED",
+        "DEQUEUE_DECLARES_DISCOVERY_SOURCE_TEST",
+        "DEQUEUE_DECLARES_AGENT_TASK_SYNC",
+        "ONBOARDING_ANALYSIS_SUPPORTED",
+        "DEQUEUE_DECLARES_ONBOARDING_ANALYSIS",
+        "DEQUEUE_DECLARES_TRACE_VIEW_LEVELS",
+    ):
+        monkeypatch.setattr(job_agent, capability, False)
+
     body = _dequeue_body(app_plane_http_server, test_data_plane_user)
 
-    if not (
-        DECLARES
-        or DEQUEUE_DECLARES_AGENT_TASK_SYNC
-        or DECLARES_ONBOARDING
-        or DEQUEUE_DECLARES_TRACE_VIEW_LEVELS
-    ):
-        # Exactly the request an engine sent before any of the fields existed.
-        assert set(body) == {"memory_limit_mb"}
+    # Exactly the request an engine sent before any of the fields existed.
+    assert set(body) == {"memory_limit_mb"}

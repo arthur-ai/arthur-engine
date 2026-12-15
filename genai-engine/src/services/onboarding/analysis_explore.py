@@ -282,14 +282,46 @@ _TRACE_ID = re.compile(
 )
 
 
-def unread_cited(content: str, read: Iterable[str]) -> list[str]:
+# The shortest id of the source's own that a text is searched for. A shorter one
+# (`1`, `a7`, `run`) would be found inside order numbers and words that cite nothing;
+# eight characters is the first group of a UUID, the shortest id that is still one.
+MIN_SOURCE_ID_LENGTH = 8
+
+
+def _cited_source_ids(content: str, ids: Iterable[str]) -> list[tuple[int, str]]:
+    """Where each of the source's ids appears in `content` as a whole token: not part
+    of a longer word, number or hyphenated name."""
+    text = content.lower()
+    found: list[tuple[int, str]] = []
+    for trace_id in {i.lower() for i in ids if len(i) >= MIN_SOURCE_ID_LENGTH}:
+        at = text.find(trace_id)
+        while at != -1:
+            end = at + len(trace_id)
+            if not _joins(text, at - 1) and not _joins(text, end):
+                found.append((at, trace_id))
+                break
+            at = text.find(trace_id, at + 1)
+    return found
+
+
+def _joins(text: str, at: int) -> bool:
+    return 0 <= at < len(text) and (text[at].isalnum() or text[at] in "_-")
+
+
+def unread_cited(
+    content: str,
+    read: Iterable[str],
+    source_ids: Iterable[str] = (),
+) -> list[str]:
     """The trace ids a text cites that are not among those `read`, in order, once
-    each."""
+    each. A trace id is one shaped like the engine's, or one of `source_ids`: the ids
+    a source that names its traces its own way holds."""
     known = {trace_id.lower() for trace_id in read}
+    cited = [(m.start(), m.group(0).lower()) for m in _TRACE_ID.finditer(content)]
     return list(
         dict.fromkeys(
-            cited
-            for cited in (m.group(0).lower() for m in _TRACE_ID.finditer(content))
-            if cited not in known
+            trace_id
+            for _, trace_id in sorted(cited + _cited_source_ids(content, source_ids))
+            if trace_id not in known
         ),
     )

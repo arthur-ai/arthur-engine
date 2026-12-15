@@ -64,3 +64,18 @@ def test_a_page_marker_of_the_sent_source_holds_a_row_offset() -> None:
     assert [row.trace_id for row in second.items] == ["t2", "t1"]
     with pytest.raises(ValueError):
         source.list_traces(TraceQuery(), PageRequest(size=3, marker="2"))
+
+
+@pytest.mark.unit_tests
+def test_a_trace_sent_child_first_counts_its_session_from_its_earliest_span() -> None:
+    agent = _span("t0", "t0-agent", "AGENT", "agent", BASE_TIME)
+    # The child is sent first, and carries no session.
+    tool = _span("t0", "t0-tool", "TOOL", "search", BASE_TIME + timedelta(seconds=1))
+    tool.session_id = None
+    source = SentTraceSource([tool, agent])
+
+    overview = source.overview(TraceQuery())
+    listed = source.list_traces(TraceQuery(session_id="session-1"), PageRequest())
+
+    assert overview.session_count == 1
+    assert [row.trace_id for row in listed.items] == ["t0"]

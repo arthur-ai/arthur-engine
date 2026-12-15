@@ -34,6 +34,7 @@ from services.internal_agent.internal_agent_loop import (
     current_tool_span,
 )
 from services.internal_agent.internal_tools import (
+    RESULT_CHARS,
     InternalTool,
     InternalToolResult,
     InternalToolSet,
@@ -64,6 +65,8 @@ NO_REPORT = (
 )
 NO_TASK = "delegate needs a task: the goal, the slice to read and what to return."
 CUT = "\n(The sub-agent's report was cut to {chars} characters.)"
+# What ends the footer's list of trace ids when not all fit in the tool's result.
+MORE_READ = " and {more} more not listed"
 
 
 def description(per_reply: int, per_run: int) -> str:
@@ -236,6 +239,9 @@ class SubAgents:
                 with self._lock:
                     sub_agent.model_calls += 1
                     sub_agent.cost_usd += float(getattr(reply, "cost_usd", 0.0) or 0.0)
+                    # A reply asked for an answer is read as one whatever it calls.
+                    if not answer_only:
+                        sub_agent.tool_calls += len(reply.tool_calls)
                 return reply
 
             return asked
@@ -263,14 +269,16 @@ class SubAgents:
         except Exception as e:
             error = type(e).__name__
             stopped_by: Optional[str] = "failed"
-            tool_calls = 0
+            # The calls counted as each reply returned stand.
+            tool_calls: Optional[int] = None
         else:
             report = outcome.answer
             stopped_by = outcome.ended_by.value if outcome.ended_by else None
             tool_calls = outcome.tool_calls
         with self._lock:
             sub_agent.read = sorted(self.read_ids(tools))
-            sub_agent.tool_calls = tool_calls
+            if tool_calls is not None:
+                sub_agent.tool_calls = tool_calls
             sub_agent.stopped_by = stopped_by
         if error is not None:
             content = SUB_AGENT_FAILED.format(error=error)
@@ -289,7 +297,9 @@ class SubAgents:
             else:
                 tracer.end_span(span)
         return InternalToolResult(
-            content=content + "\n\n" + self._footer(sub_agent),
+            content=content
+            + "\n\n"
+            + self._footer(sub_agent, RESULT_CHARS - len(content) - 2),
             is_error=report is None,
             cost_usd=sub_agent.cost_usd,
             model_calls=sub_agent.model_calls,
@@ -317,19 +327,34 @@ class SubAgents:
             span.set_attribute(SpanAttributes.GRAPH_NODE_PARENT_ID, self.caller)
         return span
 
-    def _footer(self, sub_agent: SubAgentRun) -> str:
-        """What the harness says of a sub-agent's run, apart from its report."""
-        read = (
-            f"it read {len(sub_agent.read)} traces: {', '.join(sub_agent.read)}"
-            if sub_agent.read
-            else "it read no traces"
-        )
+    def _footer(self, sub_agent: SubAgentRun, chars: int) -> str:
+        """What the harness says of a sub-agent's run, apart from its report, in at
+        most `chars` when it can be: the calling tool's result is cut at its end, so
+        trace ids past what fits are counted, not listed, and the rest is kept."""
         ended = {
             None: "it finished by itself",
             "failed": "it failed",
         }.get(sub_agent.stopped_by, f"it stopped at a limit ({sub_agent.stopped_by})")
-        return (
-            f"(From the harness, not the sub-agent: {read}; it made "
-            f"{sub_agent.model_calls} model calls and {sub_agent.tool_calls} tool calls; "
-            f"{ended}.)"
-        )
+
+        def footer(read: str) -> str:
+            return (
+                f"(From the harness, not the sub-agent: {read}; it made "
+                f"{sub_agent.model_calls} model calls and {sub_agent.tool_calls} tool "
+                f"calls; {ended}.)"
+            )
+
+        if not sub_agent.read:
+            return footer("it read no traces")
+        listed = len(sub_agent.read)
+        while True:
+            more = len(sub_agent.read) - listed
+            read = f"it read {len(sub_agent.read)} traces: " + ", ".join(
+                sub_agent.read[:listed],
+            )
+            if more:
+                read += MORE_READ.format(more=more)
+            if listed == 0 or len(footer(read)) <= chars:
+                return footer(read)
+            # Drop roughly what is over, at least one id.
+            over = len(footer(read)) - chars
+            listed = max(0, listed - max(1, over // (len(sub_agent.read[0]) + 2)))

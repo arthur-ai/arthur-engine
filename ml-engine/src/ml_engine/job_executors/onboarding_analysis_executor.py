@@ -278,6 +278,12 @@ class OnboardingAnalysisError(Exception):
         self.type_name = type_name
 
 
+class OnboardingTracesNotRead(OnboardingAnalysisError):
+    """The connector could not read the provider's traces. Only the failure's type is
+    kept: its message, or one it was raised from, can quote a trace, and the job log
+    carries whatever leaves the job."""
+
+
 class OnboardingResultMissing(Exception):
     """The engine marked the run completed without a result."""
 
@@ -478,18 +484,22 @@ class OnboardingAnalysisExecutor:
                 ],
             ),
         )
-        rows = connector.read(
-            dataset,
-            start,
-            end,
-            pagination_options=ConnectorPaginationOptions(
-                page=1,
-                page_size=min(
-                    spec.sample_size or PROVIDER_TRACES_MAX,
-                    PROVIDER_TRACES_MAX,
+        try:
+            rows = connector.read(
+                dataset,
+                start,
+                end,
+                pagination_options=ConnectorPaginationOptions(
+                    page=1,
+                    page_size=min(
+                        spec.sample_size or PROVIDER_TRACES_MAX,
+                        PROVIDER_TRACES_MAX,
+                    ),
                 ),
-            ),
-        )
+            )
+        except Exception as e:
+            # from None: the chained exception would carry the message this drops
+            raise OnboardingTracesNotRead(type(e).__name__) from None
         return rows if isinstance(rows, list) else rows.to_dict(orient="records")
 
 

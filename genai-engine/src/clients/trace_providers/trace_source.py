@@ -1,12 +1,18 @@
 from abc import ABC, abstractmethod
+from collections import Counter
 from datetime import datetime
 from enum import Enum
 from typing import Generic, Optional, TypeVar
 
+from arthur_common.models.enums import StatusCodeEnum
 from arthur_common.models.response_schemas import TraceResponse
+from openinference.semconv.trace import SpanAttributes
 from pydantic import BaseModel, Field
 
+from schemas.internal_schemas import Span
 from schemas.response_schemas import SpanMetadataResponse
+from utils.constants import SPAN_KIND_LLM, SPAN_KIND_TOOL
+from utils.trace import get_nested_value
 
 # The most items one page may ask for, whatever the source.
 MAX_PAGE_SIZE = 500
@@ -24,6 +30,17 @@ class TraceFilter(str, Enum):
     USER = "user"
     SPAN_NAME = "span_name"
     DURATION = "duration"
+
+
+TRACE_FILTERS = set(TraceFilter)
+# Duration is a trace's, not a span's, and span name is what tool_name already
+# matches, so neither is offered for tool calls.
+TOOL_CALL_FILTERS = {
+    TraceFilter.TIME_WINDOW,
+    TraceFilter.FAILED,
+    TraceFilter.SESSION,
+    TraceFilter.USER,
+}
 
 
 class TraceSourceUnsupported(Exception):
@@ -173,6 +190,50 @@ def check_supported(
         )
 
 
+def page_of_marker(marker: Optional[str], size: int) -> int:
+    """The page that starts at the row offset `marker` holds. A source pages by
+    index, so an offset that is not a multiple of `size` cannot be continued."""
+    if marker is None:
+        return 0
+    if not marker.isdigit() or int(marker) % size:
+        raise ValueError(
+            f"Not a page marker of this source for size {size}: {marker!r}."
+        )
+    return int(marker) // size
+
+
+def marker_after(page_index: int, size: int, total: int) -> Optional[str]:
+    end = (page_index + 1) * size
+    return str(end) if end < total else None
+
+
+def sampled_tool_stats(spans: list[Span]) -> list[ToolStat]:
+    """Calls and failed calls per tool in `spans`, keyed by span name so each name can
+    be passed to list_tool_calls; most called first."""
+    calls: Counter[str] = Counter()
+    errors: Counter[str] = Counter()
+    for span in spans:
+        if span.span_kind != SPAN_KIND_TOOL or not span.span_name:
+            continue
+        calls[span.span_name] += 1
+        if span.status_code == StatusCodeEnum.ERROR.value:
+            errors[span.span_name] += 1
+    return [
+        ToolStat(tool_name=name, calls=count, errors=errors[name], exact=False)
+        for name, count in calls.most_common()
+    ]
+
+
+def llm_model_name(span: Span) -> Optional[str]:
+    if span.span_kind != SPAN_KIND_LLM:
+        return None
+    value = get_nested_value(
+        span.raw_data.get("attributes", {}),
+        SpanAttributes.LLM_MODEL_NAME,
+    )
+    return value if isinstance(value, str) and value else None
+
+
 class TraceSource(ABC):
     """Traces of one application, read on demand, whoever stores them. Tools and the
     chatbot read traces only through this, so they work the same on any source."""
@@ -211,3 +272,9 @@ class TraceSource(ABC):
         and failure status. Reuses the engine's span row model, which already carries
         those fields, rather than a parallel one."""
         raise NotImplementedError
+
+    def own_trace_ids(self) -> frozenset[str]:
+        """Every trace id the source holds, when it holds few enough to list and names
+        its traces its own way, so a text citing one can be told apart from one citing
+        none. Empty for a source whose ids have the engine's shape."""
+        return frozenset()

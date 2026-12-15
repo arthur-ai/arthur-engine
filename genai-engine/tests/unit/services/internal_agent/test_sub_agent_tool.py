@@ -2,6 +2,7 @@
 own, and reads back its report and a footer the harness writes."""
 
 import json
+import re
 import threading
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
@@ -20,7 +21,11 @@ from services.internal_agent.internal_agent_loop import (
     InternalAgentLoop,
     LoopLimits,
 )
-from services.internal_agent.internal_tools import InternalTool, InternalToolSet
+from services.internal_agent.internal_tools import (
+    RESULT_CHARS,
+    InternalTool,
+    InternalToolSet,
+)
 from services.internal_agent.sub_agent_tool import (
     DELEGATE,
     PER_REPLY_USED,
@@ -330,8 +335,14 @@ def test_past_the_sub_agents_one_reply_may_start_a_call_is_not_run() -> None:
         ],
     )
 
-    results = sorted(_results(model.sent[1]))
-    assert PER_REPLY_USED.format(most=1) in results
+    # One of the two takes the reply's one slot, whichever starts first.
+    results = _results(model.sent[1])
+    assert len(results) == 2
+    assert results.count(PER_REPLY_USED.format(most=1)) == 1
+    [report] = [r for r in results if r != PER_REPLY_USED.format(most=1)]
+    assert report.startswith(
+        ("- The refund failed in t1.", "- The refund failed in t2.")
+    )
     # The next reply may start one again.
     assert _results(model.sent[2])[-1].startswith("- The refund failed in t3.")
 
@@ -353,6 +364,59 @@ def test_a_sub_agent_that_fails_or_gives_no_report_is_a_result_not_an_error() ->
     assert "it failed." in broke.content
     assert silent.is_error
     assert silent.content.startswith("The sub-agent gave no report.")
+
+
+def test_a_sub_agent_that_fails_still_counts_the_tool_calls_it_made() -> None:
+    def reads_then_fails(task: str, n: int, answer_only: bool) -> _Turn:
+        if n < 2:
+            return _Turn(
+                tool_calls=[
+                    _call(f"h{n}a", "trace_read", trace_id=f"t{n}a"),
+                    _call(f"h{n}b", "trace_read", trace_id=f"t{n}b"),
+                ],
+            )
+        raise RuntimeError("provider down")
+
+    sub_agents = _sub_agents(_SubAgentModel(reads_then_fails))
+
+    broke = sub_agents.run(sub_agents.tool().arguments(task="slice"))  # type: ignore[arg-type]
+
+    assert broke.is_error
+    assert broke.model_calls == 2 and broke.tool_calls == 4
+    assert "it made 2 model calls and 4 tool calls; it failed." in broke.content
+
+
+def test_a_footer_with_more_ids_than_fit_counts_the_rest_and_keeps_its_status() -> None:
+    ids = [f"{n:032x}" for n in range(400)]
+
+    def reads_all(task: str, n: int, answer_only: bool) -> _Turn:
+        if n == 0 and not answer_only:
+            return _Turn(
+                tool_calls=[
+                    _call(f"h{i}", "trace_read", trace_id=trace_id)
+                    for i, trace_id in enumerate(ids)
+                ],
+            )
+        return _Turn("- " + "x" * 3_000)
+
+    sub_agents = _sub_agents(_SubAgentModel(reads_all))
+    parent_tools = InternalToolSet([sub_agents.tool()])
+
+    result = parent_tools.call(DELEGATE, json.dumps({"task": "slice"}))
+
+    assert len(result.content) <= RESULT_CHARS
+    assert (
+        "(From the harness, not the sub-agent: it read 400 traces: " in result.content
+    )
+    assert result.content.endswith(
+        "not listed; it made 2 model calls and 400 tool calls; it finished by "
+        "itself.)",
+    )
+    listed, more = re.findall(
+        r"it read 400 traces: (.*) and (\d+) more not listed;",
+        result.content,
+    )[0]
+    assert len(listed.split(", ")) + int(more) == 400
 
 
 def test_a_long_report_is_cut_to_the_length_set() -> None:

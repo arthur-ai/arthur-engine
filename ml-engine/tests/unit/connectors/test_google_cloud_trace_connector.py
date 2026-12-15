@@ -91,10 +91,11 @@ def log_entry(
     event_name: str,
     labels: dict | None = None,
     payload: dict | None = None,
+    trace_id: str = "trace-1",
 ) -> dict:
-    """A GenAI log event for the model call span of make_trace's trace-1."""
+    """A GenAI log event for the model call span of make_trace's trace (trace-1)."""
     return {
-        "trace": "projects/my-project/traces/trace-1",
+        "trace": f"projects/my-project/traces/{trace_id}",
         "spanId": format(1002, "016x"),
         "labels": {"event.name": event_name, **(labels or {})},
         "jsonPayload": payload or {},
@@ -352,6 +353,84 @@ def test_read_takes_content_from_earlier_cloud_logging_events(
     assert '"assistant"' in llm_messages(row, "output")
 
 
+def test_read_takes_system_instructions_from_storage_beside_inline_messages(
+    connector, trace_client, storage_client, logging_session
+):
+    trace_client.list_traces.side_effect = gen_ai_traces(
+        [
+            with_content(
+                make_trace("trace-1"),
+                **{
+                    "gen_ai.input.messages": INPUT_MESSAGES,
+                    "gen_ai.output.messages": OUTPUT_MESSAGES,
+                    "gen_ai.system_instructions_ref": f"gs://{BUCKET}/completions/1_system.jsonl",
+                },
+            ),
+        ],
+    )
+    system = json.dumps({"type": "text", "content": "You help shoppers."}) + "\n"
+    storage_client.bucket.return_value.blob.side_effect = lambda name: Mock(
+        download_as_text=Mock(return_value=system),
+    )
+
+    [row] = connector.read(make_dataset(), START, START + timedelta(hours=1))
+
+    storage_client.bucket.return_value.blob.assert_called_once_with(
+        "completions/1_system.jsonl",
+    )
+    assert "You help shoppers." in json.dumps(llm_span(row))
+    assert "Where is order 1042?" in llm_messages(row, "input")
+    # The messages were inline: Cloud Logging is not asked.
+    logging_session.post.assert_not_called()
+
+
+def test_read_keys_logged_content_by_trace_and_span(
+    connector, trace_client, logging_session
+):
+    # Both traces' model calls have span id 1002: unique only within a trace.
+    trace_client.list_traces.side_effect = gen_ai_traces(
+        [make_trace("trace-1"), make_trace("trace-2", offset_seconds=10)],
+    )
+
+    def asked(trace_id: str) -> dict:
+        message = {"role": "user", "parts": [{"type": "text", "content": trace_id}]}
+        return log_entry(
+            GEN_AI_OPERATION_DETAILS,
+            labels={
+                "gen_ai.input.messages": json.dumps([message]),
+                "gen_ai.output.messages": OUTPUT_MESSAGES,
+            },
+            trace_id=trace_id,
+        )
+
+    logging_session.post.return_value = log_response(
+        [asked("trace-1"), asked("trace-2")],
+    )
+
+    rows = connector.read(make_dataset(), START, START + timedelta(hours=1))
+
+    by_trace = {row["trace_id"]: llm_messages(row, "input") for row in rows}
+    assert '"trace-1"' in by_trace["trace-1"] and "trace-2" not in by_trace["trace-1"]
+    assert '"trace-2"' in by_trace["trace-2"] and "trace-1" not in by_trace["trace-2"]
+
+
+def test_a_logging_error_that_is_not_a_lack_of_access_skips_one_batch_only(
+    connector, trace_client, logging_session, caplog
+):
+    traces = [make_trace(f"trace-{n:02d}", offset_seconds=n) for n in range(51)]
+    trace_client.list_traces.side_effect = gen_ai_traces(traces)
+    logging_session.post.side_effect = [
+        log_response(status_code=503),
+        log_response(),
+    ]
+
+    connector.read(make_dataset(), START, START + timedelta(hours=1))
+
+    # 51 traces are two batches: the second is still asked for.
+    assert logging_session.post.call_count == 2
+    assert "503" in caplog.text
+
+
 def test_read_leaves_out_content_the_credentials_cannot_read(
     connector,
     trace_client,
@@ -454,6 +533,22 @@ def test_test_connection_fails_when_the_agent_has_no_traces(trace_client):
     assert result.failure_reason == (
         "No agent named order_helpr found in GCP project my-project in the last 7 days."
     )
+
+
+def test_an_agent_name_with_a_space_or_a_quote_is_one_filter_value(trace_client):
+    connector_config = Mock()
+    connector_config.fields = [
+        Mock(key="project_id", value="my-project"),
+        Mock(key="agent_name", value='Customer "Support" \\ desk'),
+    ]
+    trace_client.list_traces.side_effect = lambda request: iter([])
+
+    GoogleCloudTraceConnector(connector_config, logger).test_connection()
+
+    assert filters(trace_client)[-2:] == [
+        '+gen_ai.agent.name:"Customer \\"Support\\" \\\\ desk"',
+        '+agent.name:"Customer \\"Support\\" \\\\ desk"',
+    ]
 
 
 def test_test_connection_names_missing_role(connector, trace_client, caplog):

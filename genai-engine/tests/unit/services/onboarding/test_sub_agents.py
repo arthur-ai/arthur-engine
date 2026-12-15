@@ -17,6 +17,7 @@ from arthur_common.models.llm_model_providers import (
 
 from services.internal_agent.sub_agent_tool import DELEGATE
 from services.onboarding.analysis_explore import (
+    AGENT_PROMPT_NAME,
     EXPLORE_SUB_AGENTS_PER_RUN,
     EXPLORE_SYSTEM_PROMPT,
     EXPLORE_USER_MESSAGE,
@@ -291,6 +292,8 @@ def test_a_sub_agent_prompt_that_cannot_be_read_still_lets_sub_agents_run() -> N
     _run(engine, rows)
 
     assert len(engine.sub_agent_sent) == 1
+    # Run on the agent's saved prompt, not on the one that could not be read.
+    assert engine.sub_agent_saved == [AGENT_PROMPT_NAME]
     output = summary(engine.tracer)["output"]
     assert output["reader_prompt_fallback"] == "it could not be read (ValueError)"
     assert output["sub_agents_run"] == 1

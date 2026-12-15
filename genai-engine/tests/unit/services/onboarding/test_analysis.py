@@ -22,6 +22,7 @@ from schemas.onboarding_schemas import (
     OnboardingAnalysisResult,
     OnboardingOutcome,
     SampleSummary,
+    SpanPath,
     SpanProfile,
     Totals,
 )
@@ -222,6 +223,24 @@ def test_an_engine_whose_default_model_cannot_be_read_could_not_run() -> None:
 
     assert report.findings == []
     assert [s.kind for s in report.skipped] == ["analysis_could_not_run"]
+
+
+def test_a_saved_prompt_that_names_its_model_runs_when_the_default_cannot_be_read() -> (
+    None
+):
+    rows = _rows()
+    engine = FakeEngine(rows)
+    engine.saved_prompt = shipped_agent_prompt(
+        model_provider=ModelProvider.ANTHROPIC,
+        model_name="claude-sonnet-4-5",
+    )
+    engine.default_model = MagicMock(side_effect=ConnectionError())  # type: ignore[method-assign]
+
+    report = _report(_Run(rows, engine_client=engine)())
+
+    assert report.findings
+    assert "analysis_could_not_run" not in [s.kind for s in report.skipped]
+    assert engine.sent
 
 
 def test_a_failing_model_call_is_retried_then_the_analysis_could_not_run() -> None:
@@ -567,6 +586,18 @@ def test_spans_read_in_part_never_claim_a_kind_of_span_is_missing() -> None:
         assert not absent & set(gaps.values()), gaps
 
 
+def test_spans_read_in_part_never_claim_an_input_is_missing() -> None:
+    # The one trace read holding `plan` lacks its input; the traces not read may not.
+    plan = _profile("plan", "LLM").model_copy(
+        update={"paths": [SpanPath(path="attributes.input.value", present=0, total=1)]},
+    )
+    spans = [plan, _profile("search", "TOOL"), _profile("kb", "RETRIEVER")]
+    mark_retrievers(spans)
+
+    assert "guardrail.prompt_injection" in span_gaps(spans, calls_validate=False)
+    assert span_gaps(spans, calls_validate=False, complete=False) == {}
+
+
 def test_a_tool_span_the_answers_rely_on_is_a_look_up() -> None:
     spans = [
         _profile("plan", "LLM"),
@@ -760,6 +791,44 @@ def test_a_tool_only_the_traces_read_show_is_a_look_up_the_checks_can_read() -> 
         "policy_kb",
         "policy_kb",
     ]
+
+
+def test_a_tool_name_that_leaks_is_not_published_as_a_look_up() -> None:
+    def trace(start: datetime, tool: str) -> dict[str, Any]:
+        trace_id = uuid.uuid4().hex
+        call = _span(trace_id, "mcp.call_tool", "TOOL", start + timedelta(seconds=2))
+        call["tool_name"] = tool
+        return _trace(
+            trace_id,
+            [
+                _span(trace_id, "support_agent", "AGENT", start, seconds=5),
+                _span(trace_id, "plan", "LLM", start + timedelta(seconds=1)),
+                call,
+            ],
+        )
+
+    read = _light_read(
+        [
+            trace(_days_ago(i), ("get_status", "ops@example.com")[i % 2])
+            for i in range(4)
+        ]
+    )
+    # And in the whole traces the model read, a generic step naming each.
+    read.add_read_lookups(
+        [
+            _old_trace_with(
+                ("run_tool", None, {"tool": {"name": "ops@example.com"}}),
+                ("run_tool", None, {"tool": {"name": "policy_kb"}}),
+            ),
+        ],
+    )
+    mark_relied_on(read.spans, read.span_tools, ["get_status", "policy_kb"])
+
+    assert read.span_tools["mcp.call_tool"] == {"get_status"}
+    assert read.span_tools["run_tool"] == {"policy_kb"}
+    names = [t.name for t in lookup_tools(read.spans, read.span_tools)]
+    assert names == ["get_status", "policy_kb"]
+    assert not any("ops@example.com" in n for n in names)
 
 
 def test_only_tools_and_retrievers_are_added_from_the_traces_read() -> None:
@@ -1010,6 +1079,7 @@ def test_model_calls_in_flight_are_capped_across_threads(
     # Two calls are held in flight until both have entered; a third may not enter
     # until they are let go.
     both_in, release = threading.Barrier(2), threading.Event()
+    two_in = threading.Event()
 
     class Held:
         def run_tools(
@@ -1023,6 +1093,8 @@ def test_model_calls_in_flight_are_capped_across_threads(
             with lock:
                 now[0] += 1
                 most[0] = max(most[0], now[0])
+                if now[0] == 2:
+                    two_in.set()
             try:
                 both_in.wait(timeout=5)
             except threading.BrokenBarrierError:
@@ -1036,17 +1108,18 @@ def test_model_calls_in_flight_are_capped_across_threads(
     threads = [
         threading.Thread(target=calls.run, args=("p", {}, [], [])) for _ in range(8)
     ]
-    for t in threads:
-        t.start()
-    for _ in range(50):
-        if most[0] == 2:
-            break
-        threading.Event().wait(0.02)
-    in_flight = now[0]
-    release.set()
-    for t in threads:
-        t.join(timeout=5)
+    try:
+        for t in threads:
+            t.start()
+        assert two_in.wait(timeout=5)
+        with lock:
+            in_flight = now[0]
+    finally:
+        release.set()
+        for t in threads:
+            t.join(timeout=5)
 
+    assert not any(t.is_alive() for t in threads)
     assert in_flight == 2
     assert calls.calls == 8 and most[0] == 2
 
@@ -1137,6 +1210,29 @@ def test_a_connector_span_name_that_holds_personal_data_is_not_reported() -> Non
 
     assert "plan" in report.span_names
     assert public_span_name(name) == "mcp_app:search"
+    assert "mcp_app:search" not in report.span_names
+    assert name not in report.span_names
+
+
+def test_a_connector_span_name_is_not_offered_as_a_span_to_match() -> None:
+    # No stored span has the rewritten name, so a transform on it would match nothing.
+    name = "mcp__deadbeef-abcd-abcd-abcd-abcdefabcdef__search"
+
+    def trace(start: datetime) -> dict[str, Any]:
+        trace_id = uuid.uuid4().hex
+        return _trace(
+            trace_id,
+            [
+                _span(trace_id, "support_agent", "AGENT", start, seconds=5),
+                _span(trace_id, "plan", "LLM", start + timedelta(seconds=1)),
+                _span(trace_id, name, "TOOL", start + timedelta(seconds=2)),
+            ],
+        )
+
+    report = _report(_Run([trace(_days_ago(i)) for i in range(5)])())
+
+    assert public_span_name(name) == "mcp_app:search"
+    assert "plan" in report.span_names
     assert "mcp_app:search" not in report.span_names
     assert name not in report.span_names
 

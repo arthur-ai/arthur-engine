@@ -16,12 +16,15 @@ turned off because its pinned eval version was deleted is never turned back on.
 Two differences are upgrades, made in place, not conflicts: a transform variable moved
 from the first span to the last, and an LLM judge whose instructions the spec names as
 earlier, which gets a new version on the model it had, with the continuous evals pinned
-to the earlier instructions moved to it.
+to the earlier instructions moved to it. A continuous eval pinned to a version of its
+transform reads that version, which an upgrade of the transform leaves as it was: one
+pinned to a version that differs from the spec's is a conflict.
 """
 
 import logging
 from dataclasses import dataclass, field
 from typing import Any, Literal
+from urllib.parse import quote
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -151,6 +154,13 @@ class ApplyOutcome:
             + [f"{label}: turned off on the task" for label in self.left_disabled]
             + self.deleted_version
         )
+
+
+def _name_segment(name: str) -> str:
+    """An eval's name as a path segment. The GenAI Engine decodes the path once before
+    it routes it and the name again after, so a name holding a reserved character
+    (`/`, `?`, `#`, `%`) is encoded twice to reach the route as itself."""
+    return quote(quote(name, safe=""), safe="")
 
 
 def _clean(value: Any) -> Any:
@@ -283,9 +293,16 @@ class TaskEvalsApplier:
         # instructions it replaces.
         self._judge_versions: dict[str, int] = {}
         self._earlier: dict[str, list[str]] = {}
+        # The version of each eval the spec defines that this run found or saved as
+        # the spec defines it: a continuous eval it creates is pinned to that one, not
+        # to whatever is latest when the engine reads it.
+        self._checked_versions: dict[str, int] = {}
         # Every transform on the task equal to the spec's, by name: a continuous eval
         # on any of them is on the spec's transform.
         self._equal_transforms: dict[str, list[str]] = {}
+        # Each transform the spec defines, by name: a continuous eval pinned to a
+        # version of it reads that version, not the transform's latest definition.
+        self._transform_specs: dict[str, TaskTransformSpec] = {}
 
     # -- reading the task ----------------------------------------------------------
 
@@ -319,7 +336,7 @@ class TaskEvalsApplier:
     def latest_eval(self, task_id: str, name: str) -> dict[str, Any]:
         latest: dict[str, Any] = self.connector.genai_json(
             "GET",
-            f"/api/v1/tasks/{task_id}/llm_evals/{name}/versions/latest",
+            f"/api/v1/tasks/{task_id}/llm_evals/{_name_segment(name)}/versions/latest",
         )
         return latest
 
@@ -351,9 +368,16 @@ class TaskEvalsApplier:
     ) -> str | None:
         body = self.connector.genai_json(
             "GET",
-            f"/api/v1/tasks/{task_id}/llm_evals/{name}/versions/{version}",
+            f"/api/v1/tasks/{task_id}/llm_evals/{_name_segment(name)}/versions/{version}",
         )
         return (body or {}).get("instructions")
+
+    def transform_version(self, transform_id: str, version_id: str) -> dict[str, Any]:
+        version: dict[str, Any] = self.connector.genai_json(
+            "GET",
+            f"/api/v1/traces/transforms/{transform_id}/versions/{version_id}",
+        )
+        return version
 
     def default_model(self) -> tuple[str, str] | None:
         body = self.connector.genai_json("GET", "/api/v1/default_model_provider") or {}
@@ -403,17 +427,24 @@ class TaskEvalsApplier:
                 if eval_matches(found, spec):
                     outcome.existing.append(label)
                     ready.add(spec.name)
+                    self._checked(spec, found)
                     self._ready_judge(spec, found)
                 elif instructions_upgrade(found, spec):
-                    # A new version of the same eval, on the model it judged with.
+                    # A new version of the same eval, on the model and settings it
+                    # judged with.
                     try:
                         saved = self.connector.genai_json(
                             "POST",
-                            f"/api/v1/tasks/{task_id}/llm_evals/{spec.name}",
+                            f"/api/v1/tasks/{task_id}/llm_evals/{_name_segment(spec.name)}",
                             {
                                 "model_provider": found.get("model_provider"),
                                 "model_name": found.get("model_name"),
                                 "instructions": spec.instructions,
+                                **(
+                                    {"config": found["config"]}
+                                    if found.get("config")
+                                    else {}
+                                ),
                             },
                         )
                     except Exception as e:
@@ -424,6 +455,7 @@ class TaskEvalsApplier:
                         f"{(saved or {}).get('version')}",
                     )
                     ready.add(spec.name)
+                    self._checked(spec, saved)
                     self._ready_judge(spec, saved)
                 else:
                     outcome.conflicts.append(
@@ -453,9 +485,9 @@ class TaskEvalsApplier:
                             )
                             continue
                         provider, model = default_model
-                    self.connector.genai_json(
+                    saved = self.connector.genai_json(
                         "POST",
-                        f"/api/v1/tasks/{task_id}/llm_evals/{spec.name}",
+                        f"/api/v1/tasks/{task_id}/llm_evals/{_name_segment(spec.name)}",
                         {
                             "model_provider": provider,
                             "model_name": model,
@@ -463,9 +495,9 @@ class TaskEvalsApplier:
                         },
                     )
                 else:
-                    self.connector.genai_json(
+                    saved = self.connector.genai_json(
                         "POST",
-                        f"/api/v2/tasks/{task_id}/ml_evals/{spec.name}",
+                        f"/api/v2/tasks/{task_id}/ml_evals/{_name_segment(spec.name)}",
                         {"eval_type": spec.kind, "config": spec.config or {}},
                     )
             except Exception as e:
@@ -473,7 +505,13 @@ class TaskEvalsApplier:
                 continue
             outcome.created.append(label)
             ready.add(spec.name)
+            self._checked(spec, saved)
         return ready | (live - {spec.name for spec in evals})
+
+    def _checked(self, spec: TaskEvalSpec, saved: dict[str, Any] | None) -> None:
+        version = (saved or {}).get("version")
+        if version:
+            self._checked_versions[spec.name] = int(version)
 
     def _ready_judge(self, spec: TaskEvalSpec, saved: dict[str, Any] | None) -> None:
         version = (saved or {}).get("version")
@@ -492,6 +530,21 @@ class TaskEvalsApplier:
         instructions = self.eval_version_instructions(task_id, name, int(pinned))
         return current if instructions in self._earlier[name] else None
 
+    def _on_another_transform_version(
+        self,
+        ce: dict[str, Any],
+        spec: TaskContinuousEvalSpec,
+    ) -> bool:
+        """Whether a continuous eval is pinned to a version of its transform that
+        differs from the spec's: it reads that version, so an upgrade of the transform
+        does not reach it. One that is not pinned follows the latest definition."""
+        version_id = ce.get("transform_version_id")
+        transform = self._transform_specs.get(spec.transform)
+        if not version_id or transform is None:
+            return False
+        version = self.transform_version(str(ce["transform_id"]), str(version_id))
+        return not transform_matches(version, transform)
+
     def _apply_transforms(
         self,
         task_id: str,
@@ -503,6 +556,7 @@ class TaskEvalsApplier:
         ids: dict[str, str] = {}
         for spec in transforms:
             label = f"transform {spec.name}"
+            self._transform_specs[spec.name] = spec
             same_name = existing.get(spec.name, [])
             equal = [str(t["id"]) for t in same_name if transform_matches(t, spec)]
             # Every transform of the name that reads the first span is upgraded, not
@@ -514,9 +568,9 @@ class TaskEvalsApplier:
             ]
             failed = False
             for found, upgraded in upgrades:
-                # A new version of the same transform: the continuous evals on it are
-                # not pinned to a version, so they read the last span from the next
-                # trace on.
+                # A new version of the same transform: the continuous evals on it that
+                # are not pinned to a version read the last span from the next trace
+                # on. One pinned to the earlier version is a conflict (below).
                 try:
                     self.connector.genai_json(
                         "PATCH",
@@ -630,6 +684,20 @@ class TaskEvalsApplier:
                         f"{label}: its eval {spec.llm_eval_name} is not on the task",
                     )
                     continue
+                try:
+                    pinned_elsewhere = self._on_another_transform_version(
+                        match,
+                        spec,
+                    )
+                except Exception as e:
+                    outcome.errors.append(f"{label}: {_reason(e)}")
+                    continue
+                if pinned_elsewhere:
+                    outcome.conflicts.append(
+                        f"{label}: pinned to a version of transform {spec.transform} "
+                        "with a different definition",
+                    )
+                    continue
                 changes: dict[str, Any] = {}
                 if disabled:
                     changes["enabled"] = True
@@ -648,6 +716,12 @@ class TaskEvalsApplier:
                     changes["transform_variable_mapping"] = [
                         m.model_dump() for m in spec.transform_variable_mapping
                     ]
+                elif disabled and pinned is not None:
+                    # Turned on with the version it is pinned to, which the engine
+                    # checks as it writes: one deleted since the task was read is
+                    # refused, and the continuous eval stays off.
+                    changes["llm_eval_name"] = spec.llm_eval_name
+                    changes["llm_eval_version"] = int(pinned)
                 if not changes:
                     outcome.existing.append(label)
                     continue
@@ -663,7 +737,7 @@ class TaskEvalsApplier:
                 what = ["re-enabled"] if disabled else []
                 if "sample_rate" in changes:
                     what.append(f"sample rate {spec.sample_rate}")
-                if "llm_eval_version" in changes:
+                if version is not None:
                     what.append(
                         f"moved from version {pinned} of eval "
                         f"{spec.llm_eval_name} to version {version}",
@@ -683,6 +757,9 @@ class TaskEvalsApplier:
                     f"{label}: its eval {spec.llm_eval_name} is not on the task",
                 )
                 continue
+            # An eval the spec does not define (made by hand) has no checked version:
+            # the engine pins its latest.
+            checked = self._checked_versions.get(spec.llm_eval_name)
             try:
                 self.connector.genai_json(
                     "POST",
@@ -692,6 +769,7 @@ class TaskEvalsApplier:
                         "description": "Added by onboarding Create.",
                         "eval_type": spec.eval_type,
                         "llm_eval_name": spec.llm_eval_name,
+                        **({"llm_eval_version": checked} if checked else {}),
                         "transform_id": transform_id,
                         "transform_variable_mapping": [
                             m.model_dump() for m in spec.transform_variable_mapping
@@ -762,6 +840,7 @@ class ApplyTaskEvalsJobExecutor(TaskManagementJobExecutor):
                     model_id=model.id,
                     task=connector.read_task(task_id=task_id),
                     connector=connector,
+                    strict=True,
                 )
             except Exception as e:
                 self.logger.error(
@@ -788,10 +867,12 @@ class ApplyTaskEvalsJobExecutor(TaskManagementJobExecutor):
         self.logger.info(f"Applied the task's evals: {outcome.summary()}")
 
         # The Platform's copy of the task shows the new evals whether or not all went in.
+        # A part of it that cannot be read fails the job rather than empty that copy.
         self.upload_final_task_state(
             model_id=model.id,
             task=connector.read_task(task_id=task_id),
             connector=connector,
+            strict=True,
         )
         not_applied = outcome.not_applied()
         if not_applied:

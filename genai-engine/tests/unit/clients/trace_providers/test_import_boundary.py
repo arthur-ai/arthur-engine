@@ -73,3 +73,17 @@ def test_shared_packages_import_no_onboarding_or_chatbot_code(
         if any(module == f or module.startswith(f"{f}.") for f in FORBIDDEN)
     ]
     assert offending == []
+
+
+@pytest.mark.unit_tests
+def test_the_sent_source_depends_on_the_trace_source_contract_not_the_engines() -> None:
+    # What both sources share lives in the contract module: a change to the
+    # database-backed source cannot break the source of traces sent.
+    package = clients.trace_providers
+    assert package.__file__ is not None
+    path = Path(package.__file__).parent / "sent_source.py"
+
+    modules = _imported_modules(path, _package_of(path))
+
+    assert "clients.trace_providers.trace_source" in modules
+    assert not [m for m in modules if m.startswith("clients.trace_providers.engine")]

@@ -31,6 +31,7 @@ from services.onboarding.analysis_explore import (
     EXPLORE_LIMITS,
     EXPLORE_SYSTEM_PROMPT,
     EXPLORE_USER_MESSAGE,
+    MIN_SOURCE_ID_LENGTH,
     STILL_OPEN,
     STILL_UNSURE,
     UNREAD_CITED,
@@ -45,6 +46,7 @@ from tests.unit.services.onboarding.analysis_fixtures import (
     POLICIES,
     SURE,
     FakeEngine,
+    _as_trace,
     _by_kind,
     _recommendation,
     _rows,
@@ -56,6 +58,7 @@ from tests.unit.services.onboarding.analysis_fixtures import (
     _trace,
     summary,
 )
+from tests.unit.services.trace_tools.fake_source import FakeTraceSource
 
 
 def _call(name: str, **arguments: Any) -> ToolCall:
@@ -565,6 +568,71 @@ def test_cited_trace_ids_are_compared_with_those_read() -> None:
     assert unread_cited(said, []) == [hex_id, uuid_id]
     assert unread_cited(said, [hex_id]) == [uuid_id]
     assert unread_cited(said, [hex_id, uuid_id.upper()]) == []
+
+
+@pytest.mark.unit_tests
+def test_a_cited_id_of_the_sources_own_is_compared_with_those_read() -> None:
+    said = "Trace trace-new failed, as trace-newer did; trace-old is fine; run r-7."
+    own = ["trace-new", "trace-old", "r-7"]
+
+    # Matched as whole tokens: trace-newer is not trace-new.
+    assert unread_cited(said, [], own) == ["trace-new", "trace-old"]
+    assert unread_cited(said, ["TRACE-NEW"], own) == ["trace-old"]
+    # An id under the minimum length is not searched for: r-7 cites nothing here.
+    assert len("r-7") < MIN_SOURCE_ID_LENGTH
+    assert "r-7" not in unread_cited(said, [], own)
+
+
+class _OwnIdsSource(FakeTraceSource):
+    def own_trace_ids(self) -> frozenset[str]:
+        return frozenset(t.trace_id for t in self.traces)
+
+
+class _OwnIdsEngine(FakeEngine):
+    def trace_source(self) -> FakeTraceSource:
+        return _OwnIdsSource([_as_trace(r) for r in self.rows])
+
+
+def _renamed(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The rows with ids a source names its own way, not shaped like the engine's."""
+    for n, row in enumerate(rows):
+        row["trace_id"] = f"order-run-{n:04d}"
+        for span in row["spans"]:
+            span["trace_id"] = row["trace_id"]
+    return rows
+
+
+@pytest.mark.unit_tests
+def test_an_answer_citing_an_unread_trace_of_the_sources_own_goes_back() -> None:
+    rows = _renamed(_rows())
+    unread = rows[0]["trace_id"]
+    engine = _OwnIdsEngine(rows, said=f"Trace {unread} shows a refund.")
+
+    _run(engine, rows)
+
+    assert len(engine.sent) == 2
+    messages, variables, _ = engine.sent[1]
+    assert _sent_back(messages, variables) == UNREAD_CITED.format(
+        unread=unread,
+        read="(none)",
+    )
+
+
+@pytest.mark.unit_tests
+def test_an_answer_citing_a_read_trace_of_the_sources_own_is_taken() -> None:
+    rows = _renamed(_rows())
+    read = rows[0]["trace_id"]
+    engine = _OwnIdsEngine(
+        rows,
+        [[_call("trace_read", trace_ids=[read], detail="full")]],
+        said=f"Trace {read} shows a refund.",
+    )
+
+    _run(engine, rows)
+
+    assert len(engine.sent) == 2
+    assert _notes(engine.sent[1][1]) == []
+    assert summary(engine.tracer)["output"]["sent_back"] == 0
 
 
 class _Echo(BaseModel):

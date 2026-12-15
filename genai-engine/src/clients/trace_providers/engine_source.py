@@ -10,9 +10,10 @@ from arthur_common.models.response_schemas import (
     NestedSpanWithMetricsResponse,
     TraceResponse,
 )
-from openinference.semconv.trace import SpanAttributes
 
 from clients.trace_providers.trace_source import (
+    TOOL_CALL_FILTERS,
+    TRACE_FILTERS,
     PageRequest,
     PageResult,
     SourceCapabilities,
@@ -23,15 +24,17 @@ from clients.trace_providers.trace_source import (
     TraceRow,
     TraceSource,
     check_supported,
+    llm_model_name,
+    marker_after,
+    page_of_marker,
+    sampled_tool_stats,
 )
 from dependencies import db_session_context
 from repositories.metrics_repository import MetricRepository
 from repositories.span_repository import SpanRepository
 from repositories.tasks_metrics_repository import TasksMetricsRepository
-from schemas.internal_schemas import Span
 from schemas.response_schemas import SpanMetadataResponse
-from utils.constants import SPAN_KIND_LLM, SPAN_KIND_TOOL
-from utils.trace import get_nested_value
+from utils.constants import SPAN_KIND_TOOL
 from utils.utils import calculate_duration_ms
 
 # The newest traces overview reads whole to find tools, span kinds and models.
@@ -39,15 +42,6 @@ OVERVIEW_SAMPLE_TRACES = 100
 # The most called tools of the sample that overview counts exactly, two queries each.
 OVERVIEW_EXACT_TOOLS = 20
 
-TRACE_FILTERS = set(TraceFilter)
-# Duration is a trace's, not a span's, and span name is what tool_name already
-# matches, so neither is offered for tool calls.
-TOOL_CALL_FILTERS = {
-    TraceFilter.TIME_WINDOW,
-    TraceFilter.FAILED,
-    TraceFilter.SESSION,
-    TraceFilter.USER,
-}
 # Filters a span query applies to the span's trace, so tool counts under them are
 # exact. Tool name, span name and failed select traces by another of their spans,
 # which a span query cannot express.
@@ -76,23 +70,6 @@ def engine_span_repository() -> Iterator[SpanRepository]:
             TasksMetricsRepository(db_session),
             MetricRepository(db_session),
         )
-
-
-def _page_index(marker: Optional[str], size: int) -> int:
-    """The page that starts at the row offset `marker` holds. The repository pages by
-    index, so an offset that is not a multiple of `size` cannot be continued."""
-    if marker is None:
-        return 0
-    if not marker.isdigit() or int(marker) % size:
-        raise ValueError(
-            f"Not a page marker of this source for size {size}: {marker!r}."
-        )
-    return int(marker) // size
-
-
-def _next_marker(page_index: int, size: int, total: int) -> Optional[str]:
-    end = (page_index + 1) * size
-    return str(end) if end < total else None
 
 
 def _pagination(page_index: int, size: int) -> PaginationParameters:
@@ -142,7 +119,7 @@ class EngineSource(TraceSource):
                 include_spans=True,
             )
             spans = [span for trace in sample for span in trace.spans or []]
-            tool_stats = _sampled_tool_stats(spans)
+            tool_stats = sampled_tool_stats(spans)
             if query.filters_used() <= EXACT_TOOL_COUNT_FILTERS:
                 tool_stats[:OVERVIEW_EXACT_TOOLS] = [
                     self._exact_tool_stat(repo, query, stat.tool_name)
@@ -175,7 +152,7 @@ class EngineSource(TraceSource):
             failed_trace_count=failed_trace_count,
             tool_stats=tool_stats,
             span_kinds=dict(Counter(s.span_kind for s in spans if s.span_kind)),
-            models=dict(Counter(m for m in map(_model_name, spans) if m)),
+            models=dict(Counter(m for m in map(llm_model_name, spans) if m)),
             session_count=session_count,
             sampled_from=len(sample) if total > len(sample) else None,
         )
@@ -186,7 +163,7 @@ class EngineSource(TraceSource):
         page: PageRequest,
     ) -> PageResult[TraceRow]:
         check_supported(query, TRACE_FILTERS, "list_traces")
-        page_index = _page_index(page.marker, page.size)
+        page_index = page_of_marker(page.marker, page.size)
         with self.repository() as repo:
             total, traces = repo.get_traces_metadata(
                 filters=self._filters(query),
@@ -213,7 +190,7 @@ class EngineSource(TraceSource):
         return PageResult[TraceRow](
             items=rows,
             total=total,
-            next_marker=_next_marker(page_index, page.size, total),
+            next_marker=marker_after(page_index, page.size, total),
         )
 
     def get_trace(self, trace_id: str) -> Optional[TraceResponse]:
@@ -262,7 +239,7 @@ class EngineSource(TraceSource):
         """TOOL spans whose span name is `tool_name`: the engine's tool filter matches
         the span name, not the `tool.name` attribute."""
         check_supported(query, TOOL_CALL_FILTERS, "list_tool_calls")
-        page_index = _page_index(page.marker, page.size)
+        page_index = page_of_marker(page.marker, page.size)
         filters = self._filters(
             query.model_copy(update={"tool_name": tool_name}),
             span_types=[SPAN_KIND_TOOL],
@@ -279,7 +256,7 @@ class EngineSource(TraceSource):
         return PageResult[SpanMetadataResponse](
             items=[s._to_metadata_response_model() for s in spans],
             total=total,
-            next_marker=_next_marker(page_index, page.size, total),
+            next_marker=marker_after(page_index, page.size, total),
         )
 
     def _filters(
@@ -404,30 +381,3 @@ class EngineSource(TraceSource):
             pagination_parameters=_pagination(0, len(trace_ids)),
         )
         return {t.trace_id for t in failed}
-
-
-def _sampled_tool_stats(spans: list[Span]) -> list[ToolStat]:
-    """Calls and failed calls per tool in `spans`, keyed by span name so each name can
-    be passed to list_tool_calls; most called first."""
-    calls: Counter[str] = Counter()
-    errors: Counter[str] = Counter()
-    for span in spans:
-        if span.span_kind != SPAN_KIND_TOOL or not span.span_name:
-            continue
-        calls[span.span_name] += 1
-        if span.status_code == StatusCodeEnum.ERROR.value:
-            errors[span.span_name] += 1
-    return [
-        ToolStat(tool_name=name, calls=count, errors=errors[name], exact=False)
-        for name, count in calls.most_common()
-    ]
-
-
-def _model_name(span: Span) -> Optional[str]:
-    if span.span_kind != SPAN_KIND_LLM:
-        return None
-    value = get_nested_value(
-        span.raw_data.get("attributes", {}),
-        SpanAttributes.LLM_MODEL_NAME,
-    )
-    return value if isinstance(value, str) and value else None

@@ -1,7 +1,7 @@
 import json
 import logging
 from dataclasses import dataclass, field
-from typing import Any, Collection, Tuple
+from typing import Any, Callable, Collection, Tuple, TypeVar
 
 import arthur_client
 import genai_client.exceptions
@@ -50,6 +50,11 @@ from tools.api_client_type_converters import ScopeClientTypeConverter
 from tools.connector_constructor import ConnectorConstructor
 from tools.converters import common_to_client_put_dataset_schema
 
+# The page size the task's state is read in; every page is read.
+STATE_PAGE_SIZE = 100
+
+_Item = TypeVar("_Item")
+
 # Whether a requested rule found switched off on the task is turned back on (and counted
 # as re-enabled), or left off (and the job fails naming it). Re-enabling overrides
 # whoever switched it off.
@@ -65,9 +70,12 @@ class RuleConflictException(Exception):
         task_id: str,
         rule_names: list[str],
         left_disabled_names: list[str] | None = None,
+        left_disabled_as: dict[str, str] | None = None,
     ) -> None:
         self.rule_names = rule_names
         self.left_disabled_names = left_disabled_names or []
+        # the task rule found for a requested name, when it has another name
+        found_as = left_disabled_as or {}
         reasons = []
         if rule_names:
             reasons.append(
@@ -75,10 +83,13 @@ class RuleConflictException(Exception):
                 f"with a different definition; they were left as they are",
             )
         if self.left_disabled_names:
+            named = [
+                f"{name} {found_as[name]}" if name in found_as else name
+                for name in self.left_disabled_names
+            ]
             reasons.append(
-                f"Task {task_id} has rules named "
-                f"{', '.join(self.left_disabled_names)} switched off; they were "
-                f"left off",
+                f"Task {task_id} has rules named {', '.join(named)} switched off; "
+                f"they were left off",
             )
         super().__init__(". ".join(reasons))
 
@@ -91,6 +102,8 @@ class RuleApplyOutcome:
     existing: list[str] = field(default_factory=list)
     reenabled: list[str] = field(default_factory=list)
     left_disabled: list[str] = field(default_factory=list)
+    # requested name -> the switched off task rule of another name standing in for it
+    left_disabled_as: dict[str, str] = field(default_factory=dict)
     conflicts: list[str] = field(default_factory=list)
 
     def summary(self) -> str:
@@ -108,7 +121,12 @@ class RuleApplyOutcome:
 
     def raise_if_not_applied(self, task_id: str) -> None:
         if not self.applied:
-            raise RuleConflictException(task_id, self.conflicts, self.left_disabled)
+            raise RuleConflictException(
+                task_id,
+                self.conflicts,
+                self.left_disabled,
+                self.left_disabled_as,
+            )
 
 
 class InvalidConnectorException(Exception):
@@ -228,10 +246,23 @@ class TaskManagementJobExecutor:
 
         return model, task_datasets, conn, task_id
 
+    @staticmethod
+    def _all_pages(read: Callable[[int], list[_Item]]) -> list[_Item]:
+        """Every item of a paged list: pages are read until one comes back short."""
+        items: list[_Item] = []
+        page = 0
+        while True:
+            batch = read(page)
+            items.extend(batch)
+            if len(batch) < STATE_PAGE_SIZE:
+                return items
+            page += 1
+
     def _get_task_transforms(
         self,
         connector: ShieldBaseConnector,
         task_id: str,
+        strict: bool = False,
     ) -> list[TraceTransformResponse]:
         """
         Retrieves transforms for a task.
@@ -239,19 +270,25 @@ class TaskManagementJobExecutor:
         Args:
             connector: Shield connector to use for querying
             task_id: Task ID to query
+            strict: Raise a failed fetch rather than return an empty list
 
         Returns:
             List of TraceTransformResponse objects or empty list if fetch fails
         """
         try:
             self.logger.info(f"Fetching transforms for task {task_id}")
-            transforms = connector.read_transforms(
-                task_id=task_id,
-                page_size=100,
+            transforms = self._all_pages(
+                lambda page: connector.read_transforms(
+                    task_id=task_id,
+                    page=page,
+                    page_size=STATE_PAGE_SIZE,
+                ),
             )
             self.logger.info(f"Retrieved {len(transforms)} transforms")
             return transforms
         except Exception as e:
+            if strict:
+                raise
             self.logger.warning(f"Failed to fetch transforms: {e}")
             return []
 
@@ -259,6 +296,7 @@ class TaskManagementJobExecutor:
         self,
         connector: ShieldBaseConnector,
         task_id: str,
+        strict: bool = False,
     ) -> list[ContinuousEvalResponse]:
         """
         Retrieves continuous evals for a task.
@@ -266,19 +304,25 @@ class TaskManagementJobExecutor:
         Args:
             connector: Shield connector to use for querying
             task_id: Task ID to query
+            strict: Raise a failed fetch rather than return an empty list
 
         Returns:
             List of ContinuousEvalResponse objects or empty list if fetch fails
         """
         try:
             self.logger.info(f"Fetching continuous evals for task {task_id}")
-            continuous_evals = connector.read_continuous_evals(
-                task_id=task_id,
-                page_size=100,
+            continuous_evals = self._all_pages(
+                lambda page: connector.read_continuous_evals(
+                    task_id=task_id,
+                    page=page,
+                    page_size=STATE_PAGE_SIZE,
+                ),
             )
             self.logger.info(f"Retrieved {len(continuous_evals)} continuous evals")
             return continuous_evals
         except Exception as e:
+            if strict:
+                raise
             self.logger.warning(f"Failed to fetch continuous evals: {e}")
             return []
 
@@ -286,6 +330,7 @@ class TaskManagementJobExecutor:
         self,
         connector: ShieldBaseConnector,
         task_id: str,
+        strict: bool = False,
     ) -> list[Eval]:
         """
         Retrieves LLM evals with their latest versions for a task.
@@ -293,24 +338,28 @@ class TaskManagementJobExecutor:
         Args:
             connector: Shield connector to use for querying
             task_id: Task ID to query
+            strict: Raise a failed fetch rather than leave the eval out
 
         Returns:
             List of latest LLM eval versions or empty list if fetch fails
         """
         try:
             self.logger.info(f"Fetching LLM evals for task {task_id}")
-            llm_evals_response = connector.read_llm_evals(
-                task_id=task_id,
-                page_size=100,
+            llm_metadata = self._all_pages(
+                lambda page: connector.read_llm_evals(
+                    task_id=task_id,
+                    page=page,
+                    page_size=STATE_PAGE_SIZE,
+                ).llm_metadata,
             )
 
             # For each eval, get the latest version
             llm_evals_with_versions: list[Eval] = []
             self.logger.info(
-                f"Retrieved {len(llm_evals_response.llm_metadata)} LLM eval definitions",
+                f"Retrieved {len(llm_metadata)} LLM eval definitions",
             )
 
-            for eval_metadata in llm_evals_response.llm_metadata:
+            for eval_metadata in llm_metadata:
                 try:
                     self.logger.info(
                         f"Fetching latest version for eval: {eval_metadata.name}",
@@ -321,6 +370,8 @@ class TaskManagementJobExecutor:
                     )
                     llm_evals_with_versions.append(latest_version)
                 except Exception as e:
+                    if strict:
+                        raise
                     self.logger.warning(
                         f"Failed to fetch latest version for eval {eval_metadata.name}: {e}",
                     )
@@ -330,6 +381,8 @@ class TaskManagementJobExecutor:
             )
             return llm_evals_with_versions
         except Exception as e:
+            if strict:
+                raise
             self.logger.warning(f"Failed to fetch LLM evals: {e}")
             return []
 
@@ -338,6 +391,7 @@ class TaskManagementJobExecutor:
         model_id: str,
         task: TaskResponse,
         connector: ShieldBaseConnector,
+        strict: bool = False,
     ) -> None:
         """
         Uploads the final task state to the platform API, including eval state.
@@ -346,11 +400,13 @@ class TaskManagementJobExecutor:
             model_id: Model ID to upload state for
             task: Task response to upload
             connector: Shield connector to fetch eval state
+            strict: Upload nothing, and raise, when a part of the eval state cannot
+                be read, rather than upload that part as empty
         """
         # Fetch eval state components
-        transforms = self._get_task_transforms(connector, task.id)
-        continuous_evals = self._get_task_continuous_evals(connector, task.id)
-        llm_evals = self._get_task_llm_evals(connector, task.id)
+        transforms = self._get_task_transforms(connector, task.id, strict)
+        continuous_evals = self._get_task_continuous_evals(connector, task.id, strict)
+        llm_evals = self._get_task_llm_evals(connector, task.id, strict)
 
         # convert shield task response type to scope task response type since each is from a separate API client
         self.tasks_client.put_task_state_cache(
@@ -462,16 +518,20 @@ class _TaskRuleAdder:
                             f"it is switched on",
                         )
                         outcome.left_disabled.append(rule.name)
+                        if by_type:
+                            outcome.left_disabled_as[rule.name] = where.strip()
                     else:
                         self.logger.warning(
                             f"Rule {rule.name} is on the task{where} but switched "
                             f"off{rule_id}, re-enabling it",
                         )
+                        # recorded first: a switch-on whose reply is lost may
+                        # still have happened, so a rollback switches it off too
+                        reenabled_rules.append(existing_rule)
                         self.connector.enable_task_rule(
                             task_id=task_id,
                             rule_id=str(existing_rule.id),
                         )
-                        reenabled_rules.append(existing_rule)
                         task_rules = [
                             (
                                 r.model_copy(update={"enabled": True})

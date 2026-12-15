@@ -6,15 +6,17 @@ PII as a continuous eval and the goal accuracy judge: the first LLM span is `pla
 last is `respond`.
 """
 
+import copy
 import logging
 import uuid
 from typing import Any
 from unittest.mock import MagicMock, patch
+from urllib.parse import unquote
 
 import pytest
 import requests
 
-from job_executors import apply_task_evals_executor
+from job_executors import apply_task_evals_executor, task_management_job_executors
 from job_executors.apply_task_evals_executor import (
     ApplyTaskEvalsIncomplete,
     ApplyTaskEvalsJobExecutor,
@@ -119,6 +121,12 @@ def _page(items: list[Any], params: dict[str, Any] | None) -> list[Any]:
     return items[start : start + size]
 
 
+def _name(path: str, at: int) -> str:
+    """An eval's name from its path segment, decoded as the engine does: once before it
+    routes the path, and once after. A segment that holds a raw `/` splits the path."""
+    return unquote(unquote(path.split("/")[at]))
+
+
 class FakeEngine:
     """The GenAI Engine routes the job calls, over one task's state."""
 
@@ -131,6 +139,8 @@ class FakeEngine:
         self.versions: dict[str, int] = {}
         self.deleted_versions: dict[str, list[int]] = {}
         self.transforms: list[dict[str, Any]] = []
+        # Each transform version a continuous eval is pinned to, by version id.
+        self.transform_versions: dict[str, dict[str, Any]] = {}
         self.continuous_evals: list[dict[str, Any]] = []
         self.default_model = default_model
         self.posts: list[str] = []
@@ -166,11 +176,11 @@ class FakeEngine:
                     ),
                 }
             if path.startswith(f"{base}/llm_evals/") and path.split("/")[-1].isdigit():
-                return self.history[(path.split("/")[6], int(path.split("/")[-1]))]
+                return self.history[(_name(path, 6), int(path.split("/")[-1]))]
             if path.startswith(f"{base}/llm_evals/") and path.endswith(
                 "/versions/latest"
             ):
-                name = path.split("/")[6]
+                name = _name(path, 6)
                 if name not in self.evals:
                     # Every version deleted: there is no latest one.
                     response = requests.Response()
@@ -181,10 +191,14 @@ class FakeEngine:
                 return {"transforms": _page(self.transforms, params)}
             if path == f"{base}/continuous_evals":
                 return {"evals": _page(self.continuous_evals, params)}
+            if path.startswith("/api/v1/traces/transforms/") and "/versions/" in path:
+                version = self.transform_versions[path.split("/")[-1]]
+                assert version["transform_id"] == path.split("/")[-3]
+                return version
         if method == "POST":
             self.posts.append(path)
             if path.startswith(f"{base}/llm_evals/"):
-                name = path.split("/")[-1]
+                name = _name(path, -1)
                 self.versions[name] = self.versions.get(name, 0) + 1
                 self.evals[name] = {
                     "name": name,
@@ -195,7 +209,7 @@ class FakeEngine:
                 self.history[(name, self.versions[name])] = self.evals[name]
                 return self.evals[name]
             if path.startswith(f"/api/v2/tasks/{TASK}/ml_evals/"):
-                name = path.split("/")[-1]
+                name = _name(path, -1)
                 self.versions[name] = self.versions.get(name, 0) + 1
                 # The engine echoes every config field, unset ones as null.
                 config = {"pii_confidence_threshold": None, **body["config"]}
@@ -235,12 +249,32 @@ class FakeEngine:
                 c for c in self.continuous_evals if c["id"] == path.split("/")[-1]
             )
             if "llm_eval_version" in body:
-                # The engine takes a new version only with the mapping, and checks it.
-                assert "transform_variable_mapping" in body
-                assert (body["llm_eval_name"], body["llm_eval_version"]) in self.history
+                name, version = body["llm_eval_name"], body["llm_eval_version"]
+                if version in self.deleted_versions.get(name, []):
+                    # The engine checks the version it is sent as it writes.
+                    response = requests.Response()
+                    response.status_code = 400
+                    raise requests.HTTPError(response=response)
+                if version != ce["llm_eval_version"]:
+                    # It takes a new version only with the mapping, and checks it.
+                    assert "transform_variable_mapping" in body
+                    assert (name, version) in self.history
             ce.update(body)
             return ce
         raise AssertionError(f"unexpected {method} {path}")
+
+    def pin_transform_version(self, continuous_eval: str) -> None:
+        """Pins a continuous eval to a snapshot of its transform as it is now, as the
+        engine's continuous eval update does with a transform_version_id."""
+        ce = next(c for c in self.continuous_evals if c["name"] == continuous_eval)
+        transform = next(t for t in self.transforms if t["id"] == ce["transform_id"])
+        version_id = str(uuid.uuid4())
+        self.transform_versions[version_id] = {
+            "id": version_id,
+            "transform_id": transform["id"],
+            "definition": copy.deepcopy(transform["definition"]),
+        }
+        ce["transform_version_id"] = version_id
 
     def delete_latest_version(self, name: str) -> None:
         """The engine's version delete: the version is marked deleted, and every
@@ -472,6 +506,8 @@ def test_the_job_uploads_the_task_state_and_succeeds(
 
     assert len(engine.continuous_evals) == 3
     upload.assert_called_once()
+    # a part of the task state it cannot read fails the job, not uploads as empty
+    assert upload.call_args.kwargs["strict"] is True
 
 
 def test_the_job_fails_after_applying_the_rest_when_an_item_conflicts(
@@ -519,6 +555,69 @@ def test_a_failed_upload_after_a_failure_keeps_the_first_error(
     ):
         with pytest.raises(ConnectionError, match="engine unavailable"):
             job.execute(SPEC)
+
+
+def _state_uploader() -> tuple[ApplyTaskEvalsJobExecutor, MagicMock, MagicMock]:
+    tasks_client = MagicMock()
+    job = ApplyTaskEvalsJobExecutor(
+        MagicMock(),
+        MagicMock(),
+        tasks_client,
+        MagicMock(),
+        logging.getLogger("test"),
+    )
+    connector = MagicMock()
+    connector.read_transforms.return_value = []
+    connector.read_continuous_evals.return_value = []
+    connector.read_llm_evals.return_value = MagicMock(llm_metadata=[])
+    return job, connector, tasks_client
+
+
+def test_the_task_state_upload_reads_every_page() -> None:
+    job, connector, tasks_client = _state_uploader()
+    transforms = [MagicMock(name=f"transform {n}") for n in range(101)]
+    connector.read_transforms.side_effect = lambda task_id, page, page_size: transforms[
+        page * page_size : (page + 1) * page_size
+    ]
+
+    with (
+        patch.object(task_management_job_executors, "PutTaskStateCacheRequest") as put,
+        patch.object(task_management_job_executors, "ScopeClientTypeConverter"),
+    ):
+        job.upload_final_task_state("model-1", MagicMock(id=TASK), connector)
+
+    assert put.call_args.kwargs["transforms"] == transforms
+    tasks_client.put_task_state_cache.assert_called_once()
+
+
+@pytest.mark.parametrize("strict", [True, False])
+def test_a_task_state_read_that_fails_uploads_nothing_when_strict(
+    strict: bool,
+) -> None:
+    job, connector, tasks_client = _state_uploader()
+    connector.read_transforms.side_effect = RuntimeError("engine unavailable")
+
+    with (
+        patch.object(task_management_job_executors, "PutTaskStateCacheRequest") as put,
+        patch.object(task_management_job_executors, "ScopeClientTypeConverter"),
+    ):
+        if strict:
+            with pytest.raises(RuntimeError, match="engine unavailable"):
+                job.upload_final_task_state(
+                    "model-1",
+                    MagicMock(id=TASK),
+                    connector,
+                    strict=True,
+                )
+        else:
+            job.upload_final_task_state("model-1", MagicMock(id=TASK), connector)
+
+    if strict:
+        tasks_client.put_task_state_cache.assert_not_called()
+    else:
+        # other jobs keep uploading the parts they could read
+        assert put.call_args.kwargs["transforms"] == []
+        tasks_client.put_task_state_cache.assert_called_once()
 
 
 def test_the_job_refuses_a_task_that_is_not_the_applications(
@@ -625,11 +724,47 @@ def test_a_disabled_continuous_eval_is_turned_back_on() -> None:
     assert outcome.left_disabled == []
     # Turned on in place, one PATCH each, with nothing else changed.
     assert engine.patches == [
-        (f"/api/v1/continuous_evals/{ce['id']}", {"enabled": True})
+        (
+            f"/api/v1/continuous_evals/{ce['id']}",
+            {
+                "enabled": True,
+                "llm_eval_name": ce["llm_eval_name"],
+                "llm_eval_version": ce["llm_eval_version"],
+            },
+        )
         for ce in engine.continuous_evals
     ]
     assert all(ce["enabled"] for ce in engine.continuous_evals)
     assert len(engine.continuous_evals) == 3
+
+
+def test_a_disabled_continuous_eval_whose_version_is_deleted_mid_run_stays_off() -> (
+    None
+):
+    """The version is deleted after the job read the task: the engine refuses to turn
+    the continuous eval on with it, so it stays off and the job names it."""
+    engine = with_continuous_evals_turned_off()
+    genai_json = engine.genai_json
+
+    def deleted_before_the_write(
+        method: str, path: str, body: Any = None, params: Any = None
+    ) -> Any:
+        if method == "PATCH" and path.startswith("/api/v1/continuous_evals/"):
+            engine.deleted_versions.setdefault("goal_accuracy", [1])
+        return genai_json(method, path, body, params)
+
+    engine.genai_json = deleted_before_the_write  # type: ignore[method-assign]
+
+    outcome = apply(engine)
+
+    judge = next(ce for ce in engine.continuous_evals if ce["name"] == "goal_accuracy")
+    assert judge["enabled"] is False
+    assert outcome.errors == ["continuous eval goal_accuracy: HTTPError 400"]
+    assert "continuous eval goal_accuracy" not in outcome.reenabled
+    assert outcome.reenabled == [
+        "continuous eval pii_input",
+        "continuous eval pii_output",
+    ]
 
 
 def test_a_disabled_continuous_eval_with_a_new_rate_is_turned_on_at_it() -> None:
@@ -640,7 +775,12 @@ def test_a_disabled_continuous_eval_with_a_new_rate_is_turned_on_at_it() -> None
     judge = engine.continuous_evals[-1]
     assert (
         f"/api/v1/continuous_evals/{judge['id']}",
-        {"enabled": True, "sample_rate": 0.25},
+        {
+            "enabled": True,
+            "sample_rate": 0.25,
+            "llm_eval_name": "goal_accuracy",
+            "llm_eval_version": 1,
+        },
     ) in engine.patches
     assert "continuous eval goal_accuracy: re-enabled, sample rate 0.25" in (
         outcome.updated
@@ -1312,6 +1452,69 @@ def test_a_judge_with_earlier_instructions_gets_a_new_version_and_its_evals_foll
     assert outcome.summary().startswith("0 created, 6 already there, 2 updated,")
 
 
+def test_the_instructions_upgrade_keeps_the_judges_settings() -> None:
+    engine = FakeEngine()
+    apply(engine)
+    engine.evals["goal_accuracy"]["config"] = {"temperature": 0.2}
+
+    apply(engine, _with_new_judge())
+
+    saved = engine.evals["goal_accuracy"]
+    assert saved["version"] == 2 and saved["config"] == {"temperature": 0.2}
+
+
+def test_the_instructions_upgrade_of_a_judge_without_settings_sends_none() -> None:
+    engine = FakeEngine()
+    apply(engine)
+
+    apply(engine, _with_new_judge())
+
+    assert "config" not in engine.evals["goal_accuracy"]
+
+
+def test_a_new_continuous_eval_is_pinned_to_the_version_the_run_checked() -> None:
+    """Someone saves another version of the judge after the run checked it: the
+    continuous eval the run creates still scores with the one it checked."""
+    engine = FakeEngine()
+    applier = TaskEvalsApplier(engine, logging.getLogger("test"))  # type: ignore[arg-type]
+    spec = ApplyTaskEvalsJobSpec.model_validate(SPEC)
+    apply_transforms = applier._apply_transforms
+
+    def save_another_version(*args: Any, **kwargs: Any) -> dict[str, str]:
+        engine.genai_json(
+            "POST",
+            f"/api/v1/tasks/{TASK}/llm_evals/goal_accuracy",
+            {"model_provider": "openai", "model_name": "gpt-4o", "instructions": "x"},
+        )
+        return apply_transforms(*args, **kwargs)
+
+    with patch.object(applier, "_apply_transforms", side_effect=save_another_version):
+        outcome = applier.apply(TASK, spec)
+
+    assert outcome.errors == [] and engine.versions["goal_accuracy"] == 2
+    judge = next(ce for ce in engine.continuous_evals if ce["name"] == "goal_accuracy")
+    assert judge["llm_eval_version"] == 1
+
+
+def test_a_continuous_eval_on_an_eval_made_by_hand_takes_its_latest_version() -> None:
+    engine = FakeEngine()
+    apply(engine)
+    engine.continuous_evals.clear()
+    spec = {**SPEC, "evals": [e for e in SPEC["evals"] if e["name"] != "goal_accuracy"]}
+
+    with patch.object(engine, "genai_json", wraps=engine.genai_json) as sent:
+        apply(engine, spec)
+
+    [body] = [
+        c.args[2]
+        for c in sent.call_args_list
+        if c.args[:2] == ("POST", f"/api/v1/tasks/{TASK}/continuous_evals")
+        and c.args[2]["name"] == "goal_accuracy"
+    ]
+    # no version checked for it, so the engine pins its latest
+    assert "llm_eval_version" not in body
+
+
 def test_a_repeat_after_the_instructions_upgrade_is_already_there() -> None:
     engine = FakeEngine()
     apply(engine)
@@ -1356,6 +1559,10 @@ def test_a_continuous_eval_pinned_to_another_older_version_is_left_alone() -> No
         f"/api/v1/tasks/{TASK}/llm_evals/goal_accuracy",
         {"model_provider": "openai", "model_name": "gpt-4o", "instructions": NEW_JUDGE},
     )
+    # Version 1 holds instructions written by hand: neither the latest nor earlier.
+    by_hand = "Judge the answer by a rubric written by hand."
+    engine.history[("goal_accuracy", 1)]["instructions"] = by_hand
+    assert by_hand not in (NEW_JUDGE, JUDGE)
 
     outcome = apply(engine, _with_new_judge())
 
@@ -1617,3 +1824,76 @@ def test_a_continuous_eval_of_another_eval_type_is_a_conflict() -> None:
     assert outcome.conflicts == [
         "continuous eval pii_input: already on the task with a different definition",
     ]
+
+
+def test_a_continuous_eval_pinned_to_the_first_span_version_is_a_conflict() -> None:
+    """The transform moves to the last span, but a continuous eval pinned to its
+    first-span version still reads that version: not already there."""
+    engine = FakeEngine()
+    apply(engine)
+    engine.pin_transform_version("goal_accuracy")
+
+    outcome = apply(engine, _with_last_answer())
+
+    assert (
+        "transform question_and_answer: answer moved from the first span to the last"
+        in outcome.updated
+    )
+    assert outcome.conflicts == [
+        "continuous eval goal_accuracy: pinned to a version of transform "
+        "question_and_answer with a different definition",
+    ]
+    assert "continuous eval goal_accuracy" not in outcome.existing
+    assert _ce_patches(engine) == []
+
+
+def test_a_continuous_eval_pinned_to_the_specs_version_is_already_there() -> None:
+    engine = FakeEngine()
+    apply(engine, _with_last_answer())
+    engine.pin_transform_version("goal_accuracy")
+
+    outcome = apply(engine, _with_last_answer())
+
+    assert outcome.conflicts == [] and outcome.errors == []
+    assert "continuous eval goal_accuracy" in outcome.existing
+
+
+def test_a_pinned_transform_version_that_cannot_be_read_fails_that_eval_only() -> None:
+    engine = FakeEngine()
+    apply(engine)
+    engine.pin_transform_version("goal_accuracy")
+    engine.transform_versions.clear()
+
+    outcome = apply(engine)
+
+    assert outcome.conflicts == []
+    assert outcome.errors == ["continuous eval goal_accuracy: KeyError"]
+    assert "continuous eval pii_input" in outcome.existing
+
+
+def test_an_eval_whose_name_holds_a_slash_is_addressed_as_one_segment() -> None:
+    name = "review/quality 100%"
+    spec = {
+        **SPEC,
+        "evals": [
+            {**e, "name": name} if e["name"] == "goal_accuracy" else e
+            for e in SPEC["evals"]
+        ],
+        "continuous_evals": [
+            {**ce, "llm_eval_name": name} if ce["name"] == "goal_accuracy" else ce
+            for ce in SPEC["continuous_evals"]
+        ],
+    }
+    engine = FakeEngine()
+
+    created = apply(engine, spec)
+    again = apply(engine, spec)
+
+    assert created.errors == [] and created.conflicts == []
+    assert f"/api/v1/tasks/{TASK}/llm_evals/review%252Fquality%2520100%2525" in (
+        engine.posts
+    )
+    assert name in engine.evals
+    # The repeat reads the judge back by the same path: already there.
+    assert again.errors == [] and again.conflicts == [] and again.created == []
+    assert f"eval {name}" in again.existing

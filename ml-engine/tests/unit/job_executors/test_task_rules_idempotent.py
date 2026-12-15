@@ -44,6 +44,8 @@ class FakeEngine:
         # names of rules whose rollback step the engine fails
         self.fail_to_remove: set[str] = set()
         self.fail_to_switch_off: set[str] = set()
+        # names of rules the engine switches on but whose reply is lost
+        self.lose_switch_on_reply: set[str] = set()
 
     def read_task(self, task_id: str) -> TaskResponse:
         now = int(time.time() * 1000)
@@ -71,7 +73,10 @@ class FakeEngine:
         self.rules = [rule for rule in self.rules if rule.id != rule_id]
 
     def enable_task_rule(self, task_id: str, rule_id: str) -> TaskResponse:
-        return self._set_enabled(task_id, rule_id, True)
+        task = self._set_enabled(task_id, rule_id, True)
+        if self._name(rule_id) in self.lose_switch_on_reply:
+            raise RuntimeError("reply lost")
+        return task
 
     def disable_task_rule(self, task_id: str, rule_id: str) -> TaskResponse:
         if self._name(rule_id) in self.fail_to_switch_off:
@@ -416,6 +421,19 @@ def test_an_engine_failure_switches_back_off_the_rules_this_run_switched_on() ->
 
     # the task is left how it was found: SSN removed, Blocked words off again
     assert _names(engine) == ["Blocked words"]
+    assert engine.toggles == [(off.id, True), (off.id, False)]
+    assert engine.rules[0].enabled is False
+
+
+def test_a_switch_on_whose_reply_is_lost_is_switched_back_off() -> None:
+    off = _switched_off(_keywords("Blocked words", "alpha", "beta"))
+    engine = FakeEngine([off])
+    engine.lose_switch_on_reply = {"Blocked words"}
+
+    with pytest.raises(RuntimeError, match="reply lost"):
+        _adder(engine).add_rules_to_task(TASK_ID, _rules())
+
+    # the engine did switch it on, so the failed run switches it back off
     assert engine.toggles == [(off.id, True), (off.id, False)]
     assert engine.rules[0].enabled is False
 
@@ -788,6 +806,14 @@ def test_a_switched_off_rule_of_the_same_type_is_left_off_when_re_enabling_is_of
 
     assert outcome.left_disabled == ["Toxicity"]
     assert engine.toggles == [] and engine.added == []
+    # the error names the rule the user can find on the task
+    with pytest.raises(RuleConflictException) as raised:
+        outcome.raise_if_not_applied(TASK_ID)
+    assert raised.value.left_disabled_names == ["Toxicity"]
+    assert (
+        f"Toxicity as Abusive or toxic language ({off.type.value}, rule id {off.id})"
+        in str(raised.value)
+    )
 
 
 def test_an_enabled_rule_of_the_type_is_preferred_to_switching_one_on() -> None:

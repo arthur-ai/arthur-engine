@@ -216,6 +216,10 @@ class ExternalTraceReader:
             key=lambda span: span.start_time,
             reverse=True,
         )
+        # Each trace's spans, built once: a trace filter reads only its own.
+        self.by_trace: dict[str, list[Span]] = {}
+        for span in self.spans:
+            self.by_trace.setdefault(span.trace_id, []).append(span)
 
     def get(self, path: str, params: Mapping[str, Any]) -> Any:
         if path not in (TRACES_PATH, SPANS_PATH):
@@ -264,7 +268,9 @@ class ExternalTraceReader:
         return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
 
     def _matches(self, trace_id: str, params: Mapping[str, Any]) -> bool:
-        spans = [span for span in self.spans if span.trace_id == trace_id]
+        if not params.get("status_code") and not params.get("span_types"):
+            return True
+        spans = self.by_trace.get(trace_id, [])
         if params.get("status_code") and not any(
             span.status_code == params["status_code"] for span in spans
         ):

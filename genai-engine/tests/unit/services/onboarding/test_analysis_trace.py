@@ -514,29 +514,29 @@ def test_an_edited_production_version_is_what_runs(db_session: Session) -> None:
     tools = [t.model_copy(deep=True) for t in seeded.tools]
     [read] = [t for t in tools if t.function.name == "catalog_read"]
     read.function.description = "Read one check, as the editor wrote it."
-    edited = prompts.save_llm_item(
-        task_id=ARTHUR_SYSTEM_TASK_ID,
-        item_name=AGENT_PROMPT_NAME,
-        item=CreateAgenticPromptRequest(
-            model_name="gpt-4o",
-            model_provider=ModelProvider.OPENAI,
-            messages=[
-                OpenAIMessage(
-                    role=MessageRole.SYSTEM,
-                    content="The editor's instructions.",
-                ),
-                seeded.messages[1],
-            ],
-            tools=tools,
-        ),
-    )
-    prompts.add_tag_to_llm_item_version(
-        task_id=ARTHUR_SYSTEM_TASK_ID,
-        item_name=AGENT_PROMPT_NAME,
-        item_version=str(edited.version),
-        tag=PRODUCTION_TAG,
-    )
     try:
+        edited = prompts.save_llm_item(
+            task_id=ARTHUR_SYSTEM_TASK_ID,
+            item_name=AGENT_PROMPT_NAME,
+            item=CreateAgenticPromptRequest(
+                model_name="gpt-4o",
+                model_provider=ModelProvider.OPENAI,
+                messages=[
+                    OpenAIMessage(
+                        role=MessageRole.SYSTEM,
+                        content="The editor's instructions.",
+                    ),
+                    seeded.messages[1],
+                ],
+                tools=tools,
+            ),
+        )
+        prompts.add_tag_to_llm_item_version(
+            task_id=ARTHUR_SYSTEM_TASK_ID,
+            item_name=AGENT_PROMPT_NAME,
+            item_version=str(edited.version),
+            tag=PRODUCTION_TAG,
+        )
         sent = _first_request(db_session)
     finally:
         prompts.delete_llm_item(ARTHUR_SYSTEM_TASK_ID, AGENT_PROMPT_NAME)
@@ -750,6 +750,29 @@ def test_an_external_reader_answers_the_trace_routes_from_the_traces_sent() -> N
     assert spans["spans"][0]["session_id"] == "session-1"
 
 
+class _NotScanned(list[Any]):
+    def __iter__(self) -> Any:
+        raise AssertionError("every span was scanned to filter the traces")
+
+
+def test_an_external_reader_filters_traces_without_scanning_every_span() -> None:
+    reader = ExternalTraceReader(EXTERNAL_TRACES)
+    reader.spans = _NotScanned(reader.spans)
+    window = {
+        "task_ids": "",
+        "page": 0,
+        "page_size": 10,
+        "start_time": "2026-09-01T00:00:00.000000Z",
+        "end_time": "2026-12-09T00:00:00.000000Z",
+    }
+
+    assert reader.get("/api/v1/traces", window)["count"] == 2
+    errors = reader.get("/api/v1/traces", {**window, "status_code": "Error"})
+    assert [t["trace_id"] for t in errors["traces"]] == ["trace-new"]
+    agents = reader.get("/api/v1/traces", {**window, "span_types": "AGENT"})
+    assert agents["count"] == 2
+
+
 def test_an_external_reader_reads_a_span_time_without_an_offset_as_utc() -> None:
     reader = ExternalTraceReader(
         [
@@ -846,6 +869,8 @@ def test_the_run_holds_no_database_connection_when_it_starts(
     # Its first progress line takes a connection from the same pool, before its
     # first read.
     analysis_id = str(uuid4())
+    # Its own session, so the trace of the run that fails is found and deleted.
+    session_id = f"onboarding-start-{analysis_id}"
     OnboardingAnalysisRepository(db_session).create_analysis(
         task_id=TASK_ID,
         analysis_id=analysis_id,
@@ -863,13 +888,14 @@ def test_the_run_holds_no_database_connection_when_it_starts(
             )._execute_analysis_with_session(
                 db_session,
                 analysis_id,
-                OnboardingAnalysisRequest(),
+                OnboardingAnalysisRequest(session_id=session_id),
             )
     finally:
         db_session.query(DatabaseOnboardingAnalysis).filter(
             DatabaseOnboardingAnalysis.id == analysis_id,
         ).delete(synchronize_session=False)
         db_session.commit()
+        _delete_trace(db_session, session_id)
 
     assert held == [False]
 

@@ -8,6 +8,7 @@ waits; the upload tests run the Platform uploader against a stub transport."""
 
 import copy
 import logging
+import traceback
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from unittest.mock import MagicMock
@@ -48,6 +49,7 @@ from job_executors.onboarding_analysis_executor import (
     OnboardingEngineMissing,
     OnboardingResultMissing,
     OnboardingResultNotSent,
+    OnboardingTracesNotRead,
     PlatformOnboardingResultUploader,
     heartbeat_line,
     prompt_versions,
@@ -714,6 +716,29 @@ def test_a_provider_projects_traces_are_read_through_its_connector_and_sent() ->
     assert result == _completed_result()
 
 
+@pytest.mark.usefixtures("external_client")
+def test_a_failed_provider_read_keeps_the_trace_it_quotes_out_of_the_error() -> None:
+    run = _Run()
+    run.engine = FakeExternalEngine(RECORDED, QUEUED)
+    run.executor.onboarding_api = run.engine  # type: ignore[assignment]
+    run.connector.provider_project_field = "agent_name"
+    run.connector.read.side_effect = ValueError("bad row: {'input': 'my card 4111'}")
+
+    with pytest.raises(OnboardingTracesNotRead) as raised:
+        run.executor.execute(
+            run.job_id,
+            "run-1",
+            run.spec(address={"provider_project": "order_helper"}),
+        )
+
+    # what the job log formats: the message and every exception chained to it
+    logged = "".join(traceback.format_exception(raised.value))
+    assert "4111" not in logged
+    assert "ValueError" in logged
+    assert run.engine.asked == []
+    assert run.failure_message() == "The analysis failed (ValueError)."
+
+
 def test_a_client_without_the_routes_of_traces_sent_fails() -> None:
     run = _Run()
     run.connector.provider_project_field = "agent_name"
@@ -933,14 +958,16 @@ def test_a_completed_result_is_a_valid_platform_upload() -> None:
 def test_a_field_the_platform_does_not_declare_is_not_sent() -> None:
     # An undeclared field could carry trace content: the Platform client's model
     # leaves it out of the body.
-    engine_json = copy.deepcopy(COMPLETED_JSON)
-    engine_json["trace_text"] = "x"
-    engine_json["report"]["findings"][0]["trace_text"] = "x"
-    engine_json["report"]["spans"][0]["trace_text"] = "x"
-    result = OnboardingAnalysisResult.from_dict(engine_json)
+    result = OnboardingAnalysisResult.from_dict(copy.deepcopy(COMPLETED_JSON))
     assert result is not None
+    # Added to what is handed to the Platform's model, so the test does not lean on
+    # the engine's model having dropped them first.
+    sent = result.to_dict()
+    sent["trace_text"] = "x"
+    sent["report"]["findings"][0]["trace_text"] = "x"
+    sent["report"]["spans"][0]["trace_text"] = "x"
 
-    body = api_bindings.PutOnboardingAnalysisResult.from_dict(result.to_dict())
+    body = api_bindings.PutOnboardingAnalysisResult.from_dict(sent)
 
     assert "trace_text" not in str(
         _unreachable_client().sanitize_for_serialization(body)

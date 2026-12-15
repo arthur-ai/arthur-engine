@@ -139,6 +139,13 @@ def mark_retrievers(spans: list[SpanProfile]) -> None:
         s.reference = s.kind == RETRIEVER_SPAN_KIND
 
 
+def published_tool(tool: str) -> str | None:
+    """A tool's name as `lookup_tools` may publish it, or None when the name, before or
+    after its connector id is rewritten, is one `leaks` flags."""
+    public = public_span_name(tool)
+    return None if leaks(tool) or leaks(public) else public
+
+
 def lookup_tools(
     spans: list[SpanProfile],
     span_tools: Mapping[str, set[str]] | None = None,
@@ -190,8 +197,8 @@ MAX_REFERENCE_SPANS = 3
 # The share of the traces holding a span that must carry a path for an item reading it
 # to be offered; the Platform's catalog uses the same bar.
 PATH_COVERAGE_BAR = 0.9
-# The share of the traces holding a model-call span whose first such span must carry an
-# output value for tool selection to read it.
+# The share of the traces holding a model-call span whose last such span must carry an
+# output value for tool selection to read it: an output is read from the last span.
 OUTPUT_VALUE_SHARE = 0.9
 Target = list[tuple[str, str]]  # (span name, path)
 
@@ -333,10 +340,12 @@ def span_gaps(
     rules as the Platform's onboarding eval catalog, which builds the evals from these
     spans. The evals always read spans; a check reads them only as a continuous eval,
     which it is when the agent does not call validate. `model_call_outputs` names the
-    model-call spans that carry an output value: tool selection reads the first model
-    call's output value when no model call is an LLM span. When the spans were not all
+    model-call spans that carry an output value: tool selection reads the output value
+    of the first model call, on its last span in a trace, when no model call is an LLM
+    span. When the spans were not all
     read (`complete` False), a kind of span not among them may be in the rest, so no
-    item is unavailable for lacking one."""
+    item is unavailable for lacking one; nor for its input, counted on the spans read
+    only."""
     has_llm = any(s.kind == LLM_SPAN_KIND or s.model_call for s in spans)
     has_reference = any(s.reference for s in spans)
     has_tool = any(s.kind == TOOL_SPAN_KIND or s.tool_call for s in spans)
@@ -361,6 +370,8 @@ def span_gaps(
         )
         if first.name not in set(model_call_outputs):
             gaps["eval.tool_selection"] = NO_READABLE_TOOL_CHOICE
+    if not complete:
+        return gaps
     # An item Create would wire but whose input too few traces carry.
     for key, reason in input_check(spans)[0].items():
         if key in gaps or (key.startswith("guardrail.") and key not in trace_checks):
@@ -515,14 +526,15 @@ class TraceRead:
         names: Counter[str] = Counter()
         for row in rows:
             name = row.get("span_name")
+            # Only a name sent as is: a transform matches the exact name, and a
+            # rewritten one (a connector's span) would match no stored span.
             if name and len(name) <= MAX_SPAN_NAME_LENGTH:
-                if not leaks(name) and not leaks(public_span_name(name)):
-                    names[public_span_name(name)] += 1
+                if public_span_name(name) == name and not leaks(name):
+                    names[name] += 1
             tool = row_tool(row)
-            if tool and name:
-                span_tools.setdefault(public_span_name(name), set()).add(
-                    public_span_name(tool)
-                )
+            published = published_tool(tool) if tool else None
+            if published and name:
+                span_tools.setdefault(public_span_name(name), set()).add(published)
         read = cls(
             start=start,
             window_traces=window_traces,
@@ -601,8 +613,9 @@ class TraceRead:
                     held.add(name)
                     traces[name] = traces.get(name, 0) + 1
                 tool = row_tool(row)
-                if tool:
-                    tools.setdefault(name, set()).add(public_span_name(tool))
+                published = published_tool(tool) if tool else None
+                if published:
+                    tools.setdefault(name, set()).add(published)
         added = [
             SpanProfile(
                 name=name,

@@ -1,11 +1,12 @@
 import logging
 import random
-from typing import Any
+from typing import Any, Callable
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
 
+from db_models.onboarding_models import DatabaseOnboardingAnalysis
 from db_models.telemetry_models import DatabaseSpan, DatabaseTraceMetadata
 from schemas.onboarding_schemas import (
     EXTERNAL_TRACES_MAX,
@@ -19,6 +20,7 @@ from tests.clients.base_test_client import (
     override_get_db_session,
 )
 from tests.unit.routes.conftest import setup_db_session_context_mock
+from utils import constants
 
 EXECUTE_ASYNC = (
     "services.onboarding.analysis_executor.OnboardingAnalysisExecutor"
@@ -49,6 +51,18 @@ def _delete_trace(session_id: str) -> None:
         ).delete(synchronize_session=False)
         db_session.query(DatabaseTraceMetadata).filter(
             DatabaseTraceMetadata.trace_id.in_(trace_ids),
+        ).delete(synchronize_session=False)
+        db_session.commit()
+    finally:
+        db_session.close()
+
+
+def _delete_analysis(analysis_id: str) -> None:
+    """An analysis of traces sent has no task whose delete would remove it."""
+    db_session = override_get_db_session()
+    try:
+        db_session.query(DatabaseOnboardingAnalysis).filter(
+            DatabaseOnboardingAnalysis.id == analysis_id,
         ).delete(synchronize_session=False)
         db_session.commit()
     finally:
@@ -274,6 +288,37 @@ def test_an_analysis_needs_a_caller_who_signed_in(
 
 
 @pytest.mark.unit_tests
+@patch(EXECUTE_ASYNC, autospec=True)
+def test_an_analysis_of_traces_sent_needs_an_admin_who_signed_in(
+    mock_execute_async: MagicMock,
+    client: GenaiEngineTestClientBase,
+    role_api_key_headers: Callable[[str], dict[str, str]],
+) -> None:
+    body = {"session_id": "onboarding_analysis:external", "traces": []}
+    run_path = f"/api/v1/onboarding/analyses/external/{uuid4()}"
+
+    response = client.base_client.post(
+        "/api/v1/onboarding/analyses/external", json=body
+    )
+    assert response.status_code == 401
+    response = client.base_client.get(run_path)
+    assert response.status_code == 401
+
+    # A key without an admin role cannot send traces to analyse, nor read a run.
+    headers = role_api_key_headers(constants.VALIDATION_USER)
+    response = client.base_client.post(
+        "/api/v1/onboarding/analyses/external",
+        json=body,
+        headers=headers,
+    )
+    assert response.status_code == 403
+    response = client.base_client.get(run_path, headers=headers)
+    assert response.status_code == 403
+
+    mock_execute_async.assert_not_called()
+
+
+@pytest.mark.unit_tests
 def test_an_analysis_of_a_task_that_does_not_exist_is_not_found(
     client: GenaiEngineTestClientBase,
 ) -> None:
@@ -327,34 +372,38 @@ def test_an_analysis_of_traces_sent_is_queued_without_a_task(
 
     assert response.status_code == 200
     started = response.json()
-    assert started["task_id"] is None
-    assert started["status"] == "queued"
-    [(executor, called_id, request)] = [
-        c.args for c in mock_execute_async.call_args_list
-    ]
-    assert called_id == started["id"]
-    assert executor.task is None
-    assert executor.traces == traces
-    assert request.session_id == "onboarding_analysis:external"
-    assert not hasattr(request, "traces")
-
-    response = client.base_client.get(
-        f"/api/v1/onboarding/analyses/external/{started['id']}",
-        headers=client.authorized_user_api_key_headers,
-    )
-    assert response.status_code == 200
-    assert response.json()["status"] == "queued"
-
-    task = _create_task(client)
     try:
-        # A task's route does not read an analysis of traces sent, nor the other way.
+        assert started["task_id"] is None
+        assert started["status"] == "queued"
+        [(executor, called_id, request)] = [
+            c.args for c in mock_execute_async.call_args_list
+        ]
+        assert called_id == started["id"]
+        assert executor.task is None
+        assert executor.traces == traces
+        assert request.session_id == "onboarding_analysis:external"
+        assert not hasattr(request, "traces")
+
         response = client.base_client.get(
-            _analysis_path(task.id, started["id"]),
+            f"/api/v1/onboarding/analyses/external/{started['id']}",
             headers=client.authorized_user_api_key_headers,
         )
-        assert response.status_code == 404
+        assert response.status_code == 200
+        assert response.json()["status"] == "queued"
+
+        task = _create_task(client)
+        try:
+            # A task's route does not read an analysis of traces sent, nor the other
+            # way.
+            response = client.base_client.get(
+                _analysis_path(task.id, started["id"]),
+                headers=client.authorized_user_api_key_headers,
+            )
+            assert response.status_code == 404
+        finally:
+            client.delete_task(task.id)
     finally:
-        client.delete_task(task.id)
+        _delete_analysis(started["id"])
 
 
 @pytest.mark.unit_tests
@@ -433,4 +482,7 @@ def test_an_analysis_of_traces_sent_refuses_more_than_the_ml_engine_sends(
         headers=client.authorized_user_api_key_headers,
     )
     assert response.status_code == 200
-    assert len(mock_execute_async.call_args_list[0].args[0].traces) == 500
+    try:
+        assert len(mock_execute_async.call_args_list[0].args[0].traces) == 500
+    finally:
+        _delete_analysis(response.json()["id"])

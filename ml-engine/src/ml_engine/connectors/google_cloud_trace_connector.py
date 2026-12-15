@@ -1,4 +1,5 @@
 import heapq
+import re
 from datetime import datetime, timedelta, timezone
 from logging import Logger
 from typing import Any, Iterator
@@ -35,6 +36,8 @@ from connectors.gcp_trace_content import GoogleCloudTraceContentReader
 
 # Cloud Trace returns at most 100 traces a page in the COMPLETE view
 CLOUD_TRACE_COMPLETE_PAGE_SIZE = 100
+# A label value a Cloud Trace filter takes without quotes
+PLAIN_FILTER_VALUE = re.compile(r"[A-Za-z0-9_.-]+")
 # Labels Cloud Trace predefines for a span that failed
 CLOUD_TRACE_ERROR_LABELS = ("/error/message", "/error/name")
 # The labels naming the agent, by the OpenTelemetry GenAI and OpenInference conventions
@@ -256,7 +259,9 @@ class GoogleCloudTraceConnector(Connector):
                 end_time=end_time,
                 page_size=page_size,
                 trace_filter=(
-                    f"+{label}:{agent_name}" if agent_name else f"label:{label}"
+                    f"+{label}:{_filter_value(agent_name)}"
+                    if agent_name
+                    else f"label:{label}"
                 ),
             )
             for label in AGENT_NAME_LABELS
@@ -304,3 +309,12 @@ class GoogleCloudTraceConnector(Connector):
             connection_check_outcome=ConnectorCheckOutcome.FAILED,
             failure_reason=f"Couldn't connect: {reason}",
         )
+
+
+def _filter_value(value: str) -> str:
+    """A label value as one Cloud Trace filter term: a name of letters, digits, `_`, `.`
+    and `-` as it is; any other quoted, with its quotes and backslashes escaped, so a
+    name holding a space or a quote is matched whole."""
+    if PLAIN_FILTER_VALUE.fullmatch(value):
+        return value
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'

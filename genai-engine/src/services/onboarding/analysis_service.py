@@ -42,6 +42,7 @@ from schemas.onboarding_schemas import (
     OnboardingAnalysisRequest,
     OnboardingAnalysisResult,
     OnboardingOutcome,
+    OnboardingPolicy,
     OnboardingReport,
     SampleSummary,
     SkippedInsight,
@@ -462,17 +463,19 @@ class OnboardingAnalysis:
         could_not_run = [
             SkippedInsight(kind="analysis_could_not_run", reason=COULD_NOT_RUN_REASON),
         ]
-        try:
-            default_model = client.default_model()
-        except Exception as e:
-            self.logger.warning(
-                f"Could not read the default model ({type(e).__name__}). "
-                + COULD_NOT_RUN_REASON,
-            )
-            return [], could_not_run, declared
-        if default_model is None and not _names_its_model(client):
-            self.logger.info(NEEDS_MODEL_REASON)
-            return [], needs_model, declared
+        # The default model is needed only by a saved prompt that names no model.
+        if not _names_its_model(client):
+            try:
+                default_model = client.default_model()
+            except Exception as e:
+                self.logger.warning(
+                    f"Could not read the default model ({type(e).__name__}). "
+                    + COULD_NOT_RUN_REASON,
+                )
+                return [], could_not_run, declared
+            if default_model is None:
+                self.logger.info(NEEDS_MODEL_REASON)
+                return [], needs_model, declared
 
         calls = self._calls = Calls(client, attempts=EXPLORE_ATTEMPTS)
         progress = self._progress
@@ -560,7 +563,7 @@ class OnboardingAnalysis:
         read: TraceRead,
         calls: Calls,
         progress: Progress,
-        policies: list[Any],
+        policies: list[OnboardingPolicy],
         window: AnalysisWindow,
         widened: bool,
     ) -> tuple[
@@ -661,7 +664,11 @@ class OnboardingAnalysis:
             # The loop sends an answer back only while rounds of tool calls remain,
             # and only once: evidence first, then doubt, then open questions.
             read_so_far = read_ids()
-            unread = unread_cited(cited_text(given), read_so_far)
+            unread = unread_cited(
+                cited_text(given),
+                read_so_far,
+                source.own_trace_ids(),
+            )
             if unread:
                 raise SendBack(
                     UNREAD_CITED.format(
@@ -835,7 +842,7 @@ class OnboardingAnalysis:
         )
 
 
-def _policies_text(policies: list[Any]) -> str:
+def _policies_text(policies: list[OnboardingPolicy]) -> str:
     return policies_text(
         [
             Policy(

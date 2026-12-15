@@ -4,15 +4,9 @@ from typing import Optional, Sequence
 from arthur_common.models.enums import PaginationSortMethod, StatusCodeEnum
 from arthur_common.models.response_schemas import TraceResponse
 
-from clients.trace_providers.engine_source import (
+from clients.trace_providers.trace_source import (
     TOOL_CALL_FILTERS,
     TRACE_FILTERS,
-    _model_name,
-    _next_marker,
-    _page_index,
-    _sampled_tool_stats,
-)
-from clients.trace_providers.trace_source import (
     PageRequest,
     PageResult,
     SourceCapabilities,
@@ -21,6 +15,10 @@ from clients.trace_providers.trace_source import (
     TraceRow,
     TraceSource,
     check_supported,
+    llm_model_name,
+    marker_after,
+    page_of_marker,
+    sampled_tool_stats,
 )
 from schemas.internal_schemas import Span
 from schemas.response_schemas import SpanMetadataResponse
@@ -41,6 +39,10 @@ class SentTraceSource(TraceSource):
             by_trace[span.trace_id].append(span)
         self.by_trace = dict(by_trace)
 
+    def own_trace_ids(self) -> frozenset[str]:
+        # The caller names its traces: the ids need not look like the engine's.
+        return frozenset(self.by_trace)
+
     def capabilities(self) -> SourceCapabilities:
         return SourceCapabilities(
             trace_filters=set(TRACE_FILTERS),
@@ -57,15 +59,15 @@ class SentTraceSource(TraceSource):
             failed_trace_count=len(failed),
             tool_stats=[
                 stat.model_copy(update={"exact": True})
-                for stat in _sampled_tool_stats(spans)
+                for stat in sampled_tool_stats(spans)
             ],
             span_kinds=dict(Counter(s.span_kind for s in spans if s.span_kind)),
-            models=dict(Counter(m for m in map(_model_name, spans) if m)),
+            models=dict(Counter(m for m in map(llm_model_name, spans) if m)),
             session_count=len(
                 {
                     s.session_id
                     for trace_id in traces
-                    for s in self.by_trace[trace_id][:1]
+                    for s in [_first(self.by_trace[trace_id])]
                     if s.session_id
                 },
             ),
@@ -78,13 +80,13 @@ class SentTraceSource(TraceSource):
         page: PageRequest,
     ) -> PageResult[TraceRow]:
         check_supported(query, TRACE_FILTERS, "list_traces")
-        page_index = _page_index(page.marker, page.size)
+        page_index = page_of_marker(page.marker, page.size)
         traces = self._matching(query)
         rows = []
         for trace_id in traces[page_index * page.size : (page_index + 1) * page.size]:
             spans = self.by_trace[trace_id]
             start = min(s.start_time for s in spans)
-            first = min(spans, key=lambda s: s.start_time)
+            first = _first(spans)
             rows.append(
                 TraceRow(
                     trace_id=trace_id,
@@ -102,7 +104,7 @@ class SentTraceSource(TraceSource):
         return PageResult[TraceRow](
             items=rows,
             total=len(traces),
-            next_marker=_next_marker(page_index, page.size, len(traces)),
+            next_marker=marker_after(page_index, page.size, len(traces)),
         )
 
     def get_trace(self, trace_id: str) -> Optional[TraceResponse]:
@@ -122,7 +124,7 @@ class SentTraceSource(TraceSource):
         page: PageRequest,
     ) -> PageResult[SpanMetadataResponse]:
         check_supported(query, TOOL_CALL_FILTERS, "list_tool_calls")
-        page_index = _page_index(page.marker, page.size)
+        page_index = page_of_marker(page.marker, page.size)
         calls = sorted(
             (
                 span
@@ -144,7 +146,7 @@ class SentTraceSource(TraceSource):
                 for s in calls[page_index * page.size : (page_index + 1) * page.size]
             ],
             total=len(calls),
-            next_marker=_next_marker(page_index, page.size, len(calls)),
+            next_marker=marker_after(page_index, page.size, len(calls)),
         )
 
     def _matching(self, query: TraceQuery) -> list[str]:
@@ -153,7 +155,7 @@ class SentTraceSource(TraceSource):
         for trace_id, spans in self.by_trace.items():
             start = min(s.start_time for s in spans)
             end = max(s.end_time for s in spans)
-            first = min(spans, key=lambda s: s.start_time)
+            first = _first(spans)
             duration = calculate_duration_ms(start, end)
             if query.start_time is not None and start < query.start_time:
                 continue
@@ -186,6 +188,12 @@ class SentTraceSource(TraceSource):
         if query.start_time is not None and span.start_time < query.start_time:
             return False
         return query.end_time is None or span.start_time <= query.end_time
+
+
+def _first(spans: Sequence[Span]) -> Span:
+    """A trace's earliest span, whose session and user are the trace's: the spans
+    arrive in whatever order the caller sent them."""
+    return min(spans, key=lambda s: s.start_time)
 
 
 def _failed(span: Span) -> bool:

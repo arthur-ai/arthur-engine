@@ -3,9 +3,9 @@
 import json
 import threading
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from typing import Any, Optional
-from unittest.mock import MagicMock
+from datetime import datetime, timedelta, timezone
+from typing import Any, Generator, Optional
+from unittest.mock import MagicMock, patch
 
 import pytest
 from arthur_common.models.llm_model_providers import (
@@ -27,7 +27,11 @@ from services.internal_agent.internal_agent_loop import (
     NotAnAnswer,
     SendBack,
 )
-from services.internal_agent.internal_tools import InternalTool, InternalToolSet
+from services.internal_agent.internal_tools import (
+    InternalTool,
+    InternalToolResult,
+    InternalToolSet,
+)
 from services.trace.internal_trace_service import (
     InternalTraceService,
     TraceSpanBuilder,
@@ -467,27 +471,42 @@ def test_read_only_calls_of_one_reply_run_together_and_answer_in_order() -> None
     # until the barrier gives up and fails.
     both_in = threading.Barrier(2, timeout=5)
     second_done = threading.Event()
+    finished: list[str] = []
 
     def read(given: _Page) -> str:
         both_in.wait()
-        if given.n == 1:
-            assert second_done.wait(timeout=5)
-        else:
-            second_done.set()
         return f"page {given.n}"
+
+    class _SecondFirst(InternalAgentLoop[int]):
+        """The first call's result is held until the second call's is complete."""
+
+        def _finish(
+            self,
+            call: ToolCall,
+            span: Optional[TraceSpanBuilder],
+        ) -> InternalToolResult:
+            result = super()._finish(call, span)
+            if call.id == "c2":
+                finished.append(call.id)
+                second_done.set()
+            else:
+                assert second_done.wait(timeout=5)
+                finished.append(call.id)
+            return result
 
     model = _Model([_Turn(tool_calls=[_page("c1", 1), _page("c2", 2)]), _Turn("3")])
     messages: list[OpenAIMessage] = []
     variables: dict[str, str] = {}
 
-    InternalAgentLoop(
+    _SecondFirst(
         tools=_pages(read),
         ask=model,
         accept=_number,
         parallel_tools=4,
     ).run(messages, variables)
 
-    # The second read ends first; the results still answer the calls in order.
+    # The second call ends first; the results still answer the calls in order.
+    assert finished == ["c2", "c1"]
     assert [m.tool_call_id for m in messages[1:]] == ["c1", "c2"]
     assert _results(variables) == ["page 1", "page 2"]
 
@@ -545,13 +564,39 @@ def test_a_call_that_is_not_read_only_runs_alone_in_its_place() -> None:
     assert _results(variables) == ["page 1", "page 2", "written", "page 3"]
 
 
+class _Clock(datetime):
+    """The time the loop and the tracer read: a millisecond later at every reading, so
+    the order of the readings alone sets the span times."""
+
+    _lock = threading.Lock()
+    _ticks = 0
+
+    @classmethod
+    def now(cls, tz: Any = None) -> "_Clock":
+        with cls._lock:
+            cls._ticks += 1
+            ticks = cls._ticks
+        return cls(2026, 1, 1, tzinfo=timezone.utc) + timedelta(milliseconds=ticks)
+
+
+@pytest.fixture
+def clock() -> Generator[type[_Clock], None, None]:
+    with (
+        patch("services.internal_agent.internal_agent_loop.datetime", _Clock),
+        patch("services.trace.internal_trace_service.datetime", _Clock),
+    ):
+        yield _Clock
+
+
 def _attribute(span: TraceSpanBuilder, key: str) -> str:
     [value] = [a.value.string_value for a in span.attributes if a.key == key]
     return value
 
 
 @pytest.mark.unit_tests
-def test_tool_spans_run_together_sit_under_the_root_in_the_order_asked() -> None:
+def test_tool_spans_run_together_sit_under_the_root_in_the_order_asked(
+    clock: type[_Clock],
+) -> None:
     tracer = InternalTraceService(MagicMock(), task_id="task", service_name="test")
     root = tracer.start_agent_span(name="run", agent_name="run")
     both_in = threading.Barrier(2, timeout=5)
@@ -576,23 +621,21 @@ def test_tool_spans_run_together_sit_under_the_root_in_the_order_asked() -> None
     assert [_attribute(s, TOOL_CALL_ID) for s in spans] == ["c1", "c2"]
     # Each is timed by its own call, and the two calls were in flight together.
     ends = [s.end_time for s in spans]
-    assert all(end is not None for end in ends)
+    assert all(isinstance(end, clock) for end in ends)
     assert max(s.start_time for s in spans) <= min(e for e in ends if e)
 
 
 @pytest.mark.unit_tests
-def test_a_tool_span_starts_when_its_call_runs_not_when_the_reply_is_read() -> None:
+def test_a_tool_span_starts_when_its_call_runs_not_when_the_reply_is_read(
+    clock: type[_Clock],
+) -> None:
     tracer = InternalTraceService(MagicMock(), task_id="task", service_name="test")
     root = tracer.start_agent_span(name="run", agent_name="run")
     during_first: list[datetime] = []
 
     def read(given: _Page) -> str:
         if given.n == 1:
-            # Run until the clock has moved past this moment.
-            now = datetime.now(timezone.utc)
-            during_first.append(now)
-            while datetime.now(timezone.utc) <= now:
-                pass
+            during_first.append(clock.now(timezone.utc))
         return f"page {given.n}"
 
     model = _Model([_Turn(tool_calls=[_page("c1", 1), _page("c2", 2)]), _Turn("3")])
@@ -606,6 +649,7 @@ def test_a_tool_span_starts_when_its_call_runs_not_when_the_reply_is_read() -> N
     ).run([], {})
 
     first, second = [s for s in tracer.spans if s is not root]
+    assert all(isinstance(s.start_time, clock) for s in (first, second))
     # One at a time: the second starts once the first has run.
     assert second.start_time > during_first[0]
     assert first.end_time is not None and second.start_time >= first.end_time

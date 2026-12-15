@@ -392,6 +392,8 @@ class FakeEngine:
         # sub-agents of one reply run beside one another.
         self.sub_agent_sent: list[tuple[list[OpenAIMessage], dict[str, str], Any]] = []
         self.sub_agent_parents: list[Any] = []
+        # The saved prompt each sub-agent call names: the one the engine runs it on.
+        self.sub_agent_saved: list[str] = []
         self._lock = threading.Lock()
 
     def default_model(self) -> DefaultModel | None:
@@ -499,6 +501,7 @@ class FakeEngine:
             with self._lock:
                 self.sub_agent_sent.append((list(messages), dict(variables), tools))
                 self.sub_agent_parents.append(parent)
+                self.sub_agent_saved.append(saved)
                 calls = sum(
                     1
                     for _, sent, _ in self.sub_agent_sent
