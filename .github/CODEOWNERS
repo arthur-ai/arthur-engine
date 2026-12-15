@@ -62,14 +62,12 @@
 
 # --- auth: genai-engine ---
 /genai-engine/src/auth/**                                         @arthur-ai/arthur-engineers
-/genai-engine/src/clients/auth/**                                 @arthur-ai/arthur-engineers
 /genai-engine/src/clients/recaptcha/**                            @arthur-ai/arthur-engineers
 /genai-engine/src/dependencies.py                                 @arthur-ai/arthur-engineers
 /genai-engine/src/utils/users.py                                  @arthur-ai/arthur-engineers
 /genai-engine/src/schemas/enums.py                                @arthur-ai/arthur-engineers
 /genai-engine/src/db_models/auth_models.py                        @arthur-ai/arthur-engineers
 /genai-engine/src/repositories/api_key_repository.py              @arthur-ai/arthur-engineers
-/genai-engine/src/routers/auth_routes.py                          @arthur-ai/arthur-engineers
 /genai-engine/src/routers/api_key_routes.py                       @arthur-ai/arthur-engineers
 /genai-engine/src/routers/user_routes.py                          @arthur-ai/arthur-engineers
 /genai-engine/src/routers/v2/__init__.py                          @arthur-ai/arthur-engineers

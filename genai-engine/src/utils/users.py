@@ -3,7 +3,6 @@ from functools import wraps
 from inspect import iscoroutinefunction
 from typing import Any, cast
 
-from arthur_common.models.common_schemas import AuthUserRole
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -11,22 +10,6 @@ from sqlalchemy.orm import Session
 from custom_types.custom_types import FunctionT
 from db_models.task_models import DatabaseTask
 from schemas.internal_schemas import Task, User
-
-
-def get_user_info_from_payload(payload: dict[str, Any]) -> User:
-    roles_from_payload: list[str] = payload.get("realm_access", {}).get("roles", [])
-    loaded_roles: list[AuthUserRole] = []
-    for i, role in enumerate(roles_from_payload):
-        loaded_roles.append(
-            AuthUserRole(id=str(i), name=role, description="DUMMY", composite=True),
-        )
-    user = User(id=payload["sub"], email=payload["email"], roles=loaded_roles)
-
-    if given_name := payload.get("given_name"):
-        user.first_name = given_name
-    if family_name := payload.get("family_name"):
-        user.last_name = family_name
-    return user
 
 
 def permission_checker(permissions: frozenset[str]) -> Callable[[FunctionT], FunctionT]:
@@ -73,7 +56,7 @@ def permission_checker(permissions: frozenset[str]) -> Callable[[FunctionT], Fun
 
 
 def _is_admin(user: User | None) -> bool:
-    """An admin caller has no org scope. JWT users and admin API keys."""
+    """An admin caller has no org scope: an admin API key."""
     return user is None or user.org_scope is None
 
 

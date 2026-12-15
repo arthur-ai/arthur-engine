@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+from typing import Callable
 
 import pytest
 from arthur_common.models.enums import RuleResultEnum, RuleType, TokenUsageScope
@@ -24,11 +25,12 @@ def test_get_token_usage_by_rule_type(
     start_time: datetime,
     end_time: datetime,
     client: GenaiEngineTestClientBase,
+    role_api_key_headers: Callable[[str], dict[str, str]],
 ):
     status_code, tokens_response = client.get_token_usage(
         start_time=start_time,
         end_time=end_time,
-        headers={"Authorization": "Bearer auditor_0"},
+        headers=role_api_key_headers(constants.ORG_AUDITOR),
     )
     assert status_code == 200
 
@@ -43,7 +45,10 @@ def test_get_token_usage_by_rule_type(
 
 
 @pytest.mark.unit_tests
-def test_get_token_usage_by_task(client: GenaiEngineTestClientBase):
+def test_get_token_usage_by_task(
+    client: GenaiEngineTestClientBase,
+    role_api_key_headers: Callable[[str], dict[str, str]],
+):
     _, task1 = client.create_task()
     _, task2 = client.create_task()
     client.create_rule("", rule_type=RuleType.REGEX, task_id=task1.id)
@@ -53,7 +58,7 @@ def test_get_token_usage_by_task(client: GenaiEngineTestClientBase):
 
     status_code, tokens_response = client.get_token_usage(
         group_by=[TokenUsageScope.TASK],
-        headers={"Authorization": "Bearer auditor_0"},
+        headers=role_api_key_headers(constants.ORG_AUDITOR),
     )
 
     assert status_code == 200
@@ -65,7 +70,10 @@ def test_get_token_usage_by_task(client: GenaiEngineTestClientBase):
 
 
 @pytest.mark.unit_tests
-def test_get_token_usage_by_task_and_rules(client: GenaiEngineTestClientBase):
+def test_get_token_usage_by_task_and_rules(
+    client: GenaiEngineTestClientBase,
+    role_api_key_headers: Callable[[str], dict[str, str]],
+):
     _, task1 = client.create_task()
     _, task2 = client.create_task()
     client.create_rule("", rule_type=RuleType.REGEX, task_id=task1.id)
@@ -76,7 +84,7 @@ def test_get_token_usage_by_task_and_rules(client: GenaiEngineTestClientBase):
 
     status_code, tokens_response = client.get_token_usage(
         group_by=[TokenUsageScope.TASK, TokenUsageScope.RULE_TYPE],
-        headers={"Authorization": "Bearer auditor_0"},
+        headers=role_api_key_headers(constants.ORG_AUDITOR),
     )
 
     assert status_code == 200
@@ -136,21 +144,21 @@ def test_rate_limit_handled(rule_type: RuleType, client: GenaiEngineTestClientBa
 @pytest.mark.parametrize(
     "expected_status_code, user_role",
     [
-        (200, "admin_0"),
-        (200, "auditor_0"),
-        (403, "genai_engine_user_0"),
-        (403, "no_name_0"),
+        (200, constants.ORG_ADMIN),
+        (200, constants.ORG_AUDITOR),
+        (403, constants.VALIDATION_USER),
+        (403, constants.TASK_ADMIN),
     ],
 )
 def test_get_token_usage_by_user(
     expected_status_code: int,
     user_role: str,
-    changed_user_client: GenaiEngineTestClientBase,
+    client: GenaiEngineTestClientBase,
+    role_api_key_headers: Callable[[str], dict[str, str]],
 ):
-    client = changed_user_client
     status_code, _ = client.get_token_usage(
         start_time=None,
         end_time=None,
-        headers={"Authorization": f"Bearer {user_role}"},
+        headers=role_api_key_headers(user_role),
     )
     assert status_code == expected_status_code

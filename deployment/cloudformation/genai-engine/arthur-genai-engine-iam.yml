@@ -18,10 +18,6 @@ Parameters:
   GenaiEngineSecretArns:
     Description: 'List of GenAI Engine secret ARNs to grant access to'
     Type: CommaDelimitedList
-  GenaiEngineAuthSecretArns:
-    Description: 'List of GenAI Engine Auth secret ARNs to grant access to'
-    Type: CommaDelimitedList
-    Default: ''
   GenaiEngineBYOTaskRoleIAMArn:
     Type: String
     Description: '(Optional) IAM role ARN to use for GenAI Engine task role. If not specified, one will be provisioned.'
@@ -62,7 +58,6 @@ Conditions:
   CreateGenaiEngineEC2InstanceProfile: !Equals [ !Ref GenaiEngineBYOEC2InstanceProfileIAMArn, '' ]
   CreateGenaiEngineTaskRole: !Equals [ !Ref GenaiEngineBYOTaskRoleIAMArn, '' ]
   CreateGenaiEngineTaskExecutionRole: !Equals [ !Ref GenaiEngineBYOTaskExecutionRoleIAMArn, '' ]
-  CreateGenaiEngineAuthSecrets: !Not [ !Equals [ !Join [ ",", !Ref GenaiEngineAuthSecretArns ], '' ] ]
   UseInternalModelRepository: !Equals [ !Ref GenaiEngineUseInternalModelRepository, 'true' ]
   EnableDBIAMAuth: !Equals [ !Ref GenaiEngineDBIAMAuthEnabled, 'true' ]
   AttachDBIAMAuthPolicy: !And
@@ -179,16 +174,6 @@ Resources:
               - Effect: Allow
                 Action: 'secretsmanager:GetSecretValue'
                 Resource: !Ref GenaiEngineSecretArns
-        - !If
-          - CreateGenaiEngineAuthSecrets
-          - PolicyName: !Sub "${ArthurResourceNamespace}-genai-engine-auth-secrets${ArthurResourceNameSuffix}"
-            PolicyDocument:
-              Version: '2012-10-17'
-              Statement:
-                - Effect: Allow
-                  Action: 'secretsmanager:GetSecretValue'
-                  Resource: !Ref GenaiEngineAuthSecretArns
-          - !Ref AWS::NoValue
   GenaiEngineECSClusterEC2Role:
     Type: AWS::IAM::Role
     Condition: CreateGenaiEngineEC2InstanceProfile

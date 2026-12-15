@@ -1,22 +1,10 @@
-import json
-from base64 import b64decode, b64encode
-
-import itsdangerous
 import pytest
-from auth.auth_constants import (
-    ACCESS_TOKEN_COOKIE_NAME,
-    ID_TOKEN_COOKIE_NAME,
-    OAUTH_CLIENT_NAME,
-    USER_INFO_COOKIE_NAME,
-)
-from httpx import Response
+
 from tests.clients.base_test_client import (
     MASTER_KEY_AUTHORIZED_HEADERS,
     GenaiEngineTestClientBase,
 )
-from tests.unit.utils.test_utils import UserType
 from utils import constants
-from utils.utils import get_env_var, is_api_only_mode_enabled
 
 
 @pytest.mark.unit_tests
@@ -32,88 +20,35 @@ def test_file_path_too_long(client: GenaiEngineTestClientBase):
 
 
 @pytest.mark.unit_tests
-@pytest.mark.skipif(
-    is_api_only_mode_enabled(),
-    reason="Skipping test because GENAI_ENGINE_API_ONLY_MODE_ENABLED is set to enabled",
-)
-def test_spa_static_file_path_respond(client: GenaiEngineTestClientBase):
-    assert (
-        client.base_client.get(
-            "chat",
-            headers=client.authorized_user_api_key_headers,
-        ).status_code
-        == 200
-    )
-    assert (
-        client.base_client.get(
-            "login",
-            headers=client.authorized_user_api_key_headers,
-        ).status_code
-        == 200
-    )
-    assert (
-        client.base_client.get(
-            "logout",
-            headers=client.authorized_user_api_key_headers,
-        ).status_code
-        == 200
-    )
-    assert (
-        client.base_client.get(
-            "inferences",
-            headers=client.authorized_user_api_key_headers,
-        ).status_code
-        == 200
-    )
-    assert (
-        client.base_client.get(
-            "admin/inference-deep-dive",
-            headers=client.authorized_user_api_key_headers,
-        ).status_code
-        == 200
-    )
-    assert (
-        client.base_client.get(
-            "admin/tasks",
-            headers=client.authorized_user_api_key_headers,
-        ).status_code
-        == 200
-    )
-    assert (
-        client.base_client.get(
-            "admin/index.tsx",
-            headers=client.authorized_user_api_key_headers,
-        ).status_code
-        == 200
-    )
-
-
-@pytest.mark.unit_tests
 def test_muti_auth_methods_unit_test(client: GenaiEngineTestClientBase):
     path = "api/v2/tasks"
     for expected_status_code, kwargs in [
         (200, {"headers": client.authorized_user_api_key_headers}),
         (200, {"headers": MASTER_KEY_AUTHORIZED_HEADERS}),
-        (200, {"headers": client.authorized_chat_headers}),
-        (
-            200,
-            {
-                "cookies": {
-                    "ACCESS_TOKEN": client.authorized_chat_headers["Authorization"],
-                },
-            },
-        ),
         (
             401,
             {
                 "headers": {
-                    "Authorization": "Bearer this_doesnt_match_api_key_nor_oauth",
+                    "Authorization": "Bearer this_doesnt_match_any_api_key",
+                },
+            },
+        ),
+        # A key is only read from the Authorization header, never from a cookie.
+        (
+            401,
+            {
+                "cookies": {
+                    "ACCESS_TOKEN": client.authorized_user_api_key_headers[
+                        "Authorization"
+                    ],
                 },
             },
         ),
     ]:
         response = client.base_client.get(path, **kwargs)
         assert response.status_code == expected_status_code
+        assert "full_stacktrace" not in response.headers
+        client.base_client.cookies.clear()
 
 
 @pytest.mark.unit_tests
@@ -129,95 +64,6 @@ def test_unathenticated_options_request_allowed(client: GenaiEngineTestClientBas
 def test_unathenticated_health_request_allowed(client: GenaiEngineTestClientBase):
     response = client.base_client.get("/health")
     assert response.status_code == 200
-
-
-@pytest.mark.parametrize(
-    ("user_type"),
-    [UserType.ADMIN.value, UserType.NON_ADMIN.value, UserType.NO_NAME.value],
-)
-@pytest.mark.unit_tests
-@pytest.mark.skipif(
-    is_api_only_mode_enabled(),
-    reason="Skipping test because GENAI_ENGINE_API_ONLY_MODE_ENABLED is set to enabled",
-)
-def test_auth_login_callback(user_type: UserType, client: GenaiEngineTestClientBase):
-    data = {"redirect_uri": "http://testserver/auth/callback"}
-    auth_session_data = {"data": data}
-    key_string = f"_state_{OAUTH_CLIENT_NAME}_12345"
-    key_string_1 = f"_state_{OAUTH_CLIENT_NAME}_56789"
-    auth_session = {key_string: auth_session_data, key_string_1: auth_session_data}
-    signer = itsdangerous.TimestampSigner(
-        str(get_env_var(constants.GENAI_ENGINE_APP_SECRET_KEY_ENV_VAR)),
-    )
-    encoded_auth_session = b64encode(json.dumps(auth_session).encode("utf-8"))
-    signed_auth_session = signer.sign(encoded_auth_session)
-    response = client.base_client.get(
-        "/auth/callback",
-        cookies={
-            "session": signed_auth_session.decode("utf-8"),
-            "user_type": user_type,
-        },
-    )
-
-    _assert_response_and_cookies(response, False, user_type)
-    client.base_client.cookies.clear()
-
-
-@pytest.mark.unit_tests
-@pytest.mark.skipif(
-    is_api_only_mode_enabled(),
-    reason="Skipping test because GENAI_ENGINE_API_ONLY_MODE_ENABLED is set to enabled",
-)
-def test_auth_login_callback_random_auth_session_data(
-    client: GenaiEngineTestClientBase,
-):
-    data = {"redirect_uri": "http://testserver/auth/callback"}
-    auth_session_data = {"data": data}
-    key_string = f"_state_whatever_12345"
-    key_string_1 = f"_state_whatever_56789"
-    auth_session = {key_string: auth_session_data, key_string_1: auth_session_data}
-    signer = itsdangerous.TimestampSigner(
-        str(get_env_var(constants.GENAI_ENGINE_APP_SECRET_KEY_ENV_VAR)),
-    )
-    encoded_auth_session = b64encode(json.dumps(auth_session).encode("utf-8"))
-    signed_auth_session = signer.sign(encoded_auth_session)
-    response = client.base_client.get(
-        "/auth/callback",
-        cookies={
-            "session": signed_auth_session.decode("utf-8"),
-            "user_type": UserType.NON_ADMIN.value,
-        },
-    )
-
-    _assert_response_and_cookies(response, True, UserType.NON_ADMIN.value)
-    client.base_client.cookies.clear()
-
-
-@pytest.mark.unit_tests
-@pytest.mark.skipif(
-    is_api_only_mode_enabled(),
-    reason="Skipping test because GENAI_ENGINE_API_ONLY_MODE_ENABLED is set to enabled",
-)
-def test_auth_login_callback_different_redirect_uri(client: GenaiEngineTestClientBase):
-    data = {"redirect_uri": "http://whatever-url/auth/callback"}
-    auth_session_data = {"data": data}
-    key_string = f"_state_{OAUTH_CLIENT_NAME}_12345"
-    key_string_1 = f"_state_{OAUTH_CLIENT_NAME}_56789"
-    auth_session = {key_string: auth_session_data, key_string_1: auth_session_data}
-    signer = itsdangerous.TimestampSigner(
-        str(get_env_var(constants.GENAI_ENGINE_APP_SECRET_KEY_ENV_VAR)),
-    )
-    encoded_auth_session = b64encode(json.dumps(auth_session).encode("utf-8"))
-    signed_auth_session = signer.sign(encoded_auth_session)
-    response = client.base_client.get(
-        "/auth/callback",
-        cookies={
-            "session": signed_auth_session.decode("utf-8"),
-            "user_type": UserType.NON_ADMIN.value,
-        },
-    )
-    _assert_response_and_cookies(response, True, UserType.NON_ADMIN.value)
-    client.base_client.cookies.clear()
 
 
 @pytest.mark.unit_tests
@@ -250,38 +96,3 @@ def test_create_api_key_with_invalid_role(client: GenaiEngineTestClientBase):
         roles=["invalid_role"],
     )
     assert status_code == 400
-
-
-def _assert_response_and_cookies(
-    response: Response,
-    session_expected: bool,
-    user_type: str,
-):
-    assert response.status_code == 200
-    response_history = response.history[0]
-    assert response_history.status_code == 302
-    cookies_list = response_history.cookies
-    cookies_keys = cookies_list.keys()
-    assert ACCESS_TOKEN_COOKIE_NAME in cookies_keys
-    assert ID_TOKEN_COOKIE_NAME in cookies_keys
-    assert USER_INFO_COOKIE_NAME in cookies_keys
-    if session_expected:
-        assert "session" in cookies_keys
-    else:
-        assert "session" not in cookies_keys
-    assert cookies_list.get(ACCESS_TOKEN_COOKIE_NAME) == '"Bearer accessToken"'
-    assert cookies_list.get(ID_TOKEN_COOKIE_NAME) == '"Bearer id_token"'
-    decoded_user = json.loads(b64decode(cookies_list.get(USER_INFO_COOKIE_NAME)))
-    assert "email" in decoded_user
-    assert "first_name" in decoded_user
-    assert "last_name" in decoded_user
-    assert decoded_user["email"] == "test@arthur.ai"
-    if user_type == UserType.ADMIN:
-        assert decoded_user["first_name"] == "test"
-        assert decoded_user["last_name"] == "test"
-    if user_type == UserType.NON_ADMIN:
-        assert decoded_user["first_name"] == "test"
-        assert decoded_user["last_name"] == "test"
-    if user_type == UserType.NO_NAME:
-        assert decoded_user["first_name"] == None
-        assert decoded_user["last_name"] == None

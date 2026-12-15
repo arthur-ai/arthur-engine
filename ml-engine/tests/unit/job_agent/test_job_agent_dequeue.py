@@ -2,8 +2,9 @@
 
 The Platform hands TEST_DISCOVERY_SOURCE jobs only to an engine whose last dequeue
 declared `discovery_source_test=true`, task syncs only to one that declared
-`agent_task_sync=true`, and ONBOARDING_ANALYSIS jobs only to one that declared
-`onboarding_analysis=true`. Each declaration must be made exactly when the installed
+`agent_task_sync=true`, ONBOARDING_ANALYSIS jobs only to one that declared
+`onboarding_analysis=true`, and fetches below the trace level only to one that declared
+`trace_view_levels=true`. Each declaration must be made exactly when the installed
 arthur-client can both send it and run the job, and never otherwise.
 """
 
@@ -19,6 +20,7 @@ from arthur_client_support import (
     DEQUEUE_DECLARES_AGENT_TASK_SYNC,
     DEQUEUE_DECLARES_DISCOVERY_SOURCE_TEST,
     DEQUEUE_DECLARES_ONBOARDING_ANALYSIS,
+    DEQUEUE_DECLARES_TRACE_VIEW_LEVELS,
     ONBOARDING_ANALYSIS_SUPPORTED,
     TEST_DISCOVERY_SOURCE_SUPPORTED,
 )
@@ -77,6 +79,18 @@ def test_the_dequeue_declares_task_sync_only_when_the_client_can(
         assert "agent_task_sync" not in body
 
 
+def test_the_dequeue_declares_trace_view_levels_only_when_the_client_can(
+    app_plane_http_server: HTTPServer,
+    test_data_plane_user: User,
+) -> None:
+    body = _dequeue_body(app_plane_http_server, test_data_plane_user)
+
+    if DEQUEUE_DECLARES_TRACE_VIEW_LEVELS:
+        assert body["trace_view_levels"] is True
+    else:
+        assert "trace_view_levels" not in body
+
+
 def test_the_dequeue_declares_onboarding_analysis_only_when_the_client_can(
     app_plane_http_server: HTTPServer,
     test_data_plane_user: User,
@@ -112,6 +126,11 @@ def test_a_client_without_any_field_sends_the_old_request(
 ) -> None:
     body = _dequeue_body(app_plane_http_server, test_data_plane_user)
 
-    if not (DECLARES or DEQUEUE_DECLARES_AGENT_TASK_SYNC or DECLARES_ONBOARDING):
+    if not (
+        DECLARES
+        or DEQUEUE_DECLARES_AGENT_TASK_SYNC
+        or DECLARES_ONBOARDING
+        or DEQUEUE_DECLARES_TRACE_VIEW_LEVELS
+    ):
         # Exactly the request an engine sent before any of the fields existed.
         assert set(body) == {"memory_limit_mb"}

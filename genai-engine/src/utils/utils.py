@@ -132,36 +132,6 @@ class TracedThreadPoolExecutor(ThreadPoolExecutor):
             return super().submit(lambda: cv_context.run(fn, *args, **kwargs))
 
 
-def get_jwks_uri() -> str:
-    KEYCLOAK_HOST_URI = get_env_var(constants.GENAI_ENGINE_KEYCLOAK_HOST_URI_ENV_VAR)
-    KEYCLOAK_REALM = get_env_var(constants.GENAI_ENGINE_KEYCLOAK_REALM_ENV_VAR)
-    jwks_uri: str = (
-        f"{KEYCLOAK_HOST_URI}/realms/{KEYCLOAK_REALM}/protocol/openid-connect/certs"
-    )
-    return jwks_uri
-
-
-def get_auth_metadata_uri() -> str:
-    KEYCLOAK_HOST_URI = get_env_var(constants.GENAI_ENGINE_KEYCLOAK_HOST_URI_ENV_VAR)
-    KEYCLOAK_REALM = get_env_var(constants.GENAI_ENGINE_KEYCLOAK_REALM_ENV_VAR)
-    auth_metadata_url: str = (
-        f"{KEYCLOAK_HOST_URI}/realms/{KEYCLOAK_REALM}/.well-known/openid-configuration"
-    )
-    return auth_metadata_url
-
-
-def get_auth_logout_uri(redirect_uri: str, id_token: str) -> str:
-    KEYCLOAK_HOST_URI = get_env_var(constants.GENAI_ENGINE_KEYCLOAK_HOST_URI_ENV_VAR)
-    KEYCLOAK_REALM = get_env_var(constants.GENAI_ENGINE_KEYCLOAK_REALM_ENV_VAR)
-    AUTH_CLIENT_ID = get_env_var(constants.GENAI_ENGINE_AUTH_CLIENT_ID_ENV_VAR)
-    auth_logout_uri: str = (
-        f"{KEYCLOAK_HOST_URI}/realms/{KEYCLOAK_REALM}/protocol/openid-connect/logout?post_logout_redirect_uri={redirect_uri}&client_id={AUTH_CLIENT_ID}"
-    )
-    if id_token:
-        auth_logout_uri = auth_logout_uri + f"&id_token_hint={id_token}"
-    return auth_logout_uri
-
-
 def seed_database(db_session: Session) -> None:
     # In production, Alembic seeds the well-known orgs via the
     # `create_organizations_table` migration. The in-memory test DB
@@ -257,17 +227,6 @@ def is_local_environment() -> bool:
         get_env_var(constants.GENAI_ENGINE_ENVIRONMENT_ENV_VAR, none_on_missing=True)
         == "local"
     )
-
-
-def is_api_only_mode_enabled() -> bool:
-    api_only_mode_enabled = (
-        get_env_var(
-            constants.GENAI_ENGINE_API_ONLY_MODE_ENABLED_ENV_VAR,
-            default="enabled",
-        )
-        == "enabled"
-    )
-    return api_only_mode_enabled
 
 
 def is_agentic_ui_enabled() -> bool:

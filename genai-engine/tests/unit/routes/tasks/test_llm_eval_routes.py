@@ -1273,6 +1273,14 @@ def test_run_deleted_llm_eval_spawns_error(
     status_code, task = client.create_task(task_name, is_agentic=True)
     assert status_code == 200
 
+    # configure a provider
+    response = client.base_client.put(
+        "/api/v1/model_providers/openai",
+        json={"api_key": "test-key"},
+        headers=client.authorized_user_api_key_headers,
+    )
+    assert response.status_code == 201
+
     # Save an llm eval
     eval_data = {
         "model_name": "gpt-4o",
