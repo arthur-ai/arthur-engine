@@ -1320,6 +1320,53 @@ def test_a_refused_search_lists_its_projects_in_us_central1_and_says_why(
     assert "cloudasset.assets.searchAllResources" in caplog.text
 
 
+def test_a_refused_search_keeps_the_regions_another_search_found(
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+) -> None:
+    """The organization places an engine in europe-west1; a refused folder search
+    adds us-central1 to it rather than replacing it."""
+    lister = OrgLister({})
+    scan_org(
+        lister,
+        Projects({ORG: ["acme-prod-123"], "folders/555": ["acme-ml-789"]}),
+        config,
+        {"organization_id": "123456789", "folder_ids": "555"},
+        region_finder=Finder(
+            {
+                ORG: [("111", "europe-west1")],
+                "folders/555": ResourceManagerError("HTTP 403", status_code=403),
+            },
+        ),
+        project_resolver=Resolver({"111": "acme-prod-123"}),
+    )
+    assert lister.asked == [
+        ("acme-prod-123", "europe-west1"),
+        ("acme-prod-123", "us-central1"),
+        ("acme-ml-789", "us-central1"),
+    ]
+
+
+def test_a_stop_is_asked_at_every_project_even_one_with_nothing_to_list(
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A stop that came during the search is seen at the first project, though no
+    project has a region to list and so would ask nothing else."""
+    finder = Finder({ORG: []})
+    connector = VertexAgentEngineConnector(
+        lister=OrgLister({}),
+        project_lister=Projects({ORG: ["acme-prod-123", "acme-dev-456"]}),
+        region_finder=finder,
+    )
+    connector.stop_when(lambda: bool(finder.asked))
+    with caplog.at_level(logging.INFO):
+        fields = {"organization_id": "123456789"}
+        assert list(connector.scan(config, 24, CREDS, fields, LOG)) == []
+    assert "stopped early on request" in caplog.text
+
+
 def test_a_hit_whose_project_cannot_be_named_leaves_the_parent_unplaced(
     config: DiscoverySourceConfigSpec,
     stub_key_loader: list[dict[str, Any]],
@@ -1381,11 +1428,13 @@ def test_a_stop_during_the_search_ends_the_scan_without_failing_it(
     assert connector.denied_scopes() == ()
 
 
-def test_the_audit_log_is_still_read_in_a_project_with_no_engine(
+def test_with_audit_logs_a_project_with_no_engine_is_listed_to_learn_its_api(
     config: DiscoverySourceConfigSpec,
     stub_key_loader: list[dict[str, Any]],
 ) -> None:
-    """Its model callers are callers whether or not an engine is deployed beside them."""
+    """Its callers are still callers, but a project without the Vertex AI API has none:
+    a us-central1 listing says which, as it did before the search, and only for a
+    source that reads audit logs."""
     read: list[str] = []
 
     def audit(
@@ -1394,17 +1443,26 @@ def test_the_audit_log_is_still_read_in_a_project_with_no_engine(
         read.append(project)
         return []
 
-    lister = OrgLister({})
+    projects = Projects({ORG: ["acme-prod-123", "acme-docs-222"]})
+    finder = Finder({ORG: []})
+    lister = OrgLister({("acme-docs-222", "us-central1"): NO_VERTEX_API})
     scan_org(
         lister,
-        Projects({}),
+        projects,
         config,
-        {"project_id": "acme-prod-123", "read_audit_logs": "true"},
-        region_finder=Finder({}),
+        {"organization_id": "123456789", "read_audit_logs": "true"},
+        region_finder=finder,
         audit_reader=audit,
     )
-    assert lister.asked == []
+    assert lister.asked == [
+        ("acme-prod-123", "us-central1"),
+        ("acme-docs-222", "us-central1"),
+    ]
     assert read == ["acme-prod-123"]
+
+    lister = OrgLister({})
+    scan_org(lister, projects, config, region_finder=finder, audit_reader=audit)
+    assert lister.asked == []
 
 
 def test_the_search_asks_for_agent_engines_and_reads_every_page(

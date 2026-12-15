@@ -37,14 +37,18 @@ per organization, folder or named project (`searchAllResources`, asset type
 `aiplatform.googleapis.com/ReasoningEngine`) -- and then lists engines only in the
 project regions that hold one. A project with none costs no Vertex AI call at all. The
 records still come from Vertex AI's own listing, so the resource name every task is
-mapped by is unchanged; the index only says where to look. It is eventually consistent,
-so an engine deployed minutes before a scan is found by the next one.
+mapped by is unchanged; the index only says where to look. It is eventually consistent
+and can trail Vertex AI by hours, so a newly deployed engine may be missed by the scans
+in between.
 
 The search needs `cloudasset.assets.searchAllResources` on the scope (in
 `roles/cloudasset.viewer`) and the Cloud Asset API enabled in the credential's own
 project, which is where its quota is charged. A search Google refuses or that does not
 answer is not a reason to read nothing: the projects it would have placed are listed in
-`us-central1`, the legacy poller's region, and the scan says so. A hit under a parent
+`us-central1`, the legacy poller's region, as well as wherever another search found an
+engine, and the scan says so. With `read_audit_logs` on, a project with no engine is
+listed in `us-central1` too, so its audit log is read only where that listing finds the
+Vertex AI API enabled, as before. A hit under a parent
 names its project by number, which Resource Manager turns into the ID the roster holds.
 
 A `location` the source sets is an override: those regions, in every project, as before,
@@ -408,7 +412,7 @@ class VertexAgentEngineConnector:
                 raise
             logger.warning(
                 "Vertex AI Agent Engine regions under %s not found: %s. Its projects "
-                "are listed in %s only. Grant the credential "
+                "are listed in %s as well. Grant the credential "
                 "cloudasset.assets.searchAllResources there and enable the Cloud Asset "
                 "API in its own project, or set '%s'.",
                 scope,
@@ -453,7 +457,7 @@ class VertexAgentEngineConnector:
                         logger.warning(
                             "Vertex AI Agent Engine regions under %s not placed: "
                             "project %s, which holds one, could not be named: %s. Its "
-                            "projects are listed in %s only.",
+                            "projects are listed in %s as well.",
                             parent,
                             number,
                             e,
@@ -475,11 +479,14 @@ class VertexAgentEngineConnector:
             # The search was of this project alone, whichever spelling its hits use.
             found.setdefault(project, set()).update(location for _, location in hits)
 
+        # A project some search could not place keeps what the others found, and is
+        # listed in us-central1 as well: never less than the legacy poller read.
         regions = {
-            project: (
-                tuple(sorted(found.get(project, ())))
-                if project in placed
-                else (DEFAULT_LOCATION,)
+            project: tuple(
+                sorted(
+                    found.get(project, set())
+                    | (set() if project in placed else {DEFAULT_LOCATION})
+                )
             )
             for project in roster.projects
         }
@@ -491,6 +498,11 @@ class VertexAgentEngineConnector:
             len(regions),
             named([f"{p}/{','.join(r)}" for p, r in holding.items()]),
         )
+        if settings.read_audit_logs:
+            # The audit log is read only where a listing says the Vertex AI API is on,
+            # as it always was; a project with no engine is listed in us-central1 to
+            # learn that, at the cost it had before. Only for a source that asked.
+            regions = {p: r or (DEFAULT_LOCATION,) for p, r in regions.items()}
         return regions
 
     def scan(
@@ -576,7 +588,10 @@ class VertexAgentEngineConnector:
         listings = 0
 
         for project, listed in projects.items():
-            if stopped:
+            # Asked at every project, not only before a listing: a project with no
+            # region to list asks nothing else.
+            if stopped or self._should_stop():
+                stopped = True
                 break
             api_off = False
             read = 0
@@ -662,12 +677,7 @@ class VertexAgentEngineConnector:
             # Unlike the listing, the audit log is a log: the lookback applies. Not
             # read for a project with no Vertex AI API, where no model can have been
             # called, nor for one refused in every region, which would be refused this.
-            # A project with no engine to list is read: its callers are still callers.
-            if (
-                settings.read_audit_logs
-                and (read or not regions.get(project))
-                and not api_off
-            ):
+            if settings.read_audit_logs and read and not api_off:
                 batch.extend(
                     audit_records(
                         self._audit_reader,

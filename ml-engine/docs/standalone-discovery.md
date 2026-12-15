@@ -142,10 +142,12 @@ with none costs no Vertex AI call. That needs `cloudasset.assets.searchAllResour
 the scope (in `roles/cloudasset.viewer`) and the Cloud Asset API enabled in the service
 account's own project, where its quota is charged. Under a parent it also needs
 `resourcemanager.projects.get` (in `roles/browser`) to turn the project number a hit
-carries into its ID. The index is eventually consistent, so an engine deployed minutes
-before a scan is found by the next one. A search that is refused or does not answer is
-logged, and the projects it would have placed are listed in `us-central1` only, as
-before.
+carries into its ID. The index is eventually consistent and can trail Vertex AI by
+hours, so a newly deployed engine may be missed by the scans in between. A search that is refused or does not answer is
+logged, and the projects it would have placed are listed in `us-central1` as well as
+any region another search found. With `read_audit_logs` on, a project with no engine
+is still listed in `us-central1`, so its audit log is read only where the Vertex AI API
+is enabled, as before.
 
 The lookback window is not applied: Google's list API is an inventory, so every scan
 reports every engine in the region whatever `lookback_window_seconds` says, and a short
