@@ -120,7 +120,7 @@ Lists the Agent Engines in each of the source's projects, in each region.
 | `folder_ids` | no | one of three | Comma-separated folder numbers: every active project under each |
 | `exclude_project_ids` | no | no | Comma-separated project IDs (not numbers) to leave out, named or listed; exclude wins |
 | `exclude_folder_ids` | no | no | Comma-separated folder numbers to leave out, with everything under them, named subfolders included. A project the source names is still read |
-| `location` | no | no | Comma-separated region names; defaults to `us-central1`. A value that is not a region name is refused. Agent Engines are regional and there is no all-regions listing, so a scan makes one call per project per region |
+| `location` | no | no | Comma-separated region names, to list every project in exactly those. Blank: the regions Cloud Asset Inventory finds Agent Engines in (below). A value that is not a region name is refused |
 | `service_account_key` | yes | no | A service account JSON key. Without one, the engine uses Application Default Credentials only if `ARTHUR_ENGINE_GCP_VERTEX_ALLOW_ADC=true` is set |
 
 The service account needs permission to list Agent Engines
@@ -133,6 +133,21 @@ project where the Vertex AI API is not enabled is counted in the scan log and pa
 over. A listed project and region the scan is refused is a denied scope in the scan's
 outcome and the scan reads the rest; refused every listing, the scan fails. A project
 the source names still fails the scan when it is refused.
+
+Agent Engines are regional and Vertex AI has no all-regions listing. With `location`
+blank, the scan first searches Cloud Asset Inventory for
+`aiplatform.googleapis.com/ReasoningEngine` assets, once per organization, folder and
+named project, then lists engines only in the project regions that hold one; a project
+with none costs no Vertex AI call. That needs `cloudasset.assets.searchAllResources` on
+the scope (in `roles/cloudasset.viewer`) and the Cloud Asset API enabled in the service
+account's own project, where its quota is charged. Under a parent it also needs
+`resourcemanager.projects.get` (in `roles/browser`) to turn the project number a hit
+carries into its ID. The index is eventually consistent and can trail Vertex AI by
+hours, so a newly deployed engine may be missed by the scans in between. A search that is refused or does not answer is
+logged, and the projects it would have placed are listed in `us-central1` as well as
+any region another search found. With `read_audit_logs` on, a project with no engine
+is still listed in `us-central1`, so its audit log is read only where the Vertex AI API
+is enabled, as before.
 
 The lookback window is not applied: Google's list API is an inventory, so every scan
 reports every engine in the region whatever `lookback_window_seconds` says, and a short
