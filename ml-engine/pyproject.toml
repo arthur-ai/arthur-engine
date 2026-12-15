@@ -1,6 +1,6 @@
 [project]
 name = "ml-engine"
-version = "2.1.1191"
+version = "2.1.1192"
 description = ""
 authors = [{ name = "Arthur", email = "engineering@arthur.ai" }]
 license = "MIT"
