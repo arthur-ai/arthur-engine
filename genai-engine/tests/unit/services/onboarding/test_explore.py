@@ -36,6 +36,7 @@ from services.onboarding.analysis_explore import (
     STILL_UNSURE,
     UNREAD_CITED,
     unread_cited,
+    unread_listed,
 )
 from services.onboarding.analysis_service import STILL_WORKING
 from services.onboarding.answer import AgentAnswer
@@ -242,6 +243,48 @@ def test_a_trace_cited_in_a_reason_is_checked_as_well() -> None:
     assert len(engine.sent) == 2
     messages, variables, _ = engine.sent[1]
     assert _sent_back(messages, variables).startswith(UNREAD_CITED.split("{")[0])
+
+
+@pytest.mark.unit_tests
+def test_a_trace_the_answer_lists_as_cited_and_did_not_read_goes_back() -> None:
+    rows = _rows()
+    unread = rows[0]["trace_id"]
+    recommendation = json.loads(_recommendation())
+    # Its text names no trace: the list alone says what it cites.
+    recommendation["cited_traces"] = [unread]
+    engine = FakeEngine(
+        rows,
+        said="One trace shows a refund.",
+        recommendation=json.dumps(recommendation),
+    )
+
+    _run(engine, rows)
+
+    assert len(engine.sent) == 2
+    messages, variables, _ = engine.sent[1]
+    assert _sent_back(messages, variables) == UNREAD_CITED.format(
+        unread=unread,
+        read="(none)",
+    )
+
+
+@pytest.mark.unit_tests
+def test_a_trace_the_answer_lists_as_cited_and_read_is_taken() -> None:
+    rows = _rows()
+    read = rows[0]["trace_id"]
+    recommendation = json.loads(_recommendation())
+    recommendation["cited_traces"] = [read.upper()]
+    engine = FakeEngine(
+        rows,
+        [[_call("trace_read", trace_ids=[read], detail="full")]],
+        said="One trace shows a refund.",
+        recommendation=json.dumps(recommendation),
+    )
+
+    _run(engine, rows)
+
+    assert len(engine.sent) == 2
+    assert _notes(engine.sent[1][1]) == []
 
 
 @pytest.mark.unit_tests
@@ -571,6 +614,15 @@ def test_cited_trace_ids_are_compared_with_those_read() -> None:
 
 
 @pytest.mark.unit_tests
+def test_the_traces_an_answer_lists_are_compared_with_those_read() -> None:
+    # Any shape of id, any length: nothing is searched for.
+    listed = ["t1", " T2 ", "trace-new", "t1", ""]
+
+    assert unread_listed(listed, ["t2"]) == ["t1", "trace-new"]
+    assert unread_listed(listed, ["T1", "t2", "TRACE-NEW"]) == []
+    assert unread_listed([], ["t1"]) == []
+
+
 def test_a_cited_id_of_the_sources_own_is_compared_with_those_read() -> None:
     said = "Trace trace-new failed, as trace-newer did; trace-old is fine; run r-7."
     own = ["trace-new", "trace-old", "r-7"]

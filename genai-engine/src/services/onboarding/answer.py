@@ -108,6 +108,12 @@ class AgentAnswer(BaseModel):
         "the trace ids you read and the tools whose calls you looked at. Trace ids "
         "belong here, never in a reason.",
     )
+    cited_traces: list[str] = Field(
+        default=[],
+        description="The id of every trace your evidence, reasons or answers above "
+        "depend on, written exactly as trace_read takes it. Only traces you read. "
+        "Empty when none.",
+    )
     in_short: str = Field(
         default="",
         description="One sentence of at most about 25 words: what the agent is and "

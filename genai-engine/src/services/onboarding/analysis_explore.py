@@ -331,6 +331,19 @@ def _joins(text: str, at: int) -> bool:
     return 0 <= at < len(text) and (text[at].isalnum() or text[at] in "_-")
 
 
+def unread_listed(listed: Iterable[str], read: Iterable[str]) -> list[str]:
+    """The trace ids an answer lists as cited that are not among those `read`, in
+    order, once each. The list is the answer's own field, so nothing is searched for."""
+    known = {trace_id.lower() for trace_id in read}
+    return list(
+        dict.fromkeys(
+            trace_id
+            for given in listed
+            if (trace_id := given.strip().lower()) and trace_id not in known
+        ),
+    )
+
+
 def unread_cited(
     content: str,
     read: Iterable[str],

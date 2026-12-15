@@ -80,4 +80,4 @@ So outside_content says customer-written notes reach the model through fetch_not
 
 ## Your answer
 
-When you have finished looking, reply with your answer and no tool call. Its shape is fixed, with a field for everything above, and each field says what it holds. Trace ids belong in its evidence, never in a reason. When you are told your answer was not taken, correct what it names and give your whole answer again.
+When you have finished looking, reply with your answer and no tool call. Its shape is fixed, with a field for everything above, and each field says what it holds. Trace ids belong in its evidence and in cited_traces, which lists every trace the answer depends on, never in a reason. When you are told your answer was not taken, correct what it names and give your whole answer again.

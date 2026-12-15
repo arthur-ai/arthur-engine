@@ -77,6 +77,7 @@ from services.onboarding.analysis_explore import (
     first_message,
     reader_definitions,
     unread_cited,
+    unread_listed,
     unusable,
 )
 from services.onboarding.answer import (
@@ -664,10 +665,18 @@ class OnboardingAnalysis:
             # The loop sends an answer back only while rounds of tool calls remain,
             # and only once: evidence first, then doubt, then open questions.
             read_so_far = read_ids()
-            unread = unread_cited(
-                cited_text(given),
-                read_so_far,
-                source.own_trace_ids(),
+            # The answer's list of the traces it cites, then any id its text names.
+            unread = list(
+                dict.fromkeys(
+                    [
+                        *unread_listed(given.cited_traces, read_so_far),
+                        *unread_cited(
+                            cited_text(given),
+                            read_so_far,
+                            source.own_trace_ids(),
+                        ),
+                    ],
+                ),
             )
             if unread:
                 raise SendBack(
