@@ -1486,6 +1486,31 @@ def test_level_read_rejects_unsupported_filter(urllib3_mock: Urllib3Mock) -> Non
     assert urllib3_mock._called_urls == []
 
 
+def test_level_read_rejects_invalid_sort(urllib3_mock: Urllib3Mock) -> None:
+    """The client validates sort against the engine's enum, as on the trace path."""
+    start_timestamp, end_timestamp, _ = _level_window()
+    conn = ShieldConnector(
+        ConnectorSpec.model_validate(mock_shield_connector_spec(MOCK_SHIELD_HOST)),
+        logger,
+    )
+
+    with pytest.raises(ValidationError, match="sort"):
+        conn.read_with_total_count(
+            _trace_level_dataset(),
+            start_time=start_timestamp,
+            end_time=end_timestamp,
+            filters=[
+                DataResultFilter(
+                    field_name="sort",
+                    op=DataResultFilterOp.EQUALS,
+                    value="sideways",
+                ),
+            ],
+            level=TraceViewLevel.USER,
+        )
+    assert urllib3_mock._called_urls == []
+
+
 def test_level_read_on_guardrails_dataset_raises(urllib3_mock: Urllib3Mock) -> None:
     start_timestamp, end_timestamp, _ = _level_window()
     conn = ShieldConnector(

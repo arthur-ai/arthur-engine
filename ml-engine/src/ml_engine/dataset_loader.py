@@ -46,15 +46,11 @@ class DatasetLoader:
 
     def _get_physical_datasets(
         self,
-        dataset_ids: list[str],
+        datasets: list[Dataset | AvailableDataset],
     ) -> list[Dataset | AvailableDataset]:
         physical_datasets: list[Dataset | AvailableDataset] = []
 
-        for dataset_id in dataset_ids:
-            dataset = get_dataset_or_available_dataset_from_id(
-                self.datasets_client,
-                dataset_id,
-            )
+        for dataset in datasets:
             if dataset.join_spec:
                 ds1 = self.datasets_client.get_dataset(
                     dataset.join_spec.left_joined_dataset.id,
@@ -62,7 +58,7 @@ class DatasetLoader:
                 ds2 = self.datasets_client.get_dataset(
                     dataset.join_spec.right_joined_dataset.id,
                 )
-                physical_datasets.extend(self._get_physical_datasets([ds1.id, ds2.id]))
+                physical_datasets.extend(self._get_physical_datasets([ds1, ds2]))
             else:
                 physical_datasets.append(dataset)
         return physical_datasets
@@ -230,19 +226,19 @@ class DatasetLoader:
         level_schema = (
             agentic_schema_for_level(level) if level != TraceViewLevel.TRACE else None
         )
+        datasets = [
+            get_dataset_or_available_dataset_from_id(self.datasets_client, dataset_id)
+            for dataset_id in dataset_ids
+        ]
         if level_schema:
             # every dataset loads with the same generated level schema, so a join spec's
             # persisted column ids name no column of the loaded tables
-            for dataset_id in dataset_ids:
-                dataset = get_dataset_or_available_dataset_from_id(
-                    self.datasets_client,
-                    dataset_id,
-                )
+            for dataset in datasets:
                 if dataset.join_spec:
                     raise ValueError(
-                        f"{level.value} level reads cannot load joined dataset {dataset_id}",
+                        f"{level.value} level reads cannot load joined dataset {dataset.id}",
                     )
-        physical_datasets = self._get_physical_datasets(dataset_ids)
+        physical_datasets = self._get_physical_datasets(datasets)
         unloaded_datasets = set()
 
         for dataset in physical_datasets:
@@ -265,11 +261,7 @@ class DatasetLoader:
                 )
 
         # Once all datasets are loaded, resolve to solve for joins
-        for dataset_id in dataset_ids:
-            dataset = get_dataset_or_available_dataset_from_id(
-                self.datasets_client,
-                dataset_id,
-            )
+        for dataset in datasets:
             try:
                 self.resolve_dataset(conn, dataset, unloaded_datasets)
             except Exception as e:

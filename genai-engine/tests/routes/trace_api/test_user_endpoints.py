@@ -280,27 +280,29 @@ def test_list_users_metadata_experiment_traces(
             f"{AGENT_EXPERIMENT_SESSION_PREFIX}-users-test",
         ),
     ]
-    for trace_id, span_id, session_id in traces:
-        request, resource_span, scope_span = _create_base_trace_request(
-            task_id="exp_users_task",
-        )
-        scope_span.spans.append(
-            _create_span(
-                trace_id=trace_id,
-                span_id=span_id,
-                name="Span",
-                session_id=session_id,
-                user_id="exp_users_user",
-            ),
-        )
-        resource_span.scope_spans.append(scope_span)
-        request.resource_spans.append(resource_span)
-        status_code, _ = client.trace_api_receive_traces(request.SerializeToString())
-        assert status_code == 200
-
     regular_trace_hex = traces[0][0].hex()
     experiment_trace_hex = traces[1][0].hex()
     try:
+        for trace_id, span_id, session_id in traces:
+            request, resource_span, scope_span = _create_base_trace_request(
+                task_id="exp_users_task",
+            )
+            scope_span.spans.append(
+                _create_span(
+                    trace_id=trace_id,
+                    span_id=span_id,
+                    name="Span",
+                    session_id=session_id,
+                    user_id="exp_users_user",
+                ),
+            )
+            resource_span.scope_spans.append(scope_span)
+            request.resource_spans.append(resource_span)
+            status_code, _ = client.trace_api_receive_traces(
+                request.SerializeToString(),
+            )
+            assert status_code == 200
+
         status_code, data = client.trace_api_list_users_metadata(
             task_ids=["exp_users_task"],
         )
