@@ -6419,6 +6419,18 @@
                         "description": "Exclusive end date in ISO8601 string format. Use local time (not UTC)."
                     },
                     {
+                        "name": "include_experiment_traces",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "description": "Include traces originating from Arthur experiments. Defaults to true.",
+                            "default": true,
+                            "title": "Include Experiment Traces"
+                        },
+                        "description": "Include traces originating from Arthur experiments. Defaults to true."
+                    },
+                    {
                         "name": "sort",
                         "in": "query",
                         "required": false,

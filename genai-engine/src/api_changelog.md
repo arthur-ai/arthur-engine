@@ -2,6 +2,8 @@ The intention of this changelog is to document API changes as they happen to eff
 
 ---
 
+# 12/15/2026
+- **CHANGE** for **URL**: /api/v1/traces/users  added the new optional `query` request parameter `include_experiment_traces`
 # 12/14/2026
 - **BREAKING CHANGE** for all URLs: requests are authenticated with an API key in the `Authorization: Bearer` header only; Keycloak access tokens and the `ACCESS_TOKEN` cookie are no longer accepted
 - **BREAKING CHANGE** for **URL**: /auth/login  api path removed without deprecation
