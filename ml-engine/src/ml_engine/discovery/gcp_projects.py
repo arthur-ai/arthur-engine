@@ -370,8 +370,12 @@ def session_getter(
     sleep: Callable[[float], None] = time.sleep,
     timeout_seconds: float = 30.0,
     should_stop: Callable[[], bool] = lambda: False,
+    api: str = "Resource Manager",
 ) -> Getter:
     """A GET for `projects_under`, for a connector that has no REST client of its own.
+
+    `api` names the Google API in what is raised, for a connector that reads another
+    one (Cloud Asset Inventory) with the same retries.
 
     Retries what passes, and raises `ResourceManagerError` with the status
     `discovery_scan.failure_code` reads. A token that could not be minted is marked as
@@ -403,7 +407,7 @@ def session_getter(
             except (requests.ConnectionError, requests.Timeout) as exc:
                 if attempt == MAX_ATTEMPTS:
                     raise ResourceManagerError(
-                        f"Resource Manager {method} {path} unreachable: {exc}",
+                        f"{api} {method} {path} unreachable: {exc}",
                     ) from exc
                 last = type(exc).__name__
                 sleep(backoff_seconds(attempt, None))
@@ -414,7 +418,7 @@ def session_getter(
                     body: dict[str, Any] = resp.json()
                 except ValueError as exc:
                     raise ResourceManagerError(
-                        f"Resource Manager {method} {path} answered HTTP 200 with a body "
+                        f"{api} {method} {path} answered HTTP 200 with a body "
                         f"that is not JSON",
                     ) from exc
                 return body
@@ -429,7 +433,7 @@ def session_getter(
                 continue
 
             raise ResourceManagerError(
-                f"Resource Manager {method} {path} failed with HTTP {resp.status_code}"
+                f"{api} {method} {path} failed with HTTP {resp.status_code}"
                 f"{_google_message(resp)}",
                 # A throttle Google sent as 403 still says 429 once retries run out:
                 # read as a 403, it would end the scan as permission denied.
@@ -437,7 +441,7 @@ def session_getter(
             )
 
         raise ResourceManagerError(
-            f"Resource Manager {method} {path} still failing after {MAX_ATTEMPTS} "
+            f"{api} {method} {path} still failing after {MAX_ATTEMPTS} "
             f"attempts ({last})",
         )
 

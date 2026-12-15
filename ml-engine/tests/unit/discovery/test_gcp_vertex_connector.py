@@ -40,10 +40,12 @@ from discovery.cloud.gcp_vertex.connector import (
     VertexScanError,
     VertexSettings,
     credentials_from,
+    engine_location,
+    find_engine_regions,
     parse_resource_name,
     settings_from,
 )
-from discovery.gcp_projects import WalkStopped
+from discovery.gcp_projects import ResourceManagerError, WalkStopped
 from job_executors.discovery_output_contract import check_batch
 from job_executors.discovery_scan import (
     DENIED_PERMISSION,
@@ -118,6 +120,23 @@ class FakeLister:
     ) -> Iterable[Any]:
         self.calls.append((settings, credentials))
         return iter(self.engines)
+
+
+def refused_search(
+    scope: str,
+    credentials: Optional[Credentials],
+    should_stop: Callable[[], bool],
+) -> Iterable[tuple[str, str]]:
+    raise ResourceManagerError("HTTP 403: permission denied", status_code=403)
+
+
+@pytest.fixture(autouse=True)
+def no_region_search(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every connector a test builds without a region finder of its own is refused the
+    Cloud Asset Inventory search, so a blank `location` lists us-central1 as the legacy
+    poller did: what the tests written before the search assume. The search's own
+    tests pass a finder."""
+    monkeypatch.setattr(vertex, "find_engine_regions", refused_search)
 
 
 @pytest.fixture
@@ -332,11 +351,12 @@ def test_project_and_location_reach_the_lister(
 
 
 @pytest.mark.parametrize("location", [None, "", "  "])
-def test_a_blank_location_defaults_to_us_central1(location: Optional[str]) -> None:
+def test_a_blank_location_asks_for_no_region(location: Optional[str]) -> None:
+    """Blank is not us-central1 any more: the regions are found. See below."""
     fields = {"project_id": "my-proj"}
     if location is not None:
         fields["location"] = location
-    assert settings_from(fields).locations == (DEFAULT_LOCATION,) == ("us-central1",)
+    assert settings_from(fields).locations == ()
 
 
 def test_a_missing_project_id_is_named() -> None:
@@ -1159,6 +1179,297 @@ def test_a_location_that_is_not_a_region_name_is_refused_before_any_call(
         scan(lister, config, fields={"project_id": PROJECT_ID, "location": location})
     assert lister.calls == []
     assert stub_key_loader == []
+
+
+# --- regions found by Cloud Asset Inventory ----------------------------------------
+
+
+class Finder:
+    """Stands in for the Cloud Asset Inventory search: (project, region) hits per scope,
+    or an error to raise."""
+
+    def __init__(self, hits: dict[str, Any]) -> None:
+        self.hits = hits
+        self.asked: list[str] = []
+
+    def __call__(
+        self,
+        scope: str,
+        credentials: Optional[Credentials],
+        should_stop: Callable[[], bool],
+    ) -> list[tuple[str, str]]:
+        self.asked.append(scope)
+        answer = self.hits.get(scope, [])
+        if isinstance(answer, BaseException):
+            raise answer
+        return list(answer)
+
+
+def test_a_named_project_is_listed_only_in_the_regions_that_hold_an_engine(
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+) -> None:
+    finder = Finder(
+        {
+            "projects/acme-prod-123": [
+                (PROJECT_NUMBER, "europe-west4"),
+                (PROJECT_NUMBER, "asia-northeast1"),
+                (PROJECT_NUMBER, "europe-west4"),
+            ],
+        },
+    )
+    lister = OrgLister(
+        {("acme-prod-123", "europe-west4"): [engine_in("europe-west4", "1")]},
+    )
+    records, _ = scan_org(
+        lister,
+        Projects({}),
+        config,
+        {"project_id": "acme-prod-123, acme-empty-000"},
+        region_finder=finder,
+    )
+
+    assert finder.asked == ["projects/acme-prod-123", "projects/acme-empty-000"]
+    # Each region once, and nothing at all for a project with no engine.
+    assert lister.asked == [
+        ("acme-prod-123", "asia-northeast1"),
+        ("acme-prod-123", "europe-west4"),
+    ]
+    assert [r.creation_source.address.scope for r in records] == ["europe-west4"]
+
+
+def test_an_organization_is_searched_once_and_its_hits_are_placed_by_project_id(
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+) -> None:
+    """A hit names its project by number. One outside the roster -- excluded here --
+    is never listed, and a project without a hit costs no Vertex AI call."""
+    finder = Finder(
+        {
+            ORG: [
+                ("111", "us-east4"),
+                ("222", "europe-west1"),
+                ("111", "us-central1"),
+            ],
+        },
+    )
+    resolver = Resolver({"111": "acme-prod-123", "222": "acme-dev-456"})
+    lister = OrgLister({})
+    scan_org(
+        lister,
+        Projects({ORG: ["acme-prod-123", "acme-dev-456", "acme-quiet-789"]}),
+        config,
+        {"organization_id": "123456789", "exclude_project_ids": "acme-dev-456"},
+        region_finder=finder,
+        project_resolver=resolver,
+    )
+
+    assert finder.asked == [ORG]
+    assert resolver.asked == ["111", "222"]
+    assert lister.asked == [
+        ("acme-prod-123", "us-central1"),
+        ("acme-prod-123", "us-east4"),
+    ]
+
+
+def test_a_location_the_source_sets_is_an_override_and_nothing_is_searched(
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+) -> None:
+    finder = Finder({})
+    lister = OrgLister({})
+    scan_org(
+        lister,
+        Projects({ORG: ["acme-prod-123"]}),
+        config,
+        {"organization_id": "123456789", "location": "europe-west1"},
+        region_finder=finder,
+    )
+    assert finder.asked == []
+    assert lister.asked == [("acme-prod-123", "europe-west1")]
+
+
+def test_a_refused_search_lists_its_projects_in_us_central1_and_says_why(
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Only the projects that search would have placed: a named project whose own
+    search answered keeps its regions."""
+    finder = Finder(
+        {
+            ORG: ResourceManagerError("HTTP 403: SERVICE_DISABLED", status_code=403),
+            "projects/acme-named-321": [("999", "europe-west1")],
+        },
+    )
+    lister = OrgLister({})
+    with caplog.at_level(logging.WARNING):
+        scan_org(
+            lister,
+            Projects({ORG: ["acme-prod-123"]}),
+            config,
+            {"organization_id": "123456789", "project_id": "acme-named-321"},
+            region_finder=finder,
+        )
+
+    assert lister.asked == [
+        ("acme-named-321", "europe-west1"),
+        ("acme-prod-123", DEFAULT_LOCATION),
+    ]
+    assert f"regions under {ORG} not found" in caplog.text
+    assert "cloudasset.assets.searchAllResources" in caplog.text
+
+
+def test_a_hit_whose_project_cannot_be_named_leaves_the_parent_unplaced(
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+) -> None:
+    def resolver(
+        project: str,
+        credentials: Optional[Credentials],
+        should_stop: Callable[[], bool],
+    ) -> str:
+        raise ResourceManagerError("HTTP 403", status_code=403)
+
+    lister = OrgLister({})
+    scan_org(
+        lister,
+        Projects({ORG: ["acme-prod-123"]}),
+        config,
+        region_finder=Finder({ORG: [("111", "us-east4")]}),
+        project_resolver=resolver,
+    )
+    assert lister.asked == [("acme-prod-123", DEFAULT_LOCATION)]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        ResourceManagerError("HTTP 401", status_code=401),
+        RefreshError("invalid_grant: Invalid JWT Signature."),
+    ],
+)
+def test_a_search_that_refuses_the_credential_ends_the_scan(
+    error: Exception,
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+) -> None:
+    lister = OrgLister({})
+    with pytest.raises(type(error)) as raised:
+        scan_org(
+            lister,
+            Projects({ORG: ["acme-prod-123"]}),
+            config,
+            region_finder=Finder({ORG: error}),
+        )
+    assert failure_code(raised.value) == DiscoveryErrorCode.AUTHENTICATION_FAILED
+    assert lister.asked == []
+
+
+def test_a_stop_during_the_search_ends_the_scan_without_failing_it(
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+) -> None:
+    lister = OrgLister({})
+    records, connector = scan_org(
+        lister,
+        Projects({ORG: ["acme-prod-123"]}),
+        config,
+        region_finder=Finder({ORG: WalkStopped()}),
+    )
+    assert records == [] and lister.asked == []
+    assert connector.denied_scopes() == ()
+
+
+def test_the_audit_log_is_still_read_in_a_project_with_no_engine(
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+) -> None:
+    """Its model callers are callers whether or not an engine is deployed beside them."""
+    read: list[str] = []
+
+    def audit(
+        project: str, log_filter: str, credentials: Optional[Credentials]
+    ) -> list[dict[str, Any]]:
+        read.append(project)
+        return []
+
+    lister = OrgLister({})
+    scan_org(
+        lister,
+        Projects({}),
+        config,
+        {"project_id": "acme-prod-123", "read_audit_logs": "true"},
+        region_finder=Finder({}),
+        audit_reader=audit,
+    )
+    assert lister.asked == []
+    assert read == ["acme-prod-123"]
+
+
+def test_the_search_asks_for_agent_engines_and_reads_every_page(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked: list[tuple[str, dict[str, Any]]] = []
+    pages = iter(
+        [
+            {
+                "results": [
+                    {
+                        "name": "//aiplatform.googleapis.com/projects/111/locations/"
+                        "us-east4/reasoningEngines/1",
+                        "project": "projects/111",
+                        "location": "us-east4",
+                    },
+                ],
+                "nextPageToken": "next",
+            },
+            {"results": [{"project": "projects/222", "location": "europe-west1"}]},
+        ],
+    )
+
+    def get(url: str, params: Any, *, method: str = "GET") -> Any:
+        asked.append((url, dict(params)))
+        return next(pages)
+
+    monkeypatch.setattr(vertex, "resource_manager", lambda *a, **k: get)
+    hits = list(find_engine_regions("folders/555", None, lambda: False))
+
+    assert hits == [("111", "us-east4"), ("222", "europe-west1")]
+    url = "https://cloudasset.googleapis.com/v1/folders/555:searchAllResources"
+    assert [u for u, _ in asked] == [url, url]
+    assert asked[0][1] == {
+        "assetTypes": "aiplatform.googleapis.com/ReasoningEngine",
+        "pageSize": 500,
+    }
+    assert asked[1][1]["pageToken"] == "next"
+
+
+@pytest.mark.parametrize(
+    ("hit", "expected"),
+    [
+        (
+            {
+                "name": "//aiplatform.googleapis.com/projects/111/locations/"
+                "us-east4/reasoningEngines/1",
+                "location": "ignored-when-the-name-says",
+            },
+            ("111", "us-east4"),
+        ),
+        (
+            {"project": "projects/222", "location": "europe-west1"},
+            ("222", "europe-west1"),
+        ),
+        ({"project": "projects/222", "location": "global"}, ("222", "global")),
+        ({"project": "projects/222", "location": "evil.example.com/"}, None),
+        ({"project": "projects/222"}, None),
+        ({"location": "us-east4"}, None),
+    ],
+)
+def test_a_hit_is_placed_only_in_a_region_a_host_can_be_built_from(
+    hit: dict[str, Any], expected: Optional[tuple[str, str]]
+) -> None:
+    assert engine_location(hit) == expected
 
 
 # --- registration -------------------------------------------------------------------
