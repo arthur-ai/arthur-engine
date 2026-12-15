@@ -5,20 +5,20 @@ __metadata:
   version: 10
   cacheKey: 10c0
 
-"@amplitude/analytics-browser@npm:2.54.0":
-  version: 2.54.0
-  resolution: "@amplitude/analytics-browser@npm:2.54.0"
+"@amplitude/analytics-browser@npm:2.55.0":
+  version: 2.55.0
+  resolution: "@amplitude/analytics-browser@npm:2.55.0"
   dependencies:
-    "@amplitude/analytics-core": "npm:2.67.0"
-    "@amplitude/plugin-autocapture-browser": "npm:1.33.0"
-    "@amplitude/plugin-engaged-time-tracking-browser": "npm:1.1.2"
-    "@amplitude/plugin-event-property-attribution-browser": "npm:0.2.33"
-    "@amplitude/plugin-network-capture-browser": "npm:1.11.8"
-    "@amplitude/plugin-page-url-enrichment-browser": "npm:0.8.2"
-    "@amplitude/plugin-page-view-tracking-browser": "npm:2.13.2"
-    "@amplitude/plugin-web-vitals-browser": "npm:1.2.16"
+    "@amplitude/analytics-core": "npm:2.68.0"
+    "@amplitude/plugin-autocapture-browser": "npm:1.34.0"
+    "@amplitude/plugin-engaged-time-tracking-browser": "npm:1.1.3"
+    "@amplitude/plugin-event-property-attribution-browser": "npm:0.2.34"
+    "@amplitude/plugin-network-capture-browser": "npm:1.11.9"
+    "@amplitude/plugin-page-url-enrichment-browser": "npm:0.8.3"
+    "@amplitude/plugin-page-view-tracking-browser": "npm:2.13.3"
+    "@amplitude/plugin-web-vitals-browser": "npm:1.2.17"
     tslib: "npm:^2.4.1"
-  checksum: 10c0/a8d754e3f12afe4b9d854880fc35f5c6ba524ef8024f27f485b011a61df90602b55ff9c8b251e142d5d2c314903a2c170789c1b03efc4508847f95b5e31b592f
+  checksum: 10c0/866f3d87fc8a1bf962e5366e809e082bf5706a9a9dd0f09a4646b305e1d2e68acdf323c8d3508bb3b43842f93d2fb36e8a7a9c210919ca603f35f417f5b49c1e
   languageName: node
   linkType: hard
 
@@ -29,16 +29,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@amplitude/analytics-core@npm:2.67.0":
-  version: 2.67.0
-  resolution: "@amplitude/analytics-core@npm:2.67.0"
+"@amplitude/analytics-core@npm:2.68.0":
+  version: 2.68.0
+  resolution: "@amplitude/analytics-core@npm:2.68.0"
   dependencies:
     "@amplitude/analytics-connector": "npm:^1.7.0"
     "@types/zen-observable": "npm:0.8.3"
     safe-json-stringify: "npm:1.2.0"
     tslib: "npm:^2.4.1"
     zen-observable: "npm:0.10.0"
-  checksum: 10c0/2706cc71317706724bce687841cd31e4d7ecad5a2068c4d1d9e965ae67a8f1fb406e914ab0052509e2ffdfb49a12fe4e17d2dc97c0ad334c35529cffd6e36de0
+  checksum: 10c0/bcdd5afe5536fbea2d457857fa98d10b9a556e3324c5e054ccd8d2caa60751150d47388ca4d6dfb16bc86e6413a73e8092a09a40fbc5125dbe298ba763193224
   languageName: node
   linkType: hard
 
@@ -89,89 +89,89 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@amplitude/plugin-autocapture-browser@npm:1.33.0":
-  version: 1.33.0
-  resolution: "@amplitude/plugin-autocapture-browser@npm:1.33.0"
+"@amplitude/plugin-autocapture-browser@npm:1.34.0":
+  version: 1.34.0
+  resolution: "@amplitude/plugin-autocapture-browser@npm:1.34.0"
   dependencies:
-    "@amplitude/analytics-core": "npm:2.67.0"
+    "@amplitude/analytics-core": "npm:2.68.0"
     "@amplitude/element-selector": "npm:0.3.3"
     tslib: "npm:^2.4.1"
-  checksum: 10c0/2101df7cdb195fcaa15beadca03cdbf544259d7672abc9312aedfede5d1e9d0f3ead06fc81e476e1af2923e803609c4660424fd210ef008da0aac694659e2b66
+  checksum: 10c0/36dd484f7971c1c4e500b0387763a8aed89c6bc20a95503239a8474a159ea63a6451a4eca2f729de77f665a32b16a8f4d8815924571d045745c0805bd18f920d
   languageName: node
   linkType: hard
 
-"@amplitude/plugin-engaged-time-tracking-browser@npm:1.1.2":
-  version: 1.1.2
-  resolution: "@amplitude/plugin-engaged-time-tracking-browser@npm:1.1.2"
+"@amplitude/plugin-engaged-time-tracking-browser@npm:1.1.3":
+  version: 1.1.3
+  resolution: "@amplitude/plugin-engaged-time-tracking-browser@npm:1.1.3"
   dependencies:
-    "@amplitude/analytics-core": "npm:2.67.0"
+    "@amplitude/analytics-core": "npm:2.68.0"
     tslib: "npm:^2.4.1"
-  checksum: 10c0/97c4595995eb64fa8c4245c63431e11e3072d8ddfddf326af3c0427ae1d68de98a884d314612a9a1466ce1522e5dad33331f195053fd3694c5640e7fe0f8be8e
+  checksum: 10c0/b5fe284404e334a2197c6e6c81d597b90918d8e564170ad34a434a7fa5db56865a714dc30bf8dc4981604521f1894083933b30e13a03094e6c0b6c73c31b030c
   languageName: node
   linkType: hard
 
-"@amplitude/plugin-event-property-attribution-browser@npm:0.2.33":
-  version: 0.2.33
-  resolution: "@amplitude/plugin-event-property-attribution-browser@npm:0.2.33"
+"@amplitude/plugin-event-property-attribution-browser@npm:0.2.34":
+  version: 0.2.34
+  resolution: "@amplitude/plugin-event-property-attribution-browser@npm:0.2.34"
   dependencies:
-    "@amplitude/analytics-core": "npm:2.67.0"
+    "@amplitude/analytics-core": "npm:2.68.0"
     tslib: "npm:^2.4.1"
-  checksum: 10c0/16b14d97ae1bb42a71cde82354a92240737c1c1be3b4e98375b112773c6fa92c92fdba7a9f9a67aee5f933a6109fd8b02ae5726389f41b4aa1a8bdd2393f179c
+  checksum: 10c0/603466634ad020dd626238d6301ebf513e718b9401b73aa5a59116aa4625b7ba59769c6764ddf4fd6ac47c5d5e97a7df20e124c294922823e0e93fb10e36ebe4
   languageName: node
   linkType: hard
 
-"@amplitude/plugin-network-capture-browser@npm:1.11.8":
-  version: 1.11.8
-  resolution: "@amplitude/plugin-network-capture-browser@npm:1.11.8"
+"@amplitude/plugin-network-capture-browser@npm:1.11.9":
+  version: 1.11.9
+  resolution: "@amplitude/plugin-network-capture-browser@npm:1.11.9"
   dependencies:
-    "@amplitude/analytics-core": "npm:2.67.0"
+    "@amplitude/analytics-core": "npm:2.68.0"
     tslib: "npm:^2.4.1"
-  checksum: 10c0/acfd5328f83e9664287cd0160f72a1dff3610bf9f77671aae5a2bb8c39b3ef33f5d602dcbe19c62d6818797e9c2ebe46714808e0eb8e0b2af8905fd2677d8e14
+  checksum: 10c0/a7fa452c3fab48305ae15ac7daea6dc1cf6d953cbc574f60688f2ce9a944dde5292a6300d540a3d60469230f2005ff39e37f0f023b256fb134e0f9638cbd77c8
   languageName: node
   linkType: hard
 
-"@amplitude/plugin-page-url-enrichment-browser@npm:0.8.2":
-  version: 0.8.2
-  resolution: "@amplitude/plugin-page-url-enrichment-browser@npm:0.8.2"
+"@amplitude/plugin-page-url-enrichment-browser@npm:0.8.3":
+  version: 0.8.3
+  resolution: "@amplitude/plugin-page-url-enrichment-browser@npm:0.8.3"
   dependencies:
-    "@amplitude/analytics-core": "npm:2.67.0"
+    "@amplitude/analytics-core": "npm:2.68.0"
     tslib: "npm:^2.4.1"
-  checksum: 10c0/0e81baf7273c533a9bb1163b2a1aaac08414aaf55f470ba5f06f16684b15fa8c2bc50c6f303c70d7c048c08c9ea1dd58907c971780b7bcc497339267e10c5bb9
+  checksum: 10c0/f67e38d566adc14fa712b95e593b8471b205cdaf0fbdd8fd992d27f56663b7f498b84556a30b36e108b8eff24dcbeefa1eb70fa0ffbcd68af34056ef902e15b1
   languageName: node
   linkType: hard
 
-"@amplitude/plugin-page-view-tracking-browser@npm:2.13.2":
-  version: 2.13.2
-  resolution: "@amplitude/plugin-page-view-tracking-browser@npm:2.13.2"
+"@amplitude/plugin-page-view-tracking-browser@npm:2.13.3":
+  version: 2.13.3
+  resolution: "@amplitude/plugin-page-view-tracking-browser@npm:2.13.3"
   dependencies:
-    "@amplitude/analytics-core": "npm:2.67.0"
+    "@amplitude/analytics-core": "npm:2.68.0"
     tslib: "npm:^2.4.1"
-  checksum: 10c0/20c46b0854cdc0fdb98d0a008248026a60e263d5994cfbd0ccb83e0ce0d536d332de4f2b139b1d7065c568b93021a2c22bd6e8a7284602ccd5562c961d96db72
+  checksum: 10c0/02438cc1f2526de3bbff0f10cbb71b7b7b1a27f8531b490654769dc4cd856c4a64303ceefc68037115ffa31c5998291e6426980cdb2e7cc65b2e4db520188967
   languageName: node
   linkType: hard
 
 "@amplitude/plugin-session-replay-browser@npm:^1.33.6":
-  version: 1.39.4
-  resolution: "@amplitude/plugin-session-replay-browser@npm:1.39.4"
+  version: 1.39.5
+  resolution: "@amplitude/plugin-session-replay-browser@npm:1.39.5"
   dependencies:
-    "@amplitude/analytics-core": "npm:2.67.0"
+    "@amplitude/analytics-core": "npm:2.68.0"
     "@amplitude/analytics-types": "npm:2.11.1"
     "@amplitude/rrweb-plugin-console-record": "npm:2.1.8"
     "@amplitude/rrweb-record": "npm:2.1.8"
-    "@amplitude/session-replay-browser": "npm:1.55.4"
+    "@amplitude/session-replay-browser": "npm:1.55.5"
     tslib: "npm:^2.4.1"
-  checksum: 10c0/ab5d38d6193ce431eb29fc929a85a3f0b980f26c2d28bec93e050b939427431b77cf6589d250b1f2d1bbacbd3982bec441bc2ebb69b300742644d209d73dd90a
+  checksum: 10c0/3f768e452761d0b78cd48d284c81aa21e4f1558dc6ba8c51a22ede2e390268f66136407d72cde929e5816d268e14d38745a80afbcf087840a9631ced9f073a4d
   languageName: node
   linkType: hard
 
-"@amplitude/plugin-web-vitals-browser@npm:1.2.16":
-  version: 1.2.16
-  resolution: "@amplitude/plugin-web-vitals-browser@npm:1.2.16"
+"@amplitude/plugin-web-vitals-browser@npm:1.2.17":
+  version: 1.2.17
+  resolution: "@amplitude/plugin-web-vitals-browser@npm:1.2.17"
   dependencies:
-    "@amplitude/analytics-core": "npm:2.67.0"
+    "@amplitude/analytics-core": "npm:2.68.0"
     tslib: "npm:^2.4.1"
     web-vitals: "npm:6.2.1"
-  checksum: 10c0/3c2312ab66553cca216f2744ac1b39ad20a8669ec05b44e3e32e2e13b9c8959a555f3e28372addefbe425ff63e9bf2f9dd62796daa42a6a07f962c772c8d848d
+  checksum: 10c0/80f8faacf1347d5263c83b3fe89e192613cea6820bcc2274dbed3046f2df197d81d0f9e711d2cfdfd1b5cf871da94f53a4b81e086c67d7ef338e02aa7f8cb0a5
   languageName: node
   linkType: hard
 
@@ -242,11 +242,11 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@amplitude/session-replay-browser@npm:1.55.4":
-  version: 1.55.4
-  resolution: "@amplitude/session-replay-browser@npm:1.55.4"
+"@amplitude/session-replay-browser@npm:1.55.5":
+  version: 1.55.5
+  resolution: "@amplitude/session-replay-browser@npm:1.55.5"
   dependencies:
-    "@amplitude/analytics-core": "npm:2.67.0"
+    "@amplitude/analytics-core": "npm:2.68.0"
     "@amplitude/analytics-types": "npm:2.11.1"
     "@amplitude/rrweb-plugin-console-record": "npm:2.1.8"
     "@amplitude/rrweb-record": "npm:2.1.8"
@@ -255,7 +255,7 @@ __metadata:
     "@amplitude/targeting": "npm:0.3.11"
     idb: "npm:8.0.0"
     tslib: "npm:^2.4.1"
-  checksum: 10c0/faecf54416ba079863664cd7fc6d307a5d43186fce00bbe5dadc6563dabbc9849f0f8ab72212810923d0158f3f3205c30560e6f17af5de9bbd0fc80ca0dbca1e
+  checksum: 10c0/f17d0c0f6054195167fc627be639cc117cd1026097478b753ae23b4274facec64b2798e5d4d7d43392e8d0cc8ad094c662524a9ab1d6b44c1017896d5f69e0c2
   languageName: node
   linkType: hard
 
@@ -8741,7 +8741,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "ui@workspace:."
   dependencies:
-    "@amplitude/analytics-browser": "npm:2.54.0"
+    "@amplitude/analytics-browser": "npm:2.55.0"
     "@amplitude/experiment-js-client": "npm:^1.21.1"
     "@amplitude/plugin-session-replay-browser": "npm:^1.33.6"
     "@arizeai/openinference-semantic-conventions": "npm:2.18.1"
