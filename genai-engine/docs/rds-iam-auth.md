@@ -59,8 +59,6 @@ Grant `rds_iam` last. Membership is inherited, and a user that signs in with a p
 
 `<resource-id>` is a resource ID, not a name. For Aurora it is the cluster's (`cluster-XXXX`). For an RDS for PostgreSQL instance it is the instance's (`db-XXXX`).
 
-**Chat feature.** On a new database, leave `CHAT_ENABLED` unset, which is the default. With `CHAT_ENABLED=enabled` the first migrations run `CREATE EXTENSION IF NOT EXISTS vector`, and on RDS and Aurora only a member of `rds_superuser` may create that extension. The database user above is not one, so the migration fails and the container exits.
-
 ## Switching an Existing Install
 
 **The engine has its own database user.** Keep it. Grant it `rds_iam`, name it in the IAM policy, and restart the engine with `POSTGRES_IAM_AUTH_ENABLED=true`:
@@ -149,5 +147,4 @@ The master user's secret stays in Secrets Manager. The engine no longer reads it
 | `permission denied for table ...` on every request, or `permission denied for table alembic_version` and the container exits while running the migrations | The user the engine signs in as does not own the engine's tables. Under IAM authentication: the handover has not been run, the master user created tables after it, or the database was handed back. See [Switching an Existing Install](#switching-an-existing-install). |
 | `POSTGRES_USE_SSL must be true when POSTGRES_IAM_AUTH_ENABLED is true` | Set `POSTGRES_USE_SSL=true`. |
 | `certificate verify failed` | The certificate bundle in use does not cover the server's certificate authority. If `POSTGRES_SSL_CERT_DOWNLOAD_URL` is set, it replaced the bundle in the image: check what it points at. |
-| `permission denied to create extension "vector"` | `CHAT_ENABLED=enabled` with a database user that is not a member of `rds_superuser`. See [Database Setup](#database-setup). |
 | `You must specify a region` | Set `AWS_REGION`. |
