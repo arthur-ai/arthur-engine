@@ -282,18 +282,24 @@ _TRACE_ID = re.compile(
 )
 
 
-# The shortest id of the source's own that a text is searched for. A shorter one
-# (`1`, `a7`, `run`) would be found inside order numbers and words that cite nothing;
-# eight characters is the first group of a UUID, the shortest id that is still one.
+# The shortest id of the source's own that is found wherever it stands as a whole
+# token. A shorter one (`1`, `a7`, `run`) is also an order number or a word that cites
+# nothing, so it counts only where the text says it is a trace: `trace t1`,
+# `traces t1, t2 and t3`, `trace id: t1`.
 MIN_SOURCE_ID_LENGTH = 8
+_NAMED_TRACES = re.compile(r"\btraces?\b(?:\s+ids?\b)?", re.I)
+_LIST_GAP = re.compile(r"(?:[\s,;:=#()\[\]`'\"]|\b(?:and|or)\b)*", re.I)
+_TOKEN = re.compile(r"[\w.-]*\w")
 
 
 def _cited_source_ids(content: str, ids: Iterable[str]) -> list[tuple[int, str]]:
-    """Where each of the source's ids appears in `content` as a whole token: not part
-    of a longer word, number or hyphenated name."""
+    """Where each of the source's ids is cited in `content`: a long one as a whole
+    token, not part of a longer word, number or hyphenated name; a short one where it
+    is named as a trace."""
     text = content.lower()
+    own = {i.lower() for i in ids if i}
     found: list[tuple[int, str]] = []
-    for trace_id in {i.lower() for i in ids if len(i) >= MIN_SOURCE_ID_LENGTH}:
+    for trace_id in {i for i in own if len(i) >= MIN_SOURCE_ID_LENGTH}:
         at = text.find(trace_id)
         while at != -1:
             end = at + len(trace_id)
@@ -301,6 +307,18 @@ def _cited_source_ids(content: str, ids: Iterable[str]) -> list[tuple[int, str]]
                 found.append((at, trace_id))
                 break
             at = text.find(trace_id, at + 1)
+    short = {i for i in own if len(i) < MIN_SOURCE_ID_LENGTH}
+    if short:
+        for named in _NAMED_TRACES.finditer(text):
+            at = named.end()
+            # the ids listed after the word, up to the first token that is not one
+            while True:
+                at = _LIST_GAP.match(text, at).end()  # type: ignore[union-attr]
+                token = _TOKEN.match(text, at)
+                if token is None or token.group(0) not in short:
+                    break
+                found.append((token.start(), token.group(0)))
+                at = token.end()
     return found
 
 

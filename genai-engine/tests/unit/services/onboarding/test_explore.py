@@ -578,9 +578,26 @@ def test_a_cited_id_of_the_sources_own_is_compared_with_those_read() -> None:
     # Matched as whole tokens: trace-newer is not trace-new.
     assert unread_cited(said, [], own) == ["trace-new", "trace-old"]
     assert unread_cited(said, ["TRACE-NEW"], own) == ["trace-old"]
-    # An id under the minimum length is not searched for: r-7 cites nothing here.
+    # An id under the minimum length cites nothing where it is not named as a trace.
     assert len("r-7") < MIN_SOURCE_ID_LENGTH
     assert "r-7" not in unread_cited(said, [], own)
+
+
+def test_a_short_id_of_the_sources_own_is_a_citation_where_it_is_named_a_trace() -> (
+    None
+):
+    own = ["t1", "t2", "t3", "17"]
+
+    assert unread_cited("The customer swears in Trace t1.", [], own) == ["t1"]
+    assert unread_cited("Traces t2, t1 and t3 show refunds.", ["t2"], own) == [
+        "t1",
+        "t3",
+    ]
+    assert unread_cited("See trace id: `t3`.", [], own) == ["t3"]
+    # Not named as a trace: an order number, a count, part of a word.
+    assert unread_cited("Order 17 was retried t1 times; part1 of t2x.", [], own) == []
+    # The list ends at the first token that is not an id of the source's.
+    assert unread_cited("trace t1 had 17 spans", [], own) == ["t1"]
 
 
 class _OwnIdsSource(FakeTraceSource):

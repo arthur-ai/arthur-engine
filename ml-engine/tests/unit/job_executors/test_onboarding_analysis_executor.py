@@ -735,6 +735,9 @@ def test_a_failed_provider_read_keeps_the_trace_it_quotes_out_of_the_error() -> 
     logged = "".join(traceback.format_exception(raised.value))
     assert "4111" not in logged
     assert "ValueError" in logged
+    # nor does the exception hold the one it replaced, for whatever reads it later
+    assert raised.value.__context__ is None
+    assert raised.value.__cause__ is None
     assert run.engine.asked == []
     assert run.failure_message() == "The analysis failed (ValueError)."
 
@@ -918,6 +921,31 @@ def test_a_completed_result_reaches_the_upload_as_the_engine_sent_it(
     [(_, kwargs)] = calls
     sent = kwargs["put_onboarding_analysis_result"].data
     assert _unreachable_client().sanitize_for_serialization(sent) == COMPLETED_JSON
+
+
+def test_totals_of_a_trace_list_that_stopped_at_its_cap_reach_the_upload_marked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # 100,001 traces in the window, the newest 100,000 listed: the count is of the
+    # window, the sessions and cost of the rows listed, and the flag says so.
+    capped = copy.deepcopy(COMPLETED_JSON)
+    capped["report"]["totals"].update(traces=100_001, partial=True)
+    platform_body = getattr(api_bindings, "PutOnboardingAnalysisResult", None)
+    calls = _fake_result_route(monkeypatch)
+    run = _Run([read("completed", ["Done."], capped)])
+    run.executor.uploader = PlatformOnboardingResultUploader(_unreachable_client())
+
+    run()
+
+    [(_, kwargs)] = calls
+    sent = _unreachable_client().sanitize_for_serialization(
+        kwargs["put_onboarding_analysis_result"].data,
+    )
+    assert sent["report"]["totals"]["traces"] == 100_001
+    assert sent["report"]["totals"]["partial"] is True
+    # and the Platform client's own body model keeps it
+    if platform_body is not None:
+        assert platform_body.from_dict(sent).report.totals.partial is True
 
 
 @pytest.mark.skipif(

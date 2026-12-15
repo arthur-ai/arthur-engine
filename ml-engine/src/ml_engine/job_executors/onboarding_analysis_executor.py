@@ -484,6 +484,7 @@ class OnboardingAnalysisExecutor:
                 ],
             ),
         )
+        failed_as: str | None = None
         try:
             rows = connector.read(
                 dataset,
@@ -498,8 +499,11 @@ class OnboardingAnalysisExecutor:
                 ),
             )
         except Exception as e:
-            # from None: the chained exception would carry the message this drops
-            raise OnboardingTracesNotRead(type(e).__name__) from None
+            failed_as = type(e).__name__
+        if failed_as is not None:
+            # Raised outside the handler: raised inside it, the new exception would
+            # hold the one caught, and its message, as its context.
+            raise OnboardingTracesNotRead(failed_as)
         return rows if isinstance(rows, list) else rows.to_dict(orient="records")
 
 
