@@ -85,6 +85,7 @@ COMPLETED_JSON: dict[str, Any] = {
         "totals": {
             "basis": "window",
             "traces": 24,
+            "partial": False,
             "sessions": 8,
             "end_users": 6,
             "error_rate": None,

@@ -1,7 +1,7 @@
 """add onboarding_analyses
 
 Revision ID: a7c3e5b9d2f1
-Revises: c3e8a1f5d7b2
+Revises: d91f4b7a2c63
 Create Date: 2026-12-12 12:00:00.000000
 
 Stores each onboarding analysis: its state, every line it said in order, and its result
@@ -15,7 +15,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision = "a7c3e5b9d2f1"
-down_revision = "c3e8a1f5d7b2"
+down_revision = "d91f4b7a2c63"
 branch_labels = None
 depends_on = None
 
