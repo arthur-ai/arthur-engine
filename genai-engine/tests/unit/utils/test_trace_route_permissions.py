@@ -109,11 +109,11 @@ def test_traces_write_restores_data_plane_ingest_roles():
     """Regression guard for UP-4428. Trace ingest was unintentionally narrowed
     to {ORG_ADMIN, TASK_ADMIN}, dropping the data-plane ingestion roles that
     INFERENCE_WRITE has always granted. Application integration keys
-    (VALIDATION-USER) and chatbot keys (CHAT-USER) must keep trace-write.
+    (VALIDATION-USER) must keep trace-write.
     """
-    traces_write = PermissionLevelsEnum.TRACES_WRITE.value
-    for role in (constants.VALIDATION_USER, constants.CHAT_USER):
-        assert role in traces_write, f"{role} must retain trace-write access"
+    assert (
+        constants.VALIDATION_USER in PermissionLevelsEnum.TRACES_WRITE.value
+    ), "VALIDATION-USER must retain trace-write access"
 
 
 @pytest.mark.unit_tests

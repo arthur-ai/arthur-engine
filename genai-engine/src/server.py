@@ -1,8 +1,5 @@
-import fcntl
 import logging
 import os
-import random
-import time
 from contextlib import asynccontextmanager
 from typing import AsyncGenerator
 
@@ -10,7 +7,6 @@ import torch
 import uvicorn
 from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import RedirectResponse
 from opentelemetry import _logs, trace
 from opentelemetry.exporter.otlp.proto.grpc._log_exporter import OTLPLogExporter
 from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
@@ -22,7 +18,6 @@ from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
-from starlette.middleware.sessions import SessionMiddleware
 from starlette.responses import PlainTextResponse, Response
 from starlette.types import Lifespan
 
@@ -34,18 +29,13 @@ from dependencies import (
     db_session_context,
     get_db_engine,
     get_db_session,
-    get_keycloak_client,
-    get_keycloak_settings,
-    get_oauth_client,
     get_scorer_client,
 )
 from monitoring.audit_log_middleware import AuditLogMiddleware, setup_audit_logger
 from repositories.system_task_repository import SystemTaskRepository
 from routers.api_key_routes import api_keys_routes
-from routers.auth_routes import auth_routes
-from routers.chat_routes import app_chat_routes
 from routers.health_routes import health_router
-from routers.user_routes import user_identity_routes, user_management_routes
+from routers.user_routes import user_identity_routes
 from routers.v1.agentic_experiment_routes import agentic_experiment_routes
 from routers.v1.agentic_notebook_routes import agentic_notebook_routes
 from routers.v1.agentic_prompt_routes import agentic_prompt_routes
@@ -98,7 +88,6 @@ from utils.utils import (
     get_genai_engine_version,
     get_logger,
     is_agentic_ui_enabled,
-    is_api_only_mode_enabled,
     is_transfer_encoding_middleware_enabled,
     new_relic_enabled,
     relevance_models_enabled,
@@ -174,22 +163,6 @@ tags_metadata = [
 ]
 
 
-def bootstrap_genai_engine_keycloak() -> None:
-    lock_file = "/tmp/bootstrap.lock"
-    with open(lock_file, "w") as f:
-        # Acquire an exclusive lock (blocking)
-        fcntl.flock(f, fcntl.LOCK_EX)
-        try:
-            logger.info("Bootstrapping GenAI Engine Keycloak")
-            # Perform the bootstrap operation
-            kc_client = get_keycloak_client().__next__()
-            kc_client.bootstrap_genai_engine_keycloak()
-        finally:
-            logger.info("GenAI Engine Keycloak bootstrapped")
-            # Release the lock
-            fcntl.flock(f, fcntl.LOCK_UN)
-
-
 def cleanup_cuda_cache() -> None:
     """Clean up PyTorch CUDA cache when the server is stopped."""
     if torch.cuda.is_available():
@@ -219,13 +192,6 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             initialize_system_tasks(init_db)
     except Exception as e:
         logger.error(f"Error initializing system tasks: {e}")
-
-    keycloak_settings = get_keycloak_settings()
-    if keycloak_settings.ENABLED:
-        bootstrap_genai_engine_keycloak()
-    if not is_api_only_mode_enabled():
-        get_oauth_client()
-        time.sleep(random.randint(0, 3))
 
     # Download models in worker process
     logger.info("Downloading models...")
@@ -480,8 +446,7 @@ def get_app_with_routes() -> FastAPI:
     )
     if extra_feature_config.CHATBOT_ENABLED:
         add_routers(app, [chatbot_routes])
-    add_routers(app, [auth_routes, user_management_routes, user_identity_routes])
-    add_routers(app, [app_chat_routes])
+    add_routers(app, [user_identity_routes])
     return app
 
 
@@ -491,8 +456,6 @@ def get_test_app() -> FastAPI:
     app.add_exception_handler(Exception, internal_server_error_handler)
     if is_transfer_encoding_middleware_enabled():
         app.add_middleware(TransferEncodingMiddleware)
-
-    app.add_middleware(SessionMiddleware, secret_key=Config.app_secret_key())
 
     if Config.audit_log_enabled():
         setup_audit_logger()
@@ -534,14 +497,7 @@ def get_test_app() -> FastAPI:
             tenant_signup_routes,
         ],
     )
-    add_routers(app, [auth_routes, user_management_routes, user_identity_routes])
-    add_routers(app, [app_chat_routes])
-
-    if is_api_only_mode_enabled():
-
-        @app.get("/", include_in_schema=False)
-        async def redirect_to_docs() -> RedirectResponse:
-            return RedirectResponse("/docs")
+    add_routers(app, [user_identity_routes])
 
     return app
 
@@ -552,8 +508,6 @@ def get_app() -> FastAPI:
     app.add_exception_handler(Exception, internal_server_error_handler)
     if is_transfer_encoding_middleware_enabled():
         app.add_middleware(TransferEncodingMiddleware)
-
-    app.add_middleware(SessionMiddleware, secret_key=Config.app_secret_key())
 
     if Config.audit_log_enabled():
         setup_audit_logger()
@@ -598,13 +552,9 @@ def get_app() -> FastAPI:
         add_routers(app, [chatbot_routes])
     if Config.demo_mode():
         add_routers(app, [demo_task_routes, demo_certificate_routes])
-    if extra_feature_config.CHAT_ENABLED:
-        add_routers(app, [app_chat_routes])
     if extra_feature_config.DEMO_MODE:
         add_routers(app, [tenant_signup_routes])
     add_routers(app, [user_identity_routes])
-    if not is_api_only_mode_enabled():
-        add_routers(app, [auth_routes, user_management_routes])
 
     if is_agentic_ui_enabled():
         # Serve the React SPA
