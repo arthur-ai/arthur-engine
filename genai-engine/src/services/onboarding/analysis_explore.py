@@ -311,13 +311,18 @@ def _cited_source_ids(content: str, ids: Iterable[str]) -> list[tuple[int, str]]
     if short:
         for named in _NAMED_TRACES.finditer(text):
             at = named.end()
-            # the ids listed after the word, up to the first token that is not one
+            # the ids listed after the word, of either shape, up to the first token
+            # that is not one; the long ones are found above
             while True:
                 at = _LIST_GAP.match(text, at).end()  # type: ignore[union-attr]
                 token = _TOKEN.match(text, at)
-                if token is None or token.group(0) not in short:
+                if token is None:
                     break
-                found.append((token.start(), token.group(0)))
+                listed = token.group(0)
+                if listed in short:
+                    found.append((token.start(), listed))
+                elif listed not in own and not _TRACE_ID.fullmatch(listed):
+                    break
                 at = token.end()
     return found
 

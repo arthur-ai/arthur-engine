@@ -600,6 +600,23 @@ def test_a_short_id_of_the_sources_own_is_a_citation_where_it_is_named_a_trace()
     assert unread_cited("trace t1 had 17 spans", [], own) == ["t1"]
 
 
+def test_a_short_id_listed_after_a_longer_one_is_a_citation() -> None:
+    engine_id = "4f2a9c0e8b7d4a6f9e1c2b3a4d5e6f70"
+    own = ["trace-new", "t1", "t2", engine_id]
+
+    assert unread_cited(
+        "Traces trace-new and t1 show refunds.", ["trace-new"], own
+    ) == [
+        "t1",
+    ]
+    assert unread_cited(f"Traces {engine_id}, t1 and t2.", [engine_id, "t2"], own) == [
+        "t1",
+    ]
+    assert unread_cited("Traces trace-new and t1.", ["trace-new", "t1"], own) == []
+    # A word that is no id still ends the list.
+    assert unread_cited("Traces trace-new had t1 retries.", ["trace-new"], own) == []
+
+
 class _OwnIdsSource(FakeTraceSource):
     def own_trace_ids(self) -> frozenset[str]:
         return frozenset(t.trace_id for t in self.traces)
