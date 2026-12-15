@@ -3,6 +3,10 @@ The intention of this changelog is to document API changes as they happen to eff
 ---
 
 # 12/14/2026
+- **CHANGE** for **URL**: /api/v1/onboarding/analyses/external  added the optional property `result/anyOf[subschema #1: OnboardingAnalysisResult]/report/anyOf[subschema #1: OnboardingReport]/totals/partial` to the response with the `200` status
+- **CHANGE** for **URL**: /api/v1/onboarding/analyses/external/{analysis_id}  added the optional property `result/anyOf[subschema #1: OnboardingAnalysisResult]/report/anyOf[subschema #1: OnboardingReport]/totals/partial` to the response with the `200` status
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analyses  added the optional property `result/anyOf[subschema #1: OnboardingAnalysisResult]/report/anyOf[subschema #1: OnboardingReport]/totals/partial` to the response with the `200` status
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analyses/{analysis_id}  added the optional property `result/anyOf[subschema #1: OnboardingAnalysisResult]/report/anyOf[subschema #1: OnboardingReport]/totals/partial` to the response with the `200` status
 - **BREAKING CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analyses  the response property `task_id` became optional for the status `200`
 - **BREAKING CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analyses  response property `task_id` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
 - **BREAKING CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analyses/{analysis_id}  the response property `task_id` became optional for the status `200`

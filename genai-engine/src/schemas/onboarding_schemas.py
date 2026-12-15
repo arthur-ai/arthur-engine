@@ -133,10 +133,16 @@ class TracesInHour(_EngineReport):
 
 
 class Totals(_EngineReport):
-    """Counts over every trace read in the window."""
+    """Counts over every trace read in the window. `traces` and `error_rate` always
+    cover the whole window; the rest cover the trace list rows read, which are the
+    whole window unless `partial`."""
 
     basis: Literal["window"] = "window"
     traces: int
+    # The trace list stopped at its cap: every figure but `traces` and `error_rate`
+    # rests on the newest traces read only. A Platform that does not declare the field
+    # refuses it, so a whole read leaves it out.
+    partial: bool = Field(default=False, exclude_if=lambda v: not v)
     sessions: int
     end_users: int
     error_rate: float | None

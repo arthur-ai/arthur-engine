@@ -73,8 +73,9 @@ def _count(n: int, noun: str) -> str:
     return f"{n:,} {noun}" if n == 1 else f"{n:,} {noun}s"
 
 
-def read_line(totals: Totals, days: float, analysed: int) -> str:
-    """How many traces the window holds, and how many of the newest are analysed."""
+def read_line(totals: Totals, days: float, analysed: int, listed: int = 0) -> str:
+    """How many traces the window holds, and how many of the newest are analysed; when
+    the totals are partial, that the sessions and users are of the newest `listed`."""
     if not totals.traces:
         return f"Found no traces from the last {days:g} days."
     parts = [
@@ -84,7 +85,8 @@ def read_line(totals: Totals, days: float, analysed: int) -> str:
     ]
     found = f"Found {_count(totals.traces, 'trace')} from the last {days:g} days"
     if parts:
-        found += f" ({', '.join(parts)})"
+        newest = f" in the newest {listed:,}" if totals.partial else ""
+        found += f" ({', '.join(parts)}{newest})"
     if analysed >= totals.traces:
         closely = "it" if totals.traces == 1 else "all of them"
     else:
@@ -416,7 +418,7 @@ def window_totals(
     end: datetime,
 ) -> Totals:
     """The window's totals from its trace list rows: `count` traces, `failing` of them
-    with a span marked Error."""
+    with a span marked Error. Partial when the rows stopped short of `count`."""
     durations = [
         float(t["duration_ms"])
         for t in traces
@@ -437,6 +439,7 @@ def window_totals(
     ]
     return Totals(
         traces=count,
+        partial=count > len(traces),
         sessions=len({t["session_id"] for t in traces if t.get("session_id")}),
         end_users=len({t["user_id"] for t in traces if t.get("user_id")}),
         error_rate=failing / count if count else None,

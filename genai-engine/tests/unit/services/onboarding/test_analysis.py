@@ -26,6 +26,7 @@ from schemas.onboarding_schemas import (
     Totals,
 )
 from services.onboarding import analysis_service
+from services.onboarding import read as onboarding_read
 from services.onboarding import report as onboarding_report
 from services.onboarding.analysis_explore import EXPLORE_ATTEMPTS
 from services.onboarding.analysis_service import (
@@ -905,6 +906,38 @@ def test_a_busy_agents_read_line_says_only_the_newest_were_looked_at_closely(
     lines = [r.getMessage() for r in caplog.records if r.name == logger.name]
     assert (
         "Found 12 traces from the last 30 days (1 session, 1 user); "
+        "looking closely at the newest 5."
+    ) in lines
+
+
+def test_totals_read_past_the_trace_list_cap_are_marked_partial(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO, logger=logger.name)
+    rows = [_agent_trace(_days_ago(i / 4), session=f"session-{i}") for i in range(12)]
+
+    whole = _report(_Run(rows)()).totals
+    assert (whole.traces, whole.sessions, whole.partial) == (12, 12, False)
+    # A Platform that does not declare the field still takes a whole read's totals.
+    assert "partial" not in whole.model_dump(mode="json")
+
+    read = onboarding_report.read_widening_window
+
+    def one_page(*args: Any, **kwargs: Any) -> Any:
+        return read(*args, **{**kwargs, "max_pages": 1})
+
+    monkeypatch.setattr(onboarding_read, "MAX_TRACES", 5)
+    monkeypatch.setattr(onboarding_report, "read_widening_window", one_page)
+    caplog.clear()
+    capped = _report(_Run(rows)()).totals
+
+    # The trace count is the window's; the rest rest on the newest 5 rows read.
+    assert (capped.traces, capped.sessions, capped.partial) == (12, 5, True)
+    assert capped.model_dump(mode="json")["partial"] is True
+    lines = [r.getMessage() for r in caplog.records if r.name == logger.name]
+    assert (
+        "Found 12 traces from the last 30 days (5 sessions, 1 user in the newest 5); "
         "looking closely at the newest 5."
     ) in lines
 

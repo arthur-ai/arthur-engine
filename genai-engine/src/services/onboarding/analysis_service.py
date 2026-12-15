@@ -397,7 +397,9 @@ class OnboardingAnalysis:
         step["tool_sets"] = len(read.tallies.tool_sets)
         step["window_days"] = days
         window = AnalysisWindow(start=read.start, end=end)
-        progress.say(read_line(read.totals, days, len(read.traces)))
+        progress.say(
+            read_line(read.totals, days, len(read.traces), len(read.window_traces)),
+        )
         # Any trace at all is enough to run the model: how many is the model's to weigh.
         if read.totals.traces < 1:
             return OnboardingAnalysisResult(

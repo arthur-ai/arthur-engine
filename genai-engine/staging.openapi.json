@@ -34930,6 +34930,11 @@
                         "type": "integer",
                         "title": "Traces"
                     },
+                    "partial": {
+                        "type": "boolean",
+                        "title": "Partial",
+                        "default": false
+                    },
                     "sessions": {
                         "type": "integer",
                         "title": "Sessions"
@@ -35022,7 +35027,7 @@
                     "quietest_hour_utc"
                 ],
                 "title": "Totals",
-                "description": "Counts over every trace read in the window."
+                "description": "Counts over every trace read in the window. `traces` and `error_rate` always\ncover the whole window; the rest cover the trace list rows read, which are the\nwhole window unless `partial`."
             },
             "ToxicityConfig": {
                 "properties": {
