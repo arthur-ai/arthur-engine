@@ -3,27 +3,14 @@ The intention of this changelog is to document API changes as they happen to eff
 ---
 
 # 12/14/2026
-- **CHANGE** for **URL**: /api/v1/onboarding/analyses/external  added the optional property `result/anyOf[subschema #1: OnboardingAnalysisResult]/report/anyOf[subschema #1: OnboardingReport]/totals/partial` to the response with the `200` status
-- **CHANGE** for **URL**: /api/v1/onboarding/analyses/external/{analysis_id}  added the optional property `result/anyOf[subschema #1: OnboardingAnalysisResult]/report/anyOf[subschema #1: OnboardingReport]/totals/partial` to the response with the `200` status
-- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analyses  added the optional property `result/anyOf[subschema #1: OnboardingAnalysisResult]/report/anyOf[subschema #1: OnboardingReport]/totals/partial` to the response with the `200` status
-- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analyses/{analysis_id}  added the optional property `result/anyOf[subschema #1: OnboardingAnalysisResult]/report/anyOf[subschema #1: OnboardingReport]/totals/partial` to the response with the `200` status
-- **BREAKING CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analyses  the response property `task_id` became optional for the status `200`
-- **BREAKING CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analyses  response property `task_id` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
-- **BREAKING CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analyses/{analysis_id}  the response property `task_id` became optional for the status `200`
-- **BREAKING CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analyses/{analysis_id}  response property `task_id` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
-- **CHANGE**  a breaking change was detected but the version is still `2.1.1185`
 - **CHANGE** for **URL**: /api/v1/onboarding/analyses/external  endpoint added
 - **CHANGE** for **URL**: /api/v1/onboarding/analyses/external/{analysis_id}  endpoint added
 
 # 12/09/2026
-- **BREAKING CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analysis  api path removed without deprecation
-- **CHANGE**  a breaking change was detected but the version is still `2.1.1173`
 - **CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analyses  endpoint added
 - **CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analyses/{analysis_id}  endpoint added
 
 # 12/07/2026
-- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analysis  added the new optional request property `conversation`
-- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analysis  added the new optional request property `explore`
 - **CHANGE** for **URL**: /api/v1/completions  added the optional property `cache_read_tokens` to the response with the `200` status
 - **CHANGE** for **URL**: /api/v1/completions  added the optional property `cache_write_tokens` to the response with the `200` status
 - **CHANGE** for **URL**: /api/v1/tasks/{task_id}/prompts/{prompt_name}/versions/{prompt_version}/completions  added the optional property `cache_read_tokens` to the response with the `200` status
@@ -32,7 +19,6 @@ The intention of this changelog is to document API changes as they happen to eff
 # 12/06/2026
 - **BREAKING CHANGE** for **URL**: /api/chat/files  the 'file' request property type/format changed from 'string'/'' to 'string'/'binary'
 - **BREAKING CHANGE** for **URL**: /api/v2/demo/certificate  the 'file' request property type/format changed from 'string'/'' to 'string'/'binary'
-- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analysis  endpoint added
 
 # 12/03/2026
 - **CHANGE** for **URL**: /api/v1/traces/spans  added the optional property `spans/items/status_message` to the response with the `200` status

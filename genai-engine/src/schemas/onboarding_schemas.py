@@ -19,6 +19,8 @@ from pydantic import (
 )
 
 ONBOARDING_WINDOW = timedelta(days=30)
+# The most traces one request may send for analysis: the ML engine sends at most 500.
+EXTERNAL_TRACES_MAX = 500
 
 
 class OnboardingPolicyRule(BaseModel):
@@ -82,6 +84,18 @@ class OnboardingAnalysisRequest(BaseModel):
             return value.replace(tzinfo=timezone.utc)
         return value
 
+    @model_validator(mode="after")
+    def _start_before_end(self) -> Self:
+        # A window that ends before it starts holds no traces, and the read would widen
+        # it back from its end instead.
+        if (
+            self.start_timestamp is not None
+            and self.end_timestamp is not None
+            and self.start_timestamp >= self.end_timestamp
+        ):
+            raise ValueError("start_timestamp must be before end_timestamp.")
+        return self
+
     def window(self, now: datetime) -> tuple[datetime, datetime]:
         end = self.end_timestamp or now
         start = self.start_timestamp or end - ONBOARDING_WINDOW
@@ -92,6 +106,7 @@ class ExternalOnboardingAnalysisRequest(OnboardingAnalysisRequest):
     """Onboarding Analysis for Traces from External Service Providers (e.g GCP, AWS, etc.)"""
 
     traces: list[dict[str, Any]] = Field(
+        max_length=EXTERNAL_TRACES_MAX,
         description="The traces to analyse, as the ML engine's connectors return them: "
         "one AGENTIC_TRACE_SCHEMA row a trace, its spans flat under `spans`.",
     )

@@ -16,6 +16,7 @@ from schemas.internal_schemas import Task
 from schemas.onboarding_schemas import OnboardingAnalysisRequest
 from services.onboarding.analysis_service import (
     ANALYSIS_NAME,
+    STILL_WORKING,
     OnboardingAnalysisService,
 )
 
@@ -24,13 +25,13 @@ logger = logging.getLogger(__name__)
 
 class _ProgressHandler(logging.Handler):
     """Adds each line the analysis tells its job to the analysis's stored lines, at
-    the level it was told.
+    the level it was told; a record below info only marks the run still working.
 
     Lines can come from the analysis's worker threads, so each is written on a session
     of its own, not the run's."""
 
     def __init__(self, analysis_id: str) -> None:
-        super().__init__(level=logging.INFO)
+        super().__init__(level=STILL_WORKING)
         self.analysis_id = analysis_id
 
     def emit(self, record: logging.LogRecord) -> None:
@@ -39,11 +40,11 @@ class _ProgressHandler(logging.Handler):
         level = "warning" if record.levelno >= logging.WARNING else "info"
         try:
             with db_session_context() as db_session:
-                OnboardingAnalysisRepository(db_session).add_progress(
-                    self.analysis_id,
-                    line,
-                    level,
-                )
+                repo = OnboardingAnalysisRepository(db_session)
+                if record.levelno < logging.INFO:
+                    repo.touch(self.analysis_id)
+                else:
+                    repo.add_progress(self.analysis_id, line, level)
         except Exception:
             # A line that could not be stored does not stop the analysis.
             logger.exception(
@@ -53,7 +54,7 @@ class _ProgressHandler(logging.Handler):
 
 def progress_logger(analysis_id: str) -> logging.Logger:
     """A logger of its own for one run, whose lines are stored on the analysis."""
-    job_logger = logging.Logger(ANALYSIS_NAME, level=logging.INFO)
+    job_logger = logging.Logger(ANALYSIS_NAME, level=STILL_WORKING)
     job_logger.propagate = False
     job_logger.addHandler(_ProgressHandler(analysis_id))
     return job_logger

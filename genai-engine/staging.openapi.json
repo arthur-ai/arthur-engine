@@ -24183,6 +24183,7 @@
                             "type": "object"
                         },
                         "type": "array",
+                        "maxItems": 500,
                         "title": "Traces",
                         "description": "The traces to analyse, as the ML engine's connectors return them: one AGENTIC_TRACE_SCHEMA row a trace, its spans flat under `spans`."
                     }

@@ -750,6 +750,54 @@ def test_an_external_reader_answers_the_trace_routes_from_the_traces_sent() -> N
     assert spans["spans"][0]["session_id"] == "session-1"
 
 
+def test_an_external_reader_reads_a_span_time_without_an_offset_as_utc() -> None:
+    reader = ExternalTraceReader(
+        [
+            *EXTERNAL_TRACES,
+            external_trace(
+                "trace-naive",
+                "2026-12-08T13:00:00",
+                [
+                    {
+                        "span_id": "naive",
+                        "parent_span_id": None,
+                        "span_kind": "AGENT",
+                        "span_name": "invoke_agent order_helper",
+                        "status_code": "Unset",
+                        "start_time": "2026-12-08T13:00:01",
+                        "end_time": "2026-12-08T13:00:02+00:00",
+                    },
+                ],
+            ),
+        ],
+    )
+    window = {
+        "task_ids": "",
+        "page": 0,
+        "page_size": 10,
+        "start_time": "2026-12-01T00:00:00.000000Z",
+        "end_time": "2026-12-09T00:00:00.000000Z",
+    }
+
+    spans = reader.get("/api/v1/traces/spans", window)
+    after = reader.get(
+        "/api/v1/traces/spans",
+        {**window, "start_time": "2026-12-08T13:00:01.500000Z"},
+    )
+    before = reader.get(
+        "/api/v1/traces/spans",
+        {**window, "end_time": "2026-12-08T13:00:00.500000Z"},
+    )
+
+    # Newest first, among the spans that carry an offset.
+    assert [s["span_id"] for s in spans["spans"]] == ["naive", "tool", "agent"]
+    assert spans["spans"][0]["duration_ms"] == 1000.0
+    assert after["count"] == 0
+    assert "naive" not in [s["span_id"] for s in before["spans"]]
+    # The trace tools read the same spans.
+    assert all(s.start_time.tzinfo and s.end_time.tzinfo for s in reader.spans)
+
+
 def test_an_external_reader_refuses_what_the_analysis_does_not_read() -> None:
     reader = ExternalTraceReader(EXTERNAL_TRACES)
 

@@ -7,7 +7,10 @@ from uuid import uuid4
 import pytest
 
 from db_models.telemetry_models import DatabaseSpan, DatabaseTraceMetadata
-from schemas.onboarding_schemas import OnboardingAnalysisRequest
+from schemas.onboarding_schemas import (
+    EXTERNAL_TRACES_MAX,
+    OnboardingAnalysisRequest,
+)
 from services.onboarding.analysis_executor import OnboardingAnalysisExecutor
 from services.onboarding.analysis_service import OnboardingAnalysisService
 from services.onboarding.result import PLAN_LINE
@@ -352,3 +355,82 @@ def test_an_analysis_of_traces_sent_is_queued_without_a_task(
         assert response.status_code == 404
     finally:
         client.delete_task(task.id)
+
+
+@pytest.mark.unit_tests
+@pytest.mark.parametrize(
+    "start, end",
+    [
+        ("2026-12-08T00:00:00Z", "2026-12-01T00:00:00Z"),
+        ("2026-12-08T00:00:00Z", "2026-12-08T00:00:00Z"),
+        # A timestamp without an offset is read as UTC before the two are compared.
+        ("2026-12-08T00:00:00", "2026-12-07T23:00:00+00:00"),
+    ],
+)
+@patch(EXECUTE_ASYNC, autospec=True)
+def test_an_analysis_refuses_a_window_that_ends_before_it_starts(
+    mock_execute_async: MagicMock,
+    client: GenaiEngineTestClientBase,
+    start: str,
+    end: str,
+) -> None:
+    window = {"start_timestamp": start, "end_timestamp": end}
+    task = _create_task(client)
+    try:
+        response = client.base_client.post(
+            _analyses_path(task.id),
+            json=window,
+            headers=client.authorized_user_api_key_headers,
+        )
+
+        assert response.status_code == 400
+        assert "start_timestamp must be before end_timestamp" in response.text
+    finally:
+        client.delete_task(task.id)
+
+    response = client.base_client.post(
+        "/api/v1/onboarding/analyses/external",
+        json={**window, "traces": []},
+        headers=client.authorized_user_api_key_headers,
+    )
+    assert response.status_code == 400
+    mock_execute_async.assert_not_called()
+
+
+@pytest.mark.unit_tests
+def test_a_window_with_one_end_given_is_not_checked_against_the_other() -> None:
+    assert OnboardingAnalysisRequest(start_timestamp="2026-12-08T00:00:00Z")
+    assert OnboardingAnalysisRequest(end_timestamp="2026-12-08T00:00:00Z")
+
+
+@pytest.mark.unit_tests
+@patch(EXECUTE_ASYNC, autospec=True)
+def test_an_analysis_of_traces_sent_refuses_more_than_the_ml_engine_sends(
+    mock_execute_async: MagicMock,
+    client: GenaiEngineTestClientBase,
+) -> None:
+    def traces(n: int) -> list[dict[str, Any]]:
+        return [
+            {
+                "trace_id": f"trace-{i}",
+                "start_time": "2026-12-08T12:00:00Z",
+                "spans": [],
+            }
+            for i in range(n)
+        ]
+
+    response = client.base_client.post(
+        "/api/v1/onboarding/analyses/external",
+        json={"traces": traces(EXTERNAL_TRACES_MAX + 1)},
+        headers=client.authorized_user_api_key_headers,
+    )
+    assert response.status_code == 400
+    mock_execute_async.assert_not_called()
+
+    response = client.base_client.post(
+        "/api/v1/onboarding/analyses/external",
+        json={"traces": traces(EXTERNAL_TRACES_MAX)},
+        headers=client.authorized_user_api_key_headers,
+    )
+    assert response.status_code == 200
+    assert len(mock_execute_async.call_args_list[0].args[0].traces) == 500

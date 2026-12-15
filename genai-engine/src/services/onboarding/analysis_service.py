@@ -156,6 +156,11 @@ _MODEL_CALLS = threading.BoundedSemaphore(
 )
 
 
+# The level `Progress.touch` logs at: below info, so it is never a progress line. The
+# job's logger takes it as word that the run is still working.
+STILL_WORKING = logging.INFO - 1
+
+
 class Progress:
     """The job's progress lines, logged at info. A line equal to the last one said is
     not said again."""
@@ -183,6 +188,10 @@ class Progress:
             self.lines.append((round(self.clock() - self._started, 1), line))
             # Logged under the lock: the lines are stored in the order they were said.
             self.logger.info(line)
+
+    def touch(self) -> None:
+        """Tells the job the run is still working, with no line to show."""
+        self.logger.log(STILL_WORKING, "Still working.")
 
 
 class CallFailed(Exception):
@@ -682,6 +691,8 @@ class OnboardingAnalysis:
         def looking(round_number: int) -> None:
             if sub_agents is not None:
                 sub_agents.new_reply()
+            # Every round, so a long loop is not read as lost between its lines.
+            progress.touch()
             if round_number == 1:
                 progress.say("Reading your agent's traces.")
 
@@ -785,14 +796,18 @@ class OnboardingAnalysis:
                 "sub-agents send the text and tools they shipped with.",
             )
             messages, sent = shipped, reader_definitions()
-        return SubAgents(
-            tools=lambda: TraceToolSet(source),
-            read_ids=lambda sub_agent_tools: cast(
-                TraceToolSet,
-                sub_agent_tools,
-            ).read_trace_ids,
-            messages=lambda task: (copy.deepcopy(messages), {"task": task}),
-            ask=lambda asked, filled, parent, answer_only: calls.run(
+        progress = self._progress
+
+        def ask(
+            asked: list[OpenAIMessage],
+            filled: dict[str, str],
+            parent: Optional[TraceSpanBuilder],
+            answer_only: bool,
+        ) -> PromptCompletion:
+            # The run's round of tool calls waits on its sub-agents: each of their
+            # model calls tells the job the run is still working.
+            progress.touch()
+            return calls.run(
                 READER_NAME,
                 filled,
                 asked,
@@ -800,7 +815,16 @@ class OnboardingAnalysis:
                 answer_only=answer_only,
                 parent=parent,
                 saved=runs_on,
-            ),
+            )
+
+        return SubAgents(
+            tools=lambda: TraceToolSet(source),
+            read_ids=lambda sub_agent_tools: cast(
+                TraceToolSet,
+                sub_agent_tools,
+            ).read_trace_ids,
+            messages=lambda task: (copy.deepcopy(messages), {"task": task}),
+            ask=ask,
             limits=EXPLORE_SUB_AGENT_LIMITS,
             per_reply=EXPLORE_SUB_AGENTS_PER_REPLY,
             per_run=EXPLORE_SUB_AGENTS_PER_RUN,

@@ -17,8 +17,9 @@ logger = logging.getLogger(__name__)
 
 # A queued or running analysis that has not changed for this long is read as failed:
 # its background thread is gone, most likely with the process that ran it. A live run
-# writes its row when it starts, at each progress line and when it ends, and its tool
-# loop stops at 40 tool rounds or 1 USD of model calls, well within this.
+# writes its row when it starts, at each progress line, at each round of its tool loop
+# and each model call of a sub-agent, and when it ends, so its longest silence is one
+# model call with its retries, or one round's tool calls, well within this.
 STALE_AFTER = timedelta(minutes=30)
 # The error type of an analysis read as failed that way: no exception was caught.
 ANALYSIS_LOST = "AnalysisLost"
@@ -143,6 +144,12 @@ class OnboardingAnalysisRepository:
         ]
         db_analysis.updated_at = datetime.now()
         self.db_session.commit()
+
+    def touch(self, analysis_id: str) -> None:
+        """Record that the analysis is still working, with no progress line, unless it
+        has already finished."""
+        db_analysis = self._get_db_analysis(analysis_id)
+        self._update_unfinished(db_analysis, updated_at=datetime.now())
 
     def mark_completed(
         self,

@@ -17,6 +17,8 @@ from schemas.onboarding_schemas import (
     OnboardingAnalysisStatus,
     OnboardingOutcome,
 )
+from services.onboarding.analysis_executor import progress_logger
+from services.onboarding.analysis_service import Progress
 from tests.clients.base_test_client import override_get_db_session
 
 TASK_ID = "onboarding-analysis-repository-task"
@@ -274,3 +276,78 @@ def test_progress_written_after_a_stale_read_keeps_the_run_alive(
 
     assert read.status == OnboardingAnalysisStatus.RUNNING
     assert read.error_type is None
+
+
+@pytest.mark.unit_tests
+def test_a_run_that_keeps_touching_is_not_read_as_lost(db_session: Session) -> None:
+    repo = OnboardingAnalysisRepository(db_session)
+    analysis_id = _created(repo)
+    repo.mark_running(analysis_id)
+    repo.add_progress(analysis_id, "Reading your agent's traces.", "info")
+    # Its last line was said longer ago than a lost run is given.
+    db_analysis = db_session.get(DatabaseOnboardingAnalysis, analysis_id)
+    assert db_analysis is not None
+    db_analysis.updated_at = datetime.now() - STALE_AFTER * 2
+    db_session.commit()
+
+    # A round of its tool loop starts.
+    repo.touch(analysis_id)
+
+    read = repo.get_analysis(TASK_ID, analysis_id)
+    assert read.status == OnboardingAnalysisStatus.RUNNING
+    assert read.error_type is None
+    # A touch says no line.
+    assert [said.line for said in read.progress] == ["Reading your agent's traces."]
+
+
+@pytest.mark.unit_tests
+@pytest.mark.parametrize("finished", ["completed", "failed", "lost"])
+def test_a_touch_never_revives_a_finished_run(
+    db_session: Session,
+    finished: str,
+) -> None:
+    repo = OnboardingAnalysisRepository(db_session)
+    analysis_id = _created(repo)
+    repo.mark_running(analysis_id)
+    if finished == "completed":
+        repo.mark_completed(
+            analysis_id,
+            OnboardingAnalysisResult.model_validate(RESULT),
+        )
+    elif finished == "failed":
+        repo.mark_failed(analysis_id, "RuntimeError")
+    db_analysis = db_session.get(DatabaseOnboardingAnalysis, analysis_id)
+    assert db_analysis is not None
+    db_analysis.updated_at = datetime.now() - STALE_AFTER * 2
+    db_session.commit()
+    before = repo.get_analysis(TASK_ID, analysis_id)
+    assert before.status != OnboardingAnalysisStatus.RUNNING
+
+    repo.touch(analysis_id)
+
+    read = repo.get_analysis(TASK_ID, analysis_id)
+    assert read.status == before.status
+    assert read.error_type == before.error_type
+    assert read.updated_at == before.updated_at
+
+
+@pytest.mark.unit_tests
+def test_a_touch_through_the_jobs_logger_keeps_the_run_alive_with_no_line(
+    db_session: Session,
+) -> None:
+    repo = OnboardingAnalysisRepository(db_session)
+    analysis_id = _created(repo)
+    repo.mark_running(analysis_id)
+    progress = Progress(progress_logger(analysis_id))
+    progress.say("Reading your agent's traces.")
+    db_analysis = db_session.get(DatabaseOnboardingAnalysis, analysis_id)
+    assert db_analysis is not None
+    db_analysis.updated_at = datetime.now() - STALE_AFTER * 2
+    db_session.commit()
+
+    progress.touch()
+
+    db_session.expire_all()
+    read = repo.get_analysis(TASK_ID, analysis_id)
+    assert read.status == OnboardingAnalysisStatus.RUNNING
+    assert [said.line for said in read.progress] == ["Reading your agent's traces."]

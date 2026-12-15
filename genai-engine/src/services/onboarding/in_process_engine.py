@@ -209,7 +209,7 @@ class ExternalTraceReader:
         )
         self.spans = sorted(
             (
-                Span.model_validate(span)
+                self._in_utc(Span.model_validate(span))
                 for trace in traces
                 for span in trace.get("spans") or []
             ),
@@ -246,6 +246,16 @@ class ExternalTraceReader:
                 span._to_metadata_response_model() for span in self._page(spans, params)
             ],
         ).model_dump(mode="json", exclude_none=True)
+
+    @staticmethod
+    def _in_utc(span: Span) -> Span:
+        """`span` with a time sent without an offset read as UTC, as the window's are:
+        times with and without one cannot be compared."""
+        for field in ("start_time", "end_time"):
+            moment = getattr(span, field)
+            if moment.tzinfo is None:
+                setattr(span, field, moment.replace(tzinfo=timezone.utc))
+        return span
 
     def _time(self, value: Any, default: datetime = datetime.min) -> datetime:
         if not value:

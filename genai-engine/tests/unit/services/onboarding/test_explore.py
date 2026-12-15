@@ -2,6 +2,7 @@
 catalog tools."""
 
 import json
+import logging
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Mapping
@@ -35,6 +36,7 @@ from services.onboarding.analysis_explore import (
     UNREAD_CITED,
     unread_cited,
 )
+from services.onboarding.analysis_service import STILL_WORKING
 from services.onboarding.answer import AgentAnswer
 from services.onboarding.outline import ORGANIZATION_ONLY_REASON
 from services.onboarding.report import mark_relied_on
@@ -176,6 +178,31 @@ def test_tool_calls_of_one_reply_are_answered_together() -> None:
     assert "<<<data call" in calls and "of 24" in calls
     # What a tool returned is never part of a template.
     assert all(str(m.content).startswith("{{ result_") for m in messages[3:])
+
+
+@pytest.mark.unit_tests
+def test_each_round_of_tool_calls_tells_the_job_the_run_is_still_working(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    rows = _rows()
+    engine = FakeEngine(
+        rows,
+        [
+            [_call("agent_profile")],
+            [_call("tool_calls_search", tool_name="lookup_order")],
+            [_call("agent_profile", start_time="2026-01-01T00:00Z")],
+        ],
+    )
+    caplog.set_level(STILL_WORKING)
+
+    _run(engine, rows)
+
+    said = [r for r in caplog.records if r.name == "test-onboarding-run"]
+    touches = [r for r in said if r.levelno == STILL_WORKING]
+    assert len(touches) == 3
+    # No progress line is said again for it: one line as the first round starts.
+    lines = [r.getMessage() for r in said if r.levelno >= logging.INFO]
+    assert lines.count("Reading your agent's traces.") == 1
 
 
 @pytest.mark.unit_tests

@@ -4,6 +4,7 @@ to sub-agents that run the saved sub-agent prompt, whose reads count as its own.
 version without delegate runs without them."""
 
 import json
+import logging
 from typing import Any, Mapping
 
 import pytest
@@ -25,7 +26,7 @@ from services.onboarding.analysis_explore import (
     agent_definitions,
     reader_definitions,
 )
-from services.onboarding.analysis_service import PromptCompletion
+from services.onboarding.analysis_service import STILL_WORKING, PromptCompletion
 from tests.unit.services.onboarding.analysis_fixtures import (
     FakeEngine,
     _rows,
@@ -194,6 +195,28 @@ def test_a_delegate_call_runs_a_sub_agent_on_the_sub_agent_prompt_and_records_it
     assert output["sub_agent_cost_usd"] == pytest.approx(0.04)
     # The sub-agent's two model calls count as the run's.
     assert output["llm_calls"] == len(engine.sent) + 2
+
+
+def test_each_model_call_of_a_sub_agent_tells_the_job_the_run_is_still_working(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    rows = _rows()
+    read = rows[0]["trace_id"]
+    engine = FakeEngine(rows, [[_delegate("d1", f"Read {read}.")]])
+    engine.sub_agent_reply = _reads(read)  # type: ignore[method-assign]
+    caplog.set_level(STILL_WORKING)
+
+    _run(engine, rows)
+
+    touches = [
+        r
+        for r in caplog.records
+        if r.name == "test-onboarding-run" and r.levelno == STILL_WORKING
+    ]
+    # The run's one round of tool calls, then each of the sub-agent's two model calls.
+    assert len(engine.sub_agent_sent) == 2
+    assert len(touches) == 1 + 2
+    assert all(r.levelno < logging.INFO for r in touches)
 
 
 def test_a_trace_only_a_sub_agent_read_may_be_cited() -> None:
