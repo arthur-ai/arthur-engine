@@ -8,12 +8,12 @@ from arthur_client.api_bindings import (
     ContinuousEvalResponse,
     CreateModelLinkTaskJobSpec,
     Dataset,
+    DatasetKind,
     DatasetLocator,
     DatasetLocatorField,
     DatasetsV1Api,
     Eval,
     Model,
-    ModelProblemType,
     ModelsV1Api,
     PostDataset,
     PostModel,
@@ -490,27 +490,27 @@ class _TaskDatasetAndModelCreator(_ValidationKeyManager):
     def create(self) -> Tuple[Model, list[Dataset]]:
         # Post-consolidation every task carries BOTH datasets:
         #
-        #   task ──┬── "<name> - traces"      (AGENTIC_TRACE: traces + evals)
-        #          └── "<name> - guardrails"  (ARTHUR_SHIELD: inferences + rule results)
+        #   task ──┬── "<name> - traces"      (TRACES: traces + evals)
+        #          └── "<name> - guardrails"  (GUARDRAILS: inferences + rule results)
         #
         # Both bind to the same task via the task_id locator; one model links both.
         dataset_specs = [
             (
                 "traces",
                 common_to_client_put_dataset_schema(AGENTIC_TRACE_SCHEMA()),
-                ModelProblemType.AGENTIC_TRACE,
+                DatasetKind.TRACES,
             ),
             (
                 "guardrails",
                 common_to_client_put_dataset_schema(SHIELD_SCHEMA()),
-                ModelProblemType.ARTHUR_SHIELD,
+                DatasetKind.GUARDRAILS,
             ),
         ]
 
         # enter rollback block so we can clean up datasets if any later creation fails
         datasets: list[Dataset] = []
         try:
-            for name_suffix, dataset_schema, model_problem_type in dataset_specs:
+            for name_suffix, dataset_schema, kind in dataset_specs:
                 dataset = self.datasets_client.post_connector_dataset(
                     connector_id=self.conn.connector_config.id,
                     post_dataset=PostDataset(
@@ -524,7 +524,7 @@ class _TaskDatasetAndModelCreator(_ValidationKeyManager):
                             ],
                         ),
                         dataset_schema=dataset_schema,
-                        model_problem_type=model_problem_type,
+                        kind=kind,
                     ),
                 )
                 self.logger.info(

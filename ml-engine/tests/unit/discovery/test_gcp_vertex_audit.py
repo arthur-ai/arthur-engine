@@ -148,9 +148,9 @@ def test_an_empty_window_says_the_log_may_be_off(
 
 
 def test_the_toggle_is_off_unless_set() -> None:
-    assert settings_from({"project_id": "p"}).read_audit_logs is False
+    assert settings_from({"project_id": "my-proj"}).read_audit_logs is False
     assert settings_from(
-        {"project_id": "p", READ_AUDIT_LOGS_FIELD: "true"}
+        {"project_id": "my-proj", READ_AUDIT_LOGS_FIELD: "true"}
     ).read_audit_logs
 
 

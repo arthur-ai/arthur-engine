@@ -246,7 +246,7 @@ async def run_agentic_prompt(
     try:
         agentic_prompt_service = AgenticPromptRepository(db_session)
         # No resource context for unsaved prompts — bill the caller's org,
-        # or the default org for admin/JWT callers without a scope.
+        # or the default org for admin callers without a scope.
         org_id = (
             current_user.org_scope
             if current_user and current_user.org_scope is not None

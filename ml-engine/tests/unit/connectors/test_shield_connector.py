@@ -18,6 +18,7 @@ from arthur_client.api_bindings import (
     ConnectorType,
     DataResultFilter,
     DataResultFilterOp,
+    DatasetKind,
     DatasetLocator,
     DatasetLocatorField,
 )
@@ -670,6 +671,7 @@ def test_agentic_dataset_validation_error_handling(urllib3_mock: Urllib3Mock):
         {
             **MOCK_SHIELD_AVAILABLE_DATASET,
             "model_problem_type": ModelProblemType.AGENTIC_TRACE.value,
+            "kind": DatasetKind.TRACES.value,
         },
     )
 
@@ -704,6 +706,45 @@ def test_agentic_dataset_validation_error_handling(urllib3_mock: Urllib3Mock):
     )  # Validation constraint
 
 
+@pytest.mark.parametrize("status", ["ERROR", "ok", "Failed"])
+def test_agentic_dataset_invalid_status_code_raises(
+    urllib3_mock: Urllib3Mock,
+    status: str,
+):
+    """Test that a status code the engine doesn't accept is rejected before the request."""
+    end_timestamp = datetime.now(timezone.utc)
+    start_timestamp = end_timestamp - timedelta(days=1)
+
+    agentic_dataset = AvailableDataset.model_validate(
+        {
+            **MOCK_SHIELD_AVAILABLE_DATASET,
+            "model_problem_type": ModelProblemType.AGENTIC_TRACE.value,
+            "kind": DatasetKind.TRACES.value,
+        },
+    )
+
+    spec = ConnectorSpec.model_validate(mock_shield_connector_spec(MOCK_SHIELD_HOST))
+    conn = ShieldConnector(spec, logger)
+
+    filters = [
+        DataResultFilter(
+            field_name="status_code",
+            op=DataResultFilterOp.IN,
+            value=[status],
+        ),
+    ]
+
+    with pytest.raises(ValidationError) as exc_info:
+        conn.read(
+            agentic_dataset,
+            start_time=start_timestamp,
+            end_time=end_timestamp,
+            filters=filters,
+        )
+
+    assert "status_code" in str(exc_info.value)
+
+
 @pytest.mark.parametrize(
     "connector_params,expected_params",
     [
@@ -730,6 +771,41 @@ def test_agentic_dataset_validation_error_handling(urllib3_mock: Urllib3Mock):
                 "span_types": ["LLM", "CHAIN"],
             },
         ),
+        (
+            {
+                "total_token_count": (DataResultFilterOp.GREATER_THAN_OR_EQUAL, 100),
+                "prompt_token_count": (DataResultFilterOp.LESS_THAN, "50"),
+                "completion_token_count": (DataResultFilterOp.EQUALS, 200.0),
+                "span_count": (DataResultFilterOp.LESS_THAN_OR_EQUAL, 5),
+            },
+            {
+                "total_token_count_gte": "100",
+                "prompt_token_count_lt": "50",
+                "completion_token_count_eq": "200",
+                "span_count_lte": "5",
+            },
+        ),
+        (
+            {
+                "status_code": (DataResultFilterOp.IN, ["Error", "Unset"]),
+            },
+            {
+                "status_code": ["Error", "Unset"],
+            },
+        ),
+        (
+            {
+                "continuous_eval_run_status": (
+                    DataResultFilterOp.IN,
+                    ["passed", "failed"],
+                ),
+            },
+            {"continuous_eval_run_status": ["passed", "failed"]},
+        ),
+        (
+            {"continuous_eval_run_status": (DataResultFilterOp.EQUALS, "passed")},
+            {"continuous_eval_run_status": ["passed"]},
+        ),
     ],
 )
 def test_agentic_dataset_filter_parameter_mapping(
@@ -745,6 +821,7 @@ def test_agentic_dataset_filter_parameter_mapping(
         {
             **MOCK_SHIELD_AVAILABLE_DATASET,
             "model_problem_type": ModelProblemType.AGENTIC_TRACE.value,
+            "kind": DatasetKind.TRACES.value,
         },
     )
 
@@ -801,6 +878,7 @@ def test_agentic_read_reports_engine_trace_count(urllib3_mock: Urllib3Mock) -> N
         {
             **MOCK_SHIELD_AVAILABLE_DATASET,
             "model_problem_type": ModelProblemType.AGENTIC_TRACE.value,
+            "kind": DatasetKind.TRACES.value,
         },
     )
     spec = ConnectorSpec.model_validate(mock_shield_connector_spec(MOCK_SHIELD_HOST))
@@ -977,9 +1055,9 @@ def test_list_datasets_emits_both_datasets_per_task():
 
     available = result.available_datasets
     assert len(available) == 2
-    assert {(d.name, d.model_problem_type) for d in available} == {
-        ("my task - traces", ModelProblemType.AGENTIC_TRACE),
-        ("my task - guardrails", ModelProblemType.ARTHUR_SHIELD),
+    assert {(d.name, d.kind) for d in available} == {
+        ("my task - traces", DatasetKind.TRACES),
+        ("my task - guardrails", DatasetKind.GUARDRAILS),
     }
     for dataset in available:
         assert dataset.dataset_locator.fields[0].value == task.id

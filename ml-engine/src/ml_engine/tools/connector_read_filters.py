@@ -1,34 +1,16 @@
+import math
 from typing import Any, Iterable
 
-import pandas as pd
 from arthur_client.api_bindings import DataResultFilter, DataResultFilterOp
 
 
-def _apply_pd_filters(
-    data: pd.DataFrame,
-    filters: list[DataResultFilter],
-) -> pd.DataFrame:
-    for data_filter in filters:
-        match data_filter.op:
-            case DataResultFilterOp.GREATER_THAN:
-                data = data[data[data_filter.field_name] > data_filter.value]
-            case DataResultFilterOp.LESS_THAN:
-                data = data[data[data_filter.field_name] < data_filter.value]
-            case DataResultFilterOp.EQUALS:
-                data = data[data[data_filter.field_name] == data_filter.value]
-            case DataResultFilterOp.NOT_EQUALS:
-                data = data[data[data_filter.field_name] != data_filter.value]
-            case DataResultFilterOp.GREATER_THAN_OR_EQUAL:
-                data = data[data[data_filter.field_name] >= data_filter.value]
-            case DataResultFilterOp.LESS_THAN_OR_EQUAL:
-                data = data[data[data_filter.field_name] <= data_filter.value]
-            case DataResultFilterOp.IN:
-                iterable_value = _value_to_iterable(data_filter.value)
-                data = data[data[data_filter.field_name].isin(iterable_value)]
-            case DataResultFilterOp.NOT_IN:
-                iterable_value = _value_to_iterable(data_filter.value)
-                data = data[~data[data_filter.field_name].isin(iterable_value)]
-        return data
+def _contains(field_value: Any, value: Any) -> bool:
+    return str(value).lower() in str(field_value).lower()
+
+
+def _is_missing(value: Any) -> bool:
+    # CSV files are read through pandas, so their empty cells arrive as NaN.
+    return value is None or (isinstance(value, float) and math.isnan(value))
 
 
 def _value_to_iterable(value: Any) -> Iterable[Any]:
@@ -36,9 +18,11 @@ def _value_to_iterable(value: Any) -> Iterable[Any]:
 
 
 def _apply_dict_filter(data: dict[str, Any], data_filter: DataResultFilter) -> bool:
+    """A missing value never matches, whatever the operator; 0, False and an empty
+    string are matched like any other value, as the SQL connectors do."""
     value = data.get(data_filter.field_name, None)
 
-    if not value:
+    if _is_missing(value):
         return False
 
     match data_filter.op:
@@ -60,26 +44,24 @@ def _apply_dict_filter(data: dict[str, Any], data_filter: DataResultFilter) -> b
         case DataResultFilterOp.NOT_IN:
             iterable_value = _value_to_iterable(data_filter.value)
             return bool(value not in iterable_value)
+        case DataResultFilterOp.CONTAINS:
+            return _contains(value, data_filter.value)
+        case DataResultFilterOp.NOT_CONTAINS:
+            return not _contains(value, data_filter.value)
 
     return False
 
 
 def apply_filters_to_retrieved_inferences(
-    inferences: list[dict[str, Any]] | pd.DataFrame,
+    inferences: list[dict[str, Any]],
     filters: list[DataResultFilter] | None,
-) -> list[dict[str, Any]] | pd.DataFrame:
+) -> list[dict[str, Any]]:
     """Apply dataset filters to retrieved inferences"""
     if not filters:
         return inferences
 
-    if isinstance(inferences, pd.DataFrame):
-        data = _apply_pd_filters(inferences, filters)
-    elif isinstance(inferences, list):
-        data = [
-            item
-            for item in inferences
-            if all(_apply_dict_filter(item, filter) for filter in filters)
-        ]
-    else:
-        raise NotImplementedError(f"Unsupported inference type: {type(inferences)}")
-    return data
+    return [
+        item
+        for item in inferences
+        if all(_apply_dict_filter(item, data_filter) for data_filter in filters)
+    ]
