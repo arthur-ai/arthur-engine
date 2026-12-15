@@ -2,6 +2,9 @@ The intention of this changelog is to document API changes as they happen to eff
 
 ---
 
+# 12/15/2026
+- **CHANGE** for **URL**: /api/v1/traces/users  added the new optional `query` request parameter `include_experiment_traces`
+
 # 12/06/2026
 - **BREAKING CHANGE** for **URL**: /api/chat/files  the 'file' request property type/format changed from 'string'/'' to 'string'/'binary'
 - **BREAKING CHANGE** for **URL**: /api/v2/demo/certificate  the 'file' request property type/format changed from 'string'/'' to 'string'/'binary'

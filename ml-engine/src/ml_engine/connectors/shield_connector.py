@@ -266,6 +266,7 @@ class ShieldBaseConnector(Connector, ABC):
                         page=params["page"],
                         page_size=params["page_size"],
                         sort=params.get(SHIELD_SORT_FILTER),
+                        include_experiment_traces=True,
                         **filter_params,  # Only the validated filter parameters
                     )
 
@@ -338,22 +339,30 @@ class ShieldBaseConnector(Connector, ABC):
             SHIELD_DATASET_TASK_ID_FIELD
         ]
         # annotated: the three list methods differ in signature, so mypy otherwise
-        # joins them to an untyped function
-        page_fetchers: dict[TraceViewLevel, tuple[Callable[..., Any], str]] = {
+        # joins them to an untyped function.
+        # Every level includes experiment data, as the trace read does: the engine's
+        # defaults differ per endpoint, so each flag is set explicitly.
+        page_fetchers: dict[
+            TraceViewLevel,
+            tuple[Callable[..., Any], str, dict[str, bool]],
+        ] = {
             TraceViewLevel.SPAN: (
                 self._spans_client.list_spans_metadata_api_v1_traces_spans_get_with_http_info,
                 "spans",
+                {"include_experiment_traces": True},
             ),
             TraceViewLevel.SESSION: (
                 self._sessions_client.list_sessions_metadata_api_v1_traces_sessions_get_with_http_info,
                 "sessions",
+                {"include_experiment_sessions": True},
             ),
             TraceViewLevel.USER: (
                 self._users_client.list_users_metadata_api_v1_traces_users_get_with_http_info,
                 "users",
+                {"include_experiment_traces": True},
             ),
         }
-        fetch_page, key = page_fetchers[level]
+        fetch_page, key, experiment_params = page_fetchers[level]
 
         if pagination_options:
             page, page_size = pagination_options.page_params
@@ -374,6 +383,7 @@ class ShieldBaseConnector(Connector, ABC):
                 page=page,
                 page_size=page_size,
                 sort=sort,
+                **experiment_params,
                 **filter_params,
             )
             response_json = json.loads(resp.raw_data)

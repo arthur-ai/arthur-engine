@@ -2956,6 +2956,7 @@ class GenaiEngineTestClientBase(httpx.Client):
         page: int | None = None,
         page_size: int | None = None,
         sort: str | None = None,
+        include_experiment_traces: bool | None = None,
     ):
         """List user metadata via Trace API.
 
@@ -2966,6 +2967,7 @@ class GenaiEngineTestClientBase(httpx.Client):
             page: Page number for pagination
             page_size: Number of items per page
             sort: Sort order ("asc" or "desc")
+            include_experiment_traces: Whether to include traces from Arthur experiments
 
         Returns:
             tuple[int, TraceUserListResponse | str]: Status code and response
@@ -2982,6 +2984,8 @@ class GenaiEngineTestClientBase(httpx.Client):
             params["page_size"] = page_size
         if sort is not None:
             params["sort"] = sort
+        if include_experiment_traces is not None:
+            params["include_experiment_traces"] = include_experiment_traces
 
         query_string = (
             f"?{urllib.parse.urlencode(params, doseq=True)}" if params else ""

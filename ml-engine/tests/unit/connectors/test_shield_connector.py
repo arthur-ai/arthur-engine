@@ -837,6 +837,7 @@ def test_agentic_dataset_filter_parameter_mapping(
         "page": "0",
         "page_size": "1500",
         "sort": "desc",
+        "include_experiment_traces": "true",
     }
 
     # Add expected parameters
@@ -906,6 +907,7 @@ def test_agentic_read_reports_engine_trace_count(urllib3_mock: Urllib3Mock) -> N
         "page": "1",
         "page_size": str(page_size),
         "sort": "desc",
+        "include_experiment_traces": "true",
     }
     urllib3_mock.add_response(
         url=f"{MOCK_SHIELD_HOST}/api/v1/traces?" + parse.urlencode(params, doseq=True),
@@ -1294,7 +1296,7 @@ def _user_row(start: datetime, end: datetime) -> dict[str, Any]:
                     value="LLM",
                 ),
             ],
-            {"span_types": "LLM"},
+            {"span_types": "LLM", "include_experiment_traces": "true"},
         ),
         (
             TraceViewLevel.SESSION,
@@ -1308,9 +1310,16 @@ def _user_row(start: datetime, end: datetime) -> dict[str, Any]:
                     value=["user-a"],
                 ),
             ],
-            {"user_ids": "user-a"},
+            {"user_ids": "user-a", "include_experiment_sessions": "true"},
         ),
-        (TraceViewLevel.USER, "/api/v1/traces/users", "users", _user_row, [], {}),
+        (
+            TraceViewLevel.USER,
+            "/api/v1/traces/users",
+            "users",
+            _user_row,
+            [],
+            {"include_experiment_traces": "true"},
+        ),
     ],
 )
 def test_level_read_calls_level_endpoint(
@@ -1354,7 +1363,12 @@ def test_level_read_empty_page_reports_zero_count(urllib3_mock: Urllib3Mock) -> 
         ConnectorSpec.model_validate(mock_shield_connector_spec(MOCK_SHIELD_HOST)),
         logger,
     )
-    params = {**window, "page": "0", "page_size": "25"}
+    params = {
+        **window,
+        "page": "0",
+        "page_size": "25",
+        "include_experiment_traces": "true",
+    }
     urllib3_mock.add_response(
         url=f"{MOCK_SHIELD_HOST}/api/v1/traces/spans?"
         + parse.urlencode(params, doseq=True),
@@ -1385,7 +1399,12 @@ def test_level_read_without_pagination_stops_on_short_page(
     first = [_session_row(start_timestamp, end_timestamp) for _ in range(2)]
     second = [_session_row(start_timestamp, end_timestamp)]
     for page, rows in (("0", first), ("1", second)):
-        params = {**window, "page": page, "page_size": "2"}
+        params = {
+            **window,
+            "page": page,
+            "page_size": "2",
+            "include_experiment_sessions": "true",
+        }
         urllib3_mock.add_response(
             url=f"{MOCK_SHIELD_HOST}/api/v1/traces/sessions?"
             + parse.urlencode(params, doseq=True),
@@ -1418,7 +1437,12 @@ def test_level_read_without_pagination_continues_past_short_page(
     third = [_span_row(start_timestamp, end_timestamp)]
     # every span on page 1 was dropped
     for page, rows in (("0", first), ("1", []), ("2", third)):
-        params = {**window, "page": page, "page_size": "2"}
+        params = {
+            **window,
+            "page": page,
+            "page_size": "2",
+            "include_experiment_traces": "true",
+        }
         urllib3_mock.add_response(
             url=f"{MOCK_SHIELD_HOST}/api/v1/traces/spans?"
             + parse.urlencode(params, doseq=True),

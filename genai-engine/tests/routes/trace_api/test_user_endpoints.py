@@ -2,7 +2,17 @@ from unittest.mock import patch
 
 import pytest
 
-from tests.clients.base_test_client import GenaiEngineTestClientBase
+from tests.clients.base_test_client import (
+    GenaiEngineTestClientBase,
+    override_get_db_session,
+)
+from tests.routes.trace_api.conftest import (
+    _create_base_trace_request,
+    _create_span,
+    _delete_spans_from_db,
+    _delete_trace_metadata_from_db,
+)
+from utils.constants import AGENT_EXPERIMENT_SESSION_PREFIX
 
 # ============================================================================
 # HELPER FUNCTIONS
@@ -255,6 +265,65 @@ def test_get_user_details_functionality(
     )
     assert status_code == 404
     assert "not found" in response_data.lower()
+
+
+@pytest.mark.unit_tests
+def test_list_users_metadata_experiment_traces(
+    client: GenaiEngineTestClientBase,
+):
+    """Experiment traces count toward users by default and are left out when asked."""
+    traces = [
+        (b"exp_users_regular_trace", b"exp_users_regular_span", "regular_session"),
+        (
+            b"exp_users_experiment_trace",
+            b"exp_users_experiment_span",
+            f"{AGENT_EXPERIMENT_SESSION_PREFIX}-users-test",
+        ),
+    ]
+    for trace_id, span_id, session_id in traces:
+        request, resource_span, scope_span = _create_base_trace_request(
+            task_id="exp_users_task",
+        )
+        scope_span.spans.append(
+            _create_span(
+                trace_id=trace_id,
+                span_id=span_id,
+                name="Span",
+                session_id=session_id,
+                user_id="exp_users_user",
+            ),
+        )
+        resource_span.scope_spans.append(scope_span)
+        request.resource_spans.append(resource_span)
+        status_code, _ = client.trace_api_receive_traces(request.SerializeToString())
+        assert status_code == 200
+
+    regular_trace_hex = traces[0][0].hex()
+    experiment_trace_hex = traces[1][0].hex()
+    try:
+        status_code, data = client.trace_api_list_users_metadata(
+            task_ids=["exp_users_task"],
+        )
+        assert status_code == 200
+        [user] = data.users
+        assert set(user.trace_ids) == {regular_trace_hex, experiment_trace_hex}
+
+        status_code, data = client.trace_api_list_users_metadata(
+            task_ids=["exp_users_task"],
+            include_experiment_traces=False,
+        )
+        assert status_code == 200
+        assert data.count == 1
+        [user] = data.users
+        assert user.trace_ids == [regular_trace_hex]
+        assert user.session_ids == ["regular_session"]
+    finally:
+        db_session = override_get_db_session()
+        _delete_spans_from_db(db_session, [span_id.hex() for _, span_id, _ in traces])
+        _delete_trace_metadata_from_db(
+            db_session,
+            [regular_trace_hex, experiment_trace_hex],
+        )
 
 
 # ============================================================================
