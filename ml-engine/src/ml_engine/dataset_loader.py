@@ -11,7 +11,12 @@ from arthur_client.api_bindings import (
 )
 from arthur_common.models.connectors import ConnectorPaginationOptions
 from arthur_common.models.datasets import DatasetJoinKind
-from arthur_common.models.schema_definitions import STATIC_DATASET_TIMESTAMP_COL
+from arthur_common.models.enums import TraceViewLevel
+from arthur_common.models.schema_definitions import (
+    STATIC_DATASET_TIMESTAMP_COL,
+    DatasetSchema,
+    agentic_schema_for_level,
+)
 from arthur_common.tools.duckdb_data_loader import DuckDBOperator
 from arthur_common.tools.functions import uuid_to_base26
 from duckdb import DuckDBPyConnection
@@ -41,15 +46,11 @@ class DatasetLoader:
 
     def _get_physical_datasets(
         self,
-        dataset_ids: list[str],
+        datasets: list[Dataset | AvailableDataset],
     ) -> list[Dataset | AvailableDataset]:
         physical_datasets: list[Dataset | AvailableDataset] = []
 
-        for dataset_id in dataset_ids:
-            dataset = get_dataset_or_available_dataset_from_id(
-                self.datasets_client,
-                dataset_id,
-            )
+        for dataset in datasets:
             if dataset.join_spec:
                 ds1 = self.datasets_client.get_dataset(
                     dataset.join_spec.left_joined_dataset.id,
@@ -57,7 +58,7 @@ class DatasetLoader:
                 ds2 = self.datasets_client.get_dataset(
                     dataset.join_spec.right_joined_dataset.id,
                 )
-                physical_datasets.extend(self._get_physical_datasets([ds1.id, ds2.id]))
+                physical_datasets.extend(self._get_physical_datasets([ds1, ds2]))
             else:
                 physical_datasets.append(dataset)
         return physical_datasets
@@ -70,6 +71,8 @@ class DatasetLoader:
         end_time: datetime,
         filters: list[DataResultFilter] | None = None,
         pagination_options: ConnectorPaginationOptions | None = None,
+        level: TraceViewLevel = TraceViewLevel.TRACE,
+        level_schema: DatasetSchema | None = None,
     ) -> str:
         if isinstance(dataset, Dataset):
             if not dataset.connector:
@@ -91,11 +94,12 @@ class DatasetLoader:
             end_time,
             filters,
             pagination_options,
+            **({} if level == TraceViewLevel.TRACE else {"level": level}),
         )
         data = read_result.rows
         self.total_counts[dataset.id] = read_result.total_count
         self.logger.info(f"Retrieved {len(data)} inferences for dataset {dataset.id}")
-        schema = (
+        schema = level_schema or (
             client_to_common_dataset_schema(dataset.dataset_schema)
             if dataset.dataset_schema
             else None
@@ -216,9 +220,25 @@ class DatasetLoader:
         end_time: datetime,
         filters: list[DataResultFilter] | None = None,
         pagination_options: ConnectorPaginationOptions | None = None,
+        level: TraceViewLevel = TraceViewLevel.TRACE,
     ) -> Tuple[DuckDBPyConnection, Set[str]]:
         conn = duckdb.connect()
-        physical_datasets = self._get_physical_datasets(dataset_ids)
+        level_schema = (
+            agentic_schema_for_level(level) if level != TraceViewLevel.TRACE else None
+        )
+        datasets = [
+            get_dataset_or_available_dataset_from_id(self.datasets_client, dataset_id)
+            for dataset_id in dataset_ids
+        ]
+        if level_schema:
+            # every dataset loads with the same generated level schema, so a join spec's
+            # persisted column ids name no column of the loaded tables
+            for dataset in datasets:
+                if dataset.join_spec:
+                    raise ValueError(
+                        f"{level.value} level reads cannot load joined dataset {dataset.id}",
+                    )
+        physical_datasets = self._get_physical_datasets(datasets)
         unloaded_datasets = set()
 
         for dataset in physical_datasets:
@@ -230,6 +250,8 @@ class DatasetLoader:
                     end_time,
                     filters,
                     pagination_options,
+                    level=level,
+                    level_schema=level_schema,
                 )
             except Exception as e:
                 unloaded_datasets.add(dataset.id)
@@ -239,11 +261,7 @@ class DatasetLoader:
                 )
 
         # Once all datasets are loaded, resolve to solve for joins
-        for dataset_id in dataset_ids:
-            dataset = get_dataset_or_available_dataset_from_id(
-                self.datasets_client,
-                dataset_id,
-            )
+        for dataset in datasets:
             try:
                 self.resolve_dataset(conn, dataset, unloaded_datasets)
             except Exception as e:
@@ -253,7 +271,13 @@ class DatasetLoader:
                     exc_info=e,
                 )
                 continue
-            if dataset.dataset_schema:
+            if level_schema:
+                DuckDBOperator.apply_alias_mask(
+                    table_name=uuid_to_base26(dataset.id),
+                    conn=conn,
+                    schema=level_schema,
+                )
+            elif dataset.dataset_schema:
                 schema = client_to_common_dataset_schema(dataset.dataset_schema)
                 DuckDBOperator.apply_alias_mask(
                     table_name=uuid_to_base26(dataset.id),

@@ -95,26 +95,6 @@ def test_get_me_tenant_api_key_populates_org():
 
 
 @pytest.mark.unit_tests
-def test_get_me_jwt_user_has_null_org():
-    """JWT path: org_scope is None (set only by API-key validator), org=null."""
-    user = _user(
-        user_id="keycloak-sub-abc",
-        roles=["ORG-ADMIN", "default-roles-genai-engine"],
-        org_scope=None,
-    )
-    with patch(
-        "routers.user_routes.OrganizationsRepository",
-    ) as mock_repo_cls:
-        result = _call_me(current_user=user)
-        mock_repo_cls.assert_not_called()
-
-    assert result.user_id == "keycloak-sub-abc"
-    assert set(result.roles) == {"ORG-ADMIN", "default-roles-genai-engine"}
-    assert result.org_scope is None
-    assert result.org is None
-
-
-@pytest.mark.unit_tests
 def test_get_me_tenant_with_missing_org_record_returns_null_org():
     """Defensive: if org_scope refers to a deleted org, org=null, no crash."""
     org_id = uuid.uuid4()

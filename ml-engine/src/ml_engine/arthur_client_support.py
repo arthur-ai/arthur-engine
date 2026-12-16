@@ -9,6 +9,7 @@ Such an executor is imported and dispatched only when the client it needs is ins
 import arthur_client.api_bindings as api_bindings
 from arthur_client.api_bindings import (
     DiscoverySourcesV1Api,
+    FetchDataJobSpec,
     FetchDiscoveredAgentsJobSpec,
     JobDequeueParameters,
     JobKind,
@@ -61,4 +62,13 @@ DEQUEUE_DECLARES_AGENT_TASK_SYNC = (
     and not FetchDiscoveredAgentsJobSpec.model_fields[
         "discovery_source_id"
     ].is_required()
+)
+
+# Whether this client can say the engine fetches traces at the span, session and user
+# levels, and read the level off a fetch: a client whose fetch spec has no level cannot.
+# The Platform hands a fetch below the trace level only to an engine whose last dequeue
+# said so, since an engine that ignores the level returns trace rows.
+DEQUEUE_DECLARES_TRACE_VIEW_LEVELS = (
+    "trace_view_levels" in JobDequeueParameters.model_fields
+    and "level" in FetchDataJobSpec.model_fields
 )

@@ -1,6 +1,6 @@
 # GenAI Engine
 
-FastAPI service for LLM evaluation, guardrails, and monitoring. Python 3.12, SQLAlchemy, PostgreSQL + pgvector, Alembic.
+FastAPI service for LLM evaluation, guardrails, and monitoring. Python 3.12, SQLAlchemy, PostgreSQL, Alembic.
 
 ## Commands
 
@@ -16,7 +16,7 @@ uv run generate_changelog                    # required after any API change
 uv run routes_security_check
 ```
 
-Requires PostgreSQL (`docker compose up`) plus `POSTGRES_*` and `GENAI_ENGINE_SECRET_STORE_KEY` env vars — the `setup-genai-dev` skill walks through this. pytest markers: `unit_tests`, `integration_tests`, `aws_live`, `azure_live`.
+Requires PostgreSQL (`docker compose up`) plus `POSTGRES_*` and `GENAI_ENGINE_SECRET_STORE_KEY` env vars — the `setup-genai-dev` skill walks through this. pytest markers: `unit_tests`, `integration_tests`.
 
 ## Gotchas
 

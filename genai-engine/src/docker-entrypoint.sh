@@ -38,16 +38,6 @@ if [[ -n "$POSTGRES_SSL_CERT_DOWNLOAD_URL" ]]; then
   fi
 fi
 
-if [[ -n "$KEYCLOAK_USE_PRIVATE_CERT" ]]; then
-  echo "==> Downloading KeyCloak SSL cert from $KEYCLOAK_SSL_CERT_DOWNLOAD_URL"
-  python3 -c "import urllib.request; urllib.request.urlretrieve('"${KEYCLOAK_SSL_CERT_DOWNLOAD_URL}"', 'keycloak-cert.pem')"
-  if [[ $? == 0 ]]; then
-    echo "KeyCloak SSL cert downloaded with success"
-  else
-    echo "Error downloading KeyCloak SSL cert";
-  fi
-fi
-
 if [[ -n "$GENAI_ENGINE_OPENAI_PRIVATE_CERT_DOWNLOAD_URL" ]]; then
   echo "==> Downloading OpenAI private SSL cert from $GENAI_ENGINE_OPENAI_PRIVATE_CERT_DOWNLOAD_URL"
   python3 -c "import urllib.request; urllib.request.urlretrieve('"${GENAI_ENGINE_OPENAI_PRIVATE_CERT_DOWNLOAD_URL}"', 'openai-cert.pem')"

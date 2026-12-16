@@ -7,7 +7,6 @@ import pytest
 from db_models.configuration_models import DatabaseApplicationConfiguration
 from schemas.enums import ApplicationConfigurations
 from tests.clients.base_test_client import (
-    MASTER_KEY_AUTHORIZED_HEADERS,
     GenaiEngineTestClientBase,
     override_get_db_session,
 )
@@ -15,86 +14,32 @@ from tests.unit.currency_settings import make_currency_config
 from utils import utils
 
 
-@pytest.mark.parametrize(
-    ("environment"),
-    [
-        pytest.param("test", marks=pytest.mark.unit_tests),
-        pytest.param(
-            "azure",
-            marks=pytest.mark.azure_live,
-        ),
-        pytest.param(
-            "aws",
-            marks=pytest.mark.aws_live,
-        ),
-    ],
-)
-def test_config_update_get(environment, client: GenaiEngineTestClientBase):
-    status_code, task_response = client.create_task("TestTask123")
-    task_id = task_response.id
-    new_config = {"chat_task_id": task_id}
-
-    document_config = None
-    if environment == "azure":
-        document_config = {
-            "environment": "azure",
-            "connection_string": os.environ["AZURE_STORAGE_CONNECTION_STRING"],
-            "container_name": os.environ["AZURE_STORAGE_CONTAINER_NAME"],
-        }
-        headers = MASTER_KEY_AUTHORIZED_HEADERS
-    elif environment == "aws":
-        document_config = {
-            "environment": "aws",
-            "bucket_name": os.environ["AWS_BUCKET_NAME"],
-            "assumable_role_arn": os.environ["AWS_ASSUMABLE_ROLE_ARN"],
-        }
-        headers = MASTER_KEY_AUTHORIZED_HEADERS
-    else:
-        headers = {"Authorization": "Bearer admin_0"}
-
-    if document_config is not None:
-        new_config["document_storage_configuration"] = document_config
-    config_update_response = client.update_configs(
-        new_config,
+@pytest.mark.unit_tests
+def test_removed_chat_settings_are_ignored(client: GenaiEngineTestClientBase):
+    """Clients that still send the removed chat settings get a normal response without them."""
+    headers = client.authorized_org_admin_api_key_headers
+    update_resp = client.update_configs(
+        {
+            "chat_task_id": "00000000-0000-0000-0000-000000000000",
+            "document_storage_configuration": {
+                "environment": "aws",
+                "bucket_name": "some-bucket",
+                "assumable_role_arn": "arn:aws:iam::123456789012:role/some-role",
+            },
+        },
         headers=headers,
     )
+    assert update_resp.status_code == 200
 
-    assert config_update_response.status_code == 200
-    assert config_update_response.json()["chat_task_id"] == task_id
-
-    _, task2 = client.create_task("TestTask456")
-    task_id_2 = task2.id
-    updated_config = {"chat_task_id": task_id_2}
-    config_update2_response = client.update_configs(
-        updated_config,
-        headers=headers,
-    )
-
-    assert config_update2_response.status_code == 200
-    assert config_update2_response.json()["chat_task_id"] == task_id_2
-
-    get_configs_response = client.get_configs(headers=headers)
-    assert get_configs_response.status_code == 200
-    configs = get_configs_response.json()
-    assert configs["chat_task_id"] == task_id_2
-
-    doc_storage_config_response = configs["document_storage_configuration"]
-    if document_config is not None and document_config["environment"] == "aws":
-        assert (
-            doc_storage_config_response["bucket_name"] == document_config["bucket_name"]
-        )
-    if document_config is not None and document_config["environment"] == "azure":
-        assert (
-            doc_storage_config_response["container_name"]
-            == document_config["container_name"]
-        )
-        assert "connection_string" not in doc_storage_config_response
+    for configs in (update_resp.json(), client.get_configs(headers=headers).json()):
+        assert "chat_task_id" not in configs
+        assert "document_storage_configuration" not in configs
 
 
 @pytest.mark.unit_tests
 def test_trace_retention_days_config(client: GenaiEngineTestClientBase):
     """GET config returns default trace_retention_days (90); POST can update it."""
-    headers = {"Authorization": "Bearer admin_0"}
+    headers = client.authorized_org_admin_api_key_headers
     get_resp = client.get_configs(headers=headers)
     assert get_resp.status_code == 200
     configs = get_resp.json()
@@ -194,7 +139,7 @@ def _forget_default_currency() -> None:
     db_session = override_get_db_session()
     db_session.query(DatabaseApplicationConfiguration).filter(
         DatabaseApplicationConfiguration.name
-        == ApplicationConfigurations.DEFAULT_CURRENCY
+        == ApplicationConfigurations.DEFAULT_CURRENCY,
     ).delete()
     db_session.commit()
 
@@ -203,7 +148,7 @@ def _forget_default_currency() -> None:
 def test_default_currency_accepts_only_supported_currencies(
     client: GenaiEngineTestClientBase,
 ):
-    headers = {"Authorization": "Bearer admin_0"}
+    headers = client.authorized_org_admin_api_key_headers
     unconfigured = make_currency_config()
     try:
         with (
@@ -211,7 +156,8 @@ def test_default_currency_accepts_only_supported_currencies(
             patch("schemas.internal_schemas.currency_config", unconfigured),
         ):
             rejected = client.update_configs(
-                {"default_currency": "XYZ"}, headers=headers
+                {"default_currency": "XYZ"},
+                headers=headers,
             )
             saved = client.update_configs({"default_currency": "EUR"}, headers=headers)
             config = client.get_configs(headers=headers).json()
@@ -229,7 +175,7 @@ def test_default_currency_follows_the_currencies_the_engine_offers(
     client: GenaiEngineTestClientBase,
 ):
     """CURRENCY_SUPPORTED_CURRENCIES limits what admins can pick, not only what is fetched."""
-    headers = {"Authorization": "Bearer admin_0"}
+    headers = client.authorized_org_admin_api_key_headers
     config = make_currency_config(SUPPORTED_CURRENCIES=["EUR"])
     try:
         with (
@@ -238,7 +184,8 @@ def test_default_currency_follows_the_currencies_the_engine_offers(
         ):
             offered = client.get_configs(headers=headers).json()["supported_currencies"]
             rejected = client.update_configs(
-                {"default_currency": "JPY"}, headers=headers
+                {"default_currency": "JPY"},
+                headers=headers,
             )
             saved = client.update_configs({"default_currency": "EUR"}, headers=headers)
 

@@ -5,9 +5,11 @@ from utils import constants
 
 class BadCredentialsException(HTTPException):
     def __init__(self) -> None:
+        # An unknown or deactivated key is routine: GenaiEngineRoute logs it without a stack trace.
         super().__init__(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Bad credentials",
+            headers={"full_stacktrace": "false"},
         )
 
 

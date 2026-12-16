@@ -684,6 +684,10 @@ def list_users_metadata(
         None,
         description="Exclusive end date in ISO8601 string format. Use local time (not UTC).",
     ),
+    include_experiment_traces: bool = Query(
+        default=True,
+        description="Include traces originating from Arthur experiments. Defaults to true.",
+    ),
     db_session: Session = Depends(get_db_session),
     current_user: User | None = Depends(multi_validator.validate_api_multi_auth),
 ) -> TraceUserListResponse:
@@ -695,6 +699,7 @@ def list_users_metadata(
             start_time=start_time,
             end_time=end_time,
             pagination_parameters=pagination_parameters,
+            include_experiment_traces=include_experiment_traces,
         )
 
         users = [
