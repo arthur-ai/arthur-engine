@@ -58,10 +58,16 @@ BUILDS = {
 # Arthur deploys, so a file upstream adds is refused until it is named here. A pattern over
 # catalog-shaped names is not enough: the catalog rendered into SQL is named like a query.
 #
-# dist/signatures.sql IS CARRIED AND NEVER READ. It is the catalog rendered into SQL for
+# dist/identifiers.sql IS CARRIED AND NEVER READ. It is the catalog rendered into SQL for
 # `bin/discover --names`, and upstream packs it into every bundle. The driver does not pass
-# --names and test/lint.sh fails if it starts to, so matching stays off the device. Leaving the
-# file out would mean patching the vendored bundler, and the catalog is public anyway.
+# --names and test/lint.sh fails if it starts to. Leaving the file out would mean patching the
+# vendored bundler, and the catalog is public anyway.
+#
+# dist/projects.sql IS READ: THE ONE BRANCH THAT MATCHES ON THE DEVICE. `discover --write` runs
+# it as the `projects` branch and exits 1 without it. It walks every Python environment and
+# node_modules under each home, rows too many to carry, so it returns only the package rows a
+# catalog identifier matched, plus one row per environment; the collector re-matches them like
+# any other row. A new identifier reaches that branch only when this file is redeployed.
 ENDPOINT_FILES = (
     "bin/discover",
     "bin/discover.ps1",
@@ -69,7 +75,8 @@ ENDPOINT_FILES = (
     "dist/discovery-{platform}.sql",
     "dist/discovery-deep.sql",
     "dist/ai-detection-spec.conf",
-    "dist/signatures.sql",
+    "dist/identifiers.sql",
+    "dist/projects.sql",
 )
 
 

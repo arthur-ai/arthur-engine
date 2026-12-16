@@ -247,9 +247,10 @@ for name in ("collect.sh", "collect-linux.sh"):
             print(f"FAIL: tools/build-collector.py calls {banned} -- it is building its own "
                   f"payload again. The bundler is vendored; hand it a --driver."); sys.exit(1)
     # Behind build-collector.py's ENDPOINT_FILES, which admits payload files by name: no
-    # catalog file is named anywhere in what deploys. dist/signatures.sql is catalog-derived
-    # and admitted there by name; the --names guard below is what keeps it unread.
-    for forbidden in ("agents.yaml", "routes.yaml", "catalog.json", "catalog/"):
+    # catalog file is named anywhere in what deploys. dist/identifiers.sql and dist/projects.sql
+    # are catalog-derived and admitted there by name; the --names guard below keeps the first
+    # unread.
+    for forbidden in ("catalog.yaml", "routes.yaml", "catalog.json", "catalog/"):
         if forbidden in text:
             print(f"FAIL: dist/{name} mentions {forbidden!r} -- the endpoint holds no "
                   f"catalog. See docs/architecture.md."); sys.exit(1)
@@ -301,9 +302,11 @@ for name in ("collect.sh", "collect-linux.sh"):
               f"it. The vendored runner changed; see tools/build-collector.py."); sys.exit(1)
     print(f"collector: ok, dist/{name} calls discover with {sorted(called)}, all still accepted")
 
-    # MATCHING STAYS OFF THE DEVICE. The bundle carries dist/signatures.sql for
-    # `bin/discover --names`, which matches on the endpoint. The collector enumerates; matching
-    # happens off the machine, where a new signature re-matches evidence already held.
+    # MATCHING STAYS OFF THE DEVICE, BUT FOR THE PROJECTS BRANCH. The bundle carries
+    # dist/identifiers.sql for `bin/discover --names`, which matches every branch on the
+    # endpoint. The collector enumerates; matching happens off the machine, where a new
+    # identifier re-matches evidence already held. `--write` matches the projects walk
+    # alone there, and docs/architecture.md says why that one is admitted.
     if re.search(r"--names\b", driver_code):
         print(f"FAIL: dist/{name} passes --names to bin/discover, which matches on the "
               "endpoint. The endpoint enumerates; matching happens off the machine. See "

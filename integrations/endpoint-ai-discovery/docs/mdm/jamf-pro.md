@@ -128,6 +128,21 @@ LaunchDaemon then runs the scan on its own schedule, separate from Jamf check-in
 running if the Policy is unscoped. A package needs a build step and a signing identity. Both
 ways write the same files, so the rest of this runbook is the same.
 
+**Grant Full Disk Access before you scope it.** The scan walks users' projects for agent
+frameworks, and macOS guards `~/Documents`, `~/Desktop` and `~/Downloads` even from root. The
+grant that counts is the launcher's: the `jamf` agent's when the Policy runs the script, and
+osquery's when the LaunchDaemon does. Without it the projects in those folders go unread, and
+the Mac reports `degraded` with `projects=unhealthy:incomplete` (section 08).
+
+- **Policy:** confirm that a Privacy Preferences Policy Control (PPPC) profile already gives
+  the `jamf` agent Full Disk Access. Upstream measured this inheritance with a stand-in
+  program, not with `jamf` itself, so check one pilot Mac's status before you expand.
+- **LaunchDaemon:** deploy a PPPC profile granting `SystemPolicyAllFiles` to
+  `io.osquery.agent`, with the code requirement that
+  `codesign -dr - /opt/osquery/lib/osquery.app` prints. Upstream's
+  [`mcp.md`](https://github.com/arthur-ai/ai-detection-spec/blob/main/osquery/docs/mcp.md#on-a-managed-mac-full-disk-access)
+  has the measurements.
+
 ## 03 · The inventory attribute — Jamf Pro
 
 Go to *Settings → Computer Management → Extension Attributes → New*:
@@ -240,7 +255,7 @@ status line, so they need **like**.
 | Group | Operator | Value | Means |
 |---|---|---|---|
 | AI inventory — not reporting | **is** | `no-cache` | The collector has never written on this Mac: osquery is missing, or the Policy has not run. Fix these first |
-| AI inventory — degraded | **like** | `degraded` | At least one branch could not look. A Mac without Docker does not land here |
+| AI inventory — degraded | **like** | `degraded` | At least one branch could not look. A Mac without Docker does not land here; one whose collector lacks Full Disk Access does, with `projects=unhealthy:incomplete` (section 02) |
 | Container scan blocked | **like** | `containers=timeout` | Docker answered, then stalled |
 | A runtime nothing reads | **like** | `=unreadable:` | A container runtime this scan does not read, typically Podman. Its containers are not counted |
 | A branch errored | **like** | `=error` | A query failed, usually because osquery is older than 5.18 |
@@ -262,7 +277,8 @@ your recon interval that a laptop on holiday does not land in it.
 1. **Start with a pilot.** Pick a dozen Macs across your osquery versions, including at least
    one heavy Docker user.
 2. **Run Update Inventory,** then read the status attribute across the pilot. `no-cache` means
-   the collector did not run.
+   the collector did not run. `projects=unhealthy:incomplete` means it ran without Full Disk
+   Access (section 02): fix that before you expand, or the degraded group fills with the fleet.
 3. **Expand in stages.** Every inventory submission carries the ~24 KB value. That is about
    250 MB per full sync at 10,000 Macs.
 
@@ -290,7 +306,8 @@ this table says what to do about each:
 | `absent` | There is no container runtime to read | Nothing |
 | `unhealthy:000` | Docker's socket exists, but nothing answered within 15s | Nothing, if no user is logged in. If Docker is running on the Mac, investigate |
 | `unhealthy:500` | Docker's daemon is up, but its engine is not serving | Restart Docker |
-| `timeout:<n>` | Docker answered, then stalled and was stopped after `<n>`s | Restart Docker |
+| `timeout:<n>` | On `containers`, Docker answered, then stalled and was stopped after `<n>`s. On `projects`, the walk of users' projects ran past `<n>`s, so no project was read | Restart Docker. For `projects`, nothing: every other branch still reported |
+| `unhealthy:incomplete` | On `projects`, the walk could not list some folders, usually Desktop, Documents or Downloads, so projects there were not read | From the Policy, check that the `jamf` agent has Full Disk Access. From the LaunchDaemon, grant it to osquery ([`mcp.md`](https://github.com/arthur-ai/ai-detection-spec/blob/main/osquery/docs/mcp.md#on-a-managed-mac-full-disk-access)) |
 | `unreadable:<runtime>` | A runtime this scan does not read is installed | Nothing to fix; its containers are not counted |
 | `error` | The query failed, usually on a table this osquery version lacks | Upgrade osquery (section 00) |
 | `no-cache` | No scan has ever been written | Check osquery (section 00), then the Policy log |
