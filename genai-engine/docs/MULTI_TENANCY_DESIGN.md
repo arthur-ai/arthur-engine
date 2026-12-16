@@ -64,13 +64,12 @@ Enforcement is API-layer only in v1. Postgres RLS is not used in this revision; 
 
 ### Non-Goals
 
-- **User accounts for tenants.** No JWT signup, no Keycloak self-service, no email verification. The pasted API key is the entire identity.
+- **User accounts for tenants.** No user signup, no self-service accounts, no email verification. The pasted API key is the entire identity.
 - **Tenant trace uploads.** `POST /api/v1/traces` stays admin-only. The endpoint accepts opaque protobuf payloads with both an `arthur.task` attribute and a service-name fallback map; neither is safe to expose to tenants in v1. Tenants can still read traces in their org.
 - **Bring-your-own-keys model providers.** Provider credentials stay system-wide and admin-only. Tenants read the existing `GET /api/v1/model_providers*` endpoints (the read responses contain no credentials).
 - **Rate limits or quotas.** Not introduced in v1. The demo env can address abuse operationally if it becomes a concern.
 - **Postgres Row-Level Security.** v1 is API-layer only. RLS as a v2 hardening pass is documented in Future Work.
 - **New permission framework.** Extend the existing `PermissionLevelsEnum`; do not introduce a new authz system.
-- **Documents and embeddings multi-tenancy.** Tenant keys receive 403 on `/documents/*` and embedding endpoints in v1. Owner-scoped today; the multi-tenant story requires schema work we're deferring.
 - **Admin endpoints for org management.** Provisioning is exclusively via the public signup endpoint. Admins inspecting orgs query the database directly in v1.
 - **Per-org model providers or app configuration.** These remain global. Per-org versions would be a v2 schema change.
 - **Tenant-aware audit logging.** Existing audit logging is not extended to track org_scope in v1.
@@ -296,20 +295,18 @@ HTTP Request
     │
     ▼
 Bearer token extraction
-(src/auth/authorization_header_elements.py:27)
+(src/auth/authorization_header_elements.py:25)
     │
     ▼
 MultiMethodValidator.validate_api_multi_auth()
-(src/auth/multi_validator.py:25)
+(src/auth/multi_validator.py:23)
     │
-    ├─── API key path ──► api_key_repository.lookup_by_id_and_hash()
-    │                       returns ApiKey(id, roles, org_id)   ◄── org_id NEW
-    │
-    └─── JWT path ───────► Keycloak / JWKS → User(roles)        (org_scope = None)
+    └─── API key ───────► api_key_repository.lookup_by_id_and_hash()
+                            returns ApiKey(id, roles, org_id)   ◄── org_id NEW
     │
     ▼
 request.state.user_id  = user.id
-request.state.org_scope = api_key.org_id   (None for JWT users)
+request.state.org_scope = api_key.org_id   (None for admin keys)
     │
     ▼
 @permission_checker(...)       (existing — role frozenset check)
@@ -322,13 +319,13 @@ Route handler
 Two things change:
 
 1. `api_key_repository.lookup_by_id_and_hash()` returns the new `org_id` column on the key.
-2. `multi_validator.py` sets `request.state.org_scope` from `api_key.org_id`. JWT callers always have `org_scope = None`.
+2. `multi_validator.py` sets `request.state.org_scope` from `api_key.org_id`.
 
 ### Admin vs tenant
 
 The single test that distinguishes a tenant from an admin is `request.state.org_scope`:
 
-- `None` → admin or operator (JWT or admin API key). Cross-org access. Existing role checks proceed unchanged.
+- `None` → admin or operator (admin API key). Cross-org access. Existing role checks proceed unchanged.
 - Non-`None` → tenant. The role is `TENANT-USER` and the enforcement decorators in section 7 apply.
 
 ### New role: `TENANT-USER`
@@ -354,23 +351,21 @@ MODEL_PROVIDER_READ = frozenset([..., TENANT_USER])                      # respo
 ```
 TRACES_WRITE          (POST /api/v1/traces stays admin-only; see section 8)
 API_KEY_*             (tenants cannot mint or read keys)
-USER_*                (no user-management surface for tenants)
 MODEL_PROVIDER_WRITE  (provider credentials are admin-only)
 APP_CONFIG_*
 ROTATE_SECRETS
-PASSWORD_RESET
 ```
 
 ### Identity introspection: `GET /users/me`
 
-The UI needs to know who it's authenticated as on login. The existing `/users/permissions/check` endpoint is a per-permission probe and does not return identity. A new endpoint fills the gap:
+The UI needs to know who it's authenticated as on login. A new endpoint returns the caller's identity:
 
 ```
 GET /users/me                  (authenticated; any role)
 
 200 OK
 {
-  "user_id":   "uuid-or-keycloak-sub",
+  "user_id":   "uuid",
   "roles":     ["TENANT-USER"],
   "org_scope": "uuid" | null,
   "org": {
@@ -382,7 +377,7 @@ GET /users/me                  (authenticated; any role)
 
 - Admin callers see `org_scope = null` and `org = null`.
 - Tenant callers see both populated.
-- Decorated `@public_endpoint` (same pattern as `/users/permissions/check`); the handler raises 401 if `current_user is None` but does not apply a role frozenset check.
+- Decorated `@public_endpoint`; the handler raises 401 if `current_user is None` but does not apply a role frozenset check.
 
 The UI caches the response in `AuthContext` and uses it to pick its render branch (section 9).
 
@@ -521,7 +516,7 @@ Applied to **11 endpoints** in `trace_api_routes`, `legacy_span_routes`, `query_
 
 ### Pattern E — Admin-only
 
-Endpoints that operate on platform-level resources or system-wide configuration: `POST /api/v1/traces`, `PUT /api/v1/model_providers/{p}`, `POST /api/v1/secrets/rotation`, `POST /users`, `DELETE /auth/api_keys/{id}`, `POST /api/v2/configuration`, etc.
+Endpoints that operate on platform-level resources or system-wide configuration: `POST /api/v1/traces`, `PUT /api/v1/model_providers/{p}`, `POST /api/v1/secrets/rotation`, `DELETE /auth/api_keys/{id}`, `POST /api/v2/configuration`, etc.
 
 No decorator change. These endpoints are gated by `@permission_checker` against frozensets that deliberately exclude `TENANT-USER` (section 6). Tenant keys hit `permission_checker` first and receive 403 before any handler logic runs.
 
@@ -567,7 +562,7 @@ Symbols: ✅ allowed for tenant keys · ❌ 403 or 404 · 🪟 allowed but filte
 
 | Area | Tenant access |
 |---|---|
-| Public utility (`/health`, `/docs`, `/openapi.json`, `/api/v2/display-settings`, `/api/v2/csp_report`, OAuth flow) | ✅ public |
+| Public utility (`/health`, `/docs`, `/openapi.json`, `/api/v2/display-settings`, `/api/v2/csp_report`) | ✅ public |
 | Task lifecycle on caller's own tasks (`POST /api/v2/tasks`, `GET/DELETE /api/v2/tasks/{id}`, unarchive) | ✅ in caller's org |
 | Task list / search (`GET /api/v2/tasks`, `POST /api/v2/tasks/search`) | 🪟 filtered to caller's org |
 | Task-scoped rules + metrics (`/api/v2/tasks/{task_id}/rules/*`, `/metrics/*`) | ✅ in caller's org (Pattern A) |
@@ -577,15 +572,12 @@ Symbols: ✅ allowed for tenant keys · ❌ 403 or 404 · 🪟 allowed but filte
 | **Trace uploads** (`POST /api/v1/traces`) | ❌ admin-only (Pattern E) |
 | Agentic resources (prompts, experiments, notebooks; CRUD) | ✅ in caller's org (Patterns A and C) |
 | Continuous eval CRUD | ✅ in caller's org (Patterns A and C) |
-| Chat (conversations, messages, regenerate) | ✅ in caller's org (Patterns A and C) |
 | Rules search (`POST /api/v2/rules/search`) | 🪟 caller's org rules |
 | Usage / metrics (`GET /api/v2/usage/tokens`) | 🪟 filtered to caller's org |
 | Model providers — read (`GET /api/v1/model_providers*`) | ✅ no credentials in response |
 | Model providers — write (`PUT/DELETE /api/v1/model_providers/{p}`, `POST /api/v1/secrets/rotation`) | ❌ admin-only |
-| System configuration (`GET/POST /api/v2/configuration`, `POST /api/chat/default_task`) | ❌ admin-only |
+| System configuration (`GET/POST /api/v2/configuration`) | ❌ admin-only |
 | API key management (`/auth/api_keys/*`) | ❌ admin-only |
-| User management (`/users` CRUD, `/reset_password`) | ❌ admin-only |
-| Documents and embeddings (`/documents/*`, embedding endpoints) | ❌ admin-only in v1 |
 | Identity introspection (`GET /users/me`) | ✅ any authenticated caller (returns own scope) |
 | Tenant signup (`POST /api/v2/tenant/signup`) | ✅ public, feature-flag-gated |
 
@@ -595,7 +587,6 @@ Symbols: ✅ allowed for tenant keys · ❌ 403 or 404 · 🪟 allowed but filte
 - **`POST /api/v2/tasks` is now tenant-accessible.** Body shape is unchanged. The handler reads `request.state.org_scope` to decide where the new task lands: admin → `default` org, tenant → caller's org. The body cannot specify a different org; that path doesn't exist.
 - **`POST /api/v2/feedback/{inference_id}` is Pattern C, not Pattern A.** The path takes `inference_id`, not `task_id`. The inference is resolved through the repository's `org_scope` filter before the feedback row is written. A tenant cannot plant feedback on another org's inference because the inference fetch returns `None` for them and the handler 404s.
 - **Aggregate endpoints stay shape-compatible.** `GET /api/v2/tasks` and `GET /api/v2/tasks/search` return the same response shape; tenants just see a smaller list. No SDK breaks.
-- **`GET /users/permissions/check` is unchanged** — it's a permission probe, not identity introspection. The new `GET /users/me` covers the identity use case.
 - **`org_id` is included in task response payloads** for all callers. `GET /api/v2/tasks`, `GET /api/v2/tasks/{task_id}`, and `POST /api/v2/tasks/search` gain `org_id` as a new top-level field on each task. Tenants see only their own org's id (they never receive cross-org tasks); admins see whichever org owns the task. Backwards-compatible — existing clients ignore the unknown field.
 
 ---
@@ -612,7 +603,7 @@ After the user submits an API key, the UI calls `GET /users/me` (section 6) to g
 
 ```json
 {
-  "user_id":   "uuid-or-keycloak-sub",
+  "user_id":   "uuid",
   "roles":     ["TENANT-USER"],
   "org_scope": "uuid" | null,
   "org": { "id": "uuid", "name": "demo-a3f9b2c1" } | null
@@ -629,7 +620,7 @@ A single check at the top of the app's route guard:
 const isTenant = roles.includes("TENANT-USER") && orgScope !== null;
 ```
 
-If `isTenant` is true, the UI renders the tenant branch. Otherwise (admin key or JWT user), the UI renders the existing admin view unchanged. Concretely:
+If `isTenant` is true, the UI renders the tenant branch. Otherwise (admin key), the UI renders the existing admin view unchanged. Concretely:
 
 | Component | Admin branch (today's UI) | Tenant branch |
 |---|---|---|
@@ -729,7 +720,6 @@ Wires the four patterns into the endpoint surface. Still no user-visible behavio
    - `agentic_experiment_repository._get_db_experiment` and all callers
    - `prompt_experiment_repository._get_db_experiment` and all callers
    - `continuous_eval_repository.get_eval_by_id` plus run lookups
-   - `chat_repository.get_conversation_by_id` and message/regenerate paths
    - `chatbot_repository.get_chatbot_by_id`
    - `annotation_repository.get_annotation_by_id`
    - `tasks_repository.get_task_by_id` plus new `list_tasks_by_org`, `get_tasks_by_ids`
@@ -784,12 +774,12 @@ Three layers of testing: unit tests cover individual pieces, integration tests c
   - Migration 1: `tasks.org_id` is NOT NULL; system tasks point at the system org; all others at the default org.
   - Migration 2: `api_keys.org_id` is nullable; all existing keys have NULL.
   - Migration 3: each denormalized table has `org_id` NOT NULL; backfilled values match the join chain.
-- `MultiMethodValidator` sets `request.state.org_scope` correctly for API key, JWT, and admin paths.
+- `MultiMethodValidator` sets `request.state.org_scope` correctly for tenant and admin API keys.
 - `@enforce_org_scope` raises 404 when the path's task belongs to a different org; passes when it matches; passes through for admin.
 - `@enforce_query_org_scope` raises 403 when `task_ids` contains anything outside scope; expands the filter to all-org-tasks when `task_ids` is empty; passes through for admin.
 - Repository methods (Pattern C): `get_X(id, org_scope=O2)` returns `None` for a row whose task is in `O1`. With `org_scope=None`, the row is returned regardless.
 - `permission_checker` admits/rejects `TENANT-USER` per the updated frozensets, including the negative case for `TRACES_WRITE`.
-- `GET /users/me` returns the correct shape for admin keys (org_scope null), tenant keys (org_scope populated), and JWT users.
+- `GET /users/me` returns the correct shape for admin keys (org_scope null) and tenant keys (org_scope populated).
 
 ### Integration tests
 
@@ -804,7 +794,7 @@ Seed two orgs (O1, O2), each with two tasks (O1 → {T1a, T1b}, O2 → {T2a, T2b
 - **Cross-org enumeration:** K1 calls `GET /api/v2/tasks`, expects {T1a, T1b}. K1 calls `GET /api/v2/tasks/search`, expects the same.
 - **Admin still works:** A calls every endpoint above; expects unchanged behavior (full visibility, no filtering).
 - **Aggregate filtering:** K1 calls `GET /api/v2/usage/tokens`; expects token usage summed across O1's tasks only.
-- **Admin-only blocks (Pattern E):** K1 calls `POST /api/v1/traces`, `POST /auth/api_keys/`, `GET /users`, `GET /api/v2/configuration`, `POST /api/chat/default_task`, `PUT /api/v1/model_providers/anthropic`, `POST /api/v1/secrets/rotation`. Every response is 403.
+- **Admin-only blocks (Pattern E):** K1 calls `POST /api/v1/traces`, `POST /auth/api_keys/`, `GET /api/v2/configuration`, `PUT /api/v1/model_providers/anthropic`, `POST /api/v1/secrets/rotation`. Every response is 403.
 - **Model provider reads (allowed):** K1 calls `GET /api/v1/model_providers`. Expect 200 with `[{provider, enabled}]` per provider. K1 calls `GET /api/v1/model_providers/anthropic/available_models`. Expect 200 with `{provider, available_models}`. Verify no credential fields in either response.
 - **System org isolation:** K1 attempts to read any task in the `system` org via every pattern. Every response is 404. A (admin) can read system tasks.
 - **API key tampering:** K1 calls `DELETE /auth/api_keys/deactivate/{A_key_id}`. Expect 403.
@@ -865,7 +855,6 @@ Items deferred from v1, with rationale and rough effort.
 - **Per-org configuration.** v1 keeps app configuration global. v2 could move it to a per-org table.
 - **Multi-key per org.** v1's signup flow mints one key per org. v2 could allow multiple keys per org (each independently revocable) by exposing a key-management surface to tenants (`POST /api/v2/tenant/api_keys` minting another key for the caller's org). Effort: ~2-3 days plus UI work.
 - **Tenant-admin role.** A new role between admin and `TENANT-USER` that can mint keys within their own org but cannot read across orgs. Useful for customer multi-user demo accounts. Schema-wise easy (another role plus frozenset entries). Effort: ~2-3 days.
-- **Documents and embeddings multi-tenancy.** Currently 403 for tenants. v2 would add `org_id` to `documents` (cascade to `embeddings`), then enable tenant access via Pattern C. The blocker isn't org scoping — it's the document model's existing owner-scoped semantics, which need a coherent migration to org-scoped semantics. Effort: ~1-2 weeks.
 - **Tenant-aware audit logging.** Track `org_scope` on audit events so admins can investigate per-org activity. v1 doesn't touch audit. Effort depends on existing audit infrastructure; ~3-5 days if logging is straightforward to extend.
 - **Admin endpoints for org management.** v1 has no admin CRUD for orgs (provisioning is exclusively the public signup). If admins ever want to inspect, rename, or delete orgs via the API instead of the DB, add `GET/PATCH/DELETE /api/v2/organizations*`. Effort: ~1-2 days.
 

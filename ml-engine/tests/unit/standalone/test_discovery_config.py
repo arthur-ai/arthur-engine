@@ -185,7 +185,8 @@ def test_vertex_scan_is_what_the_connector_reads(full_config: Path) -> None:
 
     settings = settings_from(vertex.source_fields)
 
-    assert (settings.project_id, settings.location) == ("acme-prod", "europe-west4")
+    assert settings.projects.project_ids == ("acme-prod",)
+    assert settings.locations == ("europe-west4",)
     # Read from the file beside the config and trimmed, but otherwise intact.
     assert vertex.credentials == {"service_account_key": GCP_KEY.strip()}
     # 6.5 hours, rounded up as the Platform rounds a window when it dispatches it.

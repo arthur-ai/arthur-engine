@@ -3,7 +3,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from auth.authorization_header_elements import (
-    get_bearer_access_token_from_cookie_or_header,
+    get_bearer_token_from_header,
 )
 from dependencies import get_db_session, get_validated_task
 from repositories.chatbot_repository import ChatbotRepository
@@ -39,7 +39,7 @@ async def stream_chatbot(
     body: ChatbotRequest,
     db_session: Session = Depends(get_db_session),
     current_user: User | None = Depends(multi_validator.validate_api_multi_auth),
-    token: str = Depends(get_bearer_access_token_from_cookie_or_header),
+    token: str = Depends(get_bearer_token_from_header),
     task: Task = Depends(get_validated_task),
 ) -> StreamingResponse:
     try:

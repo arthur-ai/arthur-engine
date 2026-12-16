@@ -4,11 +4,13 @@ from abc import ABC, abstractmethod
 from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import datetime, timezone
 from logging import Logger
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 from urllib.parse import urlparse
 
 import genai_client.exceptions
+import genai_client.rest
 import pandas as pd
+import requests
 from arthur_client.api_bindings import (
     AvailableDataset,
     ConnectorCheckOutcome,
@@ -17,6 +19,7 @@ from arthur_client.api_bindings import (
     ContinuousEvalResponse,
     DataResultFilter,
     Dataset,
+    DatasetKind,
     DatasetLocator,
     DatasetLocatorField,
     Eval,
@@ -30,7 +33,7 @@ from arthur_common.models.connectors import (
     SHIELD_DATASET_TASK_ID_FIELD,
     ConnectorPaginationOptions,
 )
-from arthur_common.models.enums import ModelProblemType
+from arthur_common.models.enums import TraceViewLevel
 from arthur_common.models.request_schemas import (
     AgentMetadata,
 )
@@ -52,11 +55,13 @@ from genai_client import (
     LLMEvalsApi,
     PaginationSortMethod,
     QueryInferencesResponse,
+    SessionsApi,
     SpansApi,
     TasksApi,
     TraceListResponse,
     TracesApi,
     TransformsApi,
+    UsersApi,
 )
 from genai_client.exceptions import (
     ForbiddenException,
@@ -93,10 +98,17 @@ MAX_TASK_STATS_WORKERS = 10
 # (connect, read). The generated client defaults to no timeout, so one stalled stats request
 # would hold up the whole listing.
 TASK_STATS_TIMEOUT_SECONDS = (5.0, 10.0)
+# connect, read: saving an eval or transform is one row in the engine's database
+GENAI_JSON_TIMEOUT_SECONDS = (5.0, 60.0)
 # Stats are best-effort: once this is spent, the remaining tasks list without them.
 TASK_STATS_BUDGET_SECONDS = 60.0
 # First engine release with POST /api/v2/inferences/overview; older engines get one inference query per task.
 INFERENCE_OVERVIEW_MIN_ENGINE_VERSION = (2, 1, 1075)
+# The trace list read as raw bytes on success; an error status still raises ApiException.
+_RAW_TRACE_LIST: dict[str, Optional[str]] = {
+    "200": "bytearray",
+    "422": "HTTPValidationError",
+}
 # The trace overview endpoint requires a window; this one covers every trace.
 TRACE_OVERVIEW_START = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
@@ -121,6 +133,8 @@ class ShieldBaseConnector(Connector, ABC):
         self._api_keys_client = APIKeysApi(api_client=self._genai_client)
         self._spans_client = SpansApi(api_client=self._genai_client)
         self._traces_client = TracesApi(api_client=self._genai_client)
+        self._sessions_client = SessionsApi(api_client=self._genai_client)
+        self._users_client = UsersApi(api_client=self._genai_client)
         self._evals_client = LLMEvalsApi(api_client=self._genai_client)
         self._cont_evals_client = ContinuousEvalsApi(api_client=self._genai_client)
         self._transforms_client = TransformsApi(api_client=self._genai_client)
@@ -178,6 +192,7 @@ class ShieldBaseConnector(Connector, ABC):
         end_time: datetime,
         filters: list[DataResultFilter] | None = None,
         pagination_options: ConnectorPaginationOptions | None = None,
+        level: TraceViewLevel = TraceViewLevel.TRACE,
     ) -> ConnectorReadResult:
         """
         Reads data from the shield /api/v1/inferences/query endpoint. By default, will fetch all data between start/end
@@ -200,7 +215,17 @@ class ShieldBaseConnector(Connector, ABC):
                 f"Dataset {dataset.id} has no dataset locator, cannot read from Shield.",
             )
 
-        is_agentic = dataset.model_problem_type == ModelProblemType.AGENTIC_TRACE
+        if level != TraceViewLevel.TRACE:
+            return self._read_trace_level(
+                dataset,
+                start_time,
+                end_time,
+                filters,
+                pagination_options,
+                level,
+            )
+
+        is_agentic = dataset.kind == DatasetKind.TRACES
         key = "traces" if is_agentic else "inferences"
         paginated_data: list[dict[str, Any]] = []
         total_count: int | None = None
@@ -242,15 +267,30 @@ class ShieldBaseConnector(Connector, ABC):
                     self.logger.info(
                         f"Fetching page {params['page']} of traces with {len(filter_params)} filters",
                     )
-                    resp = self._traces_client.list_traces_metadata_api_v1_traces_get_with_http_info(
+                    # The raw body, parsed once below: a page of traces with spans can be
+                    # hundreds of megabytes, and the client's own models would parse it twice.
+                    raw = self._traces_client.list_traces_metadata_api_v1_traces_get_without_preload_content(
                         task_ids=[dataset_locator_fields[SHIELD_DATASET_TASK_ID_FIELD]],
-                        include_spans=True,
+                        # A locator may ask for trace metadata only, which is a fraction of the bytes.
+                        include_spans=dataset_locator_fields.get(
+                            "include_spans", "true"
+                        )
+                        != "false",
                         start_time=start_time,
                         end_time=end_time,
                         page=params["page"],
                         page_size=params["page_size"],
                         sort=params.get(SHIELD_SORT_FILTER),
+                        include_experiment_traces=True,
                         **filter_params,  # Only the validated filter parameters
+                    )
+                    rest_response = genai_client.rest.RESTResponse(raw)
+                    # The generated client's RESTResponse.read has no annotations.
+                    rest_response.read()  # type: ignore[no-untyped-call]
+                    # Raises the client's ApiException on an error status, as before.
+                    resp = self._genai_client.response_deserialize(
+                        response_data=rest_response,
+                        response_types_map=_RAW_TRACE_LIST,
                     )
 
                 except ValidationError as e:
@@ -293,12 +333,95 @@ class ShieldBaseConnector(Connector, ABC):
                 break
 
             # if the request returned fewer items than asked for, we've reached the end
-            if len(getattr(resp.data, key)) < page_size:
+            if len(response_json[key]) < page_size:
                 break
 
             params["page"] += 1
 
         return ConnectorReadResult(rows=paginated_data, total_count=total_count)
+
+    def _read_trace_level(
+        self,
+        dataset: Dataset | AvailableDataset,
+        start_time: datetime,
+        end_time: datetime,
+        filters: list[DataResultFilter] | None,
+        pagination_options: ConnectorPaginationOptions | None,
+        level: TraceViewLevel,
+    ) -> ConnectorReadResult:
+        """Reads the span, session or user list of the dataset's task, with the engine's total count."""
+        if dataset.kind != DatasetKind.TRACES:
+            raise ValueError(
+                f"{level.value} level reads need a traces dataset, dataset {dataset.id} is {dataset.kind}",
+            )
+
+        filters = add_default_sort_filter(filters)
+        filter_params = build_and_validate_agentic_filter_params(filters, level)
+        sort = next(f.value for f in filters if f.field_name == SHIELD_SORT_FILTER)
+        task_id = {f.key: f.value for f in dataset.dataset_locator.fields}[
+            SHIELD_DATASET_TASK_ID_FIELD
+        ]
+        # annotated: the three list methods differ in signature, so mypy otherwise
+        # joins them to an untyped function.
+        # Every level includes experiment data, as the trace read does: the engine's
+        # defaults differ per endpoint, so each flag is set explicitly.
+        page_fetchers: dict[
+            TraceViewLevel,
+            tuple[Callable[..., Any], str, dict[str, bool]],
+        ] = {
+            TraceViewLevel.SPAN: (
+                self._spans_client.list_spans_metadata_api_v1_traces_spans_get_with_http_info,
+                "spans",
+                {"include_experiment_traces": True},
+            ),
+            TraceViewLevel.SESSION: (
+                self._sessions_client.list_sessions_metadata_api_v1_traces_sessions_get_with_http_info,
+                "sessions",
+                {"include_experiment_sessions": True},
+            ),
+            TraceViewLevel.USER: (
+                self._users_client.list_users_metadata_api_v1_traces_users_get_with_http_info,
+                "users",
+                {"include_experiment_traces": True},
+            ),
+        }
+        fetch_page, key, experiment_params = page_fetchers[level]
+
+        if pagination_options:
+            page, page_size = pagination_options.page_params
+            page -= 1
+        else:
+            page, page_size = 0, Config.genai_engine_max_page_size()
+
+        rows: list[dict[str, Any]] = []
+        total_count: int | None = None
+        while True:
+            self.logger.info(
+                f"Fetching page {page} of {key} with {len(filter_params)} filters",
+            )
+            resp = fetch_page(
+                task_ids=[task_id],
+                start_time=start_time,
+                end_time=end_time,
+                page=page,
+                page_size=page_size,
+                sort=sort,
+                **experiment_params,
+                **filter_params,
+            )
+            response_json = json.loads(resp.raw_data)
+            page_rows = response_json[key]
+            rows.extend(page_rows)
+            if total_count is None:
+                total_count = response_json["count"]
+            # the engine pages before dropping spans it cannot convert, so a short or
+            # even empty page does not mean the last one: stop once the pages cover
+            # the engine's count
+            if pagination_options or (page + 1) * page_size >= total_count:
+                break
+            page += 1
+
+        return ConnectorReadResult(rows=rows, total_count=total_count)
 
     def test_connection(self) -> ConnectorCheckResult:
         try:
@@ -373,9 +496,9 @@ class ShieldBaseConnector(Connector, ABC):
                 # Post-consolidation every task exposes both datasets:
                 # trace/evals + inferences/guardrails, same task_id locator.
                 # Both carry the task's stats.
-                for name_suffix, model_problem_type in (
-                    ("traces", ModelProblemType.AGENTIC_TRACE),
-                    ("guardrails", ModelProblemType.ARTHUR_SHIELD),
+                for name_suffix, kind in (
+                    ("traces", DatasetKind.TRACES),
+                    ("guardrails", DatasetKind.GUARDRAILS),
                 ):
                     datasets.available_datasets.append(
                         PutAvailableDataset(
@@ -388,7 +511,7 @@ class ShieldBaseConnector(Connector, ABC):
                                     ),
                                 ],
                             ),
-                            model_problem_type=model_problem_type,
+                            kind=kind,
                             trace_count=trace_count,
                             inference_count=inference_count,
                             last_activity_at=last_activity_at,
@@ -845,6 +968,29 @@ class ShieldBaseConnector(Connector, ABC):
             TraceTransformResponse.model_validate(transform_data)
             for transform_data in data.get("transforms", [])
         ]
+
+    def genai_json(
+        self,
+        method: str,
+        path: str,
+        body: Any = None,
+        params: dict[str, Any] | None = None,
+    ) -> Any:
+        """One GenAI Engine call by path, with this connector's host and key, its JSON
+        body parsed. For routes whose request models the generated client gets wrong
+        or does not have (the v2 ML eval route's config union, the default model);
+        raises requests.HTTPError on a status of 400 or above."""
+        config = self._genai_client.configuration
+        resp = requests.request(
+            method,
+            f"{config.host}{path}",
+            headers={"Authorization": f"Bearer {config.access_token}"},
+            json=body,
+            params=params,
+            timeout=GENAI_JSON_TIMEOUT_SECONDS,
+        )
+        resp.raise_for_status()
+        return resp.json() if resp.content else None
 
     @property
     @abstractmethod

@@ -18,11 +18,12 @@ from arthur_client.api_bindings import (
     ConnectorType,
     DataResultFilter,
     DataResultFilterOp,
+    DatasetKind,
     DatasetLocator,
     DatasetLocatorField,
 )
 from arthur_common.models.connectors import ConnectorPaginationOptions
-from arthur_common.models.enums import ModelProblemType
+from arthur_common.models.enums import ModelProblemType, TraceViewLevel
 from arthur_common.models.request_schemas import NewRuleRequest
 from pydantic import ValidationError
 
@@ -670,6 +671,7 @@ def test_agentic_dataset_validation_error_handling(urllib3_mock: Urllib3Mock):
         {
             **MOCK_SHIELD_AVAILABLE_DATASET,
             "model_problem_type": ModelProblemType.AGENTIC_TRACE.value,
+            "kind": DatasetKind.TRACES.value,
         },
     )
 
@@ -704,6 +706,45 @@ def test_agentic_dataset_validation_error_handling(urllib3_mock: Urllib3Mock):
     )  # Validation constraint
 
 
+@pytest.mark.parametrize("status", ["ERROR", "ok", "Failed"])
+def test_agentic_dataset_invalid_status_code_raises(
+    urllib3_mock: Urllib3Mock,
+    status: str,
+):
+    """Test that a status code the engine doesn't accept is rejected before the request."""
+    end_timestamp = datetime.now(timezone.utc)
+    start_timestamp = end_timestamp - timedelta(days=1)
+
+    agentic_dataset = AvailableDataset.model_validate(
+        {
+            **MOCK_SHIELD_AVAILABLE_DATASET,
+            "model_problem_type": ModelProblemType.AGENTIC_TRACE.value,
+            "kind": DatasetKind.TRACES.value,
+        },
+    )
+
+    spec = ConnectorSpec.model_validate(mock_shield_connector_spec(MOCK_SHIELD_HOST))
+    conn = ShieldConnector(spec, logger)
+
+    filters = [
+        DataResultFilter(
+            field_name="status_code",
+            op=DataResultFilterOp.IN,
+            value=[status],
+        ),
+    ]
+
+    with pytest.raises(ValidationError) as exc_info:
+        conn.read(
+            agentic_dataset,
+            start_time=start_timestamp,
+            end_time=end_timestamp,
+            filters=filters,
+        )
+
+    assert "status_code" in str(exc_info.value)
+
+
 @pytest.mark.parametrize(
     "connector_params,expected_params",
     [
@@ -730,6 +771,41 @@ def test_agentic_dataset_validation_error_handling(urllib3_mock: Urllib3Mock):
                 "span_types": ["LLM", "CHAIN"],
             },
         ),
+        (
+            {
+                "total_token_count": (DataResultFilterOp.GREATER_THAN_OR_EQUAL, 100),
+                "prompt_token_count": (DataResultFilterOp.LESS_THAN, "50"),
+                "completion_token_count": (DataResultFilterOp.EQUALS, 200.0),
+                "span_count": (DataResultFilterOp.LESS_THAN_OR_EQUAL, 5),
+            },
+            {
+                "total_token_count_gte": "100",
+                "prompt_token_count_lt": "50",
+                "completion_token_count_eq": "200",
+                "span_count_lte": "5",
+            },
+        ),
+        (
+            {
+                "status_code": (DataResultFilterOp.IN, ["Error", "Unset"]),
+            },
+            {
+                "status_code": ["Error", "Unset"],
+            },
+        ),
+        (
+            {
+                "continuous_eval_run_status": (
+                    DataResultFilterOp.IN,
+                    ["passed", "failed"],
+                ),
+            },
+            {"continuous_eval_run_status": ["passed", "failed"]},
+        ),
+        (
+            {"continuous_eval_run_status": (DataResultFilterOp.EQUALS, "passed")},
+            {"continuous_eval_run_status": ["passed"]},
+        ),
     ],
 )
 def test_agentic_dataset_filter_parameter_mapping(
@@ -745,6 +821,7 @@ def test_agentic_dataset_filter_parameter_mapping(
         {
             **MOCK_SHIELD_AVAILABLE_DATASET,
             "model_problem_type": ModelProblemType.AGENTIC_TRACE.value,
+            "kind": DatasetKind.TRACES.value,
         },
     )
 
@@ -760,6 +837,7 @@ def test_agentic_dataset_filter_parameter_mapping(
         "page": "0",
         "page_size": "1500",
         "sort": "desc",
+        "include_experiment_traces": "true",
     }
 
     # Add expected parameters
@@ -801,6 +879,7 @@ def test_agentic_read_reports_engine_trace_count(urllib3_mock: Urllib3Mock) -> N
         {
             **MOCK_SHIELD_AVAILABLE_DATASET,
             "model_problem_type": ModelProblemType.AGENTIC_TRACE.value,
+            "kind": DatasetKind.TRACES.value,
         },
     )
     spec = ConnectorSpec.model_validate(mock_shield_connector_spec(MOCK_SHIELD_HOST))
@@ -828,6 +907,7 @@ def test_agentic_read_reports_engine_trace_count(urllib3_mock: Urllib3Mock) -> N
         "page": "1",
         "page_size": str(page_size),
         "sort": "desc",
+        "include_experiment_traces": "true",
     }
     urllib3_mock.add_response(
         url=f"{MOCK_SHIELD_HOST}/api/v1/traces?" + parse.urlencode(params, doseq=True),
@@ -977,9 +1057,9 @@ def test_list_datasets_emits_both_datasets_per_task():
 
     available = result.available_datasets
     assert len(available) == 2
-    assert {(d.name, d.model_problem_type) for d in available} == {
-        ("my task - traces", ModelProblemType.AGENTIC_TRACE),
-        ("my task - guardrails", ModelProblemType.ARTHUR_SHIELD),
+    assert {(d.name, d.kind) for d in available} == {
+        ("my task - traces", DatasetKind.TRACES),
+        ("my task - guardrails", DatasetKind.GUARDRAILS),
     }
     for dataset in available:
         assert dataset.dataset_locator.fields[0].value == task.id
@@ -1136,3 +1216,313 @@ def test_list_datasets_skips_stats_once_budget_is_spent():
     inferences_client.get_inferences_overview_api_v2_inferences_overview_post.assert_not_called()
     inferences_client.query_inferences_api_v2_inferences_query_get.assert_not_called()
     conn_logger.warning.assert_called_once()
+
+
+def _trace_level_dataset(kind: str = DatasetKind.TRACES.value) -> AvailableDataset:
+    return AvailableDataset.model_validate(
+        {**MOCK_SHIELD_AVAILABLE_DATASET, "kind": kind},
+    )
+
+
+def _level_window() -> tuple[datetime, datetime, dict[str, str]]:
+    end_timestamp = datetime.now(timezone.utc)
+    start_timestamp = end_timestamp - timedelta(days=1)
+    window = {
+        "task_ids": MOCK_SHIELD_TASK_ID,
+        "start_time": start_timestamp.strftime("%Y-%m-%dT%H:%M:%S.%f%z"),
+        "end_time": end_timestamp.strftime("%Y-%m-%dT%H:%M:%S.%f%z"),
+        "sort": "desc",
+    }
+    return start_timestamp, end_timestamp, window
+
+
+def _span_row(start: datetime, end: datetime) -> dict[str, Any]:
+    return {
+        "id": str(uuid4()),
+        "trace_id": uuid4().hex,
+        "span_id": uuid4().hex[:16],
+        "span_kind": "LLM",
+        "span_name": "claude/claude-opus-5-5",
+        "start_time": start.isoformat(),
+        "end_time": end.isoformat(),
+        "duration_ms": 10.0,
+        "task_id": MOCK_SHIELD_TASK_ID,
+        "status_code": "Unset",
+        "created_at": start.isoformat(),
+        "updated_at": end.isoformat(),
+    }
+
+
+def _session_row(start: datetime, end: datetime) -> dict[str, Any]:
+    return {
+        "session_id": "sess-01",
+        "task_id": MOCK_SHIELD_TASK_ID,
+        "user_id": "user-a",
+        "trace_ids": ["t1", "t2"],
+        "trace_count": 2,
+        "span_count": 4,
+        "earliest_start_time": start.isoformat(),
+        "latest_end_time": end.isoformat(),
+        "duration_ms": 10.0,
+    }
+
+
+def _user_row(start: datetime, end: datetime) -> dict[str, Any]:
+    return {
+        "user_id": "user-a",
+        "task_id": MOCK_SHIELD_TASK_ID,
+        "session_ids": ["sess-01"],
+        "session_count": 1,
+        "trace_ids": ["t1"],
+        "trace_count": 1,
+        "span_count": 2,
+        "earliest_start_time": start.isoformat(),
+        "latest_end_time": end.isoformat(),
+    }
+
+
+@pytest.mark.parametrize(
+    ("level", "path", "key", "row_factory", "filters", "filter_params"),
+    [
+        (
+            TraceViewLevel.SPAN,
+            "/api/v1/traces/spans",
+            "spans",
+            _span_row,
+            [
+                DataResultFilter(
+                    field_name="span_types",
+                    op=DataResultFilterOp.EQUALS,
+                    value="LLM",
+                ),
+            ],
+            {"span_types": "LLM", "include_experiment_traces": "true"},
+        ),
+        (
+            TraceViewLevel.SESSION,
+            "/api/v1/traces/sessions",
+            "sessions",
+            _session_row,
+            [
+                DataResultFilter(
+                    field_name="user_ids",
+                    op=DataResultFilterOp.IN,
+                    value=["user-a"],
+                ),
+            ],
+            {"user_ids": "user-a", "include_experiment_sessions": "true"},
+        ),
+        (
+            TraceViewLevel.USER,
+            "/api/v1/traces/users",
+            "users",
+            _user_row,
+            [],
+            {"include_experiment_traces": "true"},
+        ),
+    ],
+)
+def test_level_read_calls_level_endpoint(
+    urllib3_mock: Urllib3Mock,
+    level: TraceViewLevel,
+    path: str,
+    key: str,
+    row_factory: Any,
+    filters: list[DataResultFilter],
+    filter_params: dict[str, str],
+) -> None:
+    start_timestamp, end_timestamp, window = _level_window()
+    conn = ShieldConnector(
+        ConnectorSpec.model_validate(mock_shield_connector_spec(MOCK_SHIELD_HOST)),
+        logger,
+    )
+    rows = [row_factory(start_timestamp, end_timestamp) for _ in range(3)]
+    params = {**window, "page": "0", "page_size": "25", **filter_params}
+    urllib3_mock.add_response(
+        url=f"{MOCK_SHIELD_HOST}{path}?" + parse.urlencode(params, doseq=True),
+        text=json.dumps({"count": 42, key: rows}),
+    )
+
+    result = conn.read_with_total_count(
+        _trace_level_dataset(),
+        start_time=start_timestamp,
+        end_time=end_timestamp,
+        filters=filters,
+        pagination_options=ConnectorPaginationOptions(page=1, page_size=25),
+        level=level,
+    )
+
+    assert result.rows == rows
+    assert result.total_count == 42
+    urllib3_mock.assert_all_responses_called()
+
+
+def test_level_read_empty_page_reports_zero_count(urllib3_mock: Urllib3Mock) -> None:
+    start_timestamp, end_timestamp, window = _level_window()
+    conn = ShieldConnector(
+        ConnectorSpec.model_validate(mock_shield_connector_spec(MOCK_SHIELD_HOST)),
+        logger,
+    )
+    params = {
+        **window,
+        "page": "0",
+        "page_size": "25",
+        "include_experiment_traces": "true",
+    }
+    urllib3_mock.add_response(
+        url=f"{MOCK_SHIELD_HOST}/api/v1/traces/spans?"
+        + parse.urlencode(params, doseq=True),
+        text=json.dumps({"count": 0, "spans": []}),
+    )
+
+    result = conn.read_with_total_count(
+        _trace_level_dataset(),
+        start_time=start_timestamp,
+        end_time=end_timestamp,
+        pagination_options=ConnectorPaginationOptions(page=1, page_size=25),
+        level=TraceViewLevel.SPAN,
+    )
+
+    assert result.rows == []
+    assert result.total_count == 0
+    urllib3_mock.assert_all_responses_called()
+
+
+def test_level_read_without_pagination_stops_on_short_page(
+    urllib3_mock: Urllib3Mock,
+) -> None:
+    start_timestamp, end_timestamp, window = _level_window()
+    conn = ShieldConnector(
+        ConnectorSpec.model_validate(mock_shield_connector_spec(MOCK_SHIELD_HOST)),
+        logger,
+    )
+    first = [_session_row(start_timestamp, end_timestamp) for _ in range(2)]
+    second = [_session_row(start_timestamp, end_timestamp)]
+    for page, rows in (("0", first), ("1", second)):
+        params = {
+            **window,
+            "page": page,
+            "page_size": "2",
+            "include_experiment_sessions": "true",
+        }
+        urllib3_mock.add_response(
+            url=f"{MOCK_SHIELD_HOST}/api/v1/traces/sessions?"
+            + parse.urlencode(params, doseq=True),
+            text=json.dumps({"count": 3, "sessions": rows}),
+        )
+
+    with patch.object(Config, "genai_engine_max_page_size", return_value=2):
+        result = conn.read_with_total_count(
+            _trace_level_dataset(),
+            start_time=start_timestamp,
+            end_time=end_timestamp,
+            level=TraceViewLevel.SESSION,
+        )
+
+    assert result.rows == first + second
+    assert result.total_count == 3
+    urllib3_mock.assert_all_responses_called()
+
+
+def test_level_read_without_pagination_continues_past_short_page(
+    urllib3_mock: Urllib3Mock,
+) -> None:
+    """The engine drops unconvertible spans after paging, so a short or empty page is not the last."""
+    start_timestamp, end_timestamp, window = _level_window()
+    conn = ShieldConnector(
+        ConnectorSpec.model_validate(mock_shield_connector_spec(MOCK_SHIELD_HOST)),
+        logger,
+    )
+    first = [_span_row(start_timestamp, end_timestamp)]
+    third = [_span_row(start_timestamp, end_timestamp)]
+    # every span on page 1 was dropped
+    for page, rows in (("0", first), ("1", []), ("2", third)):
+        params = {
+            **window,
+            "page": page,
+            "page_size": "2",
+            "include_experiment_traces": "true",
+        }
+        urllib3_mock.add_response(
+            url=f"{MOCK_SHIELD_HOST}/api/v1/traces/spans?"
+            + parse.urlencode(params, doseq=True),
+            text=json.dumps({"count": 5, "spans": rows}),
+        )
+
+    with patch.object(Config, "genai_engine_max_page_size", return_value=2):
+        result = conn.read_with_total_count(
+            _trace_level_dataset(),
+            start_time=start_timestamp,
+            end_time=end_timestamp,
+            level=TraceViewLevel.SPAN,
+        )
+
+    assert result.rows == first + third
+    assert result.total_count == 5
+    urllib3_mock.assert_all_responses_called()
+
+
+def test_level_read_rejects_unsupported_filter(urllib3_mock: Urllib3Mock) -> None:
+    start_timestamp, end_timestamp, _ = _level_window()
+    conn = ShieldConnector(
+        ConnectorSpec.model_validate(mock_shield_connector_spec(MOCK_SHIELD_HOST)),
+        logger,
+    )
+
+    with pytest.raises(ValueError, match="not supported for session level"):
+        conn.read_with_total_count(
+            _trace_level_dataset(),
+            start_time=start_timestamp,
+            end_time=end_timestamp,
+            filters=[
+                DataResultFilter(
+                    field_name="span_types",
+                    op=DataResultFilterOp.EQUALS,
+                    value="LLM",
+                ),
+            ],
+            level=TraceViewLevel.SESSION,
+        )
+    assert urllib3_mock._called_urls == []
+
+
+def test_level_read_rejects_invalid_sort(urllib3_mock: Urllib3Mock) -> None:
+    """The client validates sort against the engine's enum, as on the trace path."""
+    start_timestamp, end_timestamp, _ = _level_window()
+    conn = ShieldConnector(
+        ConnectorSpec.model_validate(mock_shield_connector_spec(MOCK_SHIELD_HOST)),
+        logger,
+    )
+
+    with pytest.raises(ValidationError, match="sort"):
+        conn.read_with_total_count(
+            _trace_level_dataset(),
+            start_time=start_timestamp,
+            end_time=end_timestamp,
+            filters=[
+                DataResultFilter(
+                    field_name="sort",
+                    op=DataResultFilterOp.EQUALS,
+                    value="sideways",
+                ),
+            ],
+            level=TraceViewLevel.USER,
+        )
+    assert urllib3_mock._called_urls == []
+
+
+def test_level_read_on_guardrails_dataset_raises(urllib3_mock: Urllib3Mock) -> None:
+    start_timestamp, end_timestamp, _ = _level_window()
+    conn = ShieldConnector(
+        ConnectorSpec.model_validate(mock_shield_connector_spec(MOCK_SHIELD_HOST)),
+        logger,
+    )
+
+    with pytest.raises(ValueError, match="traces dataset"):
+        conn.read_with_total_count(
+            _trace_level_dataset(DatasetKind.GUARDRAILS.value),
+            start_time=start_timestamp,
+            end_time=end_timestamp,
+            level=TraceViewLevel.USER,
+        )
+    assert urllib3_mock._called_urls == []

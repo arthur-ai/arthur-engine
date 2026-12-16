@@ -44,26 +44,9 @@ class TaskSortField(str, Enum):
     LAST_ACTIVE = "last_active"
 
 
-class DocumentType(str, Enum):
-    PDF = "pdf"
-    CSV = "csv"
-    TXT = "txt"
-
-
-class DocumentStorageEnvironment(str, Enum):
-    AWS = "aws"
-    AZURE = "azure"
-
-
 # These are keys in config key : value pairs
 class ApplicationConfigurations(str, Enum):
-    CHAT_TASK_ID = "chat_task_id"
     DEFAULT_CURRENCY = "default_currency"
-    DOCUMENT_STORAGE_ENV = "document_storage_environment"
-    DOCUMENT_STORAGE_BUCKET_NAME = "document_storage_bucket_name"
-    DOCUMENT_STORAGE_ROLE_ARN = "document_storage_assumable_role_arn"
-    DOCUMENT_STORAGE_CONTAINER_NAME = "document_storage_container_name"
-    DOCUMENT_STORAGE_CONNECTION_STRING = "document_storage_connection_string"
     MAX_LLM_RULES_PER_TASK_COUNT = "max_llm_rules_per_task_count"
     TRACE_RETENTION_DAYS = "trace_retention_days"
     CHATBOT_BLACKLIST_ENDPOINTS = "chatbot_blacklist_endpoints"
@@ -91,13 +74,6 @@ class PermissionLevelsEnum(Enum):
     API_KEY_WRITE = frozenset([constants.ORG_ADMIN, constants.ADMIN_KEY])
     APP_CONFIG_READ = frozenset([constants.ORG_ADMIN, constants.ORG_AUDITOR])
     APP_CONFIG_WRITE = frozenset([constants.ORG_ADMIN])
-    CHAT_WRITE = frozenset(
-        [
-            constants.ORG_ADMIN,
-            constants.TASK_ADMIN,
-            constants.CHAT_USER,
-        ],
-    )
     FEEDBACK_READ = frozenset(
         [
             constants.ORG_ADMIN,
@@ -111,7 +87,6 @@ class PermissionLevelsEnum(Enum):
             constants.ORG_ADMIN,
             constants.TASK_ADMIN,
             constants.VALIDATION_USER,
-            constants.CHAT_USER,
             constants.TENANT_USER,
         ],
     )
@@ -128,18 +103,7 @@ class PermissionLevelsEnum(Enum):
             constants.ORG_ADMIN,
             constants.TASK_ADMIN,
             constants.VALIDATION_USER,
-            constants.CHAT_USER,
             constants.TENANT_USER,
-        ],
-    )
-    PASSWORD_RESET = frozenset(
-        [
-            constants.ORG_ADMIN,
-            constants.ORG_AUDITOR,
-            constants.DEFAULT_RULE_ADMIN,
-            constants.TASK_ADMIN,
-            constants.VALIDATION_USER,
-            constants.CHAT_USER,
         ],
     )
     TASK_READ = frozenset(
@@ -170,7 +134,15 @@ class PermissionLevelsEnum(Enum):
             constants.ORG_ADMIN,
             constants.TASK_ADMIN,
             constants.VALIDATION_USER,
-            constants.CHAT_USER,
+        ],
+    )
+    # Onboarding analysis of traces sent with the request
+    # (POST /api/v1/onboarding/analyses/external). Admin-only, like TRACES_WRITE: no
+    # task, so no org to scope the analysis to; TENANT_USER is excluded.
+    EXTERNAL_ONBOARDING_ANALYSIS = frozenset(
+        [
+            constants.ORG_ADMIN,
+            constants.TASK_ADMIN,
         ],
     )
     USAGE_READ = frozenset(
@@ -180,8 +152,6 @@ class PermissionLevelsEnum(Enum):
             constants.TENANT_USER,
         ],
     )
-    USER_READ = frozenset([constants.ORG_ADMIN, constants.ORG_AUDITOR])
-    USER_WRITE = frozenset([constants.ORG_ADMIN])
     DATASET_WRITE = frozenset(
         [constants.ORG_ADMIN, constants.TASK_ADMIN, constants.TENANT_USER],
     )
