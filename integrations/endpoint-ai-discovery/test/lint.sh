@@ -303,10 +303,8 @@ for name in ("collect.sh", "collect-linux.sh"):
     print(f"collector: ok, dist/{name} calls discover with {sorted(called)}, all still accepted")
 
     # MATCHING STAYS OFF THE DEVICE, BUT FOR THE PROJECTS BRANCH. The bundle carries
-    # dist/identifiers.sql for `bin/discover --names`, which matches every branch on the
-    # endpoint. The collector enumerates; matching happens off the machine, where a new
-    # identifier re-matches evidence already held. `--write` matches the projects walk
-    # alone there, and docs/architecture.md says why that one is admitted.
+    # dist/identifiers.sql for `bin/discover --names`, and the collector never passes it;
+    # docs/architecture.md says why the projects branch alone is admitted.
     if re.search(r"--names\b", driver_code):
         print(f"FAIL: dist/{name} passes --names to bin/discover, which matches on the "
               "endpoint. The endpoint enumerates; matching happens off the machine. See "

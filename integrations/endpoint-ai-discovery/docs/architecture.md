@@ -16,12 +16,14 @@ of the design: **the endpoint enumerates, and the collector classifies.**
 evidence, so a newly added identifier can re-match evidence Arthur already holds, without a
 new scan of any machine.
 
-One branch is the exception: the projects walk. `bin/discover --write` reads every Python
-environment and `node_modules` under each home, far more rows than any carrier holds, so it
-matches them on the machine against `dist/projects.sql`, the catalog rendered into SQL, and
-sends only the matched packages and one row per environment. The collector re-matches those
-rows like any other. A new identifier reaches that branch only when the collector is
-redeployed.
+One branch is the exception: the projects walk. `bin/discover --write` walks the Python
+environments and `node_modules` under each home, far more rows than any carrier holds, and
+matches them on the machine against `dist/projects.sql`, the catalog rendered into SQL. This
+tree admits that file to keep the payload inside the budget: only the matched packages and one
+row per environment are sent, and the collector re-matches those rows like any other. A new
+identifier reaches that branch only once the collector is redeployed and has scanned again.
+Which folders the walk reaches, and how deep, is upstream's
+([`COST.md`](https://github.com/arthur-ai/ai-detection-spec/blob/main/osquery/queries/COST.md#the-projects-walk)).
 
 Upstream's bundler packs one more catalog-derived file: `dist/identifiers.sql`, for
 `bin/discover --names`. It rides in the payload unread. `test/lint.sh` fails if the collector
@@ -301,8 +303,8 @@ whichever way they travel.
 
 | Decision | Why |
 |---|---|
-| The endpoint enumerates; only the collector matches | A filtering endpoint never sends the evidence, so a new identifier could not re-match what Arthur already holds. With one place to match, a catalog change needs no fleet re-scan |
-| The projects walk matches on the endpoint | `--write` runs it and cannot run without it, and its rows, every package in every project, are past any carrier's budget. It is the branch agent frameworks in a project are found through. Its rows are still re-matched by the collector; only an identifier new to that branch needs a redeploy |
+| The endpoint enumerates; only the collector matches | A filtering endpoint never sends the evidence, so a new identifier could not re-match what Arthur already holds. With one place to match, a catalog change needs no fleet re-scan, except on the projects walk (next row) |
+| The projects walk matches on the endpoint | `--write` runs it and cannot run without it, and its rows, every package in every project, are past any carrier's budget. It is the branch agent frameworks in a project are found through. Its rows are still re-matched by the collector; only an identifier new to that branch needs a redeploy and a rescan |
 | The catalog lives in the public repo and is vendored into the collector | A catalog of published product identifiers is osquery material, so it belongs with the queries and the reference matcher. A second, private catalog would drift |
 | `dist/identifiers.sql` rides in the payload, unread | Upstream packs it into every bundle. Leaving it out would mean patching the vendored bundler. The collector never passes `--names`, so no other branch matches on the endpoint |
 | No summary attribute | Counting agents on the endpoint needs a catalog there. Raw counts mean nothing: `app=4` becomes `app=398` once everything is enumerated. The status line carries collection health instead |

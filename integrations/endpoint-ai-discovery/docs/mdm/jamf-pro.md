@@ -276,9 +276,13 @@ your recon interval that a laptop on holiday does not land in it.
 
 1. **Start with a pilot.** Pick a dozen Macs across your osquery versions, including at least
    one heavy Docker user.
-2. **Run Update Inventory,** then read the status attribute across the pilot. `no-cache` means
-   the collector did not run. `projects=unhealthy:incomplete` means it ran without Full Disk
-   Access (section 02): fix that before you expand, or the degraded group fills with the fleet.
+2. **Run the collector, then Update Inventory,** and read the status attribute across the
+   pilot. Update Inventory submits the last saved scan, so run the Policy first (`sudo jamf
+   policy`, or wait for a check-in), then `sudo jamf recon`. `no-cache` means the collector
+   did not run. A scan time from before the rollout, or a line with no `projects=` token, is
+   the previous collector's scan. `projects=unhealthy:incomplete` means it ran without Full
+   Disk Access (section 02): fix that before you expand, or the degraded group fills with the
+   fleet. On one pilot Mac with a project in Documents, expect `projects=ok`.
 3. **Expand in stages.** Every inventory submission carries the ~24 KB value. That is about
    250 MB per full sync at 10,000 Macs.
 
@@ -306,7 +310,7 @@ this table says what to do about each:
 | `absent` | There is no container runtime to read | Nothing |
 | `unhealthy:000` | Docker's socket exists, but nothing answered within 15s | Nothing, if no user is logged in. If Docker is running on the Mac, investigate |
 | `unhealthy:500` | Docker's daemon is up, but its engine is not serving | Restart Docker |
-| `timeout:<n>` | On `containers`, Docker answered, then stalled and was stopped after `<n>`s. On `projects`, the walk of users' projects ran past `<n>`s, so no project was read | Restart Docker. For `projects`, nothing: every other branch still reported |
+| `timeout:<n>` | On `containers`, Docker answered, then stalled and was stopped after `<n>`s. On `projects`, the walk of users' projects ran past `<n>`s, so no project was read | Restart Docker. For `projects`, once is nothing: every other branch still reported. If it repeats on a Mac, that Mac's projects are never read; treat its frameworks as unknown, not absent, and report it to Arthur with its macOS version and how many projects it holds |
 | `unhealthy:incomplete` | On `projects`, the walk could not list some folders, usually Desktop, Documents or Downloads, so projects there were not read | From the Policy, check that the `jamf` agent has Full Disk Access. From the LaunchDaemon, grant it to osquery ([`mcp.md`](https://github.com/arthur-ai/ai-detection-spec/blob/main/osquery/docs/mcp.md#on-a-managed-mac-full-disk-access)) |
 | `unreadable:<runtime>` | A runtime this scan does not read is installed | Nothing to fix; its containers are not counted |
 | `error` | The query failed, usually on a table this osquery version lacks | Upgrade osquery (section 00) |
@@ -363,7 +367,9 @@ rm -rf /usr/local/arthur /var/lib/arthur /var/log/arthur-ai-discovery.log
 ```
 
 Then disable or delete both Extension Attributes. Disabling keeps their past values on the
-computer records; deleting discards them.
+computer records; deleting discards them. If you deployed a PPPC profile for this integration
+alone (section 02), unscope or delete it too; keep it if another osquery deployment relies on
+osquery's Full Disk Access.
 
 When upgrading the package, always run `bootout` before `bootstrap`. `launchctl` does not
 reload a changed plist for a label that is already loaded. If you skip it, the old definition

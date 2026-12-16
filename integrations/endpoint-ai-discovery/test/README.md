@@ -23,8 +23,8 @@ what a fleet receives.
 | No `.sql`, no `osqueryi` call, no plaintext query outside `vendor/` | A second discovery implementation reappearing |
 | `build-collector.py --check` | `dist/collect.sh` built before the last `tools/vendor-queries.sh` |
 | Payload files admitted by name (`ENDPOINT_FILES` in `tools/build-collector.py`, run through `--check`) | A file upstream adds to its bundle reaching endpoints unvetted, catalog-derived ones above all |
-| No `catalog.yaml`, no `catalog.json`, no `catalog/` in the built collector | The catalog reaching a Mac. The endpoint enumerates and matches nothing |
-| No `--names` in the driver | Matching on the endpoint. The bundle carries `dist/identifiers.sql` for it, unread |
+| No `catalog.yaml`, no `catalog.json`, no `catalog/` in the built collector | The catalog itself reaching a Mac. The endpoint enumerates; the projects walk, through `dist/projects.sql`, is the one branch it matches (`docs/architecture.md`) |
+| No `--names` in the driver | Matching every branch on the endpoint, beyond the projects walk. The bundle carries `dist/identifiers.sql` for it, unread |
 | One `ARTHUR_PAYLOAD_EOF` pair | The collector embedding a previous copy of itself |
 | Every flag either collector passes to `bin/discover`, in every call, is still accepted | A vendor bump removing a flag. This has happened: upstream deleted `--framed`, correctly, and the collector called it |
 | Both builds checked by every collector guard | A guard proving one build and saying nothing about the other's bytes |

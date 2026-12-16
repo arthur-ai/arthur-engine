@@ -63,11 +63,9 @@ BUILDS = {
 # --names and test/lint.sh fails if it starts to. Leaving the file out would mean patching the
 # vendored bundler, and the catalog is public anyway.
 #
-# dist/projects.sql IS READ: THE ONE BRANCH THAT MATCHES ON THE DEVICE. `discover --write` runs
-# it as the `projects` branch and exits 1 without it. It walks every Python environment and
-# node_modules under each home, rows too many to carry, so it returns only the package rows a
-# catalog identifier matched, plus one row per environment; the collector re-matches them like
-# any other row. A new identifier reaches that branch only when this file is redeployed.
+# dist/projects.sql IS READ: THE ONE BRANCH THAT MATCHES ON THE DEVICE, admitted because
+# `discover --write` cannot run without it. A new identifier reaches that branch only when
+# this file is redeployed; docs/architecture.md has the decision.
 ENDPOINT_FILES = (
     "bin/discover",
     "bin/discover.ps1",

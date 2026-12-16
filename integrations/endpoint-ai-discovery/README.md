@@ -25,8 +25,9 @@ exception is the packages inside each user's projects: there are too many to sen
 machine sends only the ones the catalog names.
 
 Beside agents, it reports agent frameworks, the libraries an agent is built with, and MCP
-servers, what an agent can reach. Neither is counted as an agent. Model runners and container
-runtimes are out of scope.
+servers, what an agent can reach. Neither is counted as an agent. Standalone discovery sends
+each as its own event; the Arthur Platform receives agents only, for now. Model runners and
+container runtimes are out of scope.
 
 ## What it collects
 

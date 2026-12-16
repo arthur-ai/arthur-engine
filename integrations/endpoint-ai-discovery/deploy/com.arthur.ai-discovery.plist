@@ -45,10 +45,10 @@
         <string>/usr/local/arthur/collect.sh</string>
     </array>
 
-    <!-- Hourly. Every branch runs in its own bounded process, so the job costs about a
-         minute at most against a healthy machine, most of it the walk of users' projects,
-         and a few seconds more against a wedged Docker. NOTHING IS WAITING FOR EITHER, which is the
-         entire reason this file exists. -->
+    <!-- Hourly. Every branch runs in its own bounded process, and the walk of users'
+         projects takes the longest; docs/architecture.md has the measured run. NOTHING IS
+         WAITING FOR THE RUN, the inventory submission least of all, which is the entire
+         reason this file exists. -->
     <key>StartInterval</key>
     <integer>3600</integer>
 
