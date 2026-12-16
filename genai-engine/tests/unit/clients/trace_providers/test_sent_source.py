@@ -1,12 +1,14 @@
 """SentTraceSource over spans held in memory: the traces sent with an analysis request
 for an agent whose traces are in another tool."""
 
+import json
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from clients.trace_providers import PageRequest, SentTraceSource, TraceQuery
 from schemas.internal_schemas import Span
+from services.trace_tools.trace_tools import TraceToolSet
 from tests.unit.clients.trace_providers.contract import assert_trace_source_contract
 
 BASE_TIME = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
@@ -79,3 +81,23 @@ def test_a_trace_sent_child_first_counts_its_session_from_its_earliest_span() ->
 
     assert overview.session_count == 1
     assert [row.trace_id for row in listed.items] == ["t0"]
+
+
+@pytest.mark.unit_tests
+def test_copying_the_footer_recovers_after_changing_page_size() -> None:
+    tools = TraceToolSet(SentTraceSource(_spans(60)))
+    result = tools.call("traces_search", '{"page_size": 20}')
+    bad = tools.call("traces_search", '{"page": "20", "page_size": 50}')
+    assert bad.is_error and "page_size" in bad.content
+
+    ids: list[str] = []
+    for index in range(3):
+        assert not result.is_error
+        lines = result.content.splitlines()
+        ids.extend(row.split()[0] for row in lines[:-1])
+        if index < 2:
+            args = lines[-1].split("Next page: ")[1]
+            assert json.loads(args)["page_size"] == 20
+            result = tools.call("traces_search", args)
+    assert result.content.endswith("End of results.")
+    assert ids == [f"t{i}" for i in reversed(range(60))]

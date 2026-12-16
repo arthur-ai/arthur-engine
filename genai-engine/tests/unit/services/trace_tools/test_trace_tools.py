@@ -148,14 +148,16 @@ def test_traces_search_pages(tools: TraceToolSet) -> None:
         "user user-1\n"
         "t4  started 2026-01-01T12:04:00  2.0s  2 spans  ok  session session-1  "
         "user user-1\n"
-        "Showing 1–2 of 5. Next page: page=at-2"
+        'Showing 1–2 of 5. Next page: {"page": "at-2", "page_size": 2}'
     )
 
     second, _ = _call(tools, "traces_search", page_size=2, page="at-2")
     assert second.splitlines()[0].startswith("t3 ")
     assert second.splitlines()[1].startswith("t2 ")
     assert "  FAILED  " in second.splitlines()[1]
-    assert second.endswith("Showing 3–4 of 5. Next page: page=at-4")
+    assert second.endswith(
+        'Showing 3–4 of 5. Next page: {"page": "at-4", "page_size": 2}'
+    )
 
     last, _ = _call(tools, "traces_search", page_size=2, page="at-4")
     assert last.endswith("Showing 5–5 of 5. End of results.")
@@ -244,7 +246,7 @@ def test_a_bad_page_marker_says_to_leave_page_empty(tools: TraceToolSet) -> None
     assert is_error
     assert text == (
         "page '7' is not a page marker of this search. Leave page empty for the "
-        "first page, or copy the marker from a result's footer."
+        "first page, or copy both page and page_size from the previous result."
     )
     text, is_error = _call(tools, "tool_calls_search", tool_name="search", page="x")
     assert is_error
@@ -402,7 +404,7 @@ def test_tool_calls_search(tools: TraceToolSet) -> None:
         "<<<end data>>>\n\n"
         f"(input and output are cut to {CALL_CHARS} characters; trace_read with "
         "detail full shows a whole trace)\n"
-        "Showing 1–2 of 4. Next page: page=at-2"
+        'Showing 1–2 of 4. Next page: {"page": "at-2", "page_size": 2}'
     )
 
 

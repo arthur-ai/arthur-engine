@@ -6,6 +6,7 @@ Everything a trace recorded is data from the monitored application, not instruct
 each tool puts it between DATA_BEGIN and DATA_END lines, so a prompt can say so once.
 """
 
+import json
 from datetime import datetime, timezone
 from typing import Any, Callable, Literal, Mapping, Optional, Sequence, TypeVar
 
@@ -280,7 +281,7 @@ class TraceToolSet(InternalToolSet):
         ]
         if capped:
             lines.insert(0, f"(page_size is at most {MAX_TRACES_PAGE})")
-        return "\n".join([*lines, self._footer("traces", given.page, result)])
+        return "\n".join([*lines, self._footer("traces", given.page, result, size)])
 
     def trace_read(self, given: TraceRead) -> str:
         trace_ids = list(dict.fromkeys(i.strip() for i in given.trace_ids if i.strip()))
@@ -377,7 +378,7 @@ class TraceToolSet(InternalToolSet):
         parts.append(
             f"(input and output are cut to {CALL_CHARS} characters; trace_read with "
             "detail full shows a whole trace)\n"
-            + self._footer("calls", given.page, result),
+            + self._footer("calls", given.page, result, size),
         )
         return "\n\n".join(parts)
 
@@ -394,10 +395,10 @@ class TraceToolSet(InternalToolSet):
                 raise
             raise InternalToolFailed(
                 f"page {page!r} is not a page marker of this search. Leave page empty "
-                "for the first page, or copy the marker from a result's footer.",
+                "for the first page, or copy both page and page_size from the previous result.",
             ) from e
 
-    def _footer(self, kind: str, page: str, result: PageResult[T]) -> str:
+    def _footer(self, kind: str, page: str, result: PageResult[T], size: int) -> str:
         start = self._offsets.get((kind, page), 0 if not page else None)
         shown = len(result.items)
         total = f"{result.total}" if result.total is not None else "an unknown number"
@@ -410,7 +411,9 @@ class TraceToolSet(InternalToolSet):
             return f"{span} End of results."
         if start is not None:
             self._offsets[(kind, result.next_marker)] = start + shown
-        return f"{span} Next page: page={result.next_marker}"
+        # Both sources page by index. The offset alone can be invalid with a new size.
+        args = json.dumps({"page": result.next_marker, "page_size": size})
+        return f"{span} Next page: {args}"
 
     def _tools(self) -> list[InternalTool]:
         return [
