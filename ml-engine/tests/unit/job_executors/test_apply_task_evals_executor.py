@@ -506,8 +506,40 @@ def test_the_job_uploads_the_task_state_and_succeeds(
 
     assert len(engine.continuous_evals) == 3
     upload.assert_called_once()
-    # a part of the task state it cannot read fails the job, not uploads as empty
-    assert upload.call_args.kwargs["strict"] is True
+
+
+def _unreadable_state(job: ApplyTaskEvalsJobExecutor, engine: FakeEngine) -> MagicMock:
+    """The job's own task state upload, on a task whose state cannot be read."""
+    del job.upload_final_task_state  # the fixture's stand-in
+    engine.read_transforms = MagicMock(  # type: ignore[attr-defined]
+        side_effect=RuntimeError("engine unavailable"),
+    )
+    return job.tasks_client  # type: ignore[return-value]
+
+
+def test_evals_that_went_in_succeed_when_the_task_state_cannot_be_read(
+    executor: tuple[ApplyTaskEvalsJobExecutor, FakeEngine, MagicMock],
+) -> None:
+    job, engine, _ = executor
+    tasks_client = _unreadable_state(job, engine)
+
+    job.execute(SPEC)
+
+    assert len(engine.continuous_evals) == 3
+    tasks_client.put_task_state_cache.assert_not_called()
+
+
+def test_items_not_applied_are_still_reported_when_the_task_state_cannot_be_read(
+    executor: tuple[ApplyTaskEvalsJobExecutor, FakeEngine, MagicMock],
+) -> None:
+    job, engine, _ = executor
+    tasks_client = _unreadable_state(job, engine)
+    engine.evals["pii"] = {"name": "pii", "eval_kind": "toxicity", "config": {}}
+
+    with pytest.raises(ApplyTaskEvalsIncomplete, match="3 items not applied"):
+        job.execute(SPEC)
+
+    tasks_client.put_task_state_cache.assert_not_called()
 
 
 def test_the_job_fails_after_applying_the_rest_when_an_item_conflicts(
@@ -588,36 +620,6 @@ def test_the_task_state_upload_reads_every_page() -> None:
 
     assert put.call_args.kwargs["transforms"] == transforms
     tasks_client.put_task_state_cache.assert_called_once()
-
-
-@pytest.mark.parametrize("strict", [True, False])
-def test_a_task_state_read_that_fails_uploads_nothing_when_strict(
-    strict: bool,
-) -> None:
-    job, connector, tasks_client = _state_uploader()
-    connector.read_transforms.side_effect = RuntimeError("engine unavailable")
-
-    with (
-        patch.object(task_management_job_executors, "PutTaskStateCacheRequest") as put,
-        patch.object(task_management_job_executors, "ScopeClientTypeConverter"),
-    ):
-        if strict:
-            with pytest.raises(RuntimeError, match="engine unavailable"):
-                job.upload_final_task_state(
-                    "model-1",
-                    MagicMock(id=TASK),
-                    connector,
-                    strict=True,
-                )
-        else:
-            job.upload_final_task_state("model-1", MagicMock(id=TASK), connector)
-
-    if strict:
-        tasks_client.put_task_state_cache.assert_not_called()
-    else:
-        # other jobs keep uploading the parts they could read
-        assert put.call_args.kwargs["transforms"] == []
-        tasks_client.put_task_state_cache.assert_called_once()
 
 
 def test_the_job_refuses_a_task_that_is_not_the_applications(
@@ -2018,31 +2020,6 @@ def _fail_after_the_first_page(items: list[Any]) -> Any:
         return items[:page_size]
 
     return read
-
-
-def test_a_later_page_that_fails_keeps_the_pages_read_when_not_strict() -> None:
-    job, connector, tasks_client = _state_uploader()
-    transforms = [MagicMock(name=f"transform {n}") for n in range(101)]
-    continuous_evals = [MagicMock(name=f"continuous eval {n}") for n in range(101)]
-    metadata = [MagicMock(name=f"eval {n}") for n in range(101)]
-    connector.read_transforms.side_effect = _fail_after_the_first_page(transforms)
-    connector.read_continuous_evals.side_effect = _fail_after_the_first_page(
-        continuous_evals,
-    )
-    connector.read_llm_evals.side_effect = lambda task_id, page, page_size: MagicMock(
-        llm_metadata=_fail_after_the_first_page(metadata)(task_id, page, page_size),
-    )
-
-    with (
-        patch.object(task_management_job_executors, "PutTaskStateCacheRequest") as put,
-        patch.object(task_management_job_executors, "ScopeClientTypeConverter"),
-    ):
-        job.upload_final_task_state("model-1", MagicMock(id=TASK), connector)
-
-    # What the first page held is uploaded, as before the later pages were read.
-    assert put.call_args.kwargs["transforms"] == transforms[:100]
-    assert put.call_args.kwargs["continuous_evals"] == continuous_evals[:100]
-    assert len(put.call_args.kwargs["evals"]) == 100
 
 
 def test_a_later_page_that_fails_uploads_nothing_when_strict() -> None:

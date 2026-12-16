@@ -246,28 +246,14 @@ class TaskManagementJobExecutor:
 
         return model, task_datasets, conn, task_id
 
-    def _all_pages(
-        self,
-        read: Callable[[int], list[_Item]],
-        strict: bool,
-        what: str,
-    ) -> list[_Item]:
-        """Every item of a paged list: pages are read until one comes back short. When
-        not strict, a page after the first that fails keeps the pages already read,
-        rather than discard them for an empty list; a first page that fails raises."""
+    @staticmethod
+    def _all_pages(read: Callable[[int], list[_Item]]) -> list[_Item]:
+        """Every item of a paged list: pages are read until one comes back short. A
+        page that fails raises, so the list is whole or there is none."""
         items: list[_Item] = []
         page = 0
         while True:
-            try:
-                batch = read(page)
-            except Exception as e:
-                if strict or page == 0:
-                    raise
-                self.logger.warning(
-                    f"Failed to fetch page {page} of {what}, keeping the "
-                    f"{len(items)} read: {e}",
-                )
-                return items
+            batch = read(page)
             items.extend(batch)
             if len(batch) < STATE_PAGE_SIZE:
                 return items
@@ -277,135 +263,93 @@ class TaskManagementJobExecutor:
         self,
         connector: ShieldBaseConnector,
         task_id: str,
-        strict: bool = False,
     ) -> list[TraceTransformResponse]:
         """
-        Retrieves transforms for a task.
+        Retrieves every transform of a task. A failed fetch raises.
 
         Args:
             connector: Shield connector to use for querying
             task_id: Task ID to query
-            strict: Raise a failed fetch rather than return an empty list
 
         Returns:
-            List of TraceTransformResponse objects or empty list if fetch fails
+            List of TraceTransformResponse objects
         """
-        try:
-            self.logger.info(f"Fetching transforms for task {task_id}")
-            transforms = self._all_pages(
-                lambda page: connector.read_transforms(
-                    task_id=task_id,
-                    page=page,
-                    page_size=STATE_PAGE_SIZE,
-                ),
-                strict,
-                "transforms",
-            )
-            self.logger.info(f"Retrieved {len(transforms)} transforms")
-            return transforms
-        except Exception as e:
-            if strict:
-                raise
-            self.logger.warning(f"Failed to fetch transforms: {e}")
-            return []
+        self.logger.info(f"Fetching transforms for task {task_id}")
+        transforms = self._all_pages(
+            lambda page: connector.read_transforms(
+                task_id=task_id,
+                page=page,
+                page_size=STATE_PAGE_SIZE,
+            ),
+        )
+        self.logger.info(f"Retrieved {len(transforms)} transforms")
+        return transforms
 
     def _get_task_continuous_evals(
         self,
         connector: ShieldBaseConnector,
         task_id: str,
-        strict: bool = False,
     ) -> list[ContinuousEvalResponse]:
         """
-        Retrieves continuous evals for a task.
+        Retrieves every continuous eval of a task. A failed fetch raises.
 
         Args:
             connector: Shield connector to use for querying
             task_id: Task ID to query
-            strict: Raise a failed fetch rather than return an empty list
 
         Returns:
-            List of ContinuousEvalResponse objects or empty list if fetch fails
+            List of ContinuousEvalResponse objects
         """
-        try:
-            self.logger.info(f"Fetching continuous evals for task {task_id}")
-            continuous_evals = self._all_pages(
-                lambda page: connector.read_continuous_evals(
-                    task_id=task_id,
-                    page=page,
-                    page_size=STATE_PAGE_SIZE,
-                ),
-                strict,
-                "continuous evals",
-            )
-            self.logger.info(f"Retrieved {len(continuous_evals)} continuous evals")
-            return continuous_evals
-        except Exception as e:
-            if strict:
-                raise
-            self.logger.warning(f"Failed to fetch continuous evals: {e}")
-            return []
+        self.logger.info(f"Fetching continuous evals for task {task_id}")
+        continuous_evals = self._all_pages(
+            lambda page: connector.read_continuous_evals(
+                task_id=task_id,
+                page=page,
+                page_size=STATE_PAGE_SIZE,
+            ),
+        )
+        self.logger.info(f"Retrieved {len(continuous_evals)} continuous evals")
+        return continuous_evals
 
     def _get_task_llm_evals(
         self,
         connector: ShieldBaseConnector,
         task_id: str,
-        strict: bool = False,
     ) -> list[Eval]:
         """
-        Retrieves LLM evals with their latest versions for a task.
+        Retrieves the latest version of every LLM eval of a task. A failed fetch, of
+        the list or of one eval's version, raises.
 
         Args:
             connector: Shield connector to use for querying
             task_id: Task ID to query
-            strict: Raise a failed fetch rather than leave the eval out
 
         Returns:
-            List of latest LLM eval versions or empty list if fetch fails
+            List of latest LLM eval versions
         """
-        try:
-            self.logger.info(f"Fetching LLM evals for task {task_id}")
-            llm_metadata = self._all_pages(
-                lambda page: connector.read_llm_evals(
+        self.logger.info(f"Fetching LLM evals for task {task_id}")
+        llm_metadata = self._all_pages(
+            lambda page: connector.read_llm_evals(
+                task_id=task_id,
+                page=page,
+                page_size=STATE_PAGE_SIZE,
+            ).llm_metadata,
+        )
+        self.logger.info(f"Retrieved {len(llm_metadata)} LLM eval definitions")
+
+        llm_evals_with_versions: list[Eval] = []
+        for eval_metadata in llm_metadata:
+            self.logger.info(f"Fetching latest version for eval: {eval_metadata.name}")
+            llm_evals_with_versions.append(
+                connector.read_llm_eval_latest_version(
                     task_id=task_id,
-                    page=page,
-                    page_size=STATE_PAGE_SIZE,
-                ).llm_metadata,
-                strict,
-                "LLM evals",
+                    eval_name=eval_metadata.name,
+                ),
             )
-
-            # For each eval, get the latest version
-            llm_evals_with_versions: list[Eval] = []
-            self.logger.info(
-                f"Retrieved {len(llm_metadata)} LLM eval definitions",
-            )
-
-            for eval_metadata in llm_metadata:
-                try:
-                    self.logger.info(
-                        f"Fetching latest version for eval: {eval_metadata.name}",
-                    )
-                    latest_version: Eval = connector.read_llm_eval_latest_version(
-                        task_id=task_id,
-                        eval_name=eval_metadata.name,
-                    )
-                    llm_evals_with_versions.append(latest_version)
-                except Exception as e:
-                    if strict:
-                        raise
-                    self.logger.warning(
-                        f"Failed to fetch latest version for eval {eval_metadata.name}: {e}",
-                    )
-
-            self.logger.info(
-                f"Retrieved latest versions for {len(llm_evals_with_versions)} LLM evals",
-            )
-            return llm_evals_with_versions
-        except Exception as e:
-            if strict:
-                raise
-            self.logger.warning(f"Failed to fetch LLM evals: {e}")
-            return []
+        self.logger.info(
+            f"Retrieved latest versions for {len(llm_evals_with_versions)} LLM evals",
+        )
+        return llm_evals_with_versions
 
     def upload_final_task_state(
         self,
@@ -413,21 +357,39 @@ class TaskManagementJobExecutor:
         task: TaskResponse,
         connector: ShieldBaseConnector,
         strict: bool = False,
-    ) -> None:
+    ) -> bool:
         """
         Uploads the final task state to the platform API, including eval state.
+
+        The upload replaces the Platform's copy of the task's transforms, continuous
+        evals and evals, so it is made only with all three read in full: a part that
+        could not be read is not a part the task does not have. When one cannot be
+        read nothing is uploaded and the Platform keeps the copy it has, which the
+        next upload replaces.
 
         Args:
             model_id: Model ID to upload state for
             task: Task response to upload
             connector: Shield connector to fetch eval state
-            strict: Upload nothing, and raise, when a part of the eval state cannot
-                be read, rather than upload that part as empty
+            strict: Raise when a part of the eval state cannot be read, rather than
+                log it: for a job whose result is this upload
+
+        Returns:
+            Whether the state was uploaded
         """
-        # Fetch eval state components
-        transforms = self._get_task_transforms(connector, task.id, strict)
-        continuous_evals = self._get_task_continuous_evals(connector, task.id, strict)
-        llm_evals = self._get_task_llm_evals(connector, task.id, strict)
+        try:
+            transforms = self._get_task_transforms(connector, task.id)
+            continuous_evals = self._get_task_continuous_evals(connector, task.id)
+            llm_evals = self._get_task_llm_evals(connector, task.id)
+        except Exception as e:
+            if strict:
+                raise
+            self.logger.warning(
+                f"Task state not uploaded: the evals and transforms of task {task.id} "
+                f"could not be read in full, so the Platform keeps its last copy "
+                f"until the task is next fetched. Error: {e}",
+            )
+            return False
 
         # convert shield task response type to scope task response type since each is from a separate API client
         self.tasks_client.put_task_state_cache(
@@ -446,6 +408,7 @@ class TaskManagementJobExecutor:
             f"{len(transforms)} transforms, {len(continuous_evals)} continuous evals, "
             f"and {len(llm_evals)} LLM evals",
         )
+        return True
 
 
 @dataclass
@@ -1378,14 +1341,24 @@ class UpdateTaskJobExecutor(TaskManagementJobExecutor):
                 )
                 self.logger.info(f"Rule {rule_id} deleted")
 
-        # upload latest task definition
+        # upload latest task definition. The rules are on the task by now: a task
+        # that cannot be read back leaves the Platform's copy as it was, and is not
+        # the outcome of the rule change
         self.logger.info(f"Fetching final task definition: {task_id}")
-        shield_task_state = connector.read_task(task_id=task_id)
-        self.upload_final_task_state(
-            model_id=model.id,
-            task=shield_task_state,
-            connector=connector,
-        )
+        try:
+            shield_task_state = connector.read_task(task_id=task_id)
+        except Exception as e:
+            self.logger.warning(
+                f"Task state not uploaded: task {task_id} could not be read after "
+                f"its rules were changed, so the Platform keeps its last copy until "
+                f"the task is next fetched. Error: {e}",
+            )
+        else:
+            self.upload_final_task_state(
+                model_id=model.id,
+                task=shield_task_state,
+                connector=connector,
+            )
 
         rules_outcome.raise_if_not_applied(task_id)
 
@@ -1437,10 +1410,13 @@ class FetchTaskJobExecutor(TaskManagementJobExecutor):
         )
         self.logger.info(f"Fetching task: {task_id}")
         shield_task_state = connector.read_task(task_id=task_id)
+        # The fetch is the job: one that cannot read the whole task fails, and the
+        # Platform keeps the copy it has.
         self.upload_final_task_state(
             model_id=model.id,
             task=shield_task_state,
             connector=connector,
+            strict=True,
         )
 
 

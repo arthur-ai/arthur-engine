@@ -894,7 +894,6 @@ class ApplyTaskEvalsJobExecutor(TaskManagementJobExecutor):
                     model_id=model.id,
                     task=connector.read_task(task_id=task_id),
                     connector=connector,
-                    strict=True,
                 )
             except Exception as e:
                 self.logger.error(
@@ -921,13 +920,22 @@ class ApplyTaskEvalsJobExecutor(TaskManagementJobExecutor):
         self.logger.info(f"Applied the task's evals: {outcome.summary()}")
 
         # The Platform's copy of the task shows the new evals whether or not all went in.
-        # A part of it that cannot be read fails the job rather than empty that copy.
-        self.upload_final_task_state(
-            model_id=model.id,
-            task=connector.read_task(task_id=task_id),
-            connector=connector,
-            strict=True,
-        )
+        # A task that cannot be read back leaves that copy as it was: what was applied
+        # is the job's result, and the next fetch uploads it.
+        try:
+            task = connector.read_task(task_id=task_id)
+        except Exception as e:
+            self.logger.warning(
+                f"Task state not uploaded: task {task_id} could not be read after "
+                f"its evals were applied, so the Platform keeps its last copy until "
+                f"the task is next fetched. Error: {_reason(e)}",
+            )
+        else:
+            self.upload_final_task_state(
+                model_id=model.id,
+                task=task,
+                connector=connector,
+            )
         not_applied = outcome.not_applied()
         if not_applied:
             raise ApplyTaskEvalsIncomplete(
