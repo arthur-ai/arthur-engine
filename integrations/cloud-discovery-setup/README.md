@@ -16,7 +16,7 @@ the rest of a workload's definition: `roles/run.viewer` (Cloud Run
 services and jobs), `roles/container.viewer` and `AmazonEKSViewPolicy` (Kubernetes pod specs,
 and on EKS pod logs and ConfigMaps), and `ecs:DescribeTaskDefinition`. The connectors need
 those reads, keep only images, roles, names, guest attributes and timestamps from them, and
-never store or log metadata or the environment. The grants are the ones each connector's field help in Arthur names,
+never store or log startup scripts, other instance metadata or the environment. The grants are the ones each connector's field help in Arthur names,
 and the ones [the ML Engine's standalone discovery doc](../../ml-engine/docs/standalone-discovery.md)
 lists; `test/lint.sh` fails if they drift apart.
 
