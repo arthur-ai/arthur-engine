@@ -199,7 +199,19 @@ def test_external_id_and_service_names_are_the_api_resource_name_verbatim(
     [batch] = scan(lister, config)
 
     assert [r.external_id for r in batch] == [PERSONAL_ASSISTANT, IMAGE_SCORING]
-    assert [r.service_names for r in batch] == [[PERSONAL_ASSISTANT], [IMAGE_SCORING]]
+    # Beside the verbatim name, the agent engine key the agent's Cloud Trace record carries
+    assert [r.service_names for r in batch] == [
+        [PERSONAL_ASSISTANT, f"{PROJECT_ID}/us-central1/1111111111111111111"],
+        [IMAGE_SCORING, f"{PROJECT_ID}/us-central1/2222222222222222222"],
+    ]
+    # Their traces are read from Cloud Trace by the same key
+    assert [
+        (r.creation_source.trace_source.connector_type, r.creation_source.trace_source.locator)
+        for r in batch
+    ] == [
+        ("google_cloud_trace", f"{PROJECT_ID}/us-central1/1111111111111111111"),
+        ("google_cloud_trace", f"{PROJECT_ID}/us-central1/2222222222222222222"),
+    ]
     # The configured project ID must not leak into the identity: the legacy mapping key
     # carries the project number, and only the verbatim string matches it.
     for record in batch:

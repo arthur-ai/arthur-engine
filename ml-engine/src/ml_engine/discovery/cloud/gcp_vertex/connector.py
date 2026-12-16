@@ -117,6 +117,8 @@ from google.auth.transport.requests import AuthorizedSession
 from google.genai import errors as genai_errors
 from pydantic import BaseModel
 
+from tools.gcp_agent_engine import agent_engine_key
+from discovery.cloud.google_cloud_trace.connector import cloud_trace_source
 from discovery.cloud.gcp_vertex.audit import EntryReader, audit_records, read_entries
 from discovery.endpoint.scope import parse_group_names
 from discovery.gcp_credentials import (
@@ -876,6 +878,16 @@ def record_for(
                 scope=region,
                 resource_id=engine_id,
             ),
-            observations=AgentObservations(service_names=[name]),
+            observations=AgentObservations(
+                service_names=[
+                    name,
+                    agent_engine_key(settings.project_id, region, engine_id),
+                ],
+            ),
+            # Agent Runtime sends the agent's traces to Cloud Trace
+            trace_source=cloud_trace_source(
+                settings.project_id,
+                agent_engine_key(settings.project_id, region, engine_id),
+            ),
         ),
     )

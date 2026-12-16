@@ -1,16 +1,23 @@
 from datetime import datetime, timezone
 from logging import Logger
-from typing import Any, Set, Tuple
+from typing import Any, Set, Tuple, cast
 
 import duckdb
 import pandas as pd
 from arthur_client.api_bindings import (
     AvailableDataset,
+    ConnectorType,
     DataResultFilter,
     Dataset,
+    DatasetKind,
+    DatasetLocator,
+    DatasetLocatorField,
     DatasetsV1Api,
 )
-from arthur_common.models.connectors import ConnectorPaginationOptions
+from arthur_common.models.connectors import (
+    SHIELD_DATASET_TASK_ID_FIELD,
+    ConnectorPaginationOptions,
+)
 from arthur_common.models.datasets import DatasetJoinKind
 from arthur_common.models.enums import TraceViewLevel
 from arthur_common.models.schema_definitions import (
@@ -22,9 +29,13 @@ from arthur_common.tools.duckdb_data_loader import DuckDBOperator
 from arthur_common.tools.functions import uuid_to_base26
 from duckdb import DuckDBPyConnection
 
+from connectors.connector import Connector, ConnectorReadResult
 from tools.connector_constructor import ConnectorConstructor
 from tools.converters import client_to_common_dataset_schema
 from tools.dataset_utils import get_dataset_or_available_dataset_from_id
+
+# The most rows a connector returns in one page
+MAX_PAGE_SIZE = 500
 
 
 class DatasetLoader:
@@ -111,19 +122,165 @@ class DatasetLoader:
         else:
             connector_id = dataset.connector_id
         connector = self.connector_constructor.get_connector_from_spec(connector_id)
-        read_result = connector.read_with_total_count(
-            dataset,
-            start_time,
-            end_time,
-            filters,
-            pagination_options,
-            **({} if level == TraceViewLevel.TRACE else {"level": level}),
-        )
+        task_id = self._engine_task_id(dataset, connector, level)
+        if task_id:
+            read_result = self._read_with_engine_traces(
+                connector,
+                dataset,
+                task_id,
+                start_time,
+                end_time,
+                filters,
+                pagination_options,
+            )
+        else:
+            read_result = connector.read_with_total_count(
+                dataset,
+                start_time,
+                end_time,
+                filters,
+                pagination_options,
+                **({} if level == TraceViewLevel.TRACE else {"level": level}),
+            )
         self.total_counts[dataset.id] = read_result.total_count
         self.logger.info(
             f"Retrieved {len(read_result.rows)} inferences for dataset {dataset.id}",
         )
         return read_result.rows
+
+    @staticmethod
+    def _engine_task_id(
+        dataset: Dataset | AvailableDataset,
+        connector: Connector,
+        level: TraceViewLevel,
+    ) -> str | None:
+        """The engine task whose traces are read alongside a trace provider's, for a
+        traces dataset that names one."""
+        if (
+            not connector.provider_project_field
+            or level != TraceViewLevel.TRACE
+            or getattr(dataset, "kind", None) != DatasetKind.TRACES
+            or not dataset.dataset_locator
+        ):
+            return None
+        return next(
+            (
+                str(f.value)
+                for f in dataset.dataset_locator.fields
+                if f.key == SHIELD_DATASET_TASK_ID_FIELD
+            ),
+            None,
+        )
+
+    def _read_with_engine_traces(
+        self,
+        provider: Connector,
+        dataset: Dataset | AvailableDataset,
+        task_id: str,
+        start_time: datetime,
+        end_time: datetime,
+        filters: list[DataResultFilter] | None,
+        pagination_options: ConnectorPaginationOptions | None,
+    ) -> ConnectorReadResult:
+        """The provider's traces and the engine task's, merged by trace id, the engine's
+        kept where both have one. A page is cut from both sources' newest traces."""
+        engine = self._engine_connector(dataset)
+        engine_dataset = dataset.model_copy(
+            update={
+                "dataset_locator": DatasetLocator(
+                    fields=[
+                        DatasetLocatorField(
+                            key=SHIELD_DATASET_TASK_ID_FIELD,
+                            value=task_id,
+                        ),
+                    ],
+                ),
+            },
+        )
+        wanted = None
+        if pagination_options:
+            page, page_size = pagination_options.page_params
+            wanted = page * page_size
+
+        engine_rows, engine_total = self._read_newest(
+            engine, engine_dataset, start_time, end_time, filters, wanted
+        )
+        provider_rows, provider_total = self._read_newest(
+            provider, dataset, start_time, end_time, filters, wanted
+        )
+        engine_ids = {row.get("trace_id") for row in engine_rows}
+        rows = engine_rows + [
+            row for row in provider_rows if row.get("trace_id") not in engine_ids
+        ]
+        total = None
+        if engine_total is not None and provider_total is not None:
+            total = (
+                engine_total
+                + provider_total
+                - (len(engine_rows) + len(provider_rows) - len(rows))
+            )
+        if pagination_options:
+            rows.sort(key=lambda row: str(row.get("start_time") or ""), reverse=True)
+            rows = rows[(page - 1) * page_size : page * page_size]
+        return ConnectorReadResult(rows=rows, total_count=total)
+
+    def _read_newest(
+        self,
+        connector: Connector,
+        dataset: Dataset | AvailableDataset,
+        start_time: datetime,
+        end_time: datetime,
+        filters: list[DataResultFilter] | None,
+        wanted: int | None,
+    ) -> tuple[list[dict[str, Any]], int | None]:
+        """Every trace in the window, or at least `wanted` of the newest, and the total."""
+        if wanted is None:
+            result = connector.read_with_total_count(
+                dataset, start_time, end_time, filters
+            )
+            return self._as_records(result.rows), result.total_count
+        rows: list[dict[str, Any]] = []
+        total = None
+        page = 1
+        while len(rows) < wanted:
+            result = connector.read_with_total_count(
+                dataset,
+                start_time,
+                end_time,
+                filters,
+                ConnectorPaginationOptions(page=page, page_size=MAX_PAGE_SIZE),
+            )
+            batch = self._as_records(result.rows)
+            rows += batch
+            total = result.total_count
+            if len(batch) < MAX_PAGE_SIZE:
+                break
+            page += 1
+        return rows, total
+
+    @staticmethod
+    def _as_records(
+        rows: list[dict[str, Any]] | pd.DataFrame,
+    ) -> list[dict[str, Any]]:
+        if isinstance(rows, pd.DataFrame):
+            return cast(list[dict[str, Any]], rows.to_dict(orient="records"))
+        return rows
+
+    def _engine_connector(self, dataset: Dataset | AvailableDataset) -> Connector:
+        """The engine-internal connector on the dataset's engine in its project."""
+        specs = self.connector_constructor.get_connectors_for_type(
+            dataset.project_id, ConnectorType.ENGINE_INTERNAL
+        )
+        spec = next(
+            (s for s in specs if s.data_plane_id == dataset.data_plane_id),
+            None,
+        )
+        if spec is None:
+            raise ValueError(
+                f"No engine-internal connector on engine {dataset.data_plane_id} in "
+                f"project {dataset.project_id} to read the task's traces with.",
+            )
+        return self.connector_constructor.get_connector_from_spec(spec.id)
 
     def load_rows(
         self,
