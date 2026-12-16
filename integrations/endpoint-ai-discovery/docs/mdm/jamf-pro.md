@@ -214,16 +214,16 @@ ls -l /var/lib/arthur/
 You should see three files:
 
 ```
-inventory.json   ~155 KB   what the scan found, readable
-inventory.ea      ~24 KB   the inventory attribute's value, one line
-status.txt        ~200 B   the status attribute's value
+inventory.json   ~175 KB   what the scan found, readable
+inventory.ea      ~25 KB   the inventory attribute's value, one line
+status.txt        ~220 B   the status attribute's value
 ```
 
 The status line has one `branch=outcome` token per query branch. At the vendored ref there are
-thirteen on macOS:
+fifteen on macOS:
 
 ```
-ok 2026-10-11T22:57:49Z rows=929 apps=ok browser=ok containers=ok filesystem=ok homebrew=ok jetbrains=ok native-messaging=ok packages=ok ports=ok running=ok running-darwin=ok runtime=ok vscode=ok
+ok 2026-12-16T18:01:28Z rows=1194 apps=ok browser=ok containers=ok filesystem=ok homebrew=ok jetbrains=ok mcp-servers=ok native-messaging=ok packages=ok ports=ok projects=ok running=ok running-darwin=ok runtime=ok vscode=ok
 ```
 
 In Jamf, the Mac's record should show *Arthur AI Inventory* starting with `arthur1.H4sI`, and
