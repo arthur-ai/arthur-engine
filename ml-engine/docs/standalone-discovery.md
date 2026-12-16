@@ -1354,6 +1354,11 @@ Claude Code is one event. The catalog lists the MCP servers it can recognise
 ([ai-detection-spec](https://github.com/arthur-ai/ai-detection-spec)); a server it does
 not list is not reported from a machine.
 
+The collector finds a server on a machine by its package or its running process. It does
+not read MCP clients' configuration files, which is upstream's opt-in `--mcp` branch, so a
+server known only by its remote endpoint, such as Linear's or Sentry's, is not seen from a
+machine, and `configured` appears only in an inventory written with that branch.
+
 A discovered agent framework, one per framework per machine per scan, from the sources
 that read machines. A library an agent is built with, such as LangChain or the Vercel AI
 SDK, found where it is installed: it says an agent may be built there, never that one
@@ -1423,8 +1428,10 @@ working is visible where its agents are:
 `records_published` counts agents alone; every other class has its own count,
 `<class>s_published`, present on every outcome with 0 included. `reports` lists the
 classes the source can report at all, so a 0 there can be read: a source that reports
-`mcp_server` and published none found none, while one that does not report it could not
-have seen any. A source starts reporting a class when the engine it runs on learns to,
+`mcp_server` and published none sent none, while one that does not report it could not
+have seen any. Sent is not found: one the destination refused is in `failed_records`
+below, and `reports` says what a source can see, not that it sees all of it (a machine
+sees an MCP server only by its package or process). A source starts reporting a class when the engine it runs on learns to,
 so the first outcome whose `reports` holds a class is when that class's events begin,
 and the right time to start treating a newly seen one as new.
 

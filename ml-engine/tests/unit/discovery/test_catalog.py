@@ -612,18 +612,72 @@ def test_an_id_shared_across_lists_is_refused(lists: dict[str, Any]) -> None:
         Matcher.from_source(catalog_json=shared)
 
 
-def test_an_identifier_two_entries_share_is_refused() -> None:
-    """The index keeps one owner per (route, value): the later would win in silence."""
-    shared = document(
-        agent("x", "X", "Coding agent", npm=["x"]),
-        agent_frameworks=[entry("y", "Y", npm=["x"])],
-    )
-
-    with pytest.raises(
-        DiscoveryConfigurationError,
-        match="npm 'x' to both 'x' and 'y'",
-    ):
+@pytest.mark.parametrize(
+    "shared, match",
+    [
+        (
+            document(
+                agent("x", "X", "Coding agent", npm=["x"]),
+                agent_frameworks=[entry("y", "Y", npm=["x"])],
+            ),
+            "both 'x', through npm 'x', and 'y', through npm 'x'",
+        ),
+        # running_apps and running_npm compare one `proc` row, through other routes' values.
+        (
+            document(
+                agent("x", "X", "Coding agent", bundle_ids=["x"]),
+                agent("y", "Y", "Coding agent", npm=["x"]),
+            ),
+            "proc row would match both 'x', through running_apps 'x', and 'y'",
+        ),
+        # The index keys an image by its repository, so two tags are one row's.
+        (
+            document(
+                agent("x", "X", "Coding agent", images=["ghcr.io/acme/tool:1"]),
+                agent_frameworks=[entry("y", "Y", images=["ghcr.io/acme/tool:2"])],
+            ),
+            "image row would match both 'x', through images 'ghcr.io/acme/tool:1'",
+        ),
+        (
+            document(
+                mcp_servers=[
+                    entry("x", "X server", uv=["acme-mcp"]),
+                    entry("y", "Y server", uv=["acme.mcp"]),
+                ],
+            ),
+            "uv row would match both 'x', through uv 'acme-mcp', and 'y'",
+        ),
+    ],
+    ids=["one-route", "borrowed-values", "image-tags", "pypi-spelling"],
+)
+def test_a_row_two_entries_would_match_is_refused(
+    shared: dict[str, Any],
+    match: str,
+) -> None:
+    """The index keeps one owner per key, so the later entry would take the row in
+    silence, whichever route or spelling it reaches it by."""
+    with pytest.raises(DiscoveryConfigurationError, match=match):
         Matcher.from_source(catalog_json=shared)
+
+
+@pytest.mark.parametrize(
+    "lists",
+    [
+        {"agents": [agent("x", "X", "Coding agent", images=["acme/x:1", "acme/x:2"])]},
+        # An MCP server row meets a package route only through its own manager.
+        {
+            "mcp_servers": [
+                entry("x", "X server", npx=["acme-mcp"]),
+                entry("y", "Y server", uv=["acme-mcp"]),
+            ],
+        },
+    ],
+    ids=["one-entry-two-tags", "different-launchers"],
+)
+def test_values_no_row_shares_are_accepted(lists: dict[str, Any]) -> None:
+    agents = lists.pop("agents", [])
+
+    Matcher.from_source(catalog_json=document(*agents, **lists))
 
 
 # --- against what actually ships ---------------------------------------------------

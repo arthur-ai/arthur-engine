@@ -466,18 +466,34 @@ def _from_document(doc: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]
     return catalog, routes
 
 
-def _refuse_shared_identity(catalog: dict[str, Any], registry: Any) -> None:
-    """Refuse two entries that share an id or an identifier, across all three lists.
+# How the index keys a value, per match mode: `images` by the repository without its tag, a
+# PyPI name as PEP 503 compares it. A prefix or home-path value claims rows by containment
+# instead, which upstream's validator checks.
+_INDEX_KEYS = {
+    "exact": str,
+    "tool-dir": str,
+    "exact-normalised": _matcher.image_repo,
+    "pypi-normalised": _matcher.pypi_name,
+}
 
-    Upstream's matcher keys its findings by id and its index by (route, value), so a
-    shared one merges two entries or lets the later win. An agent and an MCP server both
-    called `foo` would put the server's rows on the agent's finding, and a Platform scan
-    would make a task of it. Upstream's validator refuses both (SPEC.md 4.4 rule 6, 4.6);
-    its matcher does not, so a catalog from a source config is checked here. A value that
-    only contains another, on a prefix route, is left to that validator.
+
+def _refuse_shared_identity(catalog: dict[str, Any], registry: Any) -> None:
+    """Refuse two entries that share an id, or a row, across all three lists.
+
+    Upstream's matcher keys its findings by id and its index by (route, key), so a shared
+    id merges two entries and a shared key lets the later win. An agent and an MCP server
+    both called `foo` would put the server's rows on the agent's finding, and a Platform
+    scan would make a task of it. Upstream's validator refuses both (SPEC.md 4.4 rule 6,
+    4.6); its matcher does not, so a catalog from a source config is checked here.
+
+    Rule 6 is about rows, not route names. Several routes compare one row: `running_npm`
+    and `running_apps` both read a `proc` row, through `npm`'s and `bundle_ids`' values,
+    and an MCP server row meets each package route whose managers include its own. So a
+    claim is keyed on what a route compares and on the key the index files the value
+    under. A value that only contains another is left to that validator.
     """
     classes: dict[str, str] = {}
-    claimed: dict[tuple[str, str], str] = {}
+    claimed: dict[tuple[Any, ...], tuple[str, str, str]] = {}
     for entry, cls in _matcher.labelled(catalog):
         entry_id = str(entry.get("id", ""))
         if entry_id in classes:
@@ -487,15 +503,28 @@ def _refuse_shared_identity(catalog: dict[str, Any], registry: Any) -> None:
                 f"servers (SPEC.md 4.6).",
             )
         classes[entry_id] = cls
-        for route in registry.routes:
-            if route in registry.retired:
+        for route, spec in registry.routes.items():
+            key_of = _INDEX_KEYS.get(registry.match[route])
+            if key_of is None or route in registry.retired:
                 continue
-            for value in entry.get(route) or []:
-                owner = claimed.setdefault((route, str(value)), entry_id)
-                if owner != entry_id:
+            # As the index does: an MCP server route compares MCP servers only.
+            if spec["kind"] == _matcher.MCP_SERVER_KIND and cls != "mcp_server":
+                continue
+            compares = (
+                spec["kind"],
+                spec.get("reads", ""),
+                tuple(sorted(spec.get("managers") or ())),
+            )
+            for value in entry.get(registry.values_from.get(route, route)) or []:
+                owner = claimed.setdefault(
+                    (*compares, key_of(value)),
+                    (entry_id, route, str(value)),
+                )
+                if owner[0] != entry_id:
                     raise DiscoveryConfigurationError(
-                        f"The catalog gives {route} {str(value)!r} to both {owner!r} and "
-                        f"{entry_id!r}. A value identifies one entry (SPEC.md 4.4 rule 6).",
+                        f"One {spec['kind']} row would match both {owner[0]!r}, through "
+                        f"{owner[1]} {owner[2]!r}, and {entry_id!r}, through {route} "
+                        f"{str(value)!r}. A row identifies one entry (SPEC.md 4.4 rule 6).",
                     )
 
 
