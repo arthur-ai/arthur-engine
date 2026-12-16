@@ -2,8 +2,7 @@ import random
 import uuid
 from concurrent.futures import Future
 from contextlib import contextmanager
-from copy import deepcopy
-from typing import Generator
+from typing import Callable, Generator
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -44,16 +43,25 @@ def client() -> Generator[GenaiEngineTestClientBase, None, None]:
 
 
 @pytest.fixture
-def changed_user_client(
-    request: pytest.FixtureRequest,
+def role_api_key_headers(
     client: GenaiEngineTestClientBase,
-):
-    previous_header = deepcopy(client.authorized_chat_headers)
-    client.authorized_chat_headers = {
-        "Authorization": f"Bearer {request.keywords.node.callspec.params.get('user_role')}",
-    }
-    yield client
-    client.authorized_chat_headers = previous_header
+) -> Generator[Callable[[str], dict[str, str]], None, None]:
+    """Authorization headers for a new API key holding one role; the keys are deactivated afterwards."""
+    created_keys = []
+
+    def _create(role: str) -> dict[str, str]:
+        status_code, api_key = client.create_api_key(
+            description=f"{role} test key",
+            roles=[role],
+        )
+        assert status_code == 200
+        created_keys.append(api_key)
+        return {"Authorization": f"Bearer {api_key.key}"}
+
+    yield _create
+
+    for api_key in created_keys:
+        client.deactivate_api_key(api_key)
 
 
 @pytest.fixture
