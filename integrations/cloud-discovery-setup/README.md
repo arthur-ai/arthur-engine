@@ -8,8 +8,13 @@ credential that scans every service on that platform.
 | Google Cloud | Vertex AI, Compute Engine, Cloud Run and GKE | [`gcp/arthur-discovery-gcp.sh`](gcp/arthur-discovery-gcp.sh), or the Terraform module in [`gcp/terraform/`](gcp/terraform/) |
 | AWS | Bedrock, EC2, ECS and EKS | [`aws/arthur-discovery.cfn.yaml`](aws/arthur-discovery.cfn.yaml), then [`aws/grant-eks-access.sh`](aws/grant-eks-access.sh) for EKS |
 
-Everything is read-only, and nothing reads secrets, environment variables, prompts or
-instance user data. The grants are the ones each connector's field help in Arthur names,
+Everything is read-only. No grant reads secrets (Secret Manager, Parameter Store, Kubernetes
+Secrets), Bedrock agents' prompts or instance user data. Some grants do return containers'
+environment variables with the rest of a workload's definition: `roles/run.viewer` (Cloud Run
+services and jobs), `roles/container.viewer` and `AmazonEKSViewPolicy` (Kubernetes pod specs,
+and on EKS pod logs and ConfigMaps), and `ecs:DescribeTaskDefinition`. The connectors need
+those reads, keep only images, roles, names and timestamps from them, and never store or log
+the environment. The grants are the ones each connector's field help in Arthur names,
 and the ones [the ML Engine's standalone discovery doc](../../ml-engine/docs/standalone-discovery.md)
 lists; `test/lint.sh` fails if they drift apart.
 
@@ -27,10 +32,17 @@ predefined viewer roles. There is no custom role to keep up to date.
 | `roles/browser` | Organization or folder scope only: list the projects under it |
 | `roles/logging.privateLogViewer` | Optional (`--audit-log-callers`): find workloads that call Vertex AI models, from Data Access audit logs |
 
-Run it in Cloud Shell, or anywhere `gcloud` is signed in as someone who can grant roles at
-the scope: `roles/resourcemanager.organizationAdmin` or `roles/iam.securityAdmin` on an
-organization, `roles/resourcemanager.folderIamAdmin` on a folder, or
-`roles/resourcemanager.projectIamAdmin` on a project.
+Run it in Cloud Shell, or anywhere `gcloud` is signed in as someone who can:
+
+- grant roles at the scope: `roles/resourcemanager.organizationAdmin` or
+  `roles/iam.securityAdmin` on an organization, `roles/resourcemanager.folderIamAdmin` on a
+  folder, or `roles/resourcemanager.projectIamAdmin` on a project;
+- enable the Cloud Asset API in the service account's own project, when Vertex AI is scanned
+  (`serviceusage.services.enable`, in `roles/serviceusage.serviceUsageAdmin` or
+  `roles/editor`);
+- with `--create-service-account`, create accounts in that project
+  (`roles/iam.serviceAccountAdmin`), and with `--create-key`, create keys for the account
+  (`roles/iam.serviceAccountKeyAdmin`).
 
 ```bash
 # A whole organization, with a new service account and a key for the connection
@@ -42,7 +54,9 @@ organization, `roles/resourcemanager.folderIamAdmin` on a folder, or
   --service-account arthur-engine@my-infra.iam.gserviceaccount.com
 ```
 
-`--dry-run` prints the `gcloud` commands without running them. `--services` limits the
+`--dry-run` prints the `gcloud` commands without running them, and needs no `gcloud`. Google's
+Compute Engine and App Engine default accounts work with `--service-account` too; for any
+account whose email names no project, give `--quota-project`. `--services` limits the
 grants to some of `vertex`, `compute` and `containers`. Running it again changes nothing that
 is already granted.
 

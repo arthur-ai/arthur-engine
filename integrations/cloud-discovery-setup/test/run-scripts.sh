@@ -87,8 +87,32 @@ echo "== GCP, folders, dry run changes nothing"
 out=$("$here/gcp/arthur-discovery-gcp.sh" --folders 111111111111,222222222222 \
   --service-account engine@infra-proj-9.iam.gserviceaccount.com --dry-run)
 refuse "add-iam-policy-binding"
+[ ! -s "$log" ] || fail "a dry run called gcloud, so it would need it installed"
 grep -qF "+ gcloud resource-manager folders add-iam-policy-binding 222222222222" <<<"$out" ||
   fail "dry run did not print the folder grant"
+
+echo "== GCP, Google's default service accounts, the API enabled in their own project"
+: >"$log"
+out=$("$here/gcp/arthur-discovery-gcp.sh" --projects prod-apps-1 --dry-run \
+  --service-account 123456789012-compute@developer.gserviceaccount.com)
+grep -qF "+ gcloud services enable cloudasset.googleapis.com --project 123456789012" <<<"$out" ||
+  fail "the Compute Engine default account's project number was not used"
+out=$("$here/gcp/arthur-discovery-gcp.sh" --projects prod-apps-1 --dry-run \
+  --service-account legacy-app-1@appspot.gserviceaccount.com)
+grep -qF "+ gcloud services enable cloudasset.googleapis.com --project legacy-app-1" <<<"$out" ||
+  fail "the App Engine default account's project was not used"
+out=$("$here/gcp/arthur-discovery-gcp.sh" --projects prod-apps-1 --dry-run --quota-project billing-proj-1 \
+  --service-account engine@infra-proj-9.iam.gserviceaccount.com)
+grep -qF "+ gcloud services enable cloudasset.googleapis.com --project billing-proj-1" <<<"$out" ||
+  fail "--quota-project was not used"
+if "$here/gcp/arthur-discovery-gcp.sh" --projects prod-apps-1 --dry-run \
+  --service-account odd-name@developer.gserviceaccount.com >/dev/null 2>&1; then
+  fail "an email naming no project was accepted without --quota-project"
+fi
+# Compute Engine alone needs no Cloud Asset API, so no project either.
+"$here/gcp/arthur-discovery-gcp.sh" --projects prod-apps-1 --dry-run --services compute \
+  --service-account odd-name@developer.gserviceaccount.com >/dev/null ||
+  fail "Compute Engine alone asked for a quota project"
 
 echo "== GCP, bad input is refused before any call"
 : >"$log"

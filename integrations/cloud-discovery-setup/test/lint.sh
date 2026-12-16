@@ -41,6 +41,13 @@ for name in ["aws_ec2", "aws_bedrock", "aws_containers"]:
     want |= set(re.findall(r"`([a-z0-9-]+:[A-Z][A-Za-z]+)`", section(name)))
 want -= {"organizations:ListAccounts", "sts:AssumeRole"}
 tpl = open("aws/arthur-discovery.cfn.yaml").read()
+# The role trusts one user or role, never an account: an account ARN trusts every identity in it.
+pattern = re.search(r"^  ArthurPrincipalArn:\n(?:    .*\n)*?    AllowedPattern: \"(.+)\"$", tpl, re.M).group(1)
+for arn, ok in [("arn:aws:iam::123456789012:user/arthur", True), ("arn:aws:iam::123456789012:role/engine", True),
+                ("arn:aws-us-gov:iam::123456789012:role/engine", True), ("arn:aws:iam::123456789012:root", False),
+                ("123456789012", False)]:
+    if bool(re.fullmatch(pattern, arn)) != ok:
+        sys.exit(f"FAIL: ArthurPrincipalArn {'refuses' if ok else 'accepts'} {arn}")
 granted = set(re.findall(r"^\s+(?:- |Action: )([a-z0-9-]+:[A-Z][A-Za-z]+)$", tpl, re.M)) - {"sts:AssumeRole"}
 if granted != want:
     sys.exit(f"FAIL: the template lacks {sorted(want - granted)} and grants {sorted(granted - want)} beyond the doc")

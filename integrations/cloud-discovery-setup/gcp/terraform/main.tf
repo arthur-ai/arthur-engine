@@ -41,8 +41,17 @@ locals {
     role = pair[1]
   } }
 
-  # Cloud Asset Inventory charges its quota to the service account's own project.
-  home_project = trimsuffix(element(split("@", local.email), 1), ".iam.gserviceaccount.com")
+  # Cloud Asset Inventory charges its quota to the service account's own project, which the
+  # email names: PROJECT_ID in NAME@PROJECT_ID.iam and PROJECT_ID@appspot, the project number
+  # in NUMBER-compute@developer (Compute Engine's default account).
+  email_local  = split("@", local.email)[0]
+  email_domain = split("@", local.email)[1]
+  home_project = coalesce(
+    var.quota_project,
+    endswith(local.email_domain, ".iam.gserviceaccount.com") ? trimsuffix(local.email_domain, ".iam.gserviceaccount.com") : null,
+    local.email_domain == "appspot.gserviceaccount.com" ? local.email_local : null,
+    local.email_domain == "developer.gserviceaccount.com" ? trimsuffix(local.email_local, "-compute") : null,
+  )
 }
 
 resource "google_service_account" "discovery" {

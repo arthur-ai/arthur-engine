@@ -15,7 +15,9 @@ Description: >-
 Parameters:
   ArthurPrincipalArn:
     Type: String
-    AllowedPattern: "^arn:aws[a-z-]*:iam::[0-9]{12}:(root|user/.+|role/.+)$"
+    # A user or role, never an account: an account ARN in a trust policy trusts every
+    # identity in that account allowed sts:AssumeRole.
+    AllowedPattern: "^arn:aws[a-z-]*:iam::[0-9]{12}:(user|role)/.+$"
     Description: >-
       The IAM user or role Arthur reads as: the user whose access key the connection holds, or
       the engine's own role when the connection holds no key. The role trusts only it.

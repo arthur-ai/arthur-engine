@@ -32,6 +32,9 @@ Options:
                            and GKE can find workloads that call Vertex AI models. Data Access
                            audit logs for aiplatform.googleapis.com must be on as well; this
                            script does not change logging settings.
+  --quota-project PROJECT  The project the Cloud Asset API is enabled in, which its quota is
+                           charged to. Default: the service account's own project, from its
+                           email; give it when the email does not name one.
   --create-key FILE        Write a JSON key for the account to FILE, for the connection's
                            Service account key field. Skip it when the engine reads with its
                            own workload identity.
@@ -43,7 +46,7 @@ EOF
 die() { echo "arthur-discovery-gcp: $*" >&2; exit 1; }
 
 scope_kind="" scope_ids="" sa_email="" sa_project="" sa_name="arthur-discovery"
-services="vertex,compute,containers" audit_logs=false key_file="" dry_run=false
+services="vertex,compute,containers" audit_logs=false key_file="" dry_run=false quota_project=""
 
 set_scope() {
   [ -z "$scope_kind" ] || die "name one scope: --organization, --folders or --projects"
@@ -60,6 +63,7 @@ while [ $# -gt 0 ]; do
     --name) [ $# -ge 2 ] || die "$1 needs a value"; sa_name=$2; shift 2 ;;
     --services) [ $# -ge 2 ] || die "$1 needs a value"; services=$2; shift 2 ;;
     --audit-log-callers) audit_logs=true; shift ;;
+    --quota-project) [ $# -ge 2 ] || die "$1 needs a value"; quota_project=$2; shift 2 ;;
     --create-key) [ $# -ge 2 ] || die "$1 needs a value"; key_file=$2; shift 2 ;;
     --dry-run) dry_run=true; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -92,8 +96,19 @@ if [ -n "$sa_project" ]; then
   [[ "$sa_project" =~ ^[a-z][a-z0-9-]{4,28}[a-z0-9]$ ]] || die "not a project ID: $sa_project"
   sa_email="$sa_name@$sa_project.iam.gserviceaccount.com"
 else
-  [[ "$sa_email" =~ ^[^@[:space:]]+@[^@[:space:]]+\.iam\.gserviceaccount\.com$ ]] ||
+  # Created accounts, and Google's Compute Engine and App Engine default accounts.
+  [[ "$sa_email" =~ ^[^@[:space:]]+@([a-z][a-z0-9-]+\.iam|developer|appspot)\.gserviceaccount\.com$ ]] ||
     die "not a service account email: $sa_email"
+fi
+# Cloud Asset Inventory charges its quota to the service account's own project. The email
+# names it: PROJECT_ID in NAME@PROJECT_ID.iam and PROJECT_ID@appspot, the project number in
+# NUMBER-compute@developer.
+if [ -z "$quota_project" ]; then
+  case "$sa_email" in
+    *.iam.gserviceaccount.com) quota_project=${sa_email#*@}; quota_project=${quota_project%%.iam.gserviceaccount.com} ;;
+    *@appspot.gserviceaccount.com) quota_project=${sa_email%@*} ;;
+    *-compute@developer.gserviceaccount.com) quota_project=${sa_email%-compute@*} ;;
+  esac
 fi
 
 # The roles each service's scan needs; the field help in Arthur names the same ones.
@@ -126,8 +141,8 @@ run() {
   fi
 }
 
-command -v gcloud >/dev/null 2>&1 || die "gcloud is not installed: https://cloud.google.com/sdk/docs/install"
 if ! $dry_run; then
+  command -v gcloud >/dev/null 2>&1 || die "gcloud is not installed: https://cloud.google.com/sdk/docs/install"
   account=$(gcloud config get-value account 2>/dev/null || true)
   [ -n "$account" ] || die "gcloud is not signed in: run gcloud auth login"
   echo "Granting as $account"
@@ -160,12 +175,11 @@ if [ -n "$sa_project" ]; then
   fi
 fi
 
-# Cloud Asset Inventory charges its quota to the service account's own project, where the
-# API must be on. Enabling an API that is already on changes nothing.
+# The API must be on in the quota project. Enabling an API that is already on changes nothing.
 case " $roles " in
   *" roles/cloudasset.viewer "*)
-    home_project=${sa_email#*@}; home_project=${home_project%%.iam.gserviceaccount.com}
-    run gcloud services enable cloudasset.googleapis.com --project "$home_project" ;;
+    [ -n "$quota_project" ] || die "$sa_email names no project: give --quota-project"
+    run gcloud services enable cloudasset.googleapis.com --project "$quota_project" ;;
 esac
 
 # A service account just created can take a few seconds to be visible to IAM, and a binding
