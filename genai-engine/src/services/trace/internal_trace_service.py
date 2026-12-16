@@ -64,6 +64,10 @@ class TraceSpanBuilder:
     def set_attribute(self, key: str, value: Any) -> None:
         if isinstance(value, int):
             self.attributes.append(KeyValue(key=key, value=AnyValue(int_value=value)))
+        elif isinstance(value, float):
+            self.attributes.append(
+                KeyValue(key=key, value=AnyValue(double_value=value)),
+            )
         elif isinstance(value, Enum):
             self.attributes.append(
                 KeyValue(key=key, value=AnyValue(string_value=value.value)),
@@ -142,8 +146,14 @@ class InternalTraceService:
         agent_name: str,
         session_id: Optional[str] = None,
         user_id: Optional[str] = None,
+        parent: Optional[TraceSpanBuilder] = None,
     ) -> TraceSpanBuilder:
-        span = TraceSpanBuilder(self.trace_id)
+        """Start an AGENT span: a root span, or one under `parent` when given (an
+        agent started by another agent's tool call)."""
+        span = TraceSpanBuilder(
+            self.trace_id,
+            parent.span_id if parent is not None else None,
+        )
         span.name = name
         span.set_attribute(SpanAttributes.OPENINFERENCE_SPAN_KIND, "AGENT")
         span.set_attribute(SpanAttributes.AGENT_NAME, agent_name)

@@ -1,5 +1,7 @@
+import json
 import logging
-from typing import Tuple
+from dataclasses import dataclass, field
+from typing import Any, Callable, Collection, Literal, Tuple, TypeVar
 
 import arthur_client
 import genai_client.exceptions
@@ -24,7 +26,9 @@ from arthur_client.api_bindings import (
     TasksV1Api,
     TraceTransformResponse,
 )
+from arthur_common.models.common_schemas import PIIConfig
 from arthur_common.models.connectors import SHIELD_DATASET_TASK_ID_FIELD
+from arthur_common.models.enums import RuleScope
 from arthur_common.models.request_schemas import NewMetricRequest, NewRuleRequest
 from arthur_common.models.response_schemas import (
     MetricResponse,
@@ -36,6 +40,7 @@ from arthur_common.models.task_job_specs import (
     CreateModelTaskJobSpec,
     DeleteModelTaskJobSpec,
     FetchModelTaskJobSpec,
+    TraceSource,
     UpdateModelTaskRulesJobSpec,
 )
 
@@ -44,6 +49,84 @@ from connectors.shield_connector import ShieldBaseConnector
 from tools.api_client_type_converters import ScopeClientTypeConverter
 from tools.connector_constructor import ConnectorConstructor
 from tools.converters import common_to_client_put_dataset_schema
+
+# The page size the task's state is read in; every page is read.
+STATE_PAGE_SIZE = 100
+
+_Item = TypeVar("_Item")
+
+# Whether a requested rule found switched off on the task is turned back on (and counted
+# as re-enabled), or left off (and the job fails naming it). Re-enabling overrides
+# whoever switched it off.
+REENABLE_DISABLED_RULES = True
+
+
+class RuleConflictException(Exception):
+    """Requested rules the task does not have, on, as requested: those with a different
+    definition, and those switched off and left off. The other rules went on."""
+
+    def __init__(
+        self,
+        task_id: str,
+        rule_names: list[str],
+        left_disabled_names: list[str] | None = None,
+        left_disabled_as: dict[str, str] | None = None,
+    ) -> None:
+        self.rule_names = rule_names
+        self.left_disabled_names = left_disabled_names or []
+        # the task rule found for a requested name, when it has another name
+        found_as = left_disabled_as or {}
+        reasons = []
+        if rule_names:
+            reasons.append(
+                f"Task {task_id} already has rules named {', '.join(rule_names)} "
+                f"with a different definition; they were left as they are",
+            )
+        if self.left_disabled_names:
+            named = [
+                f"{name} {found_as[name]}" if name in found_as else name
+                for name in self.left_disabled_names
+            ]
+            reasons.append(
+                f"Task {task_id} has rules named {', '.join(named)} switched off; "
+                f"they were left off",
+            )
+        super().__init__(". ".join(reasons))
+
+
+@dataclass
+class RuleApplyOutcome:
+    """What happened to each requested rule, by name."""
+
+    added: list[str] = field(default_factory=list)
+    existing: list[str] = field(default_factory=list)
+    reenabled: list[str] = field(default_factory=list)
+    left_disabled: list[str] = field(default_factory=list)
+    # requested name -> the switched off task rule of another name standing in for it
+    left_disabled_as: dict[str, str] = field(default_factory=dict)
+    conflicts: list[str] = field(default_factory=list)
+
+    def summary(self) -> str:
+        return (
+            f"{len(self.added)} added, {len(self.existing)} already there, "
+            f"{len(self.reenabled)} re-enabled, "
+            f"{len(self.left_disabled)} left disabled, "
+            f"{len(self.conflicts)} conflicts"
+        )
+
+    @property
+    def applied(self) -> bool:
+        """Every requested rule is on the task and switched on."""
+        return not (self.conflicts or self.left_disabled)
+
+    def raise_if_not_applied(self, task_id: str) -> None:
+        if not self.applied:
+            raise RuleConflictException(
+                task_id,
+                self.conflicts,
+                self.left_disabled,
+                self.left_disabled_as,
+            )
 
 
 class InvalidConnectorException(Exception):
@@ -163,32 +246,44 @@ class TaskManagementJobExecutor:
 
         return model, task_datasets, conn, task_id
 
+    @staticmethod
+    def _all_pages(read: Callable[[int], list[_Item]]) -> list[_Item]:
+        """Every item of a paged list: pages are read until one comes back short. A
+        page that fails raises, so the list is whole or there is none."""
+        items: list[_Item] = []
+        page = 0
+        while True:
+            batch = read(page)
+            items.extend(batch)
+            if len(batch) < STATE_PAGE_SIZE:
+                return items
+            page += 1
+
     def _get_task_transforms(
         self,
         connector: ShieldBaseConnector,
         task_id: str,
     ) -> list[TraceTransformResponse]:
         """
-        Retrieves transforms for a task.
+        Retrieves every transform of a task. A failed fetch raises.
 
         Args:
             connector: Shield connector to use for querying
             task_id: Task ID to query
 
         Returns:
-            List of TraceTransformResponse objects or empty list if fetch fails
+            List of TraceTransformResponse objects
         """
-        try:
-            self.logger.info(f"Fetching transforms for task {task_id}")
-            transforms = connector.read_transforms(
+        self.logger.info(f"Fetching transforms for task {task_id}")
+        transforms = self._all_pages(
+            lambda page: connector.read_transforms(
                 task_id=task_id,
-                page_size=100,
-            )
-            self.logger.info(f"Retrieved {len(transforms)} transforms")
-            return transforms
-        except Exception as e:
-            self.logger.warning(f"Failed to fetch transforms: {e}")
-            return []
+                page=page,
+                page_size=STATE_PAGE_SIZE,
+            ),
+        )
+        self.logger.info(f"Retrieved {len(transforms)} transforms")
+        return transforms
 
     def _get_task_continuous_evals(
         self,
@@ -196,26 +291,25 @@ class TaskManagementJobExecutor:
         task_id: str,
     ) -> list[ContinuousEvalResponse]:
         """
-        Retrieves continuous evals for a task.
+        Retrieves every continuous eval of a task. A failed fetch raises.
 
         Args:
             connector: Shield connector to use for querying
             task_id: Task ID to query
 
         Returns:
-            List of ContinuousEvalResponse objects or empty list if fetch fails
+            List of ContinuousEvalResponse objects
         """
-        try:
-            self.logger.info(f"Fetching continuous evals for task {task_id}")
-            continuous_evals = connector.read_continuous_evals(
+        self.logger.info(f"Fetching continuous evals for task {task_id}")
+        continuous_evals = self._all_pages(
+            lambda page: connector.read_continuous_evals(
                 task_id=task_id,
-                page_size=100,
-            )
-            self.logger.info(f"Retrieved {len(continuous_evals)} continuous evals")
-            return continuous_evals
-        except Exception as e:
-            self.logger.warning(f"Failed to fetch continuous evals: {e}")
-            return []
+                page=page,
+                page_size=STATE_PAGE_SIZE,
+            ),
+        )
+        self.logger.info(f"Retrieved {len(continuous_evals)} continuous evals")
+        return continuous_evals
 
     def _get_task_llm_evals(
         self,
@@ -223,69 +317,79 @@ class TaskManagementJobExecutor:
         task_id: str,
     ) -> list[Eval]:
         """
-        Retrieves LLM evals with their latest versions for a task.
+        Retrieves the latest version of every LLM eval of a task. A failed fetch, of
+        the list or of one eval's version, raises.
 
         Args:
             connector: Shield connector to use for querying
             task_id: Task ID to query
 
         Returns:
-            List of latest LLM eval versions or empty list if fetch fails
+            List of latest LLM eval versions
         """
-        try:
-            self.logger.info(f"Fetching LLM evals for task {task_id}")
-            llm_evals_response = connector.read_llm_evals(
+        self.logger.info(f"Fetching LLM evals for task {task_id}")
+        llm_metadata = self._all_pages(
+            lambda page: connector.read_llm_evals(
                 task_id=task_id,
-                page_size=100,
-            )
+                page=page,
+                page_size=STATE_PAGE_SIZE,
+            ).llm_metadata,
+        )
+        self.logger.info(f"Retrieved {len(llm_metadata)} LLM eval definitions")
 
-            # For each eval, get the latest version
-            llm_evals_with_versions: list[Eval] = []
-            self.logger.info(
-                f"Retrieved {len(llm_evals_response.llm_metadata)} LLM eval definitions",
+        llm_evals_with_versions: list[Eval] = []
+        for eval_metadata in llm_metadata:
+            self.logger.info(f"Fetching latest version for eval: {eval_metadata.name}")
+            llm_evals_with_versions.append(
+                connector.read_llm_eval_latest_version(
+                    task_id=task_id,
+                    eval_name=eval_metadata.name,
+                ),
             )
-
-            for eval_metadata in llm_evals_response.llm_metadata:
-                try:
-                    self.logger.info(
-                        f"Fetching latest version for eval: {eval_metadata.name}",
-                    )
-                    latest_version: Eval = connector.read_llm_eval_latest_version(
-                        task_id=task_id,
-                        eval_name=eval_metadata.name,
-                    )
-                    llm_evals_with_versions.append(latest_version)
-                except Exception as e:
-                    self.logger.warning(
-                        f"Failed to fetch latest version for eval {eval_metadata.name}: {e}",
-                    )
-
-            self.logger.info(
-                f"Retrieved latest versions for {len(llm_evals_with_versions)} LLM evals",
-            )
-            return llm_evals_with_versions
-        except Exception as e:
-            self.logger.warning(f"Failed to fetch LLM evals: {e}")
-            return []
+        self.logger.info(
+            f"Retrieved latest versions for {len(llm_evals_with_versions)} LLM evals",
+        )
+        return llm_evals_with_versions
 
     def upload_final_task_state(
         self,
         model_id: str,
         task: TaskResponse,
         connector: ShieldBaseConnector,
-    ) -> None:
+        strict: bool = False,
+    ) -> bool:
         """
         Uploads the final task state to the platform API, including eval state.
+
+        The upload replaces the Platform's copy of the task's transforms, continuous
+        evals and evals, so it is made only with all three read in full: a part that
+        could not be read is not a part the task does not have. When one cannot be
+        read nothing is uploaded and the Platform keeps the copy it has, which the
+        next upload replaces.
 
         Args:
             model_id: Model ID to upload state for
             task: Task response to upload
             connector: Shield connector to fetch eval state
+            strict: Raise when a part of the eval state cannot be read, rather than
+                log it: for a job whose result is this upload
+
+        Returns:
+            Whether the state was uploaded
         """
-        # Fetch eval state components
-        transforms = self._get_task_transforms(connector, task.id)
-        continuous_evals = self._get_task_continuous_evals(connector, task.id)
-        llm_evals = self._get_task_llm_evals(connector, task.id)
+        try:
+            transforms = self._get_task_transforms(connector, task.id)
+            continuous_evals = self._get_task_continuous_evals(connector, task.id)
+            llm_evals = self._get_task_llm_evals(connector, task.id)
+        except Exception as e:
+            if strict:
+                raise
+            self.logger.warning(
+                f"Task state not uploaded: the evals and transforms of task {task.id} "
+                f"could not be read in full, so the Platform keeps its last copy "
+                f"until the task is next fetched. Error: {e}",
+            )
+            return False
 
         # convert shield task response type to scope task response type since each is from a separate API client
         self.tasks_client.put_task_state_cache(
@@ -304,9 +408,43 @@ class TaskManagementJobExecutor:
             f"{len(transforms)} transforms, {len(continuous_evals)} continuous evals, "
             f"and {len(llm_evals)} LLM evals",
         )
+        return True
+
+
+@dataclass
+class _RuleStep:
+    """One requested rule's step: added, already there, switched back on, left off,
+    or a conflict, with the task rule standing in for it."""
+
+    rule: NewRuleRequest
+    action: Literal["add", "existing", "reenable", "left_disabled", "conflict"]
+    existing_rule: RuleResponse | None = None
+    by_type: bool = False
+    same_name: list[RuleResponse] = field(default_factory=list)
 
 
 class _TaskRuleAdder:
+    """Adds rules to a task idempotently, keyed by rule name, then by rule type.
+
+    A requested rule whose name and definition match a task rule already on the
+    task is skipped, so the same job can run twice. A name may be on the task more
+    than once, from runs that added it twice: any rule of the name with the
+    definition will do, one switched on preferred. The name with only other
+    definitions is a conflict for that rule only: the other rules are still added,
+    and the conflicting names are returned in the outcome for the caller to report.
+
+    With no task rule of its name, a task rule of the same type stands in for the
+    requested one when it checks at least where the request would (prompt, response)
+    with the config the request sets: the platform's policy alerts and compliance
+    check read guardrail results by rule type, and a second rule of the type would run
+    the same check twice on every validate call. One switched on is preferred.
+
+    Being switched off on the task is not part of a rule's definition, but a switched
+    off rule checks nothing, so finding it is not "already there". With
+    REENABLE_DISABLED_RULES on, it is switched back on; with it off, it is left off
+    and returned for the caller to report.
+    """
+
     def __init__(self, connector: ShieldBaseConnector, logger: logging.Logger) -> None:
         self.connector = connector
         self.logger = logger
@@ -316,35 +454,331 @@ class _TaskRuleAdder:
         task_id: str,
         rules_to_add: list[NewRuleRequest],
         rollback_on_failure: bool = True,
-    ) -> None:
+        rule_ids_switched_off_or_removed: Collection[str] = (),
+        rule_ids_switched_on: Collection[str] = (),
+        rule_ids_kept_if_not_applied: Collection[str] = (),
+    ) -> RuleApplyOutcome:
+        """`rule_ids_kept_if_not_applied`: of the rules switched off or removed, those
+        the caller keeps when not every requested rule is applied (the archived ones).
+        """
+        task = self.connector.read_task(task_id=task_id)
+
+        def task_rules(left_out: Collection[str]) -> list[RuleResponse]:
+            # default rules are not the task's own, so a task rule may share their
+            # name. Rules the caller switches off or removes after this are not
+            # counted as there, and those it switches on count as on
+            return [
+                (
+                    rule.model_copy(update={"enabled": True})
+                    if rule.id in rule_ids_switched_on
+                    else rule
+                )
+                for rule in task.rules
+                if rule.scope == RuleScope.TASK and rule.id not in left_out
+            ]
+
+        plan = self._plan(rules_to_add, task_rules(rule_ids_switched_off_or_removed))
+        if rule_ids_kept_if_not_applied and self._rejects(plan):
+            # the caller will keep the rules it would have removed: matched with them
+            # counted, a rule equivalent to one of them is already there rather than
+            # a second copy, and an edit under its name is a conflict. Used only when
+            # that matching still rejects a rule, so the rules are indeed kept
+            kept_plan = self._plan(
+                rules_to_add,
+                task_rules(
+                    set(rule_ids_switched_off_or_removed)
+                    - set(rule_ids_kept_if_not_applied),
+                ),
+            )
+            if self._rejects(kept_plan):
+                plan = kept_plan
+            else:
+                # the rules are kept all the same, as the first matching rejects a
+                # rule: what it rejects stays rejected, and the rest are matched
+                # with the kept rules counted, so none is added beside its equal
+                plan = [
+                    step if step.action in ("conflict", "left_disabled") else kept
+                    for step, kept in zip(plan, kept_plan)
+                ]
+        outcome = RuleApplyOutcome()
         created_rules = []
+        reenabled_rules = []
         try:
-            for rule in rules_to_add:
+            for step in plan:
+                rule, existing_rule, by_type = (
+                    step.rule,
+                    step.existing_rule,
+                    step.by_type,
+                )
+                if step.action == "conflict":
+                    self.logger.error(
+                        f"Rule {rule.name} is already on the task with a different "
+                        f"definition (rule id "
+                        f"{', '.join(str(r.id) for r in step.same_name)}), not adding it",
+                    )
+                    outcome.conflicts.append(rule.name)
+                    continue
+                if existing_rule is not None:
+                    # names the rule standing in for it, or gives its id
+                    where, rule_id = (
+                        (
+                            f" as {existing_rule.name} ({existing_rule.type.value}, "
+                            f"rule id {existing_rule.id})",
+                            "",
+                        )
+                        if by_type
+                        else ("", f" (rule id {existing_rule.id})")
+                    )
+                    if step.action == "existing":
+                        self.logger.info(
+                            f"Rule {rule.name} is already on the task{where}, skipping",
+                        )
+                        outcome.existing.append(rule.name)
+                    elif step.action == "left_disabled":
+                        self.logger.error(
+                            f"Rule {rule.name} is on the task{where} but switched "
+                            f"off{rule_id}, leaving it off: it checks nothing until "
+                            f"it is switched on",
+                        )
+                        outcome.left_disabled.append(rule.name)
+                        if by_type:
+                            outcome.left_disabled_as[rule.name] = where.strip()
+                    else:
+                        self.logger.warning(
+                            f"Rule {rule.name} is on the task{where} but switched "
+                            f"off{rule_id}, re-enabling it",
+                        )
+                        # recorded first: a switch-on whose reply is lost may
+                        # still have happened, so a rollback switches it off too
+                        reenabled_rules.append(existing_rule)
+                        self.connector.enable_task_rule(
+                            task_id=task_id,
+                            rule_id=str(existing_rule.id),
+                        )
+                        outcome.reenabled.append(rule.name)
+                        self.logger.info(f"Rule {rule.name} re-enabled")
+                    continue
                 self.logger.info(f"Adding rule: {rule.name}")
                 rule_resp = self.connector.add_rule_to_task(
                     task_id=task_id,
                     new_rule=rule,
                 )
                 created_rules.append(rule_resp)
+                outcome.added.append(rule.name)
                 self.logger.info(f"Rule {rule.name} added")
         except Exception:
+            undone = "not rolled back"
             if rollback_on_failure:
-                self._rollback_created_rules(task_id, created_rules)
+                # each step is tried on every rule: one the engine refuses does not
+                # leave the rest as they are, and the add's error is the one raised
+                not_removed = self._rollback_created_rules(task_id, created_rules)
+                not_switched_off = self._rollback_reenabled_rules(
+                    task_id,
+                    reenabled_rules,
+                )
+                undone = (
+                    f"rolled back: {len(created_rules) - len(not_removed)} removed, "
+                    f"{len(reenabled_rules) - len(not_switched_off)} switched back off"
+                )
+                if not_removed or not_switched_off:
+                    undone += (
+                        "; could not restore "
+                        f"{', '.join(not_removed + not_switched_off)}"
+                    )
+            self.logger.error(
+                f"Failed to apply the task's rules: {outcome.summary()}; {undone}",
+            )
             raise
+        self.logger.info(f"Applied the task's rules: {outcome.summary()}")
+        return outcome
+
+    def _plan(
+        self,
+        rules_to_add: list[NewRuleRequest],
+        task_rules: list[RuleResponse],
+    ) -> list["_RuleStep"]:
+        """What adding the rules would do, step by step, without writing: each is
+        matched against the task as the steps before it leave it."""
+        task_rules = list(task_rules)
+        plan: list[_RuleStep] = []
+        for rule in rules_to_add:
+            same_name = [r for r in task_rules if r.name == rule.name]
+            by_type = not same_name
+            if by_type:
+                existing_rule = self._rule_of_the_same_type(rule, task_rules)
+            else:
+                existing_rule = self._prefer_enabled(
+                    [r for r in same_name if self._same_definition(rule, r)],
+                )
+            if existing_rule is None and not by_type:
+                plan.append(_RuleStep(rule, "conflict", same_name=same_name))
+            elif existing_rule is None:
+                plan.append(_RuleStep(rule, "add"))
+                # the rule as the engine would add it, for the rules after it
+                task_rules.append(
+                    RuleResponse.model_construct(
+                        # its id is the engine's to give
+                        id="not yet added",
+                        name=rule.name,
+                        type=rule.type,
+                        apply_to_prompt=rule.apply_to_prompt,
+                        apply_to_response=rule.apply_to_response,
+                        enabled=True,
+                        scope=RuleScope.TASK,
+                        config=rule.config,
+                    ),
+                )
+            elif existing_rule.enabled is not False:
+                plan.append(_RuleStep(rule, "existing", existing_rule, by_type))
+            elif not REENABLE_DISABLED_RULES:
+                plan.append(_RuleStep(rule, "left_disabled", existing_rule, by_type))
+            else:
+                plan.append(_RuleStep(rule, "reenable", existing_rule, by_type))
+                task_rules = [
+                    (
+                        r.model_copy(update={"enabled": True})
+                        if r.id == existing_rule.id
+                        else r
+                    )
+                    for r in task_rules
+                ]
+        return plan
+
+    @staticmethod
+    def _rejects(plan: list["_RuleStep"]) -> bool:
+        """Whether a requested rule would not be applied: the caller then keeps the
+        rules it would have removed."""
+        return any(step.action in ("conflict", "left_disabled") for step in plan)
+
+    @classmethod
+    def _rule_of_the_same_type(
+        cls,
+        requested: NewRuleRequest,
+        task_rules: list[RuleResponse],
+    ) -> RuleResponse | None:
+        """A task rule that checks what the requested rule would, under another name:
+        its type, at least where the request applies it, with the config it sets."""
+        standing_in = [
+            rule
+            for rule in task_rules
+            if rule.type == requested.type
+            and (rule.apply_to_prompt or not requested.apply_to_prompt)
+            and (rule.apply_to_response or not requested.apply_to_response)
+            and cls._same_config(requested, rule)
+        ]
+        return cls._prefer_enabled(standing_in)
+
+    @staticmethod
+    def _prefer_enabled(rules: list[RuleResponse]) -> RuleResponse | None:
+        return next(
+            (rule for rule in rules if rule.enabled is not False),
+            next(iter(rules), None),
+        )
+
+    @classmethod
+    def _same_definition(
+        cls,
+        requested: NewRuleRequest,
+        existing: RuleResponse,
+    ) -> bool:
+        return (
+            requested.type == existing.type
+            and requested.apply_to_prompt == existing.apply_to_prompt
+            and requested.apply_to_response == existing.apply_to_response
+            and cls._same_config(requested, existing)
+        )
+
+    @classmethod
+    def _same_config(cls, requested: NewRuleRequest, existing: RuleResponse) -> bool:
+        # no config asks for the engine's defaults, which it fills in on the rule
+        if requested.config is None:
+            return True
+        existing_config = (
+            existing.config.model_dump(mode="json") if existing.config else {}
+        )
+        return all(
+            cls._normalize(value) == cls._normalize(existing_config.get(key))
+            for key, value in cls._config_as_stored(requested.config).items()
+        )
+
+    @staticmethod
+    def _config_as_stored(config: Any) -> dict[str, Any]:
+        """The requested config as the engine reads it back. An unset field is its
+        default; the engine stores no empty value (an unset list asks for none: no
+        PII entity switched off, nothing allowed; an unset hint reads back as "").
+        It stores each PII list as one comma-joined value and splits it back on
+        commas, so an entry with a comma comes back as two."""
+        fields = type(config).model_fields
+        stored = {
+            key: (
+                fields[key].get_default(call_default_factory=True)
+                if value is None
+                else value
+            )
+            for key, value in config.model_dump(mode="json").items()
+        }
+        if isinstance(config, PIIConfig):
+            for key in ("disabled_pii_entities", "allow_list"):
+                if stored[key]:
+                    stored[key] = ",".join(stored[key]).split(",")
+        return stored
+
+    @classmethod
+    def _normalize(cls, value: Any) -> Any:
+        if value is None or value == [] or value == "":
+            return None
+        if isinstance(value, list):
+            # the engine stores list items as separate rows with no order
+            return sorted(
+                (cls._normalize(item) for item in value),
+                key=lambda item: json.dumps(item, sort_keys=True),
+            )
+        if isinstance(value, dict):
+            return {key: cls._normalize(item) for key, item in value.items()}
+        return value
 
     def _rollback_created_rules(
         self,
         task_id: str,
         created_rules: list[RuleResponse],
-    ) -> None:
+    ) -> list[str]:
+        """Removes the rules this run added; returns the names it could not remove."""
         self.logger.warning(
             f"Error adding rules to task, rolling back {len(created_rules)} rules",
         )
+        not_removed = []
         for rule in created_rules:
             self.logger.warning(f"Removing rule: {rule.name}")
-            self.connector.delete_task_rule(task_id=task_id, rule_id=rule.id)
-            self.logger.warning(f"Rule {rule.name} removed")
-        self.logger.warning("Rollback complete")
+            try:
+                self.connector.delete_task_rule(task_id=task_id, rule_id=rule.id)
+            except Exception as e:
+                self.logger.error(
+                    f"Could not remove rule {rule.name} (rule id {rule.id}): {e}",
+                )
+                not_removed.append(rule.name)
+            else:
+                self.logger.warning(f"Rule {rule.name} removed")
+        return not_removed
+
+    def _rollback_reenabled_rules(
+        self,
+        task_id: str,
+        reenabled_rules: list[RuleResponse],
+    ) -> list[str]:
+        """Switches back off the rules this run switched on; returns the names it
+        could not switch off."""
+        not_switched_off = []
+        for rule in reenabled_rules:
+            self.logger.warning(f"Switching rule back off: {rule.name}")
+            try:
+                self.connector.disable_task_rule(task_id=task_id, rule_id=str(rule.id))
+            except Exception as e:
+                self.logger.error(
+                    f"Could not switch rule {rule.name} back off (rule id "
+                    f"{rule.id}): {e}",
+                )
+                not_switched_off.append(rule.name)
+        return not_switched_off
 
 
 class _TaskTraceMetricAdder:
@@ -476,10 +910,14 @@ class _TaskDatasetAndModelCreator(_ValidationKeyManager):
         models_client: ModelsV1Api,
         tasks_client: TasksV1Api,
         logger: logging.Logger,
+        trace_source: TraceSource | None = None,
+        provider_project_field: str | None = None,
     ) -> None:
         self.conn = conn
         self.task = task
         self.onboarding_identifier = onboarding_identifier
+        self.trace_source = trace_source
+        self.provider_project_field = provider_project_field
         self.datasets_client = datasets_client
         self.models_client = models_client
         self.tasks_client = tasks_client
@@ -494,35 +932,66 @@ class _TaskDatasetAndModelCreator(_ValidationKeyManager):
         #          └── "<name> - guardrails"  (GUARDRAILS: inferences + rule results)
         #
         # Both bind to the same task via the task_id locator; one model links both.
+        # When the agent's traces are in another tool, the traces dataset reads them
+        # through the provider's connector instead, located by the provider's project.
+        task_connector_and_locator = (
+            self.conn.connector_config.id,
+            DatasetLocator(
+                fields=[
+                    DatasetLocatorField(
+                        key=SHIELD_DATASET_TASK_ID_FIELD,
+                        value=self.task.id,
+                    ),
+                ],
+            ),
+        )
+        traces_connector_and_locator = task_connector_and_locator
+        if self.trace_source is not None:
+            if not self.provider_project_field:
+                raise ValueError(
+                    f"Connector {self.trace_source.connector_id} is not a trace "
+                    "provider's.",
+                )
+            traces_connector_and_locator = (
+                str(self.trace_source.connector_id),
+                DatasetLocator(
+                    fields=[
+                        DatasetLocatorField(
+                            key=self.provider_project_field,
+                            value=self.trace_source.provider_project,
+                        ),
+                    ],
+                ),
+            )
         dataset_specs = [
             (
                 "traces",
                 common_to_client_put_dataset_schema(AGENTIC_TRACE_SCHEMA()),
                 DatasetKind.TRACES,
+                traces_connector_and_locator,
             ),
             (
                 "guardrails",
                 common_to_client_put_dataset_schema(SHIELD_SCHEMA()),
                 DatasetKind.GUARDRAILS,
+                task_connector_and_locator,
             ),
         ]
 
         # enter rollback block so we can clean up datasets if any later creation fails
         datasets: list[Dataset] = []
         try:
-            for name_suffix, dataset_schema, kind in dataset_specs:
+            for (
+                name_suffix,
+                dataset_schema,
+                kind,
+                (connector_id, dataset_locator),
+            ) in dataset_specs:
                 dataset = self.datasets_client.post_connector_dataset(
-                    connector_id=self.conn.connector_config.id,
+                    connector_id=connector_id,
                     post_dataset=PostDataset(
                         name=f"{self.task.name} - {name_suffix}",
-                        dataset_locator=DatasetLocator(
-                            fields=[
-                                DatasetLocatorField(
-                                    key=SHIELD_DATASET_TASK_ID_FIELD,
-                                    value=self.task.id,
-                                ),
-                            ],
-                        ),
+                        dataset_locator=dataset_locator,
                         dataset_schema=dataset_schema,
                         kind=kind,
                     ),
@@ -580,9 +1049,11 @@ class TaskCreator:
         models_client: ModelsV1Api,
         tasks_client: TasksV1Api,
         logger: logging.Logger,
+        provider_project_field: str | None = None,
     ) -> None:
         self.conn = conn
         self.job_spec = job_spec
+        self.provider_project_field = provider_project_field
         self.datasets_client = datasets_client
         self.models_client = models_client
         self.tasks_client = tasks_client
@@ -623,7 +1094,7 @@ class TaskCreator:
             task_id=task_id,
             rules_to_add=self.job_spec.initial_rules,
             rollback_on_failure=False,
-        )
+        ).raise_if_not_applied(task_id)
 
         trace_metric_adder = _TaskTraceMetricAdder(
             connector=self.conn,
@@ -649,6 +1120,8 @@ class TaskCreator:
             models_client=self.models_client,
             tasks_client=self.tasks_client,
             logger=self.logger,
+            trace_source=self.job_spec.trace_source,
+            provider_project_field=self.provider_project_field,
         )
         model, datasets = dataset_model_creator.create()
         return model, datasets, task
@@ -758,6 +1231,11 @@ class CreateTaskJobExecutor(TaskManagementJobExecutor):
         conn: ShieldBaseConnector = self.get_shield_connector_from_connector_id(
             str(job_spec.connector_id),
         )
+        provider_project_field = None
+        if job_spec.trace_source is not None:
+            provider_project_field = self.connector_constructor.get_connector_from_spec(
+                str(job_spec.trace_source.connector_id),
+            ).provider_project_field
         creator = TaskCreator(
             conn=conn,
             job_spec=job_spec,
@@ -765,6 +1243,7 @@ class CreateTaskJobExecutor(TaskManagementJobExecutor):
             models_client=self.models_client,
             tasks_client=self.tasks_client,
             logger=self.logger,
+            provider_project_field=provider_project_field,
         )
         model, _, task = creator.create()
         self.upload_final_task_state(
@@ -806,14 +1285,33 @@ class UpdateTaskJobExecutor(TaskManagementJobExecutor):
             model_id=str(job_spec.scope_model_id),
         )
 
-        # add rules - if any fail to add, rollback ones that were already created
-        # so we leave the task how we found it
+        # add rules - rules already on the task by name, or by type under another
+        # name, are skipped, so a rerun of this job is safe and a guardrail is not
+        # added twice; if any fail to add, rollback ones that were already
+        # created so we leave the task how we found it. A name conflict is not a
+        # failure to add: the other rules stay, and the job fails at the end. So is a
+        # rule found switched off and left off. They are matched against the task as
+        # the steps below leave it: the Platform sends an edit as the old rule to
+        # archive and the new one to add
+        rules_outcome = RuleApplyOutcome()
         if job_spec.rules_to_add:
             rule_adder = _TaskRuleAdder(connector=connector, logger=self.logger)
-            rule_adder.add_rules_to_task(
+            rules_outcome = rule_adder.add_rules_to_task(
                 task_id=task_id,
                 rules_to_add=job_spec.rules_to_add,
                 rollback_on_failure=True,
+                rule_ids_switched_off_or_removed={
+                    str(rule_id)
+                    for rule_id in job_spec.rules_to_disable + job_spec.rules_to_archive
+                },
+                rule_ids_switched_on={
+                    str(rule_id) for rule_id in job_spec.rules_to_enable
+                },
+                # archived only when every requested rule is applied (below)
+                rule_ids_kept_if_not_applied={
+                    str(rule_id) for rule_id in job_spec.rules_to_archive
+                }
+                - {str(rule_id) for rule_id in job_spec.rules_to_disable},
             )
 
         # the below steps should never fail unless the Shield API is down
@@ -833,8 +1331,15 @@ class UpdateTaskJobExecutor(TaskManagementJobExecutor):
                 connector.disable_task_rule(task_id=task_id, rule_id=str(rule_id))
                 self.logger.info(f"Rule {rule_id} disabled")
 
-        # archive rules
-        if job_spec.rules_to_archive:
+        # archive rules - skipped when a requested rule was not applied: an edit is
+        # the old rule to archive and the new one to add, so the old rule stays until
+        # its replacement is on the task
+        if job_spec.rules_to_archive and not rules_outcome.applied:
+            self.logger.warning(
+                f"Not archiving {len(job_spec.rules_to_archive)} rule(s): "
+                "not every requested rule was applied",
+            )
+        elif job_spec.rules_to_archive:
             for rule_id in job_spec.rules_to_archive:
                 self.logger.info(f"Deleting rule: {rule_id}")
                 self._delete_task_rule_idempotent(
@@ -844,14 +1349,26 @@ class UpdateTaskJobExecutor(TaskManagementJobExecutor):
                 )
                 self.logger.info(f"Rule {rule_id} deleted")
 
-        # upload latest task definition
+        # upload latest task definition. The rules are on the task by now: a task
+        # that cannot be read back leaves the Platform's copy as it was, and is not
+        # the outcome of the rule change
         self.logger.info(f"Fetching final task definition: {task_id}")
-        shield_task_state = connector.read_task(task_id=task_id)
-        self.upload_final_task_state(
-            model_id=model.id,
-            task=shield_task_state,
-            connector=connector,
-        )
+        try:
+            shield_task_state = connector.read_task(task_id=task_id)
+        except Exception as e:
+            self.logger.warning(
+                f"Task state not uploaded: task {task_id} could not be read after "
+                f"its rules were changed, so the Platform keeps its last copy until "
+                f"the task is next fetched. Error: {e}",
+            )
+        else:
+            self.upload_final_task_state(
+                model_id=model.id,
+                task=shield_task_state,
+                connector=connector,
+            )
+
+        rules_outcome.raise_if_not_applied(task_id)
 
     @staticmethod
     def _delete_task_rule_idempotent(
@@ -901,10 +1418,13 @@ class FetchTaskJobExecutor(TaskManagementJobExecutor):
         )
         self.logger.info(f"Fetching task: {task_id}")
         shield_task_state = connector.read_task(task_id=task_id)
+        # The fetch is the job: one that cannot read the whole task fails, and the
+        # Platform keeps the copy it has.
         self.upload_final_task_state(
             model_id=model.id,
             task=shield_task_state,
             connector=connector,
+            strict=True,
         )
 
 
