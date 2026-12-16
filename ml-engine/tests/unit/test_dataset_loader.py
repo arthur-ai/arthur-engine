@@ -4,17 +4,20 @@ from unittest.mock import Mock
 from uuid import uuid4
 
 import duckdb
+import pytest
 from arthur_client.api_bindings import (
     ConnectorType,
     Dataset,
     DatasetColumn,
     DatasetConnector,
+    DatasetKind,
     DatasetLocator,
     DatasetScalarType,
     DatasetSchema,
     Definition,
+    MLTaskType,
 )
-from arthur_common.models.enums import ModelProblemType
+from arthur_common.models.enums import ModelProblemType, TraceViewLevel
 from arthur_common.models.schema_definitions import STATIC_DATASET_TIMESTAMP_COL
 from arthur_common.tools.functions import uuid_to_base26
 
@@ -45,6 +48,8 @@ def _make_static_dataset_dict() -> dict:
         "dataset_locator": DatasetLocator(fields=[]),
         "is_static": True,
         "model_problem_type": ModelProblemType.REGRESSION.value,
+        "kind": DatasetKind.TABULAR.value,
+        "ml_task_type": MLTaskType.REGRESSION.value,
         "dataset_schema": DatasetSchema(
             alias_mask={},
             columns=[
@@ -162,3 +167,19 @@ def test_load_physical_dataset_records_connector_total_count():
     loader.load_physical_dataset(conn, dataset, start, end)
 
     assert loader.total_counts == {dataset.id: 137}
+
+
+def test_level_load_rejects_joined_dataset_before_reading():
+    loader, _ = _make_loader_with_mock_connector([])
+    joined = Mock(id=str(uuid4()), join_spec=Mock())
+    loader.datasets_client.get_dataset.return_value = joined
+
+    with pytest.raises(ValueError, match="span level reads cannot load joined dataset"):
+        loader.load_datasets(
+            [joined.id],
+            datetime(2024, 1, 1, tzinfo=timezone.utc),
+            datetime(2024, 1, 2, tzinfo=timezone.utc),
+            level=TraceViewLevel.SPAN,
+        )
+
+    loader.connector_constructor.get_connector_from_spec.assert_not_called()

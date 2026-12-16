@@ -1,5 +1,4 @@
 import os
-import uuid
 from logging import _nameToLevel as allowed_log_levels
 from typing import Optional
 
@@ -22,13 +21,6 @@ class Config:
             get_env_var(constants.MAX_API_KEYS_ENV_VAR, default="100") or "100"
         )
         return int(max_api_key_limit)
-
-    @classmethod
-    def app_secret_key(cls) -> str:
-        return get_env_var(
-            constants.GENAI_ENGINE_APP_SECRET_KEY_ENV_VAR,
-            none_on_missing=True,
-        ) or str(uuid.uuid4())
 
     @classmethod
     def allow_admin_key_general_access(cls) -> bool:

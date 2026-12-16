@@ -663,3 +663,24 @@ following the [AWS EKS + EFS](../../model-upload/README.md#aws-eks--efs) section
 > The mount must be **read-write** (`modelPVC.readOnly` defaults to `false`). The HuggingFace
 > loaders write `.lock`/cache files under the mount even with `HF_HUB_OFFLINE=1`, so a read-only
 > mount fails with `[Errno 30] Read-only file system`.
+
+### How do I stop GenAI Engine from downloading LLM prices in an air-gapped cluster?
+
+GenAI Engine prices LLM token usage (trace cost, eval and experiment spend) with LiteLLM's model
+price list. By default it downloads the latest list from `raw.githubusercontent.com` at startup and
+again every 8 hours, so new models and price changes arrive without an upgrade. In an air-gapped
+cluster that download cannot succeed: the engine still works, using the list bundled in its image,
+but it attempts the download at startup and logs a warning at every refresh. Turn the download off:
+
+```bash
+--set genaiEngineLiteLLMOfflineMode=true
+```
+
+The chart then sets `LITELLM_OFFLINE_MODE=true` and `LITELLM_LOCAL_MODEL_COST_MAP=true` on the
+engine container, and the engine uses the bundled list without any download attempt. Prices and
+the list of known models are those of the engine version you deploy, and change when you upgrade.
+`LITELLM_OFFLINE_MODE` also stops LiteLLM from downloading the Cohere and Llama tokenizers from
+Hugging Face, so token counts the engine has to estimate for those models use tiktoken, as they
+already do when that download fails in an air-gapped cluster.
+`modelPVC.enabled` does not imply this setting, because a connected cluster can load models from a
+volume and still refresh prices.

@@ -1,4 +1,10 @@
+import type { CostCurrencyFieldProps } from "./CostCurrencyField";
+
+import type { SupportedCurrency } from "@/lib/api-client/api-client";
+
 export interface UserSettings {
+  /** Set only when the user picked a different cost currency. */
+  defaultCurrency?: SupportedCurrency;
   timezone?: string;
   use24Hour?: boolean;
   traceRetentionDays?: number;
@@ -36,6 +42,8 @@ export interface UserSettingsModalProps {
   initialTraceRetentionDays?: number;
   /** Allowed retention day values from the server. When empty, the retention selector is hidden. */
   allowedTraceRetentionDays?: number[];
+  /** The cost currency field, shown in the Application section. Omitted when the engine configuration can't be read. */
+  costCurrency?: Omit<CostCurrencyFieldProps, "value" | "onChange" | "disabled">;
   /** Whether the application configuration is still loading. */
   isLoadingTraceRetention?: boolean;
   /** True for org-scoped tenant users; hides global-config subsections (chatbot, trace retention). */

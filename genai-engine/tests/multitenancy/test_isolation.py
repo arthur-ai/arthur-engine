@@ -756,7 +756,6 @@ ADMIN_ONLY_CASES = [
     # MASTER-only validator by design; repos lack org_scope. Tenant key is
     # not recognized at all → 401, not 403.
     ("GET /auth/api_keys/", "get", "/auth/api_keys/", None, _BLOCKED),
-    ("GET /users", "get", "/users?search_string=x", None, _BLOCKED),
     ("GET /api/v2/configuration", "get", "/api/v2/configuration", None, _BLOCKED),
 ]
 

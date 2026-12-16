@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 
-from .base_test_client import AUTHORIZED_CHAT_HEADERS, GenaiEngineTestClientBase, app
+from .base_test_client import GenaiEngineTestClientBase, app
 
 
 class GenaiEngineUnitTestClient(GenaiEngineTestClientBase):
@@ -13,7 +13,6 @@ def get_genai_engine_test_client(
 ) -> GenaiEngineUnitTestClient:
     return GenaiEngineTestClientBase(
         client=TestClient(app),
-        authorized_chat_headers=AUTHORIZED_CHAT_HEADERS,
         create_user_key=create_user_key,
         create_org_admin=True,
     )

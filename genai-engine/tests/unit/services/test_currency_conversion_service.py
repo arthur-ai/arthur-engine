@@ -1,6 +1,8 @@
+from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
 
 import pytest
+from arthur_common.models.enums import RateStatus
 
 from services.currency.currency_conversion_service import (
     CurrencyConversionService,
@@ -9,12 +11,22 @@ from services.currency.currency_conversion_service import (
     initialize_currency_conversion_service,
     shutdown_currency_conversion_service,
 )
+from tests.unit.currency_settings import make_currency_config
+
+
+@pytest.fixture(autouse=True)
+def _unconfigured_currency_settings():
+    with patch(
+        "services.currency.currency_conversion_service.currency_config",
+        make_currency_config(),
+    ):
+        yield
 
 
 @pytest.mark.unit_tests
-def test_get_usd_rate_empty_cache_returns_none() -> None:
+def test_get_usd_rate_empty_cache_is_unavailable() -> None:
     service = CurrencyConversionService()
-    assert service.get_usd_rate("EUR") is None
+    assert service.get_usd_rate("EUR") == UsdRate(status=RateStatus.UNAVAILABLE)
 
 
 @pytest.mark.unit_tests
@@ -27,26 +39,28 @@ def test_get_usd_rate_returns_rate_and_refresh_time() -> None:
 
     rate = service.get_usd_rate("EUR")
 
-    assert rate is not None
-    assert rate.rate == 0.92
-    assert rate.updated_at == service._last_updated
-    assert service.get_usd_rate("USD") == UsdRate(rate=1.0, updated_at=service._last_updated)
+    assert rate == UsdRate(
+        rate=0.92, updated_at=service._last_updated, status=RateStatus.CURRENT
+    )
+    assert service.get_usd_rate("USD") == UsdRate(
+        rate=1.0, status=RateStatus.NOT_NEEDED
+    )
 
 
 @pytest.mark.unit_tests
-def test_get_usd_rate_unknown_currency_returns_none() -> None:
+def test_get_usd_rate_unknown_currency_is_unavailable() -> None:
     service = CurrencyConversionService()
     service._rates = {"USD": 1.0, "EUR": 0.92}
-    assert service.get_usd_rate("XYZ") is None
+    service._last_updated = datetime.now(timezone.utc)
+    assert service.get_usd_rate("XYZ").status == RateStatus.UNAVAILABLE
 
 
 @pytest.mark.unit_tests
 def test_get_usd_rate_normalizes_currency_case() -> None:
     service = CurrencyConversionService()
     service._rates = {"USD": 1.0, "EUR": 0.92}
-    rate = service.get_usd_rate(" eur ")
-    assert rate is not None
-    assert rate.rate == 0.92
+    service._last_updated = datetime.now(timezone.utc)
+    assert service.get_usd_rate(" eur ").rate == 0.92
 
 
 @pytest.mark.unit_tests
@@ -98,23 +112,16 @@ def test_load_rates_from_provider_populates_cache_without_thread() -> None:
 @pytest.mark.unit_tests
 def test_initialize_currency_conversion_service_static_uses_load_not_start() -> None:
     """Static provider loads rates once and does not start background thread or executor."""
-    mock_config = MagicMock()
-    mock_config.CURRENCY_PROVIDER = "static"
-    mock_config.CURRENCY_EXCHANGE_RATE = 0.92
-    mock_config.DEFAULT_CURRENCY = "EUR"
-    mock_provider = MagicMock()
-    mock_provider.fetch_rates.return_value = {"USD": 1.0, "EUR": 0.92}
+    config = make_currency_config(
+        CURRENCY_PROVIDER="static",
+        CURRENCY_EXCHANGE_RATE=0.92,
+        DEFAULT_CURRENCY="EUR",
+    )
 
     try:
-        with (
-            patch(
-                "services.currency.currency_conversion_service.currency_config",
-                mock_config,
-            ),
-            patch(
-                "clients.currency.static_provider.StaticCurrencyRateProvider",
-                return_value=mock_provider,
-            ),
+        with patch(
+            "services.currency.currency_conversion_service.currency_config",
+            config,
         ):
             initialize_currency_conversion_service()
         service = get_currency_conversion_service()
@@ -125,3 +132,63 @@ def test_initialize_currency_conversion_service_static_uses_load_not_start() -> 
     finally:
         shutdown_currency_conversion_service()
         assert get_currency_conversion_service() is None
+
+
+def _fetched(service: CurrencyConversionService, age: timedelta) -> None:
+    service._rates = {"USD": 1.0, "EUR": 0.92}
+    service._last_updated = datetime.now(timezone.utc) - age
+
+
+@pytest.mark.unit_tests
+def test_rate_is_stale_after_a_failed_refresh() -> None:
+    service = CurrencyConversionService()
+    _fetched(service, timedelta(hours=1))
+    provider = MagicMock()
+    provider.fetch_rates.side_effect = Exception("network error")
+    service._provider = provider
+
+    service._refresh()
+
+    assert service.get_usd_rate("EUR") == UsdRate(
+        rate=0.92, updated_at=service._last_updated, status=RateStatus.STALE
+    )
+
+
+@pytest.mark.unit_tests
+def test_rate_is_stale_once_a_day_old() -> None:
+    service = CurrencyConversionService()
+    _fetched(service, timedelta(hours=25))
+
+    assert service.get_usd_rate("EUR").status == RateStatus.STALE
+
+
+@pytest.mark.unit_tests
+def test_rate_set_by_the_deployment_wins_over_the_fetched_one() -> None:
+    service = CurrencyConversionService()
+    _fetched(service, timedelta(hours=25))
+    config = make_currency_config(USD_RATES={"EUR": 0.9})
+
+    with patch("services.currency.currency_conversion_service.currency_config", config):
+        assert service.get_usd_rate("EUR") == UsdRate(
+            rate=0.9, status=RateStatus.CONFIGURED
+        )
+
+
+@pytest.mark.unit_tests
+def test_usd_takes_no_configured_rate() -> None:
+    with pytest.raises(ValueError, match="USD takes no rate"):
+        make_currency_config(USD_RATES={"usd": 2.0})
+
+
+@pytest.mark.unit_tests
+def test_supported_currencies_limit_what_is_offered_and_always_include_usd() -> None:
+    config = make_currency_config(SUPPORTED_CURRENCIES=["jpy", "EUR"])
+
+    assert [code.value for code in config.offered_currencies()] == ["USD", "EUR", "JPY"]
+    assert len(make_currency_config().offered_currencies()) == 30
+
+
+@pytest.mark.unit_tests
+def test_unsupported_codes_fail_the_settings() -> None:
+    with pytest.raises(ValueError):
+        make_currency_config(SUPPORTED_CURRENCIES=["EUR", "XYZ"])

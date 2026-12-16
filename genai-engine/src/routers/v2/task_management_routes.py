@@ -105,7 +105,7 @@ def create_task(
     )
 
     # Determine the owning org from the caller's identity:
-    #   admin/JWT  (org_scope is None) -> default org
+    #   admin key  (org_scope is None) -> default org
     #   tenant key (org_scope is set)  -> caller's org
     if current_user is not None and current_user.org_scope is not None:
         org_id = current_user.org_scope

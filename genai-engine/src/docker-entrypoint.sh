@@ -5,7 +5,14 @@ if [[ $GENAI_ENGINE_ENVIRONMENT == "local" ]]; then
 fi
 
 echo "==> Validating environment variables"
-for var in POSTGRES_USER POSTGRES_PASSWORD POSTGRES_URL POSTGRES_PORT POSTGRES_DB GENAI_ENGINE_ADMIN_KEY GENAI_ENGINE_SECRET_STORE_KEY; do
+required_vars="POSTGRES_USER POSTGRES_URL POSTGRES_PORT POSTGRES_DB GENAI_ENGINE_ADMIN_KEY GENAI_ENGINE_SECRET_STORE_KEY"
+# Under RDS IAM auth every connection signs in with a token, so there is no password to require.
+# These are the spellings the server itself reads as true.
+case "${POSTGRES_IAM_AUTH_ENABLED,,}" in
+  true|1|yes|on|t|y) ;;
+  *) required_vars+=" POSTGRES_PASSWORD" ;;
+esac
+for var in $required_vars; do
 if [[ -z "${!var}" ]]; then
 missing_vars+=" $var"
 fi
@@ -28,16 +35,6 @@ if [[ -n "$POSTGRES_SSL_CERT_DOWNLOAD_URL" ]]; then
     echo "Postgres SSL cert downloaded with success"
   else
     echo "Error downloading Postgres SSL cert";
-  fi
-fi
-
-if [[ -n "$KEYCLOAK_USE_PRIVATE_CERT" ]]; then
-  echo "==> Downloading KeyCloak SSL cert from $KEYCLOAK_SSL_CERT_DOWNLOAD_URL"
-  python3 -c "import urllib.request; urllib.request.urlretrieve('"${KEYCLOAK_SSL_CERT_DOWNLOAD_URL}"', 'keycloak-cert.pem')"
-  if [[ $? == 0 ]]; then
-    echo "KeyCloak SSL cert downloaded with success"
-  else
-    echo "Error downloading KeyCloak SSL cert";
   fi
 fi
 

@@ -42,6 +42,27 @@ UNION ALL
 SELECT 'file', f.path, '', f.path, '', ''
   FROM users u CROSS JOIN file f ON f.path LIKE u.directory || '\AppData\Roaming\uv\tools\%\'
  WHERE u.directory LIKE '_:\Users\%'
+UNION ALL
+-- PER-USER INSTALLERS' LAUNCHERS, %LOCALAPPDATA%\<app>\bin\<file>: the Windows counterpart of
+-- ~\.local\bin, for an installer that keeps its own home under %LOCALAPPDATA% and puts that
+-- bin\ on the user PATH. Hermes Agent's install.ps1 writes nothing anywhere else this file
+-- reads. Files rather than the directory, as in ~\.local\bin, because the launcher's name
+-- is what tells one <app> from another tool of the same name. One `%` is one component, so
+-- deeper bin\ directories, such as an app's under Programs\, are not read.
+SELECT 'file', f.path, '', f.path, '', ''
+  FROM users u CROSS JOIN file f ON f.path LIKE u.directory || '\AppData\Local\%\bin\%'
+ WHERE u.directory LIKE '_:\Users\%'
+UNION ALL
+-- PER-USER INSTALLERS' APPS, %LOCALAPPDATA%\Programs\<app>\<file>.exe: where an installer
+-- run without elevation puts an app, as /Applications holds one on macOS. Opera Neon's
+-- installer writes nothing else this file reads, and its Uninstall key carries the version
+-- in its name. The executables rather than the directory, as in bin\ above, and `%.exe`
+-- rather than `%`, because a Chromium or Electron app keeps its libraries and resources
+-- beside its launcher. One `%` is one component, so a build under a version directory is
+-- not read.
+SELECT 'file', f.path, '', f.path, '', ''
+  FROM users u CROSS JOIN file f ON f.path LIKE u.directory || '\AppData\Local\Programs\%\%.exe'
+ WHERE u.directory LIKE '_:\Users\%'
 
 UNION ALL
 

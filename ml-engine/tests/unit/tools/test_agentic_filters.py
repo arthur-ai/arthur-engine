@@ -1,10 +1,8 @@
-from datetime import datetime, timezone
-
 import pytest
 from arthur_client.api_bindings import DataResultFilter, DataResultFilterOp
-from arthur_common.models.enums import ToolClassEnum
+from arthur_common.models.enums import ToolClassEnum, TraceViewLevel
 from genai_client.models import ContinuousEvalRunStatus
-from pydantic import ValidationError
+
 from tools.agentic_filters import (
     _map_comparison_operator_to_suffix,
     build_and_validate_agentic_filter_params,
@@ -76,6 +74,30 @@ def test_comparison_operator_mapping(op, expected_suffix):
             "trace_duration_lte",
             5000,
         ),
+        # Token and span count filters - values sent as integers
+        (
+            "total_token_count",
+            DataResultFilterOp.GREATER_THAN,
+            100,
+            "total_token_count_gt",
+            100,
+        ),
+        (
+            "prompt_token_count",
+            DataResultFilterOp.GREATER_THAN_OR_EQUAL,
+            "50",
+            "prompt_token_count_gte",
+            50,
+        ),
+        (
+            "completion_token_count",
+            DataResultFilterOp.LESS_THAN,
+            200.0,
+            "completion_token_count_lt",
+            200,
+        ),
+        ("span_count", DataResultFilterOp.EQUALS, 3, "span_count_eq", 3),
+        ("span_count", DataResultFilterOp.LESS_THAN_OR_EQUAL, 10, "span_count_lte", 10),
         # Direct mapping fields
         (
             "tool_name",
@@ -92,6 +114,14 @@ def test_comparison_operator_mapping(op, expected_suffix):
             ["LLM", "CHAIN"],
         ),
         ("span_types", DataResultFilterOp.EQUALS, "LLM", "span_types", ["LLM"]),
+        (
+            "status_code",
+            DataResultFilterOp.IN,
+            ["Error", "Unset"],
+            "status_code",
+            ["Error", "Unset"],
+        ),
+        ("status_code", DataResultFilterOp.EQUALS, "Ok", "status_code", ["Ok"]),
         # Trace IDs - single string gets converted to list
         ("trace_ids", DataResultFilterOp.EQUALS, "trace123", "trace_ids", ["trace123"]),
         (
@@ -173,10 +203,13 @@ def test_filter_parameter_conversion(
         ("query_relevance", DataResultFilterOp.IN, [0.5, 0.6]),
         ("response_relevance", DataResultFilterOp.IN, [0.3, 0.8]),
         ("trace_duration", DataResultFilterOp.IN, [1000, 2000]),
+        ("total_token_count", DataResultFilterOp.IN, [100, 200]),
+        ("span_count", DataResultFilterOp.NOT_IN, [1]),
         # Unsupported operators for tool fields
         ("tool_name", DataResultFilterOp.GREATER_THAN, "search"),
         ("span_types", DataResultFilterOp.GREATER_THAN, "LLM"),
         ("trace_ids", DataResultFilterOp.GREATER_THAN, "trace1"),
+        ("status_code", DataResultFilterOp.GREATER_THAN, "Error"),
         ("continuous_eval_run_status", DataResultFilterOp.GREATER_THAN, "passed"),
         ("continuous_eval_run_status", DataResultFilterOp.NOT_IN, ["passed"]),
     ],
@@ -192,6 +225,21 @@ def test_unsupported_operators_ignored(field_name, op, value):
     # Should not contain any filters for fields with unsupported operators
     relevant_keys = [key for key in result.keys() if key.startswith(field_name)]
     assert len(relevant_keys) == 0
+
+
+@pytest.mark.parametrize(
+    "op,value",
+    [
+        (DataResultFilterOp.GREATER_THAN_OR_EQUAL, 2.5),
+        (DataResultFilterOp.LESS_THAN, "2.5"),
+        (DataResultFilterOp.EQUALS, float("nan")),
+    ],
+)
+def test_fractional_count_filter_raises(op, value):
+    filters = [DataResultFilter(field_name="span_count", op=op, value=value)]
+
+    with pytest.raises(ValueError, match="whole number"):
+        build_and_validate_agentic_filter_params(filters=filters)
 
 
 @pytest.mark.parametrize(
@@ -345,6 +393,21 @@ def test_complex_filter_combination_parameter_conversion():
             value=500,
         ),
         DataResultFilter(
+            field_name="total_token_count",
+            op=DataResultFilterOp.GREATER_THAN_OR_EQUAL,
+            value=100,
+        ),
+        DataResultFilter(
+            field_name="total_token_count",
+            op=DataResultFilterOp.LESS_THAN_OR_EQUAL,
+            value=1000,
+        ),
+        DataResultFilter(
+            field_name="span_count",
+            op=DataResultFilterOp.GREATER_THAN,
+            value=2,
+        ),
+        DataResultFilter(
             field_name="tool_name",
             op=DataResultFilterOp.EQUALS,
             value="search",
@@ -375,6 +438,9 @@ def test_complex_filter_combination_parameter_conversion():
         "query_relevance_gt": 0.3,
         "response_relevance_lt": 0.9,
         "trace_duration_gte": 500,
+        "total_token_count_gte": 100,
+        "total_token_count_lte": 1000,
+        "span_count_gt": 2,
         "tool_name": "search",
         "span_types": ["LLM", "CHAIN"],
         "trace_ids": ["trace123"],  # String converted to list
@@ -408,3 +474,159 @@ def test_boundary_values_accepted(boundary_value, field_name, op):
     expected_key = f"{field_name}{_map_comparison_operator_to_suffix(op)}"
     assert expected_key in result
     assert result[expected_key] == boundary_value
+
+
+def test_span_level_maps_trace_filters():
+    filters = [
+        DataResultFilter(
+            field_name="span_types",
+            op=DataResultFilterOp.IN,
+            value=["LLM", "TOOL"],
+        ),
+        DataResultFilter(
+            field_name="trace_duration",
+            op=DataResultFilterOp.GREATER_THAN,
+            value=5000,
+        ),
+        DataResultFilter(field_name="sort", op=DataResultFilterOp.EQUALS, value="desc"),
+    ]
+
+    assert build_and_validate_agentic_filter_params(
+        filters=filters,
+        level=TraceViewLevel.SPAN,
+    ) == build_and_validate_agentic_filter_params(filters=filters)
+
+
+def test_session_level_maps_id_filters():
+    filters = [
+        DataResultFilter(
+            field_name="session_ids",
+            op=DataResultFilterOp.IN,
+            value=["a", "b"],
+        ),
+        DataResultFilter(
+            field_name="user_ids",
+            op=DataResultFilterOp.EQUALS,
+            value="user-a",
+        ),
+        DataResultFilter(field_name="sort", op=DataResultFilterOp.EQUALS, value="desc"),
+    ]
+
+    assert build_and_validate_agentic_filter_params(
+        filters=filters,
+        level=TraceViewLevel.SESSION,
+    ) == {"session_ids": ["a", "b"], "user_ids": ["user-a"]}
+
+
+def test_session_level_rejects_span_types():
+    filters = [
+        DataResultFilter(
+            field_name="span_types",
+            op=DataResultFilterOp.EQUALS,
+            value="LLM",
+        ),
+    ]
+
+    with pytest.raises(
+        ValueError,
+        match="Filter on 'span_types' is not supported for session level",
+    ):
+        build_and_validate_agentic_filter_params(
+            filters=filters,
+            level=TraceViewLevel.SESSION,
+        )
+
+
+def test_user_level_rejects_any_filter():
+    filters = [
+        DataResultFilter(
+            field_name="user_ids",
+            op=DataResultFilterOp.EQUALS,
+            value="user-a",
+        ),
+    ]
+
+    with pytest.raises(
+        ValueError,
+        match="Filter on 'user_ids' is not supported for user level",
+    ):
+        build_and_validate_agentic_filter_params(
+            filters=filters, level=TraceViewLevel.USER
+        )
+
+
+def test_user_level_allows_sort():
+    filters = [
+        DataResultFilter(field_name="sort", op=DataResultFilterOp.EQUALS, value="asc"),
+    ]
+
+    assert (
+        build_and_validate_agentic_filter_params(
+            filters=filters, level=TraceViewLevel.USER
+        )
+        == {}
+    )
+
+
+def test_span_level_rejects_unknown_field():
+    filters = [
+        DataResultFilter(
+            field_name="not_a_field",
+            op=DataResultFilterOp.EQUALS,
+            value="x",
+        ),
+    ]
+
+    with pytest.raises(ValueError, match="not supported for span level"):
+        build_and_validate_agentic_filter_params(
+            filters=filters, level=TraceViewLevel.SPAN
+        )
+
+
+def test_trace_level_still_drops_unsupported():
+    filters = [
+        DataResultFilter(
+            field_name="not_a_field",
+            op=DataResultFilterOp.EQUALS,
+            value="x",
+        ),
+    ]
+
+    assert build_and_validate_agentic_filter_params(filters=filters) == {}
+
+
+@pytest.mark.parametrize(
+    ("level", "unmapped_filter"),
+    [
+        (
+            TraceViewLevel.SESSION,
+            DataResultFilter(
+                field_name="trace_ids",
+                op=DataResultFilterOp.NOT_IN,
+                value=["t1"],
+            ),
+        ),
+        (
+            TraceViewLevel.SPAN,
+            DataResultFilter(
+                field_name="span_name",
+                op=DataResultFilterOp.IN,
+                value=["a"],
+            ),
+        ),
+        (
+            TraceViewLevel.SPAN,
+            DataResultFilter(
+                field_name="trace_duration",
+                op=DataResultFilterOp.NOT_EQUALS,
+                value=5,
+            ),
+        ),
+    ],
+)
+def test_non_trace_level_rejects_unsupported_operator(level, unmapped_filter):
+    with pytest.raises(
+        ValueError,
+        match=f"Filter '{unmapped_filter.field_name} {unmapped_filter.op.value}' is not supported for {level.value} level",
+    ):
+        build_and_validate_agentic_filter_params(filters=[unmapped_filter], level=level)
