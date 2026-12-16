@@ -1,0 +1,327 @@
+import heapq
+import re
+from datetime import datetime, timedelta, timezone
+from logging import Logger
+from typing import Any, Iterator
+
+import pandas as pd
+from arthur_client.api_bindings import (
+    AvailableDataset,
+    ConnectorCheckOutcome,
+    ConnectorCheckResult,
+    ConnectorSpec,
+    DataResultFilter,
+    Dataset,
+    DatasetLocator,
+    DatasetLocatorField,
+    PutAvailableDataset,
+    PutAvailableDatasets,
+)
+from arthur_common.models.connectors import (
+    GOOGLE_CLOUD_TRACE_AGENT_NAME_FIELD,
+    GOOGLE_CONNECTOR_PROJECT_ID_FIELD,
+    ConnectorPaginationOptions,
+)
+from arthur_common.tools.trace_builder import ProviderSpan, TraceBuilder
+from google.api_core.exceptions import PermissionDenied, ResourceExhausted
+from google.cloud import trace_v1
+from openinference.semconv.trace import SpanAttributes
+from opentelemetry.semconv._incubating.attributes.gen_ai_attributes import (
+    GEN_AI_AGENT_NAME,
+)
+
+from connectors.connector import Connector
+from connectors.connector_credentials import load_google_credentials
+from connectors.gcp_trace_content import GoogleCloudTraceContentReader
+
+# Cloud Trace returns at most 100 traces a page in the COMPLETE view
+CLOUD_TRACE_COMPLETE_PAGE_SIZE = 100
+# A label value a Cloud Trace filter takes without quotes: a leading `-` would negate
+# the term
+PLAIN_FILTER_VALUE = re.compile(r"[A-Za-z0-9_.][A-Za-z0-9_.-]*")
+# Labels Cloud Trace predefines for a span that failed
+CLOUD_TRACE_ERROR_LABELS = ("/error/message", "/error/name")
+# The labels naming the agent, by the OpenTelemetry GenAI and OpenInference conventions
+AGENT_NAME_LABELS = (GEN_AI_AGENT_NAME, SpanAttributes.AGENT_NAME)
+LIST_DATASETS_LOOKBACK = timedelta(days=7)
+TEST_CONNECTION_LOOKBACK = timedelta(hours=1)
+
+
+class CloudTraceQuotaExceededError(Exception):
+    def __init__(self, project_id: str) -> None:
+        super().__init__(
+            f"Cloud Trace read quota exhausted for GCP project {project_id}. "
+            "Retry later, or request a higher Cloud Trace read quota for the project.",
+        )
+
+
+class GoogleCloudTraceConnector(Connector):
+    """Reads an agent's traces from Google Cloud Trace through the v1 read API.
+
+    A dataset is one agent, located by the gen_ai.agent.name or agent.name on its
+    spans. Traces are read, not copied: each read returns AGENTIC_TRACE_SCHEMA rows
+    built from the spans Cloud Trace returns.
+    """
+
+    provider_project_field = GOOGLE_CLOUD_TRACE_AGENT_NAME_FIELD
+
+    def __init__(self, connector_config: ConnectorSpec, logger: Logger):
+        connector_fields = {f.key: f.value for f in connector_config.fields}
+        self.project_id = connector_fields[GOOGLE_CONNECTOR_PROJECT_ID_FIELD]
+        self.agent_name = connector_fields.get(GOOGLE_CLOUD_TRACE_AGENT_NAME_FIELD)
+        credentials = load_google_credentials(connector_fields)
+        self.client = trace_v1.TraceServiceClient(credentials=credentials)
+        self.content_reader = GoogleCloudTraceContentReader(
+            self.project_id,
+            credentials,
+            logger,
+        )
+        self.trace_builder = TraceBuilder()
+        self.logger = logger
+
+    def read(
+        self,
+        dataset: Dataset | AvailableDataset,
+        start_time: datetime,
+        end_time: datetime,
+        filters: list[DataResultFilter] | None = None,
+        pagination_options: ConnectorPaginationOptions | None = None,
+    ) -> list[dict[str, Any]] | pd.DataFrame:
+        """
+        Reads the agent's traces between start and end time. If pagination is set, only
+        that page of traces is read. Filters are not currently supported. Starts from
+        end_time and works backward.
+        """
+        if not dataset.dataset_locator:
+            raise ValueError(
+                f"Dataset {dataset.id} has no dataset locator, cannot read from Cloud Trace.",
+            )
+        locator_fields = {f.key: f.value for f in dataset.dataset_locator.fields}
+        agent_name = locator_fields[GOOGLE_CLOUD_TRACE_AGENT_NAME_FIELD]
+
+        skip = 0
+        limit = None
+        if pagination_options:
+            page, page_size = pagination_options.page_params
+            skip = (page - 1) * page_size
+            limit = page_size
+
+        traces = self._list_agent_traces(
+            start_time=start_time,
+            end_time=end_time,
+            page_size=CLOUD_TRACE_COMPLETE_PAGE_SIZE,
+            agent_name=agent_name,
+        )
+        spans = []
+        read_count = 0
+        for index, trace in enumerate(traces):
+            if index < skip:
+                continue
+            spans += [self.map_span(trace.trace_id, span) for span in trace.spans]
+            read_count += 1
+            if limit is not None and read_count >= limit:
+                break
+
+        self.content_reader.fill_content(spans)
+        self.logger.info(
+            f"Read {read_count} traces of agent {agent_name} from Cloud Trace",
+        )
+        return self.trace_builder.build_trace_rows(spans)
+
+    def test_connection(self) -> ConnectorCheckResult:
+        end_time = datetime.now(timezone.utc)
+        try:
+            next(
+                self._list_traces(
+                    view=trace_v1.ListTracesRequest.ViewType.MINIMAL,
+                    start_time=end_time - TEST_CONNECTION_LOOKBACK,
+                    end_time=end_time,
+                    page_size=1,
+                ),
+                None,
+            )
+            # Reads a recent trace of the agent, and its prompts and responses
+            trace = next(
+                self._list_agent_traces(
+                    start_time=end_time - LIST_DATASETS_LOOKBACK,
+                    end_time=end_time,
+                    page_size=1,
+                    agent_name=self.agent_name,
+                ),
+                None,
+            )
+        except PermissionDenied as e:
+            return self._failed_check(
+                f"Could not read traces in GCP project {self.project_id}. The credentials "
+                f"need the Cloud Trace User role (roles/cloudtrace.user). Error: {e}",
+                e,
+            )
+        except Exception as e:
+            return self._failed_check(
+                f"Could not read traces in GCP project {self.project_id}. Error: {e}",
+                e,
+            )
+        if self.agent_name and trace is None:
+            return ConnectorCheckResult(
+                connection_check_outcome=ConnectorCheckOutcome.FAILED,
+                failure_reason=(
+                    f"No agent named {self.agent_name} found in GCP project "
+                    f"{self.project_id} in the last 7 days."
+                ),
+            )
+        if trace is not None:
+            self.content_reader.fill_content(
+                [self.map_span(trace.trace_id, span) for span in trace.spans],
+            )
+        if self.content_reader.problems:
+            return ConnectorCheckResult(
+                connection_check_outcome=ConnectorCheckOutcome.FAILED,
+                failure_reason=" ".join(self.content_reader.problems),
+            )
+        return ConnectorCheckResult(
+            connection_check_outcome=ConnectorCheckOutcome.SUCCEEDED,
+        )
+
+    def list_datasets(self) -> PutAvailableDatasets:
+        """Lists one dataset per agent that sent traces in the last 7 days. The agent's
+        name is not on the root span, so the traces are read whole."""
+        end_time = datetime.now(timezone.utc)
+        traces = self._list_agent_traces(
+            start_time=end_time - LIST_DATASETS_LOOKBACK,
+            end_time=end_time,
+            page_size=CLOUD_TRACE_COMPLETE_PAGE_SIZE,
+        )
+        agent_names = {
+            span.labels[label]
+            for trace in traces
+            for span in trace.spans
+            for label in AGENT_NAME_LABELS
+            if span.labels.get(label)
+        }
+        return PutAvailableDatasets(
+            available_datasets=[
+                PutAvailableDataset(
+                    name=agent_name,
+                    dataset_locator=DatasetLocator(
+                        fields=[
+                            DatasetLocatorField(
+                                key=GOOGLE_CLOUD_TRACE_AGENT_NAME_FIELD,
+                                value=agent_name,
+                            ),
+                        ],
+                    ),
+                )
+                for agent_name in sorted(agent_names)
+            ],
+        )
+
+    def extract_image(self, image_uri: str) -> str:
+        return image_uri
+
+    @staticmethod
+    def map_span(trace_id: str, span: trace_v1.TraceSpan) -> ProviderSpan:
+        """Maps a Cloud Trace v1 span to a provider span for the shared trace builder.
+
+        Cloud Trace returns span attributes as string labels keyed by their attribute
+        names; the trace builder converts and types them. Cloud Trace also adds labels of
+        its own, keyed by paths (/http/route, g.co/agent), which are not span attributes;
+        they are left out, after the error labels among them set the span's status.
+        """
+        labels = dict(span.labels)
+        is_error = any(label in labels for label in CLOUD_TRACE_ERROR_LABELS)
+        attributes = {key: value for key, value in labels.items() if "/" not in key}
+        return ProviderSpan(
+            trace_id=trace_id,
+            span_id=format(span.span_id, "016x"),
+            parent_span_id=(
+                format(span.parent_span_id, "016x") if span.parent_span_id else None
+            ),
+            name=span.name or None,
+            start_time=span.start_time,
+            end_time=span.end_time,
+            status_code="Error" if is_error else "Unset",
+            attributes=attributes,
+        )
+
+    def _list_agent_traces(
+        self,
+        start_time: datetime,
+        end_time: datetime,
+        page_size: int,
+        agent_name: str | None = None,
+    ) -> Iterator[trace_v1.Trace]:
+        """Yields traces naming the agent (any agent if none given) under either label,
+        newest first, each once."""
+        # Cloud Trace filters can't match one label or another, so each is listed alone.
+        listings = [
+            self._list_traces(
+                view=trace_v1.ListTracesRequest.ViewType.COMPLETE,
+                start_time=start_time,
+                end_time=end_time,
+                page_size=page_size,
+                trace_filter=(
+                    f"+{label}:{_filter_value(agent_name)}"
+                    if agent_name
+                    else f"label:{label}"
+                ),
+            )
+            for label in AGENT_NAME_LABELS
+        ]
+        seen = set()
+        for trace in heapq.merge(*listings, key=self._trace_start, reverse=True):
+            if trace.trace_id not in seen:
+                seen.add(trace.trace_id)
+                yield trace
+
+    @staticmethod
+    def _trace_start(trace: trace_v1.Trace) -> datetime:
+        """The start of the trace's root span, the key Cloud Trace orders a listing by;
+        a child's clock may be skewed before it. A trace whose root is not in the
+        response starts at its earliest span."""
+        spans = [span for span in trace.spans if not span.parent_span_id] or list(
+            trace.spans
+        )
+        return min(
+            (span.start_time for span in spans),
+            default=datetime.min.replace(tzinfo=timezone.utc),
+        )
+
+    def _list_traces(
+        self,
+        view: int,
+        start_time: datetime,
+        end_time: datetime,
+        page_size: int,
+        trace_filter: str = "",
+    ) -> Iterator[trace_v1.Trace]:
+        """Yields traces newest first. Cloud Trace rate-limits reads per project; when
+        the limit is hit the read stops with an error saying so."""
+        request = trace_v1.ListTracesRequest(
+            project_id=self.project_id,
+            view=view,
+            start_time=start_time,
+            end_time=end_time,
+            page_size=page_size,
+            filter=trace_filter,
+            order_by="start desc",
+        )
+        try:
+            yield from self.client.list_traces(request=request)
+        except ResourceExhausted as e:
+            raise CloudTraceQuotaExceededError(self.project_id) from e
+
+    def _failed_check(self, reason: str, error: Exception) -> ConnectorCheckResult:
+        self.logger.error(reason, exc_info=error)
+        return ConnectorCheckResult(
+            connection_check_outcome=ConnectorCheckOutcome.FAILED,
+            failure_reason=f"Couldn't connect: {reason}",
+        )
+
+
+def _filter_value(value: str) -> str:
+    """A label value as one Cloud Trace filter term: a name of letters, digits, `_`, `.`
+    and `-`, not starting with `-`, as it is; any other quoted, with its quotes and
+    backslashes escaped, so a name holding a space or a quote is matched whole."""
+    if PLAIN_FILTER_VALUE.fullmatch(value):
+        return value
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'

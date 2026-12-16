@@ -85,7 +85,10 @@ from db_models.transform_models import (
     DatabaseTraceTransform,
     DatabaseTraceTransformVersion,
 )
-from db_models.onboarding_models import DatabaseOnboardingSubmission
+from db_models.onboarding_models import (
+    DatabaseOnboardingAnalysis,
+    DatabaseOnboardingSubmission,
+)
 from db_models.demo_certificate_models import DemoCertificate
 
 __all__ = [
@@ -178,6 +181,7 @@ __all__ = [
     # Task provenance models
     "DatabaseTaskProvenanceSource",
     # Onboarding models
+    "DatabaseOnboardingAnalysis",
     "DatabaseOnboardingSubmission",
     # Demo certificate models
     "DemoCertificate",

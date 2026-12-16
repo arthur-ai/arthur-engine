@@ -1,0 +1,328 @@
+"""Reads an agent's traces for the onboarding analysis, in plain Python: counts, what
+the agent says about itself, and the checks already in place.
+
+- `tally` counts the light span rows: the distinct sets of tools the traces use, and
+  the checks the agent already runs.
+- `read_declared` takes from the whole traces the model read the tool descriptions the
+  agent sends.
+- `can_block_text` and `already_in_place_text` write what the tool loop's first
+  message says of the checks the agent can and already does run.
+- `Decision` is a strength the model's answer gives a check or a policy.
+
+How a span is read (its kind, its attributes, the tool it ran) comes from
+`services.trace_tools.rendering`; `read` does the reading.
+"""
+
+import json
+import re
+from collections import Counter
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any, Iterable, Mapping, Optional, Sequence
+
+from services.onboarding.result import RULE_KEYS
+from services.trace_tools.rendering import (
+    CHECK_KINDS,
+    NOT_TOOL_KINDS,
+    first_named,
+    kind_of,
+    loaded_json,
+    marked_tool,
+    one_line,
+    routing,
+    span_attributes,
+    span_key,
+    tool_names,
+    unwrapped,
+    value_at,
+    value_ending,
+)
+
+if TYPE_CHECKING:
+    from services.onboarding.in_process_engine import TaskEval
+
+TOOL_DESCRIPTION_CHARS = 160
+MAX_CHECK_NAMES = 10
+# A step of another kind whose name says it is a guard or a rail: a check the agent
+# already runs, recorded as a chain or an agent.
+_GUARD_NAME = re.compile(r"guard|(?:^|[^a-z])rails?(?:[^a-z]|$)", re.I)
+NO_KIND = "(none)"
+
+# Why a catalog item only the organization can set up, from its own examples or
+# lists, is not decided from the traces.
+ORGANIZATION_ONLY_REASON = (
+    "Only your organization can set this up: it needs your own examples or lists of "
+    "what to flag."
+)
+
+
+def row_tool(row: Mapping[str, Any]) -> Optional[str]:
+    """The tool a light span row ran, or None when it ran none: the engine's resolved
+    `tool_name`, else the span name with its wrapper taken off. A span of a kind that
+    is never a tool is not one, whatever it names; a span of another kind, or of none,
+    is one when the engine names its tool or its name says it calls one
+    (`tool:get_order`, `tool_call findOrder`)."""
+    kind = row.get("span_kind") or ""
+    named = first_named(row.get("tool_name"))
+    if kind in NOT_TOOL_KINDS:
+        return None
+    if kind != "TOOL":
+        return named or marked_tool(row.get("span_name")) or None
+    return named or unwrapped(row.get("span_name")) or None
+
+
+def span_row(span: Mapping[str, Any]) -> dict[str, Any]:
+    """A whole trace's span as the light span row `row_tool` reads: its kind and name
+    as recorded, and the tool name the engine resolves for a row (`tool.name`, else
+    `gen_ai.tool.name`), which a whole span does not carry."""
+    attributes = span_attributes(span)
+    return {
+        "span_kind": span.get("span_kind"),
+        "span_name": span.get("span_name"),
+        "tool_name": first_named(
+            value_at(attributes, "tool.name"), value_at(attributes, "gen_ai.tool.name")
+        )
+        or None,
+    }
+
+
+# ---------------------------------------------------------------- tallies
+
+
+@dataclass
+class Tallies:
+    # The traces that use each distinct set of tool names, in the order read.
+    tool_sets: dict[tuple[str, ...], list[str]] = field(default_factory=dict)
+    # Guardrail and evaluator steps, by (name, kind): checks the agent already runs.
+    checks: Counter[tuple[str, str]] = field(default_factory=Counter)
+    # Steps of other kinds whose name says they are a guard or a rail, by (name, kind).
+    guard_steps: Counter[tuple[str, str]] = field(default_factory=Counter)
+
+
+def tally(
+    traces: Sequence[Mapping[str, Any]],
+    spans: Iterable[Mapping[str, Any]],
+) -> Tallies:
+    """Counts over the trace list rows and their trimmed span rows."""
+    t = Tallies()
+    tools_of: dict[str, set[str]] = {str(tr["trace_id"]): set() for tr in traces}
+    spans = list(spans)
+    # A tool step inside another tool step is the same call recorded twice (the
+    # client and the server side of an MCP call, a wrapper and the function it runs):
+    # only the outer one is counted.
+    tool_ids = {
+        (str(s.get("trace_id")), s.get("span_id"))
+        for s in spans
+        if s.get("span_id") and row_tool(s)
+    }
+    for s in spans:
+        trace_id = str(s.get("trace_id"))
+        kind = s.get("span_kind") or NO_KIND
+        name = str(s.get("span_name") or "")
+        if kind in CHECK_KINDS:
+            t.checks[(name, kind)] += 1
+        elif guard_step(s):
+            t.guard_steps[(name, kind)] += 1
+        name = row_tool(s) or ""
+        if not name or (trace_id, s.get("parent_span_id")) in tool_ids:
+            continue
+        # A tool that hands the work to another agent is not one of its tools.
+        if routing(name):
+            continue
+        tools_of.setdefault(trace_id, set()).add(name)
+    for trace_id, names in tools_of.items():
+        t.tool_sets.setdefault(tuple(sorted(names)), []).append(trace_id)
+    return t
+
+
+def guard_step(row: Mapping[str, Any]) -> bool:
+    """Whether a span of no check kind is a guard or a rail by its name: not a model
+    call and not a tool."""
+    kind = row.get("span_kind") or ""
+    return bool(
+        kind not in (*CHECK_KINDS, "LLM")
+        and _GUARD_NAME.search(str(row.get("span_name") or ""))
+        and not row_tool(row)
+    )
+
+
+# ---------------------------------------------------------------- whole traces
+
+
+def _schema_tool(schema: Any) -> tuple[Optional[str], str]:
+    """A tool's name and description from its JSON schema (OpenAI function style)."""
+    if isinstance(schema, str):
+        try:
+            schema = json.loads(schema)
+        except ValueError:
+            return None, ""
+    if not isinstance(schema, dict):
+        return None, ""
+    function = schema.get("function", schema)
+    if not isinstance(function, dict):
+        return None, ""
+    name = function.get("name")
+    description = function.get("description")
+    return (
+        name if isinstance(name, str) else None,
+        description if isinstance(description, str) else "",
+    )
+
+
+@dataclass
+class Declared:
+    """The tool descriptions the agent sends in the whole traces read."""
+
+    tool_descriptions: dict[str, str] = field(default_factory=dict)
+
+    def add_tool(self, name: Optional[str], description: str) -> None:
+        if not name:
+            return
+        description = one_line(description, TOOL_DESCRIPTION_CHARS)
+        # A description is kept over none.
+        if description or name not in self.tool_descriptions:
+            self.tool_descriptions[name] = description
+
+
+def read_declared(whole_traces: Iterable[Sequence[Mapping[str, Any]]]) -> Declared:
+    """Tool descriptions from the tools the model calls were given (`llm.tools`) and
+    from the tool steps themselves (`tool.description`, `tool.json_schema`), under the
+    tool's resolved name."""
+    declared = Declared()
+    for spans in whole_traces:
+        names = tool_names(spans)
+        for i, span in enumerate(spans):
+            attributes = span_attributes(span)
+            if kind_of(span) == "LLM":
+                tools = value_at(attributes, "llm.tools")
+                for tool in tools if isinstance(tools, list) else []:
+                    schema = value_at(tool, "tool.json_schema") or tool
+                    declared.add_tool(*_schema_tool(schema))
+                definitions = loaded_json(
+                    value_at(attributes, "gen_ai.tool.definitions")
+                )
+                for tool in definitions if isinstance(definitions, list) else []:
+                    declared.add_tool(*_schema_tool(tool))
+            elif span_key(span, i) in names:
+                name, description = _schema_tool(
+                    value_at(attributes, "tool.json_schema")
+                )
+                own = first_named(
+                    value_at(attributes, "tool.description"),
+                    value_at(attributes, "gen_ai.tool.description"),
+                    value_ending(attributes, "tool.definition.description"),
+                )
+                declared.add_tool(
+                    names[span_key(span, i)] or name,
+                    own if isinstance(own, str) and own else description,
+                )
+    return declared
+
+
+# ---------------------------------------------------------------- blanks
+
+
+def can_block_text(calls_validate: bool) -> str:
+    if calls_validate:
+        return (
+            "Yes. The agent already sends its traffic through Arthur's checks as it "
+            "runs, so a guardrail can stop a message before it goes on."
+        )
+    return (
+        "No. The agent does not send its traffic through Arthur's checks as it runs, "
+        "so a guardrail would look at stored traces afterwards and cannot stop anything."
+    )
+
+
+def already_in_place_text(
+    t: Tallies,
+    rules: Iterable[Mapping[str, Any]] = (),
+    evals: Iterable["TaskEval"] = (),
+) -> str:
+    """The checks the agent already runs, as the tool loop is told them: its guardrail
+    and evaluator steps, its guard or rail steps recorded as other kinds, the task's
+    own rules in Arthur that are on, by name, type and catalog key, and the evals
+    Arthur already runs on its traces, by name, the eval each runs and what it says
+    it checks."""
+    lines = []
+    if t.checks:
+        lines.append(
+            "guardrail and evaluator steps it already runs: "
+            + ", ".join(
+                f"{one_line(name, 80)} ({kind.lower()})"
+                for (name, kind), _ in t.checks.most_common(MAX_CHECK_NAMES)
+            ),
+        )
+    if t.guard_steps:
+        lines.append(
+            "guard or rail steps recorded as other kinds of step: "
+            + ", ".join(
+                f"{one_line(name, 80)} "
+                f"({'no kind' if kind in ('', NO_KIND) else kind.lower()})"
+                for (name, kind), _ in t.guard_steps.most_common(MAX_CHECK_NAMES)
+            ),
+        )
+    on = [
+        r
+        for r in rules
+        if isinstance(r, Mapping) and r.get("enabled") and r.get("type")
+    ]
+    if on:
+        lines.append(
+            "rules already set on it in Arthur: "
+            + ", ".join(
+                f"{one_line(r.get('name') or r['type'], 80)} ({r['type']}"
+                + (f", {RULE_KEYS[r['type']]}" if r["type"] in RULE_KEYS else "")
+                + ")"
+                for r in on
+            ),
+        )
+    running = [e for e in evals if e.enabled and e.name]
+    if running:
+        lines.append(
+            "evals Arthur already runs on its traces: "
+            + "; ".join(
+                one_line(e.name, 80)
+                + (f" (runs {e.eval_name})" if e.eval_name else "")
+                + (f": {one_line(e.description, 120)}" if e.description else "")
+                for e in running[:MAX_CHECK_NAMES]
+            ),
+        )
+    return "\n".join(lines) or "(none)"
+
+
+# ---------------------------------------------------------------- names
+
+
+# An opaque identifier inside a tool or source name: a UUID, a long run of hex, or a
+# run of twenty or more letters and digits with six or more digits (a connector's or a
+# deployment's id).
+_OPAQUE_ID = re.compile(
+    r"[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}"
+    r"|[0-9a-f]{16,}"
+    r"|(?=(?:[a-z]*[0-9]){6})(?=[a-z0-9]*[a-z])[a-z0-9]{20,}",
+    re.I,
+)
+# What separates the parts of a name: `mcp__<id>__read_thread`, `kb.<id>.search`.
+_NAME_PARTS = re.compile(r"(__|[.:/])")
+
+
+def readable_name(name: str) -> str:
+    """A tool or source name without the opaque identifiers in it (connector, server
+    or deployment ids), the readable parts kept in order: `mcp__<uuid>__read_thread`
+    is `mcp__read_thread`. "" when nothing readable is left."""
+    parts = _NAME_PARTS.split(name.strip())
+    kept: list[str] = []
+    for i in range(0, len(parts), 2):
+        part = _OPAQUE_ID.sub("", parts[i]).strip("_-")
+        if part:
+            kept += [parts[i - 1], part] if kept else [part]
+    return "".join(kept)
+
+
+@dataclass(frozen=True)
+class Decision:
+    """A strength and its one-sentence reason, for a catalog key or a policy alias."""
+
+    name: str
+    strength: str
+    reason: str
