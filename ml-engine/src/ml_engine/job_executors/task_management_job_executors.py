@@ -1,7 +1,7 @@
 import json
 import logging
 from dataclasses import dataclass, field
-from typing import Any, Callable, Collection, Tuple, TypeVar
+from typing import Any, Callable, Collection, Literal, Tuple, TypeVar
 
 import arthur_client
 import genai_client.exceptions
@@ -448,6 +448,18 @@ class TaskManagementJobExecutor:
         )
 
 
+@dataclass
+class _RuleStep:
+    """One requested rule's step: added, already there, switched back on, left off,
+    or a conflict, with the task rule standing in for it."""
+
+    rule: NewRuleRequest
+    action: Literal["add", "existing", "reenable", "left_disabled", "conflict"]
+    existing_rule: RuleResponse | None = None
+    by_type: bool = False
+    same_name: list[RuleResponse] = field(default_factory=list)
+
+
 class _TaskRuleAdder:
     """Adds rules to a task idempotently, keyed by rule name, then by rule type.
 
@@ -481,38 +493,57 @@ class _TaskRuleAdder:
         rollback_on_failure: bool = True,
         rule_ids_switched_off_or_removed: Collection[str] = (),
         rule_ids_switched_on: Collection[str] = (),
+        rule_ids_kept_if_not_applied: Collection[str] = (),
     ) -> RuleApplyOutcome:
-        # default rules are not the task's own, so a task rule may share their name.
-        # Rules the caller switches off or removes after this are not counted as
-        # there, and those it switches on count as on
-        task_rules = [
-            (
-                rule.model_copy(update={"enabled": True})
-                if rule.id in rule_ids_switched_on
-                else rule
+        """`rule_ids_kept_if_not_applied`: of the rules switched off or removed, those
+        the caller keeps when not every requested rule is applied (the archived ones).
+        """
+        task = self.connector.read_task(task_id=task_id)
+
+        def task_rules(left_out: Collection[str]) -> list[RuleResponse]:
+            # default rules are not the task's own, so a task rule may share their
+            # name. Rules the caller switches off or removes after this are not
+            # counted as there, and those it switches on count as on
+            return [
+                (
+                    rule.model_copy(update={"enabled": True})
+                    if rule.id in rule_ids_switched_on
+                    else rule
+                )
+                for rule in task.rules
+                if rule.scope == RuleScope.TASK and rule.id not in left_out
+            ]
+
+        plan = self._plan(rules_to_add, task_rules(rule_ids_switched_off_or_removed))
+        if rule_ids_kept_if_not_applied and self._rejects(plan):
+            # the caller will keep the rules it would have removed: matched with them
+            # counted, a rule equivalent to one of them is already there rather than
+            # a second copy, and an edit under its name is a conflict. Used only when
+            # that matching still rejects a rule, so the rules are indeed kept
+            kept_plan = self._plan(
+                rules_to_add,
+                task_rules(
+                    set(rule_ids_switched_off_or_removed)
+                    - set(rule_ids_kept_if_not_applied),
+                ),
             )
-            for rule in self.connector.read_task(task_id=task_id).rules
-            if rule.scope == RuleScope.TASK
-            and rule.id not in rule_ids_switched_off_or_removed
-        ]
+            if self._rejects(kept_plan):
+                plan = kept_plan
         outcome = RuleApplyOutcome()
         created_rules = []
         reenabled_rules = []
         try:
-            for rule in rules_to_add:
-                same_name = [r for r in task_rules if r.name == rule.name]
-                by_type = not same_name
-                if by_type:
-                    existing_rule = self._rule_of_the_same_type(rule, task_rules)
-                else:
-                    existing_rule = self._prefer_enabled(
-                        [r for r in same_name if self._same_definition(rule, r)],
-                    )
-                if existing_rule is None and not by_type:
+            for step in plan:
+                rule, existing_rule, by_type = (
+                    step.rule,
+                    step.existing_rule,
+                    step.by_type,
+                )
+                if step.action == "conflict":
                     self.logger.error(
                         f"Rule {rule.name} is already on the task with a different "
                         f"definition (rule id "
-                        f"{', '.join(str(r.id) for r in same_name)}), not adding it",
+                        f"{', '.join(str(r.id) for r in step.same_name)}), not adding it",
                     )
                     outcome.conflicts.append(rule.name)
                     continue
@@ -527,12 +558,12 @@ class _TaskRuleAdder:
                         if by_type
                         else ("", f" (rule id {existing_rule.id})")
                     )
-                    if existing_rule.enabled is not False:
+                    if step.action == "existing":
                         self.logger.info(
                             f"Rule {rule.name} is already on the task{where}, skipping",
                         )
                         outcome.existing.append(rule.name)
-                    elif not REENABLE_DISABLED_RULES:
+                    elif step.action == "left_disabled":
                         self.logger.error(
                             f"Rule {rule.name} is on the task{where} but switched "
                             f"off{rule_id}, leaving it off: it checks nothing until "
@@ -553,14 +584,6 @@ class _TaskRuleAdder:
                             task_id=task_id,
                             rule_id=str(existing_rule.id),
                         )
-                        task_rules = [
-                            (
-                                r.model_copy(update={"enabled": True})
-                                if r.id == existing_rule.id
-                                else r
-                            )
-                            for r in task_rules
-                        ]
                         outcome.reenabled.append(rule.name)
                         self.logger.info(f"Rule {rule.name} re-enabled")
                     continue
@@ -570,7 +593,6 @@ class _TaskRuleAdder:
                     new_rule=rule,
                 )
                 created_rules.append(rule_resp)
-                task_rules.append(rule_resp)
                 outcome.added.append(rule.name)
                 self.logger.info(f"Rule {rule.name} added")
         except Exception:
@@ -598,6 +620,64 @@ class _TaskRuleAdder:
             raise
         self.logger.info(f"Applied the task's rules: {outcome.summary()}")
         return outcome
+
+    def _plan(
+        self,
+        rules_to_add: list[NewRuleRequest],
+        task_rules: list[RuleResponse],
+    ) -> list["_RuleStep"]:
+        """What adding the rules would do, step by step, without writing: each is
+        matched against the task as the steps before it leave it."""
+        task_rules = list(task_rules)
+        plan: list[_RuleStep] = []
+        for rule in rules_to_add:
+            same_name = [r for r in task_rules if r.name == rule.name]
+            by_type = not same_name
+            if by_type:
+                existing_rule = self._rule_of_the_same_type(rule, task_rules)
+            else:
+                existing_rule = self._prefer_enabled(
+                    [r for r in same_name if self._same_definition(rule, r)],
+                )
+            if existing_rule is None and not by_type:
+                plan.append(_RuleStep(rule, "conflict", same_name=same_name))
+            elif existing_rule is None:
+                plan.append(_RuleStep(rule, "add"))
+                # the rule as the engine would add it, for the rules after it
+                task_rules.append(
+                    RuleResponse.model_construct(
+                        # its id is the engine's to give
+                        id="not yet added",
+                        name=rule.name,
+                        type=rule.type,
+                        apply_to_prompt=rule.apply_to_prompt,
+                        apply_to_response=rule.apply_to_response,
+                        enabled=True,
+                        scope=RuleScope.TASK,
+                        config=rule.config,
+                    ),
+                )
+            elif existing_rule.enabled is not False:
+                plan.append(_RuleStep(rule, "existing", existing_rule, by_type))
+            elif not REENABLE_DISABLED_RULES:
+                plan.append(_RuleStep(rule, "left_disabled", existing_rule, by_type))
+            else:
+                plan.append(_RuleStep(rule, "reenable", existing_rule, by_type))
+                task_rules = [
+                    (
+                        r.model_copy(update={"enabled": True})
+                        if r.id == existing_rule.id
+                        else r
+                    )
+                    for r in task_rules
+                ]
+        return plan
+
+    @staticmethod
+    def _rejects(plan: list["_RuleStep"]) -> bool:
+        """Whether a requested rule would not be applied: the caller then keeps the
+        rules it would have removed."""
+        return any(step.action in ("conflict", "left_disabled") for step in plan)
 
     @classmethod
     def _rule_of_the_same_type(
@@ -1256,6 +1336,11 @@ class UpdateTaskJobExecutor(TaskManagementJobExecutor):
                 rule_ids_switched_on={
                     str(rule_id) for rule_id in job_spec.rules_to_enable
                 },
+                # archived only when every requested rule is applied (below)
+                rule_ids_kept_if_not_applied={
+                    str(rule_id) for rule_id in job_spec.rules_to_archive
+                }
+                - {str(rule_id) for rule_id in job_spec.rules_to_disable},
             )
 
         # the below steps should never fail unless the Shield API is down

@@ -930,6 +930,69 @@ def test_update_job_keeps_the_old_rule_when_its_replacement_conflicts() -> None:
     assert uploaded == ["Banned words", "Blocked words", "SSN"]
 
 
+def test_a_batch_that_keeps_its_archived_rule_adds_no_equivalent_copy() -> None:
+    # the archive of "PII check" is skipped, as "Blocked words" conflicts: its
+    # equivalent under the new name is already there, not a second copy
+    old = _rule_response(_pii("PII check"))
+    taken = _rule_response(_keywords("Blocked words", "alpha"))
+    engine = FakeEngine([old, taken])
+    executor, _ = _executor(engine)
+    spec = UpdateModelTaskRulesJobSpec(
+        scope_model_id=uuid.uuid4(),
+        rules_to_archive=[uuid.UUID(old.id)],
+        rules_to_add=[_pii("PII leakage"), _keywords("Blocked words", "gamma")],
+    )
+
+    with pytest.raises(RuleConflictException, match="Blocked words"):
+        executor.execute(spec)
+
+    assert [r.name for r in engine.rules if r.type == RuleType.PII_DATA] == [
+        "PII check",
+    ]
+    assert engine.added == []
+
+
+def test_a_batch_that_keeps_its_archived_rule_conflicts_on_its_edit() -> None:
+    # an edit under the same name cannot go in beside the rule it would replace
+    old = _rule_response(_keywords("Banned words", "alpha"))
+    taken = _rule_response(_keywords("Blocked words", "alpha"))
+    engine = FakeEngine([old, taken])
+    executor, _ = _executor(engine)
+    spec = UpdateModelTaskRulesJobSpec(
+        scope_model_id=uuid.uuid4(),
+        rules_to_archive=[uuid.UUID(old.id)],
+        rules_to_add=[
+            _keywords("Banned words", "gamma"),
+            _keywords("Blocked words", "gamma"),
+            _rules()[1],
+        ],
+    )
+
+    with pytest.raises(RuleConflictException) as raised:
+        executor.execute(spec)
+
+    assert raised.value.rule_names == ["Banned words", "Blocked words"]
+    # the unrelated rule still goes in
+    assert engine.added == ["SSN"]
+    assert _names(engine) == ["Banned words", "Blocked words", "SSN"]
+
+
+def test_a_rename_with_nothing_rejected_still_replaces_the_original() -> None:
+    old = _rule_response(_pii("PII check"))
+    engine = FakeEngine([old])
+    executor, _ = _executor(engine)
+    spec = UpdateModelTaskRulesJobSpec(
+        scope_model_id=uuid.uuid4(),
+        rules_to_archive=[uuid.UUID(old.id)],
+        rules_to_add=[_pii("PII leakage"), _rules()[1]],
+    )
+
+    executor.execute(spec)
+
+    assert _names(engine) == ["PII leakage", "SSN"]
+    assert engine.added == ["PII leakage", "SSN"]
+
+
 def test_update_job_keeps_the_old_rule_when_its_replacement_is_left_off(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1062,3 +1125,27 @@ def test_an_allow_list_entry_with_a_comma_matches_the_rule_it_added() -> None:
 
     assert outcome.existing == ["PII leakage"] and outcome.conflicts == []
     assert engine.added == ["PII leakage"]
+
+
+def test_a_rule_switched_back_on_after_one_added_in_the_same_batch() -> None:
+    off = _switched_off(_pii("PII"))
+    engine = FakeEngine([off])
+
+    outcome = _adder(engine).add_rules_to_task(
+        TASK_ID,
+        [_keywords("Blocked words", "alpha"), _pii("PII")],
+    )
+
+    assert outcome.added == ["Blocked words"] and outcome.reenabled == ["PII"]
+
+
+def test_a_name_asked_twice_with_another_definition_is_a_conflict_once() -> None:
+    engine = FakeEngine()
+
+    outcome = _adder(engine).add_rules_to_task(
+        TASK_ID,
+        [_keywords("Blocked words", "alpha"), _keywords("Blocked words", "beta")],
+    )
+
+    assert outcome.added == ["Blocked words"]
+    assert outcome.conflicts == ["Blocked words"]
