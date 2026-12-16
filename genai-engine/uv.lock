@@ -8,7 +8,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-12-13T11:58:47.230343Z"
+exclude-newer = "2026-12-13T12:38:06.479088753Z"
 exclude-newer-span = "P3D"
 
 [options.exclude-newer-package]
@@ -185,7 +185,7 @@ wheels = [
 
 [[package]]
 name = "arthur-genai-engine"
-version = "2.1.1197"
+version = "2.1.1198"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },
