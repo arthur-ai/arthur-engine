@@ -1,0 +1,48 @@
+# The Google Cloud and AWS setup for discovery connections: the scripts, the CloudFormation
+# template and the Terraform module. Reads files and runs the scripts against stand-ins; no
+# cloud account is touched.
+name: Cloud discovery setup
+
+on:
+  pull_request:
+    paths:
+      - 'integrations/cloud-discovery-setup/**'
+      - '.github/workflows/cloud-discovery-setup.yml'
+      # lint.sh holds the grants to the actions and roles this doc lists for each connector.
+      - 'ml-engine/docs/standalone-discovery.md'
+  push:
+    branches: [dev, main]
+    paths:
+      - 'integrations/cloud-discovery-setup/**'
+      - '.github/workflows/cloud-discovery-setup.yml'
+      - 'ml-engine/docs/standalone-discovery.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloud-discovery-setup-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    working-directory: integrations/cloud-discovery-setup
+
+jobs:
+  check:
+    name: Lint and script tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "1.9.8"
+          terraform_wrapper: false
+      - name: test/lint.sh
+        run: test/lint.sh
+      - name: test/run-scripts.sh
+        run: test/run-scripts.sh

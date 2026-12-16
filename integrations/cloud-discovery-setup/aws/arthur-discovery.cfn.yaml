@@ -1,0 +1,175 @@
+# The role an Arthur AWS discovery connection assumes in one account: exactly the read-only
+# actions EC2, Bedrock and Containers (ECS and EKS) scan with, and nothing more.
+#
+# One stack per account. IAM is global, so deploy it in any one region. EKS also needs an
+# access entry on each cluster, which a template cannot loop over: grant-eks-access.sh adds
+# them. README.md, beside this file, is the runbook.
+#
+# Long-form intrinsic functions only, so this is plain YAML that tools read without a
+# CloudFormation parser, as in ../../endpoint-ai-discovery/deploy/arthur-ai-discovery.cfn.yaml.
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Arthur discovery: a read-only role an Arthur AWS discovery connection assumes to scan EC2,
+  Bedrock, and ECS and EKS workloads in this account.
+
+Parameters:
+  ArthurPrincipalArn:
+    Type: String
+    AllowedPattern: "^arn:aws[a-z-]*:iam::[0-9]{12}:(root|user/.+|role/.+)$"
+    Description: >-
+      The IAM user or role Arthur reads as: the user whose access key the connection holds, or
+      the engine's own role when the connection holds no key. The role trusts only it.
+  ExternalId:
+    Type: String
+    # STS takes an external ID of 2 to 1,224 of these characters, and refuses any other.
+    AllowedPattern: "^[A-Za-z0-9+=,.@:/_-]{2,1224}$"
+    Description: The connection's External ID. The role refuses an AssumeRole without it.
+  RoleName:
+    Type: String
+    Default: arthur-discovery
+    AllowedPattern: "^[A-Za-z0-9+=,.@_-]{1,64}$"
+    Description: The role's name. Its ARN goes in the connection's Role ARN field.
+  ScanEc2:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "true"
+    Description: Read EC2 instances and the endpoint collector's SSM custom inventory.
+  ScanBedrock:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "true"
+    Description: List Bedrock agents and AgentCore runtimes and gateways.
+  ScanContainers:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "true"
+    Description: List ECS services and tasks, and EKS clusters and their workloads.
+  ReadCloudTrail:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "true"
+    Description: >-
+      Read CloudTrail management events for the IAM roles that call Bedrock models, with
+      Bedrock or Containers. Needs no trail.
+
+Conditions:
+  Ec2:
+    Fn::Equals: [{Ref: ScanEc2}, "true"]
+  Bedrock:
+    Fn::Equals: [{Ref: ScanBedrock}, "true"]
+  Containers:
+    Fn::Equals: [{Ref: ScanContainers}, "true"]
+  CloudTrail:
+    Fn::And:
+      - Fn::Equals: [{Ref: ReadCloudTrail}, "true"]
+      - Fn::Or:
+          - {Condition: Bedrock}
+          - {Condition: Containers}
+
+Resources:
+  # None of these actions can be scoped to a resource. Not AWS's ReadOnlyAccess or the
+  # services' read-only managed policies: those also read instance user data, Parameter
+  # Store, and agents' prompts and environment variables (GetAgent, GetAgentRuntime).
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: {Ref: RoleName}
+      Description: Arthur discovery reads EC2, Bedrock, and ECS and EKS workloads
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: {Ref: ArthurPrincipalArn}
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                sts:ExternalId: {Ref: ExternalId}
+
+  Ec2Policy:
+    Type: AWS::IAM::RolePolicy
+    Condition: Ec2
+    Properties:
+      RoleName: {Ref: Role}
+      PolicyName: arthur-discovery-ec2
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action:
+              - ec2:DescribeInstances
+              # For regions: all.
+              - ec2:DescribeRegions
+              - ssm:DescribeInstanceInformation
+              - ssm:ListInventoryEntries
+            Resource: "*"
+
+  BedrockPolicy:
+    Type: AWS::IAM::RolePolicy
+    Condition: Bedrock
+    Properties:
+      RoleName: {Ref: Role}
+      PolicyName: arthur-discovery-bedrock
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action:
+              - bedrock:ListAgents
+              - bedrock-agentcore:ListAgentRuntimes
+              - bedrock-agentcore:ListGateways
+              - bedrock-agentcore:ListGatewayTargets
+            Resource: "*"
+
+  ContainersPolicy:
+    Type: AWS::IAM::RolePolicy
+    Condition: Containers
+    Properties:
+      RoleName: {Ref: Role}
+      PolicyName: arthur-discovery-containers
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action:
+              - ecs:ListClusters
+              - ecs:ListServices
+              - ecs:DescribeServices
+              - ecs:ListTasks
+              - ecs:DescribeTasks
+              - ecs:DescribeTaskDefinition
+              # For tasks on EC2 that have no task role: the instance's role is theirs.
+              - ecs:DescribeContainerInstances
+              - ec2:DescribeInstances
+              - iam:GetInstanceProfile
+              - eks:ListClusters
+              - eks:DescribeCluster
+              - eks:ListNodegroups
+              - eks:DescribeNodegroup
+              - eks:ListPodIdentityAssociations
+              - eks:DescribePodIdentityAssociation
+              - eks:ListFargateProfiles
+              - eks:DescribeFargateProfile
+            Resource: "*"
+
+  CloudTrailPolicy:
+    Type: AWS::IAM::RolePolicy
+    Condition: CloudTrail
+    Properties:
+      RoleName: {Ref: Role}
+      PolicyName: arthur-discovery-cloudtrail
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: cloudtrail:LookupEvents
+            Resource: "*"
+
+Outputs:
+  RoleArn:
+    Description: The connection's Role ARN.
+    Value: {Fn::GetAtt: [Role, Arn]}
+  ExternalId:
+    Description: The connection's External ID.
+    Value: {Ref: ExternalId}
