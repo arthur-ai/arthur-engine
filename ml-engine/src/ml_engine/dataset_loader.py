@@ -184,7 +184,6 @@ class DatasetLoader:
     ) -> ConnectorReadResult:
         """The provider's traces and the engine task's, merged by trace id, the engine's
         kept where both have one. A page is cut from both sources' newest traces."""
-        engine = self._engine_connector(dataset)
         engine_dataset = dataset.model_copy(
             update={
                 "dataset_locator": DatasetLocator(
@@ -202,9 +201,17 @@ class DatasetLoader:
             page, page_size = pagination_options.page_params
             wanted = page * page_size
 
-        engine_rows, engine_total = self._read_newest(
-            engine, engine_dataset, start_time, end_time, filters, wanted
-        )
+        try:
+            engine = self._engine_connector(dataset)
+            engine_rows, engine_total = self._read_newest(
+                engine, engine_dataset, start_time, end_time, filters, wanted
+            )
+        except Exception:
+            self.logger.exception(
+                f"Could not read task {task_id}'s traces from the engine; "
+                "reading the trace provider's alone."
+            )
+            engine_rows, engine_total = [], 0
         provider_rows, provider_total = self._read_newest(
             provider, dataset, start_time, end_time, filters, wanted
         )
@@ -242,18 +249,19 @@ class DatasetLoader:
         rows: list[dict[str, Any]] = []
         total = None
         page = 1
+        page_size = min(wanted, MAX_PAGE_SIZE)
         while len(rows) < wanted:
             result = connector.read_with_total_count(
                 dataset,
                 start_time,
                 end_time,
                 filters,
-                ConnectorPaginationOptions(page=page, page_size=MAX_PAGE_SIZE),
+                ConnectorPaginationOptions(page=page, page_size=page_size),
             )
             batch = self._as_records(result.rows)
             rows += batch
             total = result.total_count
-            if len(batch) < MAX_PAGE_SIZE:
+            if len(batch) < page_size:
                 break
             page += 1
         return rows, total

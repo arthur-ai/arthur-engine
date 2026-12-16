@@ -76,7 +76,7 @@ def test_reports_each_agent_with_where_its_traces_are():
     assert trace_source.secret_fields == {"credentials": "service_account_key"}
 
 
-def test_skips_a_denied_project_unless_it_is_the_only_one():
+def test_skips_a_denied_project_unless_the_source_named_it():
     allowed, denied = Mock(), Mock()
     allowed.list_agents.return_value = [
         TraceAgent(locator="order_helper", name="order_helper", last_seen=SEEN)
@@ -84,18 +84,23 @@ def test_skips_a_denied_project_unless_it_is_the_only_one():
     denied.list_agents.side_effect = PermissionDenied("no")
     connectors = {"shop-prod": allowed, "shop-dev": denied}
     connector = GoogleCloudTraceDiscoveryConnector(
-        lambda project, credentials, log: connectors[project], clock=lambda: NOW
+        lambda project, credentials, log: connectors[project],
+        clock=lambda: NOW,
+        project_lister=Mock(return_value=["shop-dev", "shop-prod"]),
     )
 
-    records = scan(connector, {"project_ids": "shop-dev, shop-prod"})
+    records = scan(connector, {"organization_id": "123456789012"})
 
     assert [r.external_id for r in records] == ["shop-prod/order_helper"]
     assert [d.scope for d in connector.denied_scopes()] == ["projects/shop-dev"]
 
     with pytest.raises(PermissionDenied):
         scan(
-            GoogleCloudTraceDiscoveryConnector(lambda *_: denied, clock=lambda: NOW),
-            {"project_ids": "shop-dev"},
+            GoogleCloudTraceDiscoveryConnector(
+                lambda project, credentials, log: connectors[project],
+                clock=lambda: NOW,
+            ),
+            {"project_ids": "shop-prod, shop-dev"},
         )
 
 

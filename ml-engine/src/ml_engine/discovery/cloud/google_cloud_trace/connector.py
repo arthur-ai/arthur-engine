@@ -120,7 +120,7 @@ class GoogleCloudTraceDiscoveryConnector:
             scopes=[CLOUD_PLATFORM_SCOPE],
         )
         try:
-            projects = list(
+            projects = dict(
                 project_roster(
                     scope,
                     lambda parent: self._project_lister(
@@ -135,7 +135,7 @@ class GoogleCloudTraceDiscoveryConnector:
             raise
         end_time = self._clock()
         start_time = end_time - max(timedelta(hours=lookback_hours), MIN_LOOKBACK)
-        for project in projects:
+        for project, listed in projects.items():
             connector = self._trace_connector(project, google_credentials, logger)
             try:
                 agents = connector.list_agents(start_time, end_time)
@@ -143,7 +143,7 @@ class GoogleCloudTraceDiscoveryConnector:
                 mark_refused_credential(e)
                 raise
             except PermissionDenied as e:
-                if len(projects) == 1:
+                if not listed:
                     setattr(e, "status_code", 403)
                     raise
                 self._denied.append(DeniedScope(f"projects/{project}", DENIED_PERMISSION))

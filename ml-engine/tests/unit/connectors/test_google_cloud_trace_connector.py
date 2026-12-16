@@ -275,6 +275,8 @@ def test_read_finds_an_agent_runtime_agent_by_its_agent_engine_key(
         "reasoningEngines/123"
     )
     assert filters(trace_client) == [
+        '+gen_ai.agent.name:"my-project/us-central1/123"',
+        '+agent.name:"my-project/us-central1/123"',
         f'+cloud.resource_id:"{resource_id}"',
         f'+cloud.resource.id:"{resource_id}"',
     ]
@@ -665,7 +667,12 @@ def test_list_datasets_returns_one_dataset_per_agent(connector, trace_client):
 
     request = trace_client.list_traces.call_args.kwargs["request"]
     assert request.view == trace_v1.ListTracesRequest.ViewType.COMPLETE
-    assert filters(trace_client) == ["label:gen_ai.agent.name", "label:agent.name"]
+    assert filters(trace_client) == [
+        "label:gen_ai.agent.name",
+        "label:agent.name",
+        "label:cloud.resource_id",
+        "label:cloud.resource.id",
+    ]
     assert [dataset.name for dataset in datasets] == [
         "checkout_assistant",
         AGENT_NAME,
@@ -687,6 +694,25 @@ def test_list_datasets_returns_one_dataset_per_agent(connector, trace_client):
         ("my-project/us-central1/222", AGENT_NAME, ["my-project/us-central1/222"]),
     ]
     assert agents[0].last_seen == START + timedelta(seconds=10)
+
+    # Every agent name in a trace without an engine, and every engine in one with several
+    with_worker = make_trace("trace-6")
+    with_worker.spans[1].labels["gen_ai.agent.name"] = "worker"
+    two_engines = on_agent_runtime(make_trace("trace-7"), "333")
+    two_engines.spans[1].labels["cloud.resource_id"] = (
+        "//aiplatform.googleapis.com/projects/my-project/locations/us-central1/"
+        "reasoningEngines/444"
+    )
+    trace_client.list_traces.side_effect = gen_ai_traces([with_worker, two_engines])
+
+    agents = connector.list_agents(START, START + timedelta(hours=1))
+
+    assert [a.locator for a in agents] == [
+        "my-project/us-central1/333",
+        "my-project/us-central1/444",
+        AGENT_NAME,
+        "worker",
+    ]
 
 
 def test_map_span():

@@ -263,26 +263,33 @@ class GoogleCloudTraceConnector(Connector):
         )
         for trace in traces:
             labels = [span.labels for span in trace.spans]
-            agent_name = next(
-                (
+            agent_names = list(
+                dict.fromkeys(
                     span_labels[label]
                     for span_labels in labels
                     for label in AGENT_NAME_LABELS
                     if span_labels.get(label)
-                ),
-                None,
+                )
             )
-            engine_key = self._agent_engine_key(labels)
-            locator = engine_key or agent_name
-            if locator is None or locator in agents:
-                # Listed newest first, so the first trace of an agent is its latest
-                continue
-            agents[locator] = TraceAgent(
-                locator=locator,
-                name=agent_name or locator,
-                last_seen=self._trace_start(trace),
-                service_names=[engine_key] if engine_key else [],
-            )
+            engines = self._agent_engine_names(labels)
+            if engines:
+                fallback_name = agent_names[0] if len(engines) == 1 and agent_names else None
+                found = [
+                    (key, name or fallback_name or key, [key])
+                    for key, name in engines.items()
+                ]
+            else:
+                found = [(name, name, []) for name in agent_names]
+            for locator, name, service_names in found:
+                if locator in agents:
+                    # Listed newest first, so the first trace of an agent is its latest
+                    continue
+                agents[locator] = TraceAgent(
+                    locator=locator,
+                    name=name,
+                    last_seen=self._trace_start(trace),
+                    service_names=service_names,
+                )
         return sorted(agents.values(), key=lambda agent: agent.locator)
 
     def extract_image(self, image_uri: str) -> str:
@@ -323,14 +330,16 @@ class GoogleCloudTraceConnector(Connector):
         """Yields traces of the agent (any agent if none given), newest first, each once.
         An agent engine key is matched by the resource id Agent Runtime puts on its
         spans, an agent name by either agent name label."""
-        engine = parse_agent_engine_key(agent_name) if agent_name else None
-        if engine:
-            filters = [f"+{label}:{_filter_value(resource_id_of(*engine))}" for label in RESOURCE_ID_LABELS]
+        if agent_name is None:
+            filters = [f"label:{label}" for label in AGENT_NAME_LABELS + RESOURCE_ID_LABELS]
         else:
-            filters = [
-                f"+{label}:{_filter_value(agent_name)}" if agent_name else f"label:{label}"
-                for label in AGENT_NAME_LABELS
-            ]
+            filters = [f"+{label}:{_filter_value(agent_name)}" for label in AGENT_NAME_LABELS]
+            engine = parse_agent_engine_key(agent_name)
+            if engine:
+                filters += [
+                    f"+{label}:{_filter_value(resource_id_of(*engine))}"
+                    for label in RESOURCE_ID_LABELS
+                ]
         # Cloud Trace filters can't match one label or another, so each is listed alone.
         listings = [
             self._list_traces(
@@ -349,16 +358,30 @@ class GoogleCloudTraceConnector(Connector):
                 yield trace
 
     @staticmethod
-    def _agent_engine_key(labels: list[Any]) -> str | None:
-        """The agent engine key of a trace sent by an Agent Runtime agent, else None."""
+    def _agent_engine_names(labels: list[Any]) -> dict[str, str | None]:
+        """The agent engine keys of the Agent Runtime spans in a trace, each with the
+        agent name on its spans, if any."""
+        engines: dict[str, str | None] = {}
         for span_labels in labels:
             if span_labels.get(CLOUD_PLATFORM) != CloudPlatformValues.GCP_AGENT_ENGINE.value:
                 continue
-            for label in RESOURCE_ID_LABELS:
-                key = agent_engine_key_of(span_labels.get(label, ""))
-                if key:
-                    return key
-        return None
+            key = next(
+                (
+                    key
+                    for label in RESOURCE_ID_LABELS
+                    if (key := agent_engine_key_of(span_labels.get(label, "")))
+                ),
+                None,
+            )
+            if key is None:
+                continue
+            name = next(
+                (span_labels[label] for label in AGENT_NAME_LABELS if span_labels.get(label)),
+                None,
+            )
+            if engines.get(key) is None:
+                engines[key] = name
+        return engines
 
     @staticmethod
     def _trace_start(trace: trace_v1.Trace) -> datetime:
