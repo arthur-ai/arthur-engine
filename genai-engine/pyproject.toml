@@ -1,6 +1,6 @@
 [project]
 name = "arthur-genai-engine"
-version = "2.1.1184"
+version = "2.1.1198"
 description = ""
 authors = [{ name = "Arthur", email = "engineering@arthur.ai" }]
 readme = "README.md"
@@ -11,32 +11,26 @@ dependencies = [
   # edited this pin without relocking, so uv.lock kept 2.54.0 and `uv lock` could not
   # re-resolve at all. Raise this only once litellm supports openai v3.
   "openai==2.54.0",
-  "fastapi==0.165.2",
-  "uvicorn==0.55.0",
+  "fastapi==0.167.0",
+  "uvicorn==0.56.0",
   "pydantic==2.14.4",
   "sse-starlette==3.7.1",
   "fastapi-sqlalchemy==0.2.1",
   "alembic==1.20.1",
-  "boto3==1.44.19",
+  "boto3==1.44.23",
   "python-dotenv==1.2.4",
   "psycopg2-binary==2.9.13",
   # Held below 2.1: opentelemetry-instrumentation-sqlalchemy (every release through 0.66b2)
   # declares sqlalchemy<2.1.0 and skips instrumenting outside it, so DB tracing would silently
   # stop. See the sqlalchemy rule in /renovate.json.
   "sqlalchemy==2.0.59",
-  "pgvector==0.5.1",
   "python-multipart==0.0.34",
-  "pypdf==7.3.0",
   "httpx==0.28.1",
   # Held below 5.14.0: gliner 0.2.28 (the latest release) requires
   # transformers>=4.51.3,<5.14.0. See the transformers rule in /renovate.json.
   "transformers==5.13.1",
-  "authlib==1.9.11",
   "requests==2.34.2",
   "starlette==1.10.0",
-  "pyjwt==2.15.1",
-  "azure-storage-blob==12.31.1",
-  "itsdangerous==2.2.0",
   "newrelic==14.4.0",
   # Held below 9.0: litellm 1.106.2 requires importlib-metadata>=8.0.0,<9.0. See the
   # importlib-metadata rule in /renovate.json. Raise once litellm widens its ceiling.
@@ -51,7 +45,6 @@ dependencies = [
   "more-itertools==11.2.1",
   "presidio-analyzer==2.2.366",
   "presidio-anonymizer==2.2.366",
-  "python-keycloak==7.1.1",
   "bcrypt==5.1.0",
   "cachetools==8.0.5",
   "sentence-transformers==6.3.0",
@@ -85,12 +78,12 @@ dependencies = [
   "jinja2>=3.1.6,<4",
   "python-benedict>=0.41,<0.42",
   "weaviate-client>=4.17.0,<5",
-  "arthur-common==2.4.121",
+  "arthur-common==2.4.122",
   "google-auth>=2.48.0,<3",
   "google-cloud-aiplatform>=1.38",
   "google-cloud-trace>=1.11.0,<2",
   "opentelemetry-semantic-conventions>=0.65b0,<0.67",
-  "arthur-client==1.4.3174",
+  "arthur-client==1.4.3191",
 ]
 
 [project.scripts]
@@ -196,8 +189,6 @@ testpaths = [
 asyncio_default_fixture_loop_scope = "function"
 markers = [
     "api_key_tests: mark a test as testing api key actions",
-    "aws_live: mark a test as running against a live environment. AWS_BUCKET_NAME must be supplied as an environment variable",
-    "azure_live: mark a test as running against a live environment. AZURE_STORAGE_CONTAINER_NAME and AZURE_STORAGE_CONNECTION_STRING must be supplied as a environment variables",
     "integration_tests: mark a test as running an integration test. These will tend to replicate user flows and minimize the amount of junk data created",
     "unit_tests: mark a test as part of the unit tests suite. These should run locally with no outside configuration required. Should also be entirely self contained (no external dependencies)",
     "skip_auto_api_key_create: mark a test as opting out of api key creation and deletion pre and post steps"

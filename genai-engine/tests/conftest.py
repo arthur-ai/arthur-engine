@@ -32,14 +32,6 @@ def pytest_configure(config):
     )
     config.addinivalue_line(
         "markers",
-        "aws_live: mark a test as running against a live environment. AWS_BUCKET_NAME must be supplied as an environment variable",
-    )
-    config.addinivalue_line(
-        "markers",
-        "azure_live: mark a test as running against a live environment. AZURE_STORAGE_CONTAINER_NAME and AZURE_STORAGE_CONNECTION_STRING must be supplied as a environment variables",
-    )
-    config.addinivalue_line(
-        "markers",
         "integration_tests: mark a test as running an integration test. These will tend to replicate user flows and minimize the amount of junk data created",
     )
     config.addinivalue_line(

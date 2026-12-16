@@ -709,6 +709,7 @@ class SpanRepository:
         pagination_parameters: PaginationParameters,
         start_time: Optional[datetime] = None,
         end_time: Optional[datetime] = None,
+        include_experiment_traces: bool = True,
     ) -> tuple[int, list[TraceUserMetadata]]:
         """Return user aggregation data with pagination."""
         if not task_ids:
@@ -720,6 +721,7 @@ class SpanRepository:
             pagination_parameters=pagination_parameters,
             start_time=start_time,
             end_time=end_time,
+            include_experiment_traces=include_experiment_traces,
         )
 
         return count, user_metadata_list

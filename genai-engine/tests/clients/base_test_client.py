@@ -13,7 +13,6 @@ from arthur_common.models.common_schemas import (
     PIIConfig,
     RegexConfig,
     ToxicityConfig,
-    UserPermission,
 )
 from arthur_common.models.enums import (
     InferenceFeedbackTarget,
@@ -25,21 +24,13 @@ from arthur_common.models.enums import (
 )
 from arthur_common.models.request_schemas import (
     AgentMetadata,
-    ChatDefaultTaskRequest,
-    CreateUserRequest,
     FeedbackRequest,
     NewTaskRequest,
-    PasswordResetRequest,
     SearchRulesRequest,
     SearchTasksRequest,
 )
 from arthur_common.models.response_schemas import (
     ApiKeyResponse,
-    ChatDefaultTaskResponse,
-    ChatDocumentContext,
-    ChatResponse,
-    ExternalDocument,
-    FileUploadResult,
     ListAgenticAnnotationsResponse,
     QueryFeedbackResponse,
     QueryInferencesResponse,
@@ -52,7 +43,6 @@ from arthur_common.models.response_schemas import (
     TaskResponse,
     TokenUsageResponse,
     TraceResponse,
-    UserResponse,
     ValidationResult,
 )
 from arthur_common.models.task_eval_schemas import (
@@ -157,42 +147,27 @@ from tests.constants import (
     EXAMPLE_PROMPTS,
     EXAMPLE_RESPONSES,
 )
-from tests.mocks.mock_jwk_client import MockJWKClient
-from tests.mocks.mock_keycloak_client import MockAuthClient
-from tests.mocks.mock_oauth_client import MockAuthClient
 from tests.mocks.mock_scorer_client import MockScorerClient
 from utils import constants
-from utils.utils import get_env_var
 
 MASTER_API_KEY = (
     "Tests" if "REMOTE_TEST_KEY" not in os.environ else os.environ["REMOTE_TEST_KEY"]
 )
 os.environ[constants.GENAI_ENGINE_ADMIN_KEY_ENV_VAR] = MASTER_API_KEY
 os.environ[constants.GENAI_ENGINE_ENVIRONMENT_ENV_VAR] = "local"
-os.environ[constants.GENAI_ENGINE_APP_SECRET_KEY_ENV_VAR] = "abcdef"
 os.environ[constants.GENAI_ENGINE_OPENAI_RATE_LIMIT_PERIOD_SECONDS_ENV_VAR] = "60"
 os.environ[constants.GENAI_ENGINE_OPENAI_RATE_LIMIT_TOKENS_PER_PERIOD_ENV_VAR] = "5000"
 os.environ[constants.GENAI_ENGINE_INGRESS_URI_ENV_VAR] = "http://localhost"
 os.environ[constants.ALLOW_ADMIN_KEY_GENERAL_ACCESS_ENV_VAR] = "enabled"
-os.environ[constants.GENAI_ENGINE_CHAT_ENABLED_ENV_VAR] = "enabled"
 os.environ[constants.TELEMETRY_ENABLED_ENV_VAR] = "False"
 
 MASTER_KEY_AUTHORIZED_HEADERS = {"Authorization": "Bearer %s" % MASTER_API_KEY}
-AUTHORIZED_CHAT_HEADERS = {"Authorization": "Bearer %s" % "user_0"}
 DATABASE_ENGINE = None
 SYSTEM_TASK_INITIALIZED = False
 
 
 def override_get_scorer_client():
     return MockScorerClient()
-
-
-def override_get_jwk_client():
-    return MockJWKClient()
-
-
-def override_get_keycloak_client():
-    return MockAuthClient()
 
 
 def override_get_db_session() -> Session:
@@ -204,17 +179,10 @@ def override_get_db_session() -> Session:
     return session()
 
 
-def override_oauth_client():
-    return MockAuthClient()
-
-
 # Import app after env vars are set
 from dependencies import (
     get_db_engine,
     get_db_session,
-    get_jwk_client,
-    get_keycloak_client,
-    get_oauth_client,
     get_scorer_client,
 )
 from repositories.system_task_repository import SystemTaskRepository
@@ -234,27 +202,18 @@ app = get_test_app()
 
 app.dependency_overrides[get_db_session] = override_get_db_session
 app.dependency_overrides[get_scorer_client] = override_get_scorer_client
-app.dependency_overrides[get_jwk_client] = override_get_jwk_client
-app.dependency_overrides[get_oauth_client] = override_oauth_client
-app.dependency_overrides[get_keycloak_client] = override_get_keycloak_client
 
 
 class GenaiEngineTestClientBase(httpx.Client):
     def __init__(
         self,
         client: httpx.Client,
-        authorized_chat_headers: dict = None,
         create_user_key: bool = True,
         create_org_admin: bool = True,
-        auth_server_url: str = "",
     ):
         self.base_client: httpx.Client = client
-        self.auth_server_url: str = auth_server_url
-        self.authorized_chat_headers: dict = authorized_chat_headers
         self.authorized_user_api_key_headers: dict = None
-        self.authorized_org_admin_api_key_headers: dict = {
-            "Authorization": "Bearer admin_0",
-        }
+        self.authorized_org_admin_api_key_headers: dict = None
 
         global SYSTEM_TASK_INITIALIZED
         if not SYSTEM_TASK_INITIALIZED:
@@ -285,25 +244,6 @@ class GenaiEngineTestClientBase(httpx.Client):
             self.authorized_org_admin_api_key_headers = {
                 "Authorization": f"Bearer {user_key.key}",
             }
-
-    def get_loggedin_user_headers(self, user_name: str, password: str) -> dict:
-        data = {
-            "username": user_name,
-            "client_id": "arthur-genai-engine",
-            "grant_type": "password",
-            "client_secret": get_env_var(
-                constants.GENAI_ENGINE_AUTH_CLIENT_SECRET_ENV_VAR,
-            ),
-            "password": password,
-        }
-        token_resp = self.base_client.post(
-            f"{self.auth_server_url}/realms/genai_engine/protocol/openid-connect/token",
-            data=data,
-        )
-        if token_resp.status_code != 200:
-            raise AttributeError("Chat token retrival failed")
-
-        return {"Authorization": "Bearer %s" % token_resp.json()["access_token"]}
 
     def clear_existing_user_keys(self):
         _, keys = self.get_api_keys()
@@ -1028,24 +968,6 @@ class GenaiEngineTestClientBase(httpx.Client):
             ),
         )
 
-    def send_chat_feedback(
-        self,
-        inference_id: str,
-        target: str,
-        score: int,
-        reason: str,
-    ) -> int:
-        request = FeedbackRequest(target=target, score=score, reason=reason)
-        resp = self.base_client.post(
-            f"/api/chat/feedback/{inference_id}",
-            json=request.model_dump(),
-            headers=self.authorized_chat_headers,
-        )
-
-        log_response(resp)
-
-        return resp.status_code
-
     def delete_task_rule(self, task_id: str, rule_id: str) -> int:
         resp = self.base_client.delete(
             f"/api/v2/tasks/{task_id}/rules/{rule_id}",
@@ -1078,68 +1000,6 @@ class GenaiEngineTestClientBase(httpx.Client):
         )
         log_response(resp)
         return resp
-
-    def upload_file(
-        self,
-        file_path,
-        file_name,
-        content_type,
-        headers=None,
-        is_global=False,
-    ) -> tuple[int, FileUploadResult]:
-        if headers is None:
-            headers = self.authorized_chat_headers
-        with open(file_path, "rb") as f:
-            path = "/api/chat/files?"
-            params = {"is_global": is_global}
-
-            response = self.base_client.post(
-                "{}{}".format(path, urllib.parse.urlencode(params)),
-                files={"file": (file_name, f, content_type)},
-                headers=headers,
-            )
-            log_response(response)
-            return (
-                response.status_code,
-                (
-                    FileUploadResult.model_validate(response.json())
-                    if response.status_code == 200
-                    else None
-                ),
-            )
-
-    def delete_file(self, file_id: str, headers=None) -> int:
-        resp = self.base_client.delete(
-            "/api/chat/files/%s?" % file_id,
-            headers=self.authorized_chat_headers if headers is None else headers,
-        )
-
-        log_response(resp)
-
-        return resp.status_code
-
-    def get_files(self, headers=None) -> tuple[int, list[ExternalDocument]]:
-        if headers is None:
-            headers = self.authorized_chat_headers
-        path = "/api/chat/files?"
-        params = {}
-
-        response = self.base_client.get(
-            "{}{}".format(path, urllib.parse.urlencode(params)),
-            headers=headers,
-        )
-        log_response(response)
-
-        adapter = TypeAdapter(list[ExternalDocument])
-
-        return (
-            response.status_code,
-            (
-                adapter.validate_python(response.json())
-                if response.status_code == 200
-                else None
-            ),
-        )
 
     def delete_task(self, task_id: str) -> int:
         resp = self.base_client.delete(
@@ -1465,54 +1325,6 @@ class GenaiEngineTestClientBase(httpx.Client):
             ),
         )
 
-    def send_chat(
-        self,
-        user_prompt: str,
-        conversation_id: str,
-        file_ids: list[str],
-    ) -> tuple[int, ChatResponse]:
-        request = {
-            "user_prompt": user_prompt,
-            "conversation_id": conversation_id,
-            "file_ids": file_ids,
-        }
-
-        resp = self.base_client.post(
-            "/api/chat/",
-            json=request,
-            headers=self.authorized_chat_headers,
-        )
-
-        log_response(resp)
-
-        return (
-            resp.status_code,
-            (
-                ChatResponse.model_validate(resp.json())
-                if resp.status_code == 200
-                else None
-            ),
-        )
-
-    def get_inference_document_context(
-        self,
-        inference_id: str,
-    ) -> tuple[int, list[ChatDocumentContext]]:
-        resp = self.base_client.get(
-            f"/api/chat/context/{inference_id}",
-            headers=self.authorized_chat_headers,
-        )
-        log_response(resp)
-
-        return (
-            resp.status_code,
-            (
-                [ChatDocumentContext.model_validate(i) for i in resp.json()]
-                if resp.status_code == 200
-                else None
-            ),
-        )
-
     def get_token_usage(
         self,
         start_time: datetime = None,
@@ -1541,95 +1353,6 @@ class GenaiEngineTestClientBase(httpx.Client):
                 entries.append(TokenUsageResponse.model_validate(entry))
 
         return response.status_code, entries
-
-    def create_user(
-        self,
-        user_email: str,
-        password: str,
-        roles: list[str],
-        firstName: str,
-        lastName: str,
-        temporary: bool = True,
-    ) -> int:
-        path = "users"
-        request_body = CreateUserRequest(
-            email=user_email,
-            password=password,
-            temporary=temporary,
-            roles=roles,
-            firstName=firstName,
-            lastName=lastName,
-        )
-        resp = self.base_client.post(
-            path,
-            headers=self.authorized_org_admin_api_key_headers,
-            json=request_body.model_dump(mode="json"),
-        )
-        log_response(resp)
-
-        return resp.status_code
-
-    def get_users(self, search_string: str) -> tuple[int, list[UserResponse]]:
-        path = "users?"
-        params = {}
-        if search_string:
-            params["search_string"] = str(search_string)
-        resp = self.base_client.get(
-            "{}{}".format(path, urllib.parse.urlencode(params, doseq=True)),
-            headers=self.authorized_org_admin_api_key_headers,
-        )
-        log_response(resp)
-
-        return (
-            resp.status_code,
-            (
-                [UserResponse.model_validate(i) for i in resp.json()]
-                if resp.status_code == 200
-                else None
-            ),
-        )
-
-    def delete_user(self, user_id: str) -> int:
-        path = f"users/{user_id}"
-        resp = self.base_client.delete(
-            path,
-            headers=self.authorized_org_admin_api_key_headers,
-        )
-        log_response(resp)
-
-        return resp.status_code
-
-    def check_user_permission(
-        self,
-        permission: UserPermission,
-        user_headers: dict,
-    ) -> int:
-        path = "users/permissions/check?"
-        params = {"action": permission.action, "resource": permission.resource}
-
-        resp = self.base_client.get(
-            "{}{}".format(path, urllib.parse.urlencode(params)),
-            headers=user_headers,
-        )
-        log_response(resp)
-
-        return resp.status_code
-
-    def reset_password(
-        self,
-        user_id: str,
-        new_password: str,
-    ) -> tuple[int, dict[str, str] | None]:
-        path = f"users/{user_id}/reset_password"
-        password_request = PasswordResetRequest(password=new_password)
-
-        resp = self.base_client.post(
-            path,
-            json=password_request.model_dump(mode="json"),
-            headers=self.authorized_chat_headers,
-        )
-
-        return resp.status_code, resp.json()
 
     def post_feedback(
         self,
@@ -1713,58 +1436,6 @@ class GenaiEngineTestClientBase(httpx.Client):
             resp.status_code,
             (
                 QueryFeedbackResponse.model_validate(resp.json())
-                if resp.status_code == 200
-                else None
-            ),
-        )
-
-    def get_conversations(self, page: int = 1, size: int = 50) -> tuple[int, dict]:
-        resp = self.base_client.get(
-            f"/api/chat/conversations?page={page}&size={size}",
-            headers=self.authorized_chat_headers,
-        )
-
-        return resp.status_code, resp.json()
-
-    def get_chat_default_task(
-        self,
-        headers: dict | None = None,
-    ) -> tuple[int, ChatDefaultTaskResponse]:
-        if headers is None:
-            headers = self.authorized_chat_headers
-        resp = self.base_client.get(
-            "/api/chat/default_task",
-            headers=headers,
-        )
-        log_response(resp)
-
-        return (
-            resp.status_code,
-            (
-                ChatDefaultTaskResponse.model_validate(resp.json())
-                if resp.status_code == 200
-                else None
-            ),
-        )
-
-    def update_chat_default_task(
-        self,
-        task_id: str,
-        headers: dict | None = None,
-    ) -> tuple[int, ChatDefaultTaskResponse]:
-        if headers is None:
-            headers = self.authorized_chat_headers
-        resp = self.base_client.put(
-            "/api/chat/default_task",
-            json=ChatDefaultTaskRequest(task_id=task_id).model_dump(),
-            headers=headers,
-        )
-        log_response(resp)
-
-        return (
-            resp.status_code,
-            (
-                ChatDefaultTaskResponse.model_validate(resp.json())
                 if resp.status_code == 200
                 else None
             ),
@@ -2956,6 +2627,7 @@ class GenaiEngineTestClientBase(httpx.Client):
         page: int | None = None,
         page_size: int | None = None,
         sort: str | None = None,
+        include_experiment_traces: bool | None = None,
     ):
         """List user metadata via Trace API.
 
@@ -2966,6 +2638,7 @@ class GenaiEngineTestClientBase(httpx.Client):
             page: Page number for pagination
             page_size: Number of items per page
             sort: Sort order ("asc" or "desc")
+            include_experiment_traces: Whether to include traces from Arthur experiments
 
         Returns:
             tuple[int, TraceUserListResponse | str]: Status code and response
@@ -2982,6 +2655,8 @@ class GenaiEngineTestClientBase(httpx.Client):
             params["page_size"] = page_size
         if sort is not None:
             params["sort"] = sort
+        if include_experiment_traces is not None:
+            params["include_experiment_traces"] = include_experiment_traces
 
         query_string = (
             f"?{urllib.parse.urlencode(params, doseq=True)}" if params else ""
