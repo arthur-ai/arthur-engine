@@ -1198,6 +1198,22 @@ def test_a_result_send_that_keeps_failing_in_transit_sends_no_other_result() -> 
     assert all(r.outcome == OnboardingOutcome.INSUFFICIENT_TRACES for r in uploaded)
 
 
+def test_a_result_not_prepared_after_a_send_that_failed_sends_no_other_result() -> None:
+    run = _Run([read("completed", [], _insufficient_json())])
+    run.uploader.upload.side_effect = [
+        urllib3.exceptions.ProtocolError("Connection reset by peer"),
+        OnboardingResultNotSent("ValueError"),
+    ]
+
+    # the first send may have reached the Platform, so its failure is the one raised
+    with pytest.raises(urllib3.exceptions.ProtocolError):
+        run()
+
+    uploaded = run.uploaded()
+    assert len(uploaded) == 2
+    assert all(r.outcome == OnboardingOutcome.INSUFFICIENT_TRACES for r in uploaded)
+
+
 def test_a_result_the_platform_refuses_is_not_sent_again() -> None:
     run = _Run([read("completed", [], _insufficient_json())])
     run.uploader.upload.side_effect = ApiException(status=409, reason="Conflict")

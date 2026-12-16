@@ -355,11 +355,19 @@ class OnboardingAnalysisExecutor:
     ) -> None:
         """Sends the result, and sends it again after a failure in transit or a 5xx.
         Any other refusal, a 409 for a different result among them, is final."""
+        sent: Exception | None = None
         for attempt in range(1, RESULT_UPLOAD_ATTEMPTS + 1):
             try:
                 self.uploader.upload(job_id, job_run_id, result)
                 return
+            except OnboardingResultNotSent:
+                if sent is None:
+                    raise
+                # An earlier send may have reached the Platform: its failure is the
+                # one raised, so no different result follows it.
+                raise sent
             except (urllib3.exceptions.HTTPError, ServiceException) as e:
+                sent = e
                 if attempt == RESULT_UPLOAD_ATTEMPTS:
                     raise
                 self.logger.warning(
