@@ -32,9 +32,9 @@ Options:
                            and GKE can find workloads that call Vertex AI models. Data Access
                            audit logs for aiplatform.googleapis.com must be on as well; this
                            script does not change logging settings.
-  --quota-project PROJECT  The project the Cloud Asset API is enabled in, which its quota is
-                           charged to. Default: the service account's own project, from its
-                           email; give it when the email does not name one.
+  --service-account-project PROJECT
+                           The project the account belongs to, where the Cloud Asset API is
+                           enabled. Only for an account whose email names no project.
   --create-key FILE        Write a JSON key for the account to FILE, for the connection's
                            Service account key field. Skip it when the engine reads with its
                            own workload identity.
@@ -46,7 +46,7 @@ EOF
 die() { echo "arthur-discovery-gcp: $*" >&2; exit 1; }
 
 scope_kind="" scope_ids="" sa_email="" sa_project="" sa_name="arthur-discovery"
-services="vertex,compute,containers" audit_logs=false key_file="" dry_run=false quota_project=""
+services="vertex,compute,containers" audit_logs=false key_file="" dry_run=false sa_home=""
 
 set_scope() {
   [ -z "$scope_kind" ] || die "name one scope: --organization, --folders or --projects"
@@ -63,7 +63,7 @@ while [ $# -gt 0 ]; do
     --name) [ $# -ge 2 ] || die "$1 needs a value"; sa_name=$2; shift 2 ;;
     --services) [ $# -ge 2 ] || die "$1 needs a value"; services=$2; shift 2 ;;
     --audit-log-callers) audit_logs=true; shift ;;
-    --quota-project) [ $# -ge 2 ] || die "$1 needs a value"; quota_project=$2; shift 2 ;;
+    --service-account-project) [ $# -ge 2 ] || die "$1 needs a value"; sa_home=$2; shift 2 ;;
     --create-key) [ $# -ge 2 ] || die "$1 needs a value"; key_file=$2; shift 2 ;;
     --dry-run) dry_run=true; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -100,16 +100,19 @@ else
   [[ "$sa_email" =~ ^[^@[:space:]]+@([a-z][a-z0-9-]+\.iam|developer|appspot)\.gserviceaccount\.com$ ]] ||
     die "not a service account email: $sa_email"
 fi
-# Cloud Asset Inventory charges its quota to the service account's own project. The email
-# names it: PROJECT_ID in NAME@PROJECT_ID.iam and PROJECT_ID@appspot, the project number in
-# NUMBER-compute@developer.
-if [ -z "$quota_project" ]; then
-  case "$sa_email" in
-    *.iam.gserviceaccount.com) quota_project=${sa_email#*@}; quota_project=${quota_project%%.iam.gserviceaccount.com} ;;
-    *@appspot.gserviceaccount.com) quota_project=${sa_email%@*} ;;
-    *-compute@developer.gserviceaccount.com) quota_project=${sa_email%-compute@*} ;;
-  esac
+# Cloud Asset Inventory charges its quota to the service account's own project, which no
+# override changes, so the API is enabled there. The email names it: PROJECT_ID in
+# NAME@PROJECT_ID.iam and PROJECT_ID@appspot, the project number in NUMBER-compute@developer.
+named=""
+case "$sa_email" in
+  *.iam.gserviceaccount.com) named=${sa_email#*@}; named=${named%%.iam.gserviceaccount.com} ;;
+  *@appspot.gserviceaccount.com) named=${sa_email%@*} ;;
+  *-compute@developer.gserviceaccount.com) named=${sa_email%-compute@*} ;;
+esac
+if [ -n "$sa_home" ] && [ -n "$named" ]; then
+  die "$sa_email belongs to $named: --service-account-project is only for an email that names no project"
 fi
+sa_home=${sa_home:-$named}
 
 # The roles each service's scan needs; the field help in Arthur names the same ones.
 roles=""
@@ -175,11 +178,11 @@ if [ -n "$sa_project" ]; then
   fi
 fi
 
-# The API must be on in the quota project. Enabling an API that is already on changes nothing.
+# Enabling an API that is already on changes nothing.
 case " $roles " in
   *" roles/cloudasset.viewer "*)
-    [ -n "$quota_project" ] || die "$sa_email names no project: give --quota-project"
-    run gcloud services enable cloudasset.googleapis.com --project "$quota_project" ;;
+    [ -n "$sa_home" ] || die "$sa_email names no project: give --service-account-project"
+    run gcloud services enable cloudasset.googleapis.com --project "$sa_home" ;;
 esac
 
 # A service account just created can take a few seconds to be visible to IAM, and a binding

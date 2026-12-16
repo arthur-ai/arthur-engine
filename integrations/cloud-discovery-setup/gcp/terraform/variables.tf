@@ -32,8 +32,8 @@ variable "create_service_account_in_project" {
   default     = null
 }
 
-variable "quota_project" {
-  description = "The project the Cloud Asset API is enabled in, which its quota is charged to. Default: the service account's own project, from its email."
+variable "service_account_project" {
+  description = "The project the service account belongs to, where the Cloud Asset API is enabled. Only for an account whose email names no project."
   type        = string
   default     = null
 }

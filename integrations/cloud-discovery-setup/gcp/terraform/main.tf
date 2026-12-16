@@ -41,17 +41,19 @@ locals {
     role = pair[1]
   } }
 
-  # Cloud Asset Inventory charges its quota to the service account's own project, which the
-  # email names: PROJECT_ID in NAME@PROJECT_ID.iam and PROJECT_ID@appspot, the project number
-  # in NUMBER-compute@developer (Compute Engine's default account).
+  # Cloud Asset Inventory charges its quota to the service account's own project, so the API
+  # is enabled there. The email names it: PROJECT_ID in NAME@PROJECT_ID.iam and
+  # PROJECT_ID@appspot, the project number in NUMBER-compute@developer (Compute Engine's default
+  # account). service_account_project is only for an email that names none.
   email_local  = split("@", local.email)[0]
   email_domain = split("@", local.email)[1]
-  home_project = coalesce(
-    var.quota_project,
-    endswith(local.email_domain, ".iam.gserviceaccount.com") ? trimsuffix(local.email_domain, ".iam.gserviceaccount.com") : null,
-    local.email_domain == "appspot.gserviceaccount.com" ? local.email_local : null,
-    local.email_domain == "developer.gserviceaccount.com" ? trimsuffix(local.email_local, "-compute") : null,
+  named_project = (
+    endswith(local.email_domain, ".iam.gserviceaccount.com") ? trimsuffix(local.email_domain, ".iam.gserviceaccount.com") :
+    local.email_domain == "appspot.gserviceaccount.com" ? local.email_local :
+    local.email_domain == "developer.gserviceaccount.com" && endswith(local.email_local, "-compute") ? trimsuffix(local.email_local, "-compute") :
+    null
   )
+  home_project = coalesce(local.named_project, var.service_account_project)
 }
 
 resource "google_service_account" "discovery" {
@@ -84,7 +86,13 @@ resource "google_project_iam_member" "discovery" {
 }
 
 resource "google_project_service" "cloudasset" {
-  count              = contains(var.services, "vertex") ? 1 : 0
+  count = contains(var.services, "vertex") ? 1 : 0
+  lifecycle {
+    precondition {
+      condition     = local.named_project == null || var.service_account_project == null
+      error_message = "service_account_project is only for a service account whose email names no project."
+    }
+  }
   project            = local.home_project
   service            = "cloudasset.googleapis.com"
   disable_on_destroy = false

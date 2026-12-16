@@ -9,12 +9,14 @@ credential that scans every service on that platform.
 | AWS | Bedrock, EC2, ECS and EKS | [`aws/arthur-discovery.cfn.yaml`](aws/arthur-discovery.cfn.yaml), then [`aws/grant-eks-access.sh`](aws/grant-eks-access.sh) for EKS |
 
 Everything is read-only. No grant reads secrets (Secret Manager, Parameter Store, Kubernetes
-Secrets), Bedrock agents' prompts or instance user data. Some grants do return containers'
-environment variables with the rest of a workload's definition: `roles/run.viewer` (Cloud Run
+Secrets), Bedrock agents' prompts or EC2 instance user data. Some grants do return
+configuration that can hold sensitive values: `roles/compute.viewer` returns each VM's
+metadata, startup scripts included, and these return containers' environment variables with
+the rest of a workload's definition: `roles/run.viewer` (Cloud Run
 services and jobs), `roles/container.viewer` and `AmazonEKSViewPolicy` (Kubernetes pod specs,
 and on EKS pod logs and ConfigMaps), and `ecs:DescribeTaskDefinition`. The connectors need
-those reads, keep only images, roles, names and timestamps from them, and never store or log
-the environment. The grants are the ones each connector's field help in Arthur names,
+those reads, keep only images, roles, names, guest attributes and timestamps from them, and
+never store or log metadata or the environment. The grants are the ones each connector's field help in Arthur names,
 and the ones [the ML Engine's standalone discovery doc](../../ml-engine/docs/standalone-discovery.md)
 lists; `test/lint.sh` fails if they drift apart.
 
@@ -56,7 +58,7 @@ Run it in Cloud Shell, or anywhere `gcloud` is signed in as someone who can:
 
 `--dry-run` prints the `gcloud` commands without running them, and needs no `gcloud`. Google's
 Compute Engine and App Engine default accounts work with `--service-account` too; for any
-account whose email names no project, give `--quota-project`. `--services` limits the
+account whose email names no project, give `--service-account-project`. `--services` limits the
 grants to some of `vertex`, `compute` and `containers`. Running it again changes nothing that
 is already granted.
 

@@ -101,18 +101,23 @@ out=$("$here/gcp/arthur-discovery-gcp.sh" --projects prod-apps-1 --dry-run \
   --service-account legacy-app-1@appspot.gserviceaccount.com)
 grep -qF "+ gcloud services enable cloudasset.googleapis.com --project legacy-app-1" <<<"$out" ||
   fail "the App Engine default account's project was not used"
-out=$("$here/gcp/arthur-discovery-gcp.sh" --projects prod-apps-1 --dry-run --quota-project billing-proj-1 \
-  --service-account engine@infra-proj-9.iam.gserviceaccount.com)
-grep -qF "+ gcloud services enable cloudasset.googleapis.com --project billing-proj-1" <<<"$out" ||
-  fail "--quota-project was not used"
+out=$("$here/gcp/arthur-discovery-gcp.sh" --projects prod-apps-1 --dry-run --service-account-project 987654321 \
+  --service-account odd-name@developer.gserviceaccount.com)
+grep -qF "+ gcloud services enable cloudasset.googleapis.com --project 987654321" <<<"$out" ||
+  fail "--service-account-project was not used"
+# Cloud Asset bills the account's own project, so no other can be named.
+if "$here/gcp/arthur-discovery-gcp.sh" --projects prod-apps-1 --dry-run --service-account-project billing-proj-1 \
+  --service-account engine@infra-proj-9.iam.gserviceaccount.com >/dev/null 2>&1; then
+  fail "--service-account-project was accepted for an email that names its project"
+fi
 if "$here/gcp/arthur-discovery-gcp.sh" --projects prod-apps-1 --dry-run \
   --service-account odd-name@developer.gserviceaccount.com >/dev/null 2>&1; then
-  fail "an email naming no project was accepted without --quota-project"
+  fail "an email naming no project was accepted without --service-account-project"
 fi
 # Compute Engine alone needs no Cloud Asset API, so no project either.
 "$here/gcp/arthur-discovery-gcp.sh" --projects prod-apps-1 --dry-run --services compute \
   --service-account odd-name@developer.gserviceaccount.com >/dev/null ||
-  fail "Compute Engine alone asked for a quota project"
+  fail "Compute Engine alone asked for the account's project"
 
 echo "== GCP, bad input is refused before any call"
 : >"$log"
