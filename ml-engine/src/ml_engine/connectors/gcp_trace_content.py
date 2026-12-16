@@ -132,7 +132,7 @@ class GoogleCloudTraceContentReader:
                     f"Object Viewer role (roles/storage.objectViewer) on the bucket. "
                     f"Error: {e}",
                 )
-            except (GoogleAPICallError, ValueError) as e:
+            except (GoogleAPICallError, GoogleAuthError, ValueError) as e:
                 self._add_problem(
                     f"Could not read the agent's prompts and responses from Cloud "
                     f"Storage object {uri}. Error: {e}",
@@ -180,12 +180,12 @@ class GoogleCloudTraceContentReader:
                 response = self._logging().post(CLOUD_LOGGING_ENTRIES_URL, json=body)
             except (RequestException, GoogleAuthError) as e:
                 # A timeout or a failed token refresh: like an error status, the
-                # next batch is still asked for.
+                # pages already read are kept and the next batch is still asked for.
                 self._add_problem(
                     f"Could not read the agent's prompts and responses from Cloud "
                     f"Logging in GCP project {self.project_id}. Error: {e}",
                 )
-                return []
+                return entries
             if response.status_code == 403:
                 self._logging_unreadable = True
                 self._add_problem(
@@ -193,7 +193,7 @@ class GoogleCloudTraceContentReader:
                     f"Logging in GCP project {self.project_id}. The credentials need "
                     f"the Logs Viewer role (roles/logging.viewer). Error: {response.text}",
                 )
-                return []
+                return entries
             if not response.ok:
                 # Not a lack of access, which no later request would fix: the next
                 # batch is still asked for.
@@ -202,7 +202,7 @@ class GoogleCloudTraceContentReader:
                     f"Logging in GCP project {self.project_id}. Error: "
                     f"{response.status_code} {response.text}",
                 )
-                return []
+                return entries
             page = response.json()
             entries += page.get("entries", [])
             if not page.get("nextPageToken"):

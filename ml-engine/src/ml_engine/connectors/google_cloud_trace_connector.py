@@ -36,8 +36,9 @@ from connectors.gcp_trace_content import GoogleCloudTraceContentReader
 
 # Cloud Trace returns at most 100 traces a page in the COMPLETE view
 CLOUD_TRACE_COMPLETE_PAGE_SIZE = 100
-# A label value a Cloud Trace filter takes without quotes
-PLAIN_FILTER_VALUE = re.compile(r"[A-Za-z0-9_.-]+")
+# A label value a Cloud Trace filter takes without quotes: a leading `-` would negate
+# the term
+PLAIN_FILTER_VALUE = re.compile(r"[A-Za-z0-9_.][A-Za-z0-9_.-]*")
 # Labels Cloud Trace predefines for a span that failed
 CLOUD_TRACE_ERROR_LABELS = ("/error/message", "/error/name")
 # The labels naming the agent, by the OpenTelemetry GenAI and OpenInference conventions
@@ -319,8 +320,8 @@ class GoogleCloudTraceConnector(Connector):
 
 def _filter_value(value: str) -> str:
     """A label value as one Cloud Trace filter term: a name of letters, digits, `_`, `.`
-    and `-` as it is; any other quoted, with its quotes and backslashes escaped, so a
-    name holding a space or a quote is matched whole."""
+    and `-`, not starting with `-`, as it is; any other quoted, with its quotes and
+    backslashes escaped, so a name holding a space or a quote is matched whole."""
     if PLAIN_FILTER_VALUE.fullmatch(value):
         return value
     return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'

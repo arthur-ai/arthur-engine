@@ -652,3 +652,74 @@ def test_map_span():
     assert mapped["parent_span_id"] is None
     assert mapped["status_code"] == "Error"
     assert mapped["attributes"] == {"gen_ai.agent.name": AGENT_NAME}
+
+
+def test_an_agent_name_starting_with_a_hyphen_is_quoted(trace_client):
+    connector_config = Mock()
+    connector_config.fields = [
+        Mock(key="project_id", value="my-project"),
+        Mock(key="agent_name", value="-support"),
+    ]
+    trace_client.list_traces.side_effect = lambda request: iter([])
+
+    GoogleCloudTraceConnector(connector_config, logger).test_connection()
+
+    assert filters(trace_client)[-2:] == [
+        '+gen_ai.agent.name:"-support"',
+        '+agent.name:"-support"',
+    ]
+
+
+@pytest.mark.parametrize("failure", [log_response(status_code=503), "raise"])
+def test_a_later_logging_page_that_fails_keeps_the_entries_already_read(
+    connector, trace_client, logging_session, failure
+):
+    trace_client.list_traces.side_effect = gen_ai_traces([make_trace("trace-1")])
+    first_page = log_response(
+        [
+            log_entry(
+                GEN_AI_OPERATION_DETAILS,
+                labels={
+                    "gen_ai.input.messages": INPUT_MESSAGES,
+                    "gen_ai.output.messages": OUTPUT_MESSAGES,
+                },
+            ),
+        ],
+    )
+    first_page.json.return_value["nextPageToken"] = "page-2"
+    logging_session.post.side_effect = [
+        first_page,
+        (
+            requests.exceptions.Timeout("read timed out")
+            if failure == "raise"
+            else failure
+        ),
+    ]
+
+    [row] = connector.read(make_dataset(), START, START + timedelta(hours=1))
+
+    assert logging_session.post.call_count == 2
+    assert "Where is order 1042?" in llm_messages(row, "input")
+
+
+def test_a_storage_token_refresh_failure_leaves_out_that_content_only(
+    connector, trace_client, storage_client, caplog
+):
+    trace_client.list_traces.side_effect = gen_ai_traces(
+        [
+            with_content(
+                make_trace("trace-1"),
+                **{
+                    "gen_ai.input.messages_ref": f"gs://{BUCKET}/completions/1_inputs.jsonl"
+                },
+            ),
+        ],
+    )
+    storage_client.bucket.return_value.blob.return_value.download_as_text.side_effect = google.auth.exceptions.RefreshError(
+        "token refresh failed"
+    )
+
+    [row] = connector.read(make_dataset(), START, START + timedelta(hours=1))
+
+    assert row["trace_id"] == "trace-1"
+    assert "token refresh failed" in caplog.text

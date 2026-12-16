@@ -212,16 +212,20 @@ def _variables_key(
     # answers with "first" for those. One saved without span_kind reads by name alone;
     # the engine answers with null for those, and with a null span_name for a variable
     # read by kind alone.
+    # A fallback may be None beside a string: sorted with None first, never compared.
     return sorted(
         (
-            v["variable_name"],
-            v.get("span_name") or "",
-            v["attribute_path"],
-            v.get("fallback"),
-            v.get("span_selector") or "first",
-            v.get("span_kind") or "",
-        )
-        for v in variables
+            (
+                v["variable_name"],
+                v.get("span_name") or "",
+                v["attribute_path"],
+                v.get("fallback"),
+                v.get("span_selector") or "first",
+                v.get("span_kind") or "",
+            )
+            for v in variables
+        ),
+        key=lambda k: (*k[:3], k[3] is not None, k[3] or "", *k[4:]),
     )
 
 
@@ -570,6 +574,13 @@ class TaskEvalsApplier:
         ids: dict[str, str] = {}
         for spec in transforms:
             label = f"transform {spec.name}"
+            names = [v.variable_name for v in spec.variables]
+            repeated = sorted({n for n in names if names.count(n) > 1})
+            if repeated:
+                outcome.errors.append(
+                    f"{label}: names variable {', '.join(repeated)} more than once",
+                )
+                continue
             self._transform_specs[spec.name] = spec
             same_name = existing.get(spec.name, [])
             equal = [str(t["id"]) for t in same_name if transform_matches(t, spec)]
@@ -667,22 +678,40 @@ class TaskEvalsApplier:
                 continue
             same_name = existing.get(spec.name, [])
             equal_ids = self._equal_transforms.get(spec.transform) or [transform_id]
-            # An enabled match first, then one on a live version: a disabled copy beside
-            # it is left as it is.
-            match = next(
-                (
-                    ce
-                    for ce in sorted(
-                        same_name,
-                        key=lambda ce: (is_disabled(ce), on_deleted_version(ce)),
-                    )
-                    if any(continuous_eval_matches(ce, spec, i) for i in equal_ids)
-                ),
-                None,
-            )
+            # A match on a live version first, then an enabled one: a disabled copy
+            # beside it is left as it is. One pinned to a deleted version is off, or
+            # turned off since the list was read, whatever the list said.
+            candidates = [
+                ce
+                for ce in sorted(
+                    same_name,
+                    key=lambda ce: (on_deleted_version(ce), is_disabled(ce)),
+                )
+                if any(continuous_eval_matches(ce, spec, i) for i in equal_ids)
+            ]
+            # A copy pinned to a version of its transform reads that version: the
+            # first that reads the spec's definition is the match.
+            try:
+                match = next(
+                    (
+                        ce
+                        for ce in candidates
+                        if not self._on_another_transform_version(ce, spec)
+                    ),
+                    None,
+                )
+            except Exception as e:
+                outcome.errors.append(f"{label}: {_reason(e)}")
+                continue
+            if match is None and candidates:
+                outcome.conflicts.append(
+                    f"{label}: pinned to a version of transform {spec.transform} "
+                    "with a different definition",
+                )
+                continue
             if match is not None:
                 disabled = is_disabled(match)
-                if disabled and on_deleted_version(match):
+                if on_deleted_version(match):
                     outcome.deleted_version.append(
                         f"{label} points at deleted version "
                         f"{match['llm_eval_version']} of eval {match['llm_eval_name']}",
@@ -696,20 +725,6 @@ class TaskEvalsApplier:
                 ):
                     outcome.errors.append(
                         f"{label}: its eval {spec.llm_eval_name} is not on the task",
-                    )
-                    continue
-                try:
-                    pinned_elsewhere = self._on_another_transform_version(
-                        match,
-                        spec,
-                    )
-                except Exception as e:
-                    outcome.errors.append(f"{label}: {_reason(e)}")
-                    continue
-                if pinned_elsewhere:
-                    outcome.conflicts.append(
-                        f"{label}: pinned to a version of transform {spec.transform} "
-                        "with a different definition",
                     )
                     continue
                 changes: dict[str, Any] = {}
@@ -732,8 +747,9 @@ class TaskEvalsApplier:
                     ]
                 elif disabled and pinned is not None:
                     # Turned on with the version it is pinned to, which the engine
-                    # checks as it writes: one deleted since the task was read is
-                    # refused, and the continuous eval stays off.
+                    # checks before it writes: one deleted since the task was read is
+                    # refused, and the continuous eval stays off. A delete that lands
+                    # between that check and the write is not caught here.
                     changes["llm_eval_name"] = spec.llm_eval_name
                     changes["llm_eval_version"] = int(pinned)
                 if not changes:

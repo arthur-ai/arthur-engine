@@ -1808,9 +1808,9 @@ def test_a_spec_repeating_a_variable_name_is_not_an_upgrade() -> None:
 
     assert _transform_patches(engine) == []
     assert (
-        "transform question_and_answer: already on the task with a different "
-        "definition"
-    ) in outcome.conflicts
+        "transform question_and_answer: names variable answer more than once"
+        in outcome.errors
+    )
 
 
 def test_a_continuous_eval_of_another_eval_type_is_a_conflict() -> None:
@@ -2060,3 +2060,115 @@ def test_a_later_page_that_fails_uploads_nothing_when_strict() -> None:
         )
 
     tasks_client.put_task_state_cache.assert_not_called()
+
+
+def _judge_on_version_two_with_one_deleted(engine: FakeEngine) -> dict[str, Any]:
+    """Goal accuracy saved again as version 2 and version 1 deleted after the job read
+    the continuous evals: the one pinned to version 1 is still listed as on."""
+    engine.versions["goal_accuracy"] = 2
+    engine.evals["goal_accuracy"] = {**engine.evals["goal_accuracy"], "version": 2}
+    engine.history[("goal_accuracy", 2)] = engine.evals["goal_accuracy"]
+    engine.deleted_versions["goal_accuracy"] = [1]
+    return next(ce for ce in engine.continuous_evals if ce["name"] == "goal_accuracy")
+
+
+def test_an_enabled_continuous_eval_on_a_deleted_version_is_not_already_there() -> None:
+    engine = FakeEngine()
+    apply(engine)
+    _judge_on_version_two_with_one_deleted(engine)
+
+    outcome = apply(engine)
+
+    assert "continuous eval goal_accuracy" not in outcome.existing
+    assert outcome.deleted_version == [
+        "continuous eval goal_accuracy points at deleted version 1 of eval "
+        "goal_accuracy",
+    ]
+
+
+def test_a_copy_on_a_live_version_is_used_beside_one_on_a_deleted_version() -> None:
+    engine = FakeEngine()
+    apply(engine)
+    judge = _judge_on_version_two_with_one_deleted(engine)
+    live_copy = {
+        **judge,
+        "id": str(uuid.uuid4()),
+        "llm_eval_version": 2,
+        "enabled": False,
+    }
+    engine.continuous_evals.append(live_copy)
+
+    outcome = apply(engine)
+
+    assert outcome.deleted_version == []
+    assert outcome.reenabled == ["continuous eval goal_accuracy"]
+    assert live_copy["enabled"] is True
+
+
+def test_a_copy_pinned_to_the_specs_transform_version_is_used_beside_another() -> None:
+    engine = FakeEngine()
+    apply(engine)
+    engine.pin_transform_version("goal_accuracy")
+    apply(engine, _with_last_answer())
+    # A second copy, pinned to the transform as it is now: the last span.
+    first_span_copy = next(
+        ce for ce in engine.continuous_evals if ce["name"] == "goal_accuracy"
+    )
+    engine.continuous_evals.append(
+        {**first_span_copy, "id": str(uuid.uuid4())},
+    )
+    engine.pin_transform_version("goal_accuracy")
+    # pin_transform_version pins the first copy of the name: swap the pins, so the
+    # copy listed first reads the first span.
+    first, second = [
+        ce for ce in engine.continuous_evals if ce["name"] == "goal_accuracy"
+    ]
+    first["transform_version_id"], second["transform_version_id"] = (
+        second["transform_version_id"],
+        first["transform_version_id"],
+    )
+
+    outcome = apply(engine, _with_last_answer())
+
+    assert outcome.conflicts == [] and outcome.errors == []
+    assert "continuous eval goal_accuracy" in outcome.existing
+
+
+def test_a_transform_naming_a_variable_twice_fails_that_transform_only() -> None:
+    engine = FakeEngine()
+    spec = copy.deepcopy(SPEC)
+    question_and_answer = spec["transforms"][2]
+    question_and_answer["variables"].append(
+        {**question_and_answer["variables"][1], "fallback": "missing"},
+    )
+
+    outcome = apply(engine, spec)
+
+    assert outcome.errors == [
+        "transform question_and_answer: names variable answer more than once",
+        "continuous eval goal_accuracy: its transform question_and_answer is not on "
+        "the task",
+    ]
+    assert {ce["name"] for ce in engine.continuous_evals} == {"pii_input", "pii_output"}
+
+
+def test_a_stored_transform_naming_a_variable_twice_is_a_conflict_only() -> None:
+    engine = FakeEngine()
+    output = SPEC["transforms"][1]["variables"][0]
+    engine.transforms.append(
+        {
+            "id": "theirs",
+            "name": "last_llm_output",
+            "definition": {"variables": [output, {**output, "fallback": "missing"}]},
+        },
+    )
+
+    outcome = apply(engine)
+
+    assert outcome.conflicts == [
+        "transform last_llm_output: already on the task with a different definition",
+    ]
+    assert {ce["name"] for ce in engine.continuous_evals} == {
+        "pii_input",
+        "goal_accuracy",
+    }
