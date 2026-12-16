@@ -246,7 +246,7 @@ def test_a_bad_page_marker_says_to_leave_page_empty(tools: TraceToolSet) -> None
     assert is_error
     assert text == (
         "page '7' is not a page marker of this search. Leave page empty for the "
-        "first page, or copy both page and page_size from the previous result."
+        "first page, or copy the arguments after Next page in the previous result, page_size included."
     )
     text, is_error = _call(tools, "tool_calls_search", tool_name="search", page="x")
     assert is_error
@@ -404,7 +404,8 @@ def test_tool_calls_search(tools: TraceToolSet) -> None:
         "<<<end data>>>\n\n"
         f"(input and output are cut to {CALL_CHARS} characters; trace_read with "
         "detail full shows a whole trace)\n"
-        'Showing 1–2 of 4. Next page: {"page": "at-2", "page_size": 2}'
+        'Showing 1–2 of 4. Next page: {"tool_name": "search", "page": "at-2", '
+        '"page_size": 2}'
     )
 
 

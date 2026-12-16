@@ -101,3 +101,64 @@ def test_copying_the_footer_recovers_after_changing_page_size() -> None:
             result = tools.call("traces_search", args)
     assert result.content.endswith("End of results.")
     assert ids == [f"t{i}" for i in reversed(range(60))]
+
+
+def _two_tools(count: int) -> list[Span]:
+    """Traces `t0`..`t{count - 1}`: the even ones call search, the odd ones lookup."""
+    spans = []
+    for n in range(count):
+        start = BASE_TIME + timedelta(minutes=n)
+        spans += [
+            _span(f"t{n}", f"t{n}-agent", "AGENT", "agent", start),
+            _span(
+                f"t{n}", f"t{n}-tool", "TOOL", "lookup" if n % 2 else "search", start
+            ),
+        ]
+    return spans
+
+
+def _every_page(tools: TraceToolSet, name: str, arguments: str) -> list[str]:
+    """Each page of a search, the next asked with its footer's arguments as written."""
+    pages = []
+    result = tools.call(name, arguments)
+    while True:
+        assert not result.is_error, result.content
+        pages.append(result.content)
+        if result.content.endswith("End of results."):
+            return pages
+        result = tools.call(name, result.content.split("Next page: ")[1])
+
+
+@pytest.mark.unit_tests
+def test_the_footer_of_a_filtered_trace_search_keeps_its_filter() -> None:
+    tools = TraceToolSet(SentTraceSource(_two_tools(60)))
+
+    pages = _every_page(
+        tools,
+        "traces_search",
+        '{"tool_name": "search", "page_size": 10}',
+    )
+
+    ids = [row.split()[0] for page in pages for row in page.splitlines()[:-1]]
+    assert len(pages) == 3
+    assert ids == [f"t{n}" for n in reversed(range(0, 60, 2))]
+
+
+@pytest.mark.unit_tests
+def test_the_footer_of_a_tool_call_search_is_a_whole_call() -> None:
+    tools = TraceToolSet(SentTraceSource(_two_tools(60)))
+
+    pages = _every_page(
+        tools,
+        "tool_calls_search",
+        '{"tool_name": "lookup", "page_size": 10}',
+    )
+
+    traces = [
+        line.split()[1].rstrip(",")
+        for page in pages
+        for line in page.splitlines()
+        if line.startswith("trace ")
+    ]
+    assert len(pages) == 3
+    assert traces == [f"t{n}" for n in reversed(range(1, 60, 2))]
