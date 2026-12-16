@@ -20,7 +20,6 @@ GENAI_ENGINE_ENVIRONMENT_ENV_VAR = "GENAI_ENGINE_ENVIRONMENT"
 GENAI_ENGINE_LOG_LEVEL_ENV_VAR = "GENAI_ENGINE_LOG_LEVEL"
 ALLOW_ADMIN_KEY_GENERAL_ACCESS_ENV_VAR = "ALLOW_ADMIN_KEY_GENERAL_ACCESS"
 MAX_API_KEYS_ENV_VAR = "MAX_API_KEYS"
-GENAI_ENGINE_API_ONLY_MODE_ENABLED_ENV_VAR = "GENAI_ENGINE_API_ONLY_MODE_ENABLED"
 GENAI_ENGINE_AGENTIC_UI_ENABLED_ENV_VAR = "GENAI_ENGINE_AGENTIC_UI_ENABLED"
 GENAI_ENGINE_DEMO_MODE_ENV_VAR = "GENAI_ENGINE_DEMO_MODE"
 GENAI_ENGINE_TENANT_MODEL_WHITELIST_ENV_VAR = "GENAI_ENGINE_TENANT_MODEL_WHITELIST"
@@ -52,15 +51,6 @@ GENAI_ENGINE_SKIP_MODEL_LOADING_ENV_VAR = "GENAI_ENGINE_SKIP_MODEL_LOADING"
 ##################################################################
 # Postgres
 POSTGRES_USE_SSL_ENV_VAR = "POSTGRES_USE_SSL"
-
-##################################################################
-# Auth Environment Variables
-GENAI_ENGINE_AUTH_CLIENT_SECRET_ENV_VAR = "AUTH_CLIENT_SECRET"
-GENAI_ENGINE_AUTH_CLIENT_ID_ENV_VAR = "AUTH_CLIENT_ID"
-GENAI_ENGINE_KEYCLOAK_HOST_URI_ENV_VAR = "KEYCLOAK_HOST_URI"
-GENAI_ENGINE_KEYCLOAK_REALM_ENV_VAR = "KEYCLOAK_REALM"
-GENAI_ENGINE_APP_SECRET_KEY_ENV_VAR = "APP_SECRET_KEY"
-GENAI_ENGINE_KEYCLOAK_VERIFY_SSL_ENV_VAR = "KEYCLOAK_VERIFY_SSL"
 
 ##################################################################
 # OpenAI
@@ -114,13 +104,7 @@ ENABLE_RELEVANCE_MODELS_ENV_VAR = "ENABLE_RELEVANCE_MODELS"
 
 ##################################################################
 # Chat
-GENAI_ENGINE_CHAT_ENABLED_ENV_VAR = "CHAT_ENABLED"
 GENAI_ENGINE_CHATBOT_ENABLED_ENV_VAR = "CHATBOT_ENABLED"
-GENAI_ENGINE_OPENAI_EMBEDDINGS_ENDPOINTS_KEYS_ENV_VAR = (
-    "GENAI_ENGINE_OPENAI_EMBEDDINGS_NAMES_ENDPOINTS_KEYS"
-)
-MAX_CHAT_CONTEXT_LIMIT = 2048
-MAX_CHAT_HISTORY_CONTEXT = 512
 
 ##################################################################
 # String Constants
@@ -144,9 +128,6 @@ ERROR_DEFAULT_RULE_ENGINE = "This rule could not be evaluated"
 ERROR_TOKEN_LIMIT_EXCEEDED = (
     "Token limit exceeded. Please reduce the size of the input."
 )
-ERROR_INVALID_DOCUMENT_TYPE = (
-    "Invalid document type. Must be one of application/pdf, text/csv, text/plain."
-)
 ERROR_UNCAUGHT_GENERIC = "Something went wrong."
 ERROR_UNRELATED_TASK_RULE = "This rule id is not associated with this task."
 ERROR_UNRELATED_TASK_METRIC = "This metric id is not associated with this task."
@@ -158,10 +139,6 @@ ERROR_INVALID_QUERY_RESPONSE_STATUS = (
     "response_status parameter cannot contain values outside ('Pass', 'Fail')"
 )
 ERROR_INVALID_INFERENCE_FEEDBACK_TARGET = "target parameter cannot contain values outside ('context', 'response_results', 'prompt_results')"
-ERROR_USER_ALREADY_EXISTS = "User %s already exists."
-ERROR_ROLE_DOESNT_EXIST = "Role %s does not exist."
-ERROR_USER_NOT_FOUND = "User %s not found."
-ERROR_ACTION_AND_RESOURCE_REQUIRED = "Both Action and Resource must be supplied."
 ERROR_AUTHENTICATION_REQUIRED = "User must be authenticated"
 ERROR_PAGE_SIZE_TOO_LARGE = (
     f"Invalid page size, must be greater than 0 and less than {MAX_PAGE_SIZE}"
@@ -187,10 +164,6 @@ KEYWORD_MATCHES_MESSAGE = "Keywords found in text."
 REGEX_NO_MATCHES_MESSAGE = "No regex match in text."
 REGEX_MATCHES_MESSAGE = "Regex match in text."
 
-# Make sure the policy and description match
-GENAI_ENGINE_KEYCLOAK_PASSWORD_LENGTH = 12
-GENAI_ENGINE_KEYCLOAK_PASSWORD_POLICY = f"length({GENAI_ENGINE_KEYCLOAK_PASSWORD_LENGTH}) and specialChars(1) and upperCase(1) and lowerCase(1)"
-ERROR_PASSWORD_POLICY_NOT_MET = f"Password should be at least {GENAI_ENGINE_KEYCLOAK_PASSWORD_LENGTH} characters and contain at least one special character, lowercase character, and uppercase character."
 ERROR_DEFAULT_METRICS_ENGINE = "This metric could not be evaluated"
 ##################################################################
 # Headers
@@ -213,7 +186,6 @@ NEWRELIC_CUSTOM_METRIC_RULE_FAILURES = "custom.rule_failures"
 
 ##################################################################
 # RBAC
-CHAT_USER: str = "CHAT-USER"
 ORG_ADMIN: str = "ORG-ADMIN"
 TASK_ADMIN: str = "TASK-ADMIN"
 DEFAULT_RULE_ADMIN: str = "DEFAULT-RULE-ADMIN"
@@ -221,10 +193,6 @@ VALIDATION_USER: str = "VALIDATION-USER"
 ORG_AUDITOR: str = "ORG-AUDITOR"
 ADMIN_KEY: str = "ADMIN-KEY"
 TENANT_USER: str = "TENANT-USER"
-
-LEGACY_KEYCLOAK_ROLES: dict[str, str] = {
-    "genai_engine_admin_user": TASK_ADMIN,
-}
 
 ##################################################################
 # Telemetry

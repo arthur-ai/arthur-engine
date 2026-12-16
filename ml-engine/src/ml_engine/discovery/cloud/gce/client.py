@@ -12,8 +12,7 @@ read for its metadata; one `getGuestAttributes` per in-scope VM. That is small e
 make over REST with google-auth's `AuthorizedSession`, which is already a dependency,
 rather than adding google-cloud-compute for it. A source scoped to an organization or a
 folder adds Resource Manager's two listings, `projects` and `folders`, under the same
-session: `resourcemanager.projects.list` and `resourcemanager.folders.list` on the parent,
-both in `roles/browser`, and a token carrying `CLOUD_PLATFORM_READONLY_SCOPE`.
+session; `discovery.gcp_projects` has the walk, which every Google source shares.
 
 ONE CALL AT A TIME. A guest-attribute read is a call per VM, and Compute Engine's read
 quota is per project per minute. Sequential calls pace themselves well inside it, and a
@@ -24,27 +23,38 @@ failing the scan.
 import logging
 import time
 from dataclasses import dataclass, field
-from typing import Any, Iterator, Mapping, Optional
+from typing import Any, Collection, Iterator, Mapping, Optional
 from urllib.parse import quote
 
 import requests
 from google.auth.exceptions import RefreshError
 
+from discovery import gcp_projects
 from discovery.gcp_credentials import mark_refused_credential
+from discovery.gcp_projects import (
+    CLOUD_PLATFORM_READONLY_SCOPE,
+    RESOURCE_MANAGER_API,
+    RESOURCE_MANAGER_HOST,
+    resource_manager_path,
+)
 from discovery.retry import MAX_ATTEMPTS, RETRY_STATUSES, backoff_seconds
 
 COMPUTE_API = "https://compute.googleapis.com/compute/v1"
 COMPUTE_READONLY_SCOPE = "https://www.googleapis.com/auth/compute.readonly"
-RESOURCE_MANAGER_API = "https://cloudresourcemanager.googleapis.com/v3"
-# Resource Manager is outside the compute scope. Still read-only: a scope narrows what a
-# token may do, and IAM says what the account may do at all.
-CLOUD_PLATFORM_READONLY_SCOPE = (
-    "https://www.googleapis.com/auth/cloud-platform.read-only"
-)
 
 # Google's reason on the 403 for a project where the Compute Engine API is not enabled.
 # No VM can exist in such a project, so it is not a refusal.
 API_NOT_ENABLED_REASON = "accessNotConfigured"
+
+__all__ = [
+    "API_NOT_ENABLED_REASON",
+    "CLOUD_PLATFORM_READONLY_SCOPE",
+    "COMPUTE_READONLY_SCOPE",
+    "RESOURCE_MANAGER_API",
+    "ComputeEngineClient",
+    "ComputeEngineError",
+    "Instance",
+]
 
 # The collector's reporter writes every key under this one namespace.
 NAMESPACE = "arthur/"
@@ -59,8 +69,6 @@ METADATA_FLAGS = (GUEST_ATTRIBUTES_FLAG, OSCONFIG_FLAG)
 
 # The listing's own maximum.
 PAGE_SIZE = 500
-# Resource Manager's.
-RESOURCE_MANAGER_PAGE_SIZE = 100
 
 # Google's reasons for a 403 that is a rate limit, not a refusal.
 _RATE_LIMIT_REASONS = frozenset(
@@ -149,41 +157,14 @@ class ComputeEngineClient:
                 return
             params["pageToken"] = token
 
-    def projects_under(self, parent: str) -> Iterator[str]:
-        """The ID of every active project under `parent`, folders walked depth first.
-
-        `parent` is `organizations/N` or `folders/N`. Resource Manager lists a parent's
-        direct children only, so each folder found is walked in turn. A project being
-        deleted is left out: nothing in it can be read.
-        """
-        for project in self._listed(
-            f"{RESOURCE_MANAGER_API}/projects",
-            parent,
-            "projects",
-        ):
-            if project.get("state") == "ACTIVE" and project.get("projectId"):
-                yield str(project["projectId"])
-        for folder in self._listed(
-            f"{RESOURCE_MANAGER_API}/folders",
-            parent,
-            "folders",
-        ):
-            if folder.get("state", "ACTIVE") == "ACTIVE" and folder.get("name"):
-                yield from self.projects_under(str(folder["name"]))
-
-    def _listed(self, url: str, parent: str, key: str) -> Iterator[Mapping[str, Any]]:
-        """One Resource Manager listing under `parent`, every page."""
-        params: dict[str, Any] = {
-            "parent": parent,
-            "pageSize": RESOURCE_MANAGER_PAGE_SIZE,
-        }
-        while True:
-            page = self._get(url, params) or {}
-            yield from page.get(key) or []
-            token = page.get("nextPageToken")
-            if not token:
-                return
-            params["pageToken"] = token
+    def projects_under(
+        self,
+        parent: str,
+        exclude_folders: Collection[str] = (),
+    ) -> Iterator[str]:
+        """The ID of every active project under `parent`, folders walked depth first
+        and the excluded ones left out. See `discovery.gcp_projects`."""
+        return gcp_projects.projects_under(self._get, parent, exclude_folders)
 
     def project_flags(self, project: str) -> Mapping[str, Optional[str]]:
         """The project's `METADATA_FLAGS`, each None when unset. One read for both."""
@@ -220,13 +201,21 @@ class ComputeEngineClient:
         url: str,
         params: Mapping[str, Any],
         missing_ok: bool = False,
+        *,
+        method: str = "GET",
     ) -> Optional[dict[str, Any]]:
         last: Optional[str] = None
         api, path = _api_and_path(url)
 
         for attempt in range(1, MAX_ATTEMPTS + 1):
             try:
-                resp = self._http.get(url, params=params, timeout=self._timeout)
+                if method == "POST":
+                    # An empty body: see `gcp_projects.Getter`.
+                    resp = self._http.post(
+                        url, params=params, json={}, timeout=self._timeout
+                    )
+                else:
+                    resp = self._http.get(url, params=params, timeout=self._timeout)
             except RefreshError as e:
                 # No token could be minted for the request. See gcp_credentials.
                 mark_refused_credential(e)
@@ -234,7 +223,7 @@ class ComputeEngineClient:
             except (requests.ConnectionError, requests.Timeout) as exc:
                 if attempt == MAX_ATTEMPTS:
                     raise ComputeEngineError(
-                        f"{api} GET {path} unreachable: {exc}",
+                        f"{api} {method} {path} unreachable: {exc}",
                     ) from exc
                 last = type(exc).__name__
                 self._sleep(backoff_seconds(attempt, None))
@@ -247,7 +236,7 @@ class ComputeEngineClient:
                     # A proxy's page or a cut-off answer. Raised as this type so one
                     # VM's read is skipped like any other, rather than ending the scan.
                     raise ComputeEngineError(
-                        f"{api} GET {path} answered HTTP 200 with a body "
+                        f"{api} {method} {path} answered HTTP 200 with a body "
                         f"that is not JSON",
                     ) from exc
                 return body
@@ -263,7 +252,7 @@ class ComputeEngineClient:
                 continue
 
             raise ComputeEngineError(
-                f"{api} GET {path} failed with HTTP {resp.status_code}"
+                f"{api} {method} {path} failed with HTTP {resp.status_code}"
                 f"{_google_message(resp)}",
                 # A rate limit Google sent as 403 still says 429 once retries run out:
                 # read as a 403, it would end the scan as permission denied, and Test
@@ -273,15 +262,15 @@ class ComputeEngineClient:
             )
 
         raise ComputeEngineError(
-            f"{api} GET {path} still failing after {MAX_ATTEMPTS} attempts "
+            f"{api} {method} {path} still failing after {MAX_ATTEMPTS} attempts "
             f"({last})",
         )
 
 
 def _api_and_path(url: str) -> tuple[str, str]:
     """Which API a URL calls, and its path there, for what an error says."""
-    if url.startswith(RESOURCE_MANAGER_API):
-        return "Resource Manager", url.removeprefix(RESOURCE_MANAGER_API)
+    if url.startswith(RESOURCE_MANAGER_HOST):
+        return "Resource Manager", resource_manager_path(url)
     return "Compute Engine", url.removeprefix(COMPUTE_API)
 
 

@@ -82,6 +82,13 @@ Please refer to the IAM details described in the CloudFormation template:
 * `https://arthur-cft.s3.us-east-2.amazonaws.com/arthur-engine/templates/<version_number>/genai-engine/arthur-genai-engine-iam.yml`
 * `https://arthur-cft.s3.us-east-2.amazonaws.com/arthur-engine/templates/<version_number>/ml-engine/arthur-ml-engine-iam.yml`
 
+### How do I sign the GenAI Engine in to Postgres with IAM instead of a password?
+
+Set `PostgresIAMAuthEnabled` to `true`. The database user the engine signs in as (`PostgresIAMAuthUsername`) must exist
+first, and the stack does not create it:
+[rds-iam-auth.md](../../genai-engine/docs/rds-iam-auth.md#cloudformation) has the steps for a stack that provisions its
+Aurora cluster and for a bring-your-own Postgres.
+
 ### How do I let AWS discovery sources use the ML Engine's own IAM role?
 
 An AWS discovery source (`aws_ec2`, `aws_bedrock`, `aws_containers`, `aws_network`) with no access key uses

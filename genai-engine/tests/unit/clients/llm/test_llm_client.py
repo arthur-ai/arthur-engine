@@ -7,6 +7,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import litellm
 import pytest
 from arthur_common.models.llm_model_providers import ModelProvider
+from fastapi import HTTPException
+from litellm import ContextWindowExceededError
 from litellm.litellm_core_utils.fallback_generalizations import (
     get_fallback_generalization_rules,
     set_fallback_generalizations,
@@ -23,7 +25,6 @@ from pydantic import BaseModel, Field
 
 from clients.llm import llm_client as llm_client_module
 from clients.llm.llm_client import (
-    PROMPT_TOO_LONG_DETAIL,
     LLMClient,
     LLMModelResponse,
     PromptTooLongError,
@@ -194,6 +195,60 @@ async def test_llm_client_acompletion_with_tools(
     )
 
     assert response.choices[0].message.get("content") == "Test response"
+
+
+def _too_long() -> ContextWindowExceededError:
+    return ContextWindowExceededError(
+        "prompt is too long: the user's text ...",
+        model="gpt-4o",
+        llm_provider="openai",
+    )
+
+
+@pytest.mark.unit_tests
+@patch("clients.llm.llm_client.enforce_token_quota")
+@patch("clients.llm.llm_client.litellm.completion", side_effect=_too_long())
+def test_llm_client_completion_input_too_long_is_413(
+    mock_completion,
+    mock_enforce_token_quota,
+):
+    llm_client = LLMClient(provider=ModelProvider.OPENAI, api_key="test-key")
+
+    with pytest.raises(HTTPException) as error:
+        llm_client.completion(
+            model="openai/gpt-4o",
+            messages=[{"role": "user", "content": "Hello"}],
+            org_id=DEFAULT_ORG_ID,
+        )
+
+    assert error.value.status_code == 413
+    assert "openai/gpt-4o" in error.value.detail
+    # The provider's message can quote the input, so it is not passed on.
+    assert "user's text" not in error.value.detail
+
+
+@pytest.mark.unit_tests
+@pytest.mark.asyncio
+@patch("clients.llm.llm_client.enforce_token_quota")
+@patch(
+    "clients.llm.llm_client.litellm.acompletion",
+    new_callable=AsyncMock,
+    side_effect=_too_long(),
+)
+async def test_llm_client_acompletion_input_too_long_is_413(
+    mock_acompletion,
+    mock_enforce_token_quota,
+):
+    llm_client = LLMClient(provider=ModelProvider.OPENAI, api_key="test-key")
+
+    with pytest.raises(HTTPException) as error:
+        await llm_client.acompletion(
+            model="openai/gpt-4o",
+            messages=[{"role": "user", "content": "Hello"}],
+            org_id=DEFAULT_ORG_ID,
+        )
+
+    assert error.value.status_code == 413
 
 
 # ---------------------------------------------------------------------------
@@ -635,8 +690,8 @@ def test_model_list_is_kept_when_it_cannot_be_built_from_a_swapped_price_map(
 
 
 # ---------------------------------------------------------------------------
-# A prompt over the model's context window: a 400 a user can act on, not the
-# provider's raw text.
+# A prompt over the model's context window: its own error type, so the chat can
+# tell the user what to do, without the provider's raw text.
 # ---------------------------------------------------------------------------
 def _context_window_error() -> litellm.ContextWindowExceededError:
     return litellm.ContextWindowExceededError(
@@ -656,8 +711,8 @@ def test_llm_client_completion_prompt_too_long(mock_completion, _):
     with pytest.raises(PromptTooLongError) as exc_info:
         llm_client.completion(model="anthropic/claude-opus-5-5", org_id=DEFAULT_ORG_ID)
 
-    assert exc_info.value.status_code == 400
-    assert exc_info.value.detail == PROMPT_TOO_LONG_DETAIL
+    assert exc_info.value.status_code == 413
+    assert "2556402" not in exc_info.value.detail
 
 
 @pytest.mark.unit_tests
@@ -674,5 +729,5 @@ async def test_llm_client_acompletion_prompt_too_long(mock_acompletion, _):
             org_id=DEFAULT_ORG_ID,
         )
 
-    assert exc_info.value.status_code == 400
+    assert exc_info.value.status_code == 413
     assert "2556402" not in exc_info.value.detail

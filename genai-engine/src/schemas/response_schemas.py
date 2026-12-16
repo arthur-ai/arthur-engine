@@ -12,7 +12,6 @@ from arthur_common.models.llm_model_providers import (
 )
 from arthur_common.models.response_schemas import (
     AgenticAnnotationResponse,
-    ExternalInference,
     SpanWithMetricsResponse,
     TokenCountCostSchema,
     TraceResponse,
@@ -63,19 +62,8 @@ class DemoTaskSignupResponse(BaseModel):
     api_key: str
 
 
-class DocumentStorageConfigurationResponse(BaseModel):
-    storage_environment: Optional[str] = None
-    bucket_name: Optional[str] = None
-    container_name: Optional[str] = None
-    assumable_role_arn: Optional[str] = None
-
-
 class ApplicationConfigurationResponse(BaseModel):
-    chat_task_id: Optional[str] = None
     default_currency: Optional[str] = None
-    document_storage_configuration: Optional[DocumentStorageConfigurationResponse] = (
-        None
-    )
     max_llm_rules_per_task_count: int
     trace_retention_days: int
     allowed_trace_retention_days: tuple[int, ...] = ()
@@ -107,15 +95,6 @@ class DisplaySettingsResponse(BaseModel):
     )
     chatbot_enabled: bool = True
     scope_url: str | None = None
-
-
-class ConversationBaseResponse(BaseModel):
-    id: str
-    updated_at: datetime
-
-
-class ConversationResponse(ConversationBaseResponse):
-    inferences: list[ExternalInference]
 
 
 class HealthResponse(BaseModel):
@@ -276,6 +255,16 @@ class SpanMetadataResponse(TokenCountCostSchema):
         None,
         description="Span output value from raw_data.attributes.output.value",
     )
+    tool_name: Optional[str] = Field(
+        None,
+        description="The tool the span ran, from raw_data.attributes tool.name, else "
+        "gen_ai.tool.name; null when neither names one",
+    )
+    status_message: Optional[str] = Field(
+        None,
+        description="Why the span failed: raw_data.status.message, else the message of "
+        "its first exception event; null when it recorded neither",
+    )
     # Note: Excludes raw_data, computed features, and metrics for performance
 
 
@@ -400,6 +389,16 @@ class AgenticPromptRunResponse(BaseModel):
     input_tokens: Optional[int] = None
     output_tokens: Optional[int] = None
     total_tokens: Optional[int] = None
+    cache_read_tokens: Optional[int] = Field(
+        default=None,
+        description="Prompt tokens the provider read from its prompt cache, "
+        "when it reports them.",
+    )
+    cache_write_tokens: Optional[int] = Field(
+        default=None,
+        description="Prompt tokens the provider wrote to its prompt cache, "
+        "when it reports them.",
+    )
 
 
 class ModelProviderResponse(BaseModel):
@@ -489,7 +488,7 @@ class ModelReasoningOptions(BaseModel):
         ),
     )
     thinking: ModelThinkingOptions = Field(
-        description="Thinking settings the model accepts"
+        description="Thinking settings the model accepts",
     )
 
 
@@ -902,6 +901,15 @@ class LLMVersionResponse(BaseModel):
 
 
 class AgenticPromptVersionResponse(LLMVersionResponse):
+    # A prompt may be saved without a model, as the 'empty' placeholder, so the list
+    # of its versions has to be able to say so. The title keeps generated clients
+    # from naming this inline anyOf "ModelProvider".
+    model_provider: Optional[Union[ModelProvider, Literal["empty"]]] = Field(  # type: ignore[assignment]
+        default=None,
+        title="Agentic Prompt Version Model Provider",
+        description="Model provider chosen for this version of the prompt. "
+        "'empty' means no model was chosen and the default model is used.",
+    )
     num_messages: int = Field(description="Number of messages in the prompt")
     num_tools: int = Field(description="Number of tools in the prompt")
 

@@ -69,12 +69,6 @@ Parameters:
   GenaiEnginePostgresSSLCertDownloadURL:
     Type: String
     Description: 'GenAI Engine Postgres SSL certificate download URL (must be an HTTPS endpoint)'
-  AuthLoadBalancerCertificateURL:
-    Type: String
-    Description: '(Optional) Arthur Auth service SSL certificate download URL (must be an HTTPS endpoint). Required for the use of a self-signed certificate.'
-    AllowedPattern: '^$|https://.+'
-    ConstraintDescription: 'A valid Arthur Auth SSL certificate download HTTPS URL must be defined.'
-    Default: ''
   GenaiEngineSecretAPIKeyARN:
     Type: String
     Description: 'GenAI Engine secret API key ARN'
@@ -83,33 +77,21 @@ Parameters:
     Type: String
     Description: "Connection strings for OpenAI GPT model endpoints. Must be in form \"DEPLOYMENT_NAME1::OPENAI_ENDPOINT1::SECRET_KEY1,DEPLOYMENT_NAME2::OPENAI_ENDPOINT2::SECRET_KEY2\"). The endpoint URLs must end with '/'. Many may be specified."
     NoEcho: true
-  GenaiEngineSecretOpenAIEmbeddingModelNamesEndpointsKeysARN:
-    Type: String
-    Description: "Connection strings for OpenAI text-embedding-ada-002 embedding model endpoints. Must be in form \"DEPLOYMENT_NAME1::OPENAI_ENDPOINT1::SECRET_KEY1,DEPLOYMENT_NAME2::OPENAI_ENDPOINT2::SECRET_KEY2\"). The URLs must end with '/'. Many may be specified. Leave blank if Chat is disabled."
-    NoEcho: true
-    Default: ''
   GenaiEngineSecretPostgresARN:
     Type: String
     Description: 'GenAI Engine secret Postgres ARN'
     NoEcho: true
-  AuthIngressURL:
+  GenaiEnginePostgresIAMAuthEnabled:
     Type: String
-    Description: 'Arthur Auth service ingress DNS URL (e.g. https://arthur-auth.mydomain.com)'
+    Description: 'Sign in to Postgres with RDS IAM tokens from the task role instead of the password in the secret'
+    Default: 'false'
+    AllowedValues:
+      - 'true'
+      - 'false'
+  GenaiEnginePostgresIAMAuthUsername:
+    Type: String
+    Description: 'Postgres user the GenAI Engine signs in as under IAM database authentication'
     Default: ''
-  GenaiEngineAuthAdminConsolePasswordSecretARN:
-    Type: String
-    Description: 'Arthur Auth secret Admin Console password ARN'
-    NoEcho: true
-    Default: ''
-  GenaiEngineAuthClientSecretARN:
-    Type: String
-    Description: 'GenAI Engine secret client secret ARN'
-    NoEcho: true
-    Default: ''
-  GenaiEngineAppSecretKeyARN:
-    Type: String
-    Description: 'GenAI Engine secret app secret ARN'
-    NoEcho: true
   GenaiEngineSecretStoreKeyARN:
     Type: String
     Description: 'GenAI Engine secret store key ARN'
@@ -127,13 +109,6 @@ Parameters:
     Description: 'ARN of the secret holding the reCAPTCHA Enterprise REST API key. Leave blank to disable reCAPTCHA verification.'
     NoEcho: true
     Default: ''
-  GenaiEngineAPIOnlyModeEnabled:
-    Type: String
-    Description: 'Enable GenAI Engine API-only mode without the UI components'
-    AllowedValues:
-      - 'enabled'
-      - 'disabled'
-    Default: 'enabled'
   GenaiEngineDemoMode:
     Type: String
     Description: 'Enable GenAI Engine demo mode'
@@ -180,21 +155,6 @@ Parameters:
       - 'false'
     Default: 'false'
     Description: 'Skip downloading and loading the guardrail ML models on startup. Significantly reduces startup time, but the rules backed by those models (PII, toxicity, prompt injection, hallucination claim classification) cannot run.'
-  ChatEnabled:
-    Type: String
-    Description: 'Enable Arthur Chat'
-    AllowedValues:
-      - 'enabled'
-      - 'disabled'
-    Default: 'disabled'
-  DefaultS3BucketName:
-    Type: String
-    Description: 'Default S3 bucket name to use for the platform'
-    Default: ''
-  DefaultS3AssumableRoleARN:
-    Type: String
-    Description: 'An assumable role ARN for accessing the default S3 bucket'
-    Default: ''
   GenaiEngineFargateTaskCPUValue:
     Type: Number
     Default: 8192
@@ -259,10 +219,6 @@ Parameters:
     AllowedValues:
       - 'true'
       - 'false'
-  AuditLogOverridePath:
-    Type: String
-    Description: 'Override path for audit log directory'
-    Default: '/home/nonroot/audit_logs'
   AuditLogIncludeAiActivity:
     Type: String
     Description: "Append the engine's own model invocations to each audit log entry. Opt-in; only consulted when AuditLogEnabled is 'true'."
@@ -272,14 +228,11 @@ Parameters:
       - 'false'
 
 Conditions:
-  EnableAuthService: !Equals [ !Ref GenaiEngineAPIOnlyModeEnabled, 'disabled' ]
-  EnableChat: !Equals [ !Ref ChatEnabled, 'enabled' ]
   IsContainerRepositoryCredentialRequired: !Equals [ !Ref ContainerRepositoryCredentialRequired, 'true' ]
-  ImportAuthServiceCertificate: !Not [ !Equals [ !Ref AuthLoadBalancerCertificateURL, '' ] ]
-  ImportGenaiEngineSecretOpenAIEmbeddingModelNamesEndpointsKeysARN: !Not [ !Equals [ !Ref GenaiEngineSecretOpenAIEmbeddingModelNamesEndpointsKeysARN, '' ] ]
   ImportGenaiEngineSecretRecaptchaApiKeyARN: !Not [ !Equals [ !Ref GenaiEngineSecretRecaptchaApiKeyARN, '' ] ]
   UseInternalModelRepository: !Not [ !Equals [ !Ref GenaiEngineModelRepositoryURL, '' ] ]
   IsAuditLogEnabled: !Equals [ !Ref AuditLogEnabled, 'true' ]
+  IsPostgresIAMAuth: !Equals [ !Ref GenaiEnginePostgresIAMAuthEnabled, 'true' ]
 
 Resources:
   GenaiEngineECSLogGroup:
@@ -344,6 +297,20 @@ Resources:
               Value: !Ref GenaiEnginePostgresUrl
             - Name: 'POSTGRES_USE_SSL'
               Value: 'true'
+            - Name: 'POSTGRES_IAM_AUTH_ENABLED'
+              Value: !Ref GenaiEnginePostgresIAMAuthEnabled
+            # under IAM auth POSTGRES_USER is the IAM user, not the secret's (see Secrets),
+            # and the token is signed for this region
+            - !If
+              - IsPostgresIAMAuth
+              - Name: 'POSTGRES_USER'
+                Value: !Ref GenaiEnginePostgresIAMAuthUsername
+              - !Ref AWS::NoValue
+            - !If
+              - IsPostgresIAMAuth
+              - Name: 'AWS_REGION'
+                Value: !Ref AWS::Region
+              - !Ref AWS::NoValue
             - Name: 'GENAI_ENGINE_ENVIRONMENT'
               Value: 'aws'
             - Name: 'POSTGRES_PORT'
@@ -356,8 +323,6 @@ Resources:
               Value: !Ref ScopeFeIngressURI
             - Name: 'POSTGRES_SSL_CERT_DOWNLOAD_URL'
               Value: !Ref GenaiEnginePostgresSSLCertDownloadURL
-            - Name: 'GENAI_ENGINE_API_ONLY_MODE_ENABLED'
-              Value: !Ref GenaiEngineAPIOnlyModeEnabled
             - Name: 'GENAI_ENGINE_DEMO_MODE'
               Value: !Ref GenaiEngineDemoMode
             - Name: 'GENAI_ENGINE_DEFAULT_TENANT_TOKEN_LIMIT'
@@ -399,51 +364,6 @@ Resources:
             - Name: 'CACHE_TASK_RULES_CACHE_TTL'
               Value: !Ref GenaiEngineCacheTaskRulesCacheTTL
             - !If
-              - EnableAuthService
-              - Name: 'KEYCLOAK_HOST_URI'
-                Value: !Ref AuthIngressURL
-              - !Ref AWS::NoValue
-            - !If
-              - EnableAuthService
-              - Name: 'KEYCLOAK_REALM'
-                Value: 'genai_engine'
-              - !Ref AWS::NoValue
-            - !If
-              - EnableAuthService
-              - Name: 'AUTH_ADMIN_CONSOLE_USERNAME'
-                Value: 'admin'
-              - !Ref AWS::NoValue
-            - !If
-              - EnableAuthService
-              - Name: 'AUTH_CLIENT_ID'
-                Value: 'arthur-genai-engine'
-              - !Ref AWS::NoValue
-            - !If
-              - EnableChat
-              - Name: 'CHAT_ENABLED'
-                Value: !Ref ChatEnabled
-              - !Ref AWS::NoValue
-            - !If
-              - EnableChat
-              - Name: 'DEFAULT_S3_BUCKET'
-                Value: !Ref DefaultS3BucketName
-              - !Ref AWS::NoValue
-            - !If
-              - EnableChat
-              - Name: 'DEFAULT_S3_ASSUMABLE_ROLE_ARN'
-                Value: !Ref DefaultS3AssumableRoleARN
-              - !Ref AWS::NoValue
-            - !If
-              - ImportAuthServiceCertificate
-              - Name: 'KEYCLOAK_SSL_CERT_DOWNLOAD_URL'
-                Value: !Ref AuthLoadBalancerCertificateURL
-              - !Ref AWS::NoValue
-            - !If
-              - ImportAuthServiceCertificate
-              - Name: 'KEYCLOAK_USE_PRIVATE_CERT'
-                Value: 'true'
-              - !Ref AWS::NoValue
-            - !If
               - UseInternalModelRepository
               - Name: 'MODEL_REPOSITORY_URL'
                 Value: !Ref GenaiEngineModelRepositoryURL
@@ -461,7 +381,7 @@ Resources:
             - Name: 'AUDIT_LOG_ENABLED'
               Value: !Ref AuditLogEnabled
             - Name: 'AUDIT_LOG_OVERRIDE_PATH'
-              Value: !Ref AuditLogOverridePath
+              Value: '/home/nonroot/audit_logs'
             - Name: 'AUDIT_LOG_RETENTION_DAYS'
               Value: !Ref AuditLogRetentionPeriod
             - Name: 'AUDIT_LOG_INCLUDE_AI_ACTIVITY'
@@ -472,32 +392,21 @@ Resources:
             - Name: 'GENAI_ENGINE_OPENAI_GPT_NAMES_ENDPOINTS_KEYS'
               ValueFrom: !Ref GenaiEngineSecretOpenAIGPTModelNamesEndpointsKeysARN
             - !If
-              - ImportGenaiEngineSecretOpenAIEmbeddingModelNamesEndpointsKeysARN
-              - Name: 'GENAI_ENGINE_OPENAI_EMBEDDINGS_NAMES_ENDPOINTS_KEYS'
-                ValueFrom: !Ref GenaiEngineSecretOpenAIEmbeddingModelNamesEndpointsKeysARN
+              - IsPostgresIAMAuth
               - !Ref AWS::NoValue
-            - Name: 'POSTGRES_USER'
-              ValueFrom: !Sub "${GenaiEngineSecretPostgresARN}:username::"
-            - Name: 'POSTGRES_PASSWORD'
-              ValueFrom: !Sub "${GenaiEngineSecretPostgresARN}:password::"
-            - Name: 'APP_SECRET_KEY'
-              ValueFrom: !Ref GenaiEngineAppSecretKeyARN
+              - Name: 'POSTGRES_USER'
+                ValueFrom: !Sub "${GenaiEngineSecretPostgresARN}:username::"
+            - !If
+              - IsPostgresIAMAuth
+              - !Ref AWS::NoValue
+              - Name: 'POSTGRES_PASSWORD'
+                ValueFrom: !Sub "${GenaiEngineSecretPostgresARN}:password::"
             - Name: 'GENAI_ENGINE_SECRET_STORE_KEY'
               ValueFrom: !Ref GenaiEngineSecretStoreKeyARN
             - !If
               - ImportGenaiEngineSecretRecaptchaApiKeyARN
               - Name: 'RECAPTCHA_ENTERPRISE_API_KEY'
                 ValueFrom: !Ref GenaiEngineSecretRecaptchaApiKeyARN
-              - !Ref AWS::NoValue
-            - !If
-              - EnableAuthService
-              - Name: 'AUTH_ADMIN_CONSOLE_PASSWORD'
-                ValueFrom: !Ref GenaiEngineAuthAdminConsolePasswordSecretARN
-              - !Ref AWS::NoValue
-            - !If
-              - EnableAuthService
-              - Name: 'AUTH_CLIENT_SECRET'
-                ValueFrom: !Ref GenaiEngineAuthClientSecretARN
               - !Ref AWS::NoValue
           LogConfiguration:
             LogDriver: 'awslogs'
