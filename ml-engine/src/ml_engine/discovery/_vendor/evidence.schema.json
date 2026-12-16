@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:ai-detection-spec:schema:evidence:0.2",
+  "$id": "urn:ai-detection-spec:schema:evidence:0.6",
   "title": "ai-detection-spec: evidence",
   "description": "What a binding reports: an array of evidence rows. SPEC.md section 5.",
   "type": "array",
@@ -32,6 +32,7 @@
       "anyOf": [
         {"enum": ["ok", "absent", "error", "no-cache"]},
         {"type": "string", "pattern": "^unreadable:[a-z0-9-]+$"},
+        {"type": "string", "pattern": "^requires:[a-z0-9_-]+$"},
         {"type": "string", "pattern": "^unhealthy:[a-z0-9-]+$"},
         {"type": "string", "pattern": "^timeout:[0-9]+$"}
       ]

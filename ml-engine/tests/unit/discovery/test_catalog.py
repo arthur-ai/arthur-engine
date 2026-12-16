@@ -21,7 +21,7 @@ from job_executors.discovery_scan import (
     DiscoveryErrorCode,
     failure_code,
 )
-from tests.fakes.catalog import agent, document
+from tests.fakes.catalog import agent, document, entry
 
 COLLECTOR_OUTPUT = pathlib.Path("/var/lib/arthur")
 
@@ -42,6 +42,11 @@ CATALOG = document(
         bundle_ids=["com.anthropic.claudefordesktop"],
     ),
 )
+# CATALOG's `format` member as its text says it, which the refusal tests below rewrite. Read
+# off the document, so a format bump moves them with it rather than leaving each one
+# replacing nothing and testing a valid catalog.
+FORMAT = f'"format": {json.dumps(json.loads(CATALOG)["format"])}'
+assert CATALOG.count(FORMAT) == 1
 
 
 def row(kind: str, id: str, **over: str) -> dict[str, str]:
@@ -64,10 +69,10 @@ def matcher() -> Matcher:
 
 def test_floor_catalog_is_the_vendored_one() -> None:
     m = Matcher.from_source()
-    assert m.agent_count == 71
+    assert m.agent_count == 75
     # Upstream's own catalog_sha, computed over file bytes. If this changes, the vendor
     # tree moved and every record's recorded catalog version moved with it.
-    assert m.catalog_sha == "21b2bc9e1910"
+    assert m.catalog_sha == "92462d05b69e"
 
 
 def test_a_catalog_built_from_a_mapping_marks_its_hash_as_not_upstreams() -> None:
@@ -544,10 +549,7 @@ def test_a_catalog_document_the_schema_refuses_is_refused() -> None:
 
 
 def test_a_duplicate_key_in_a_catalog_document_is_refused() -> None:
-    text = CATALOG.replace(
-        '"format": "ai-detection-spec/0.2"',
-        '"format": "ai-detection-spec/0.2", "format": "ai-detection-spec/0.2"',
-    )
+    text = CATALOG.replace(FORMAT, f"{FORMAT}, {FORMAT}")
     with pytest.raises(ValueError, match="duplicate key 'format'"):
         Matcher.from_source(catalog_json=text)
 
@@ -558,16 +560,13 @@ def test_a_duplicate_key_in_a_catalog_document_is_refused() -> None:
         "version: 3\nagents: []\n",
         json.dumps({"version": 3, "agents": []}),
         CATALOG.replace('"classifications"', '"classification"'),
-        CATALOG.replace(
-            '"format": "ai-detection-spec/0.2"',
-            '"format": "ai-detection-spec/0.2", "format": "ai-detection-spec/0.2"',
-        ),
-        # The catalog.json v0.15.0 attached. A source config pasted from it is refused on
-        # every scan once the engine moves to 0.2, and only the config can fix that.
-        CATALOG.replace('"ai-detection-spec/0.2"', '"ai-detection-spec/0.1"'),
+        CATALOG.replace(FORMAT, f"{FORMAT}, {FORMAT}"),
+        # The format v0.19.0's catalog.json carries. A source config pasted from it is
+        # refused on every scan once the engine reads 0.6, and only the config can fix that.
+        CATALOG.replace(FORMAT, '"format": "ai-detection-spec/0.2"'),
         # Upstream's reader hashed `format` before refusing it, so this raised TypeError
         # until v0.16.2.
-        CATALOG.replace('"ai-detection-spec/0.2"', "[]"),
+        CATALOG.replace(FORMAT, '"format": []'),
     ],
     ids=[
         "not-json",
@@ -594,6 +593,37 @@ def test_an_identifier_on_a_route_that_borrows_another_is_refused() -> None:
     )
     with pytest.raises(ValueError, match="running_apps"):
         Matcher.from_source(catalog_json=bad)
+
+
+@pytest.mark.parametrize(
+    "lists",
+    [
+        {"mcp_servers": [entry("x", "X server", npx=["@x/mcp"])]},
+        {"agent_frameworks": [entry("x", "X SDK", npm=["x-sdk"])]},
+    ],
+    ids=["mcp_servers", "agent_frameworks"],
+)
+def test_an_id_shared_across_lists_is_refused(lists: dict[str, Any]) -> None:
+    """The matcher keys findings by id, so the server's rows would join the agent's
+    finding and, on the Platform, its task."""
+    shared = document(agent("x", "X", "Coding agent", npm=["x-agent"]), **lists)
+
+    with pytest.raises(DiscoveryConfigurationError, match="'x' twice"):
+        Matcher.from_source(catalog_json=shared)
+
+
+def test_an_identifier_two_entries_share_is_refused() -> None:
+    """The index keeps one owner per (route, value): the later would win in silence."""
+    shared = document(
+        agent("x", "X", "Coding agent", npm=["x"]),
+        agent_frameworks=[entry("y", "Y", npm=["x"])],
+    )
+
+    with pytest.raises(
+        DiscoveryConfigurationError,
+        match="npm 'x' to both 'x' and 'y'",
+    ):
+        Matcher.from_source(catalog_json=shared)
 
 
 # --- against what actually ships ---------------------------------------------------
@@ -636,7 +666,7 @@ class TestCatalogHashUsesFileBytes:
     number -- which is sha256 over the file's BYTES."""
 
     def test_the_floor_still_matches_upstreams_value(self) -> None:
-        assert Matcher.from_source().catalog_sha == "21b2bc9e1910"
+        assert Matcher.from_source().catalog_sha == "92462d05b69e"
 
     def test_crlf_does_not_change_the_hash_the_way_read_text_would(
         self,
