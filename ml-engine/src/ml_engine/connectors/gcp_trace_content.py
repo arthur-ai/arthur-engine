@@ -273,8 +273,7 @@ class GoogleCloudTraceContentReader:
                 continue
             if part.get("text"):
                 parts.append({"type": "text", "content": part["text"]})
-            elif part.get("function_call"):
-                call = part["function_call"]
+            elif call := part.get("function_call") or part.get("functionCall"):
                 parts.append(
                     {
                         "type": "tool_call",
@@ -283,8 +282,9 @@ class GoogleCloudTraceContentReader:
                         "arguments": call.get("args"),
                     },
                 )
-            elif part.get("function_response"):
-                response = part["function_response"]
+            elif response := part.get("function_response") or part.get(
+                "functionResponse"
+            ):
                 parts.append(
                     {
                         "type": "tool_call_response",

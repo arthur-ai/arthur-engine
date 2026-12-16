@@ -598,8 +598,13 @@ def test_an_agent_name_with_a_space_or_a_quote_is_one_filter_value(trace_client)
     ]
 
 
-def test_test_connection_names_missing_role(connector, trace_client, caplog):
-    trace_client.list_traces.side_effect = PermissionDenied("denied")
+@pytest.mark.parametrize("initial_reads", [0, 1])
+def test_test_connection_names_missing_role(
+    connector, trace_client, caplog, initial_reads
+):
+    trace_client.list_traces.side_effect = [iter([])] * initial_reads + [
+        PermissionDenied("denied")
+    ]
 
     result = connector.test_connection()
 
@@ -723,3 +728,24 @@ def test_a_storage_token_refresh_failure_leaves_out_that_content_only(
 
     assert row["trace_id"] == "trace-1"
     assert "token refresh failed" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("call", "response"),
+    [("function_call", "function_response"), ("functionCall", "functionResponse")],
+)
+def test_tool_parts_in_both_google_encodings(connector, call, response):
+    message = connector.content_reader._to_message(
+        {
+            "parts": [
+                {"thought": True, call: {"name": "private"}},
+                {call: {"id": "1", "name": "lookup", "args": {"order": 7}}},
+                {response: {"id": "1", "response": {"found": True}}},
+            ]
+        },
+        "model",
+    )
+    assert message["parts"] == [
+        {"type": "tool_call", "id": "1", "name": "lookup", "arguments": {"order": 7}},
+        {"type": "tool_call_response", "id": "1", "response": {"found": True}},
+    ]

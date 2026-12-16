@@ -140,6 +140,16 @@ class GoogleCloudTraceConnector(Connector):
                 ),
                 None,
             )
+            # Reads a recent trace of the agent, and its prompts and responses
+            trace = next(
+                self._list_agent_traces(
+                    start_time=end_time - LIST_DATASETS_LOOKBACK,
+                    end_time=end_time,
+                    page_size=1,
+                    agent_name=self.agent_name,
+                ),
+                None,
+            )
         except PermissionDenied as e:
             return self._failed_check(
                 f"Could not read traces in GCP project {self.project_id}. The credentials "
@@ -151,16 +161,6 @@ class GoogleCloudTraceConnector(Connector):
                 f"Could not read traces in GCP project {self.project_id}. Error: {e}",
                 e,
             )
-        # Reads a recent trace of the agent, and its prompts and responses
-        trace = next(
-            self._list_agent_traces(
-                start_time=end_time - LIST_DATASETS_LOOKBACK,
-                end_time=end_time,
-                page_size=1,
-                agent_name=self.agent_name,
-            ),
-            None,
-        )
         if self.agent_name and trace is None:
             return ConnectorCheckResult(
                 connection_check_outcome=ConnectorCheckOutcome.FAILED,
