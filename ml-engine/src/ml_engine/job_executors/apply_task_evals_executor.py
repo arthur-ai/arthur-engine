@@ -180,18 +180,21 @@ def eval_matches(existing: dict[str, Any], spec: TaskEvalSpec) -> bool:
     if spec.kind == LLM_AS_A_JUDGE:
         if existing.get("instructions") != spec.instructions:
             return False
-        saved = _clean(existing.get("config") or {})
-        if any(saved.get(k) != v for k, v in _clean(spec.config or {}).items()):
-            return False
-        if spec.model_name and existing.get("model_name") != spec.model_name:
-            return False
-        if (
-            spec.model_provider
-            and existing.get("model_provider") != spec.model_provider
-        ):
-            return False
-        return True
+        return on_named_settings(existing, spec)
     return bool(_clean(existing.get("config") or {}) == _clean(spec.config or {}))
+
+
+def on_named_settings(existing: dict[str, Any], spec: TaskEvalSpec) -> bool:
+    """Whether an LLM judge, or one version of it, is on the model and settings the
+    spec names. What the spec does not name is not compared."""
+    saved = _clean(existing.get("config") or {})
+    if any(saved.get(k) != v for k, v in _clean(spec.config or {}).items()):
+        return False
+    if spec.model_name and existing.get("model_name") != spec.model_name:
+        return False
+    if spec.model_provider and existing.get("model_provider") != spec.model_provider:
+        return False
+    return True
 
 
 def instructions_upgrade(existing: dict[str, Any], spec: TaskEvalSpec) -> bool:
@@ -305,6 +308,8 @@ class TaskEvalsApplier:
         # the spec defines it: a continuous eval it creates is pinned to that one, not
         # to whatever is latest when the engine reads it.
         self._checked_versions: dict[str, int] = {}
+        # Judges whose spec names a model or settings, by name.
+        self._named_settings: dict[str, TaskEvalSpec] = {}
         # Every transform on the task equal to the spec's, by name: a continuous eval
         # on any of them is on the spec's transform.
         self._equal_transforms: dict[str, list[str]] = {}
@@ -371,14 +376,17 @@ class TaskEvalsApplier:
             by_name.setdefault(ce["name"], []).append(ce)
         return by_name
 
-    def eval_version_instructions(
-        self, task_id: str, name: str, version: int
-    ) -> str | None:
-        body = self.connector.genai_json(
+    def eval_version(self, task_id: str, name: str, version: int) -> dict[str, Any]:
+        body: dict[str, Any] | None = self.connector.genai_json(
             "GET",
             f"/api/v1/tasks/{task_id}/llm_evals/{_name_segment(name)}/versions/{version}",
         )
-        return (body or {}).get("instructions")
+        return body or {}
+
+    def eval_version_instructions(
+        self, task_id: str, name: str, version: int
+    ) -> str | None:
+        return self.eval_version(task_id, name, version).get("instructions")
 
     def transform_version(self, transform_id: str, version_id: str) -> dict[str, Any]:
         version: dict[str, Any] = self.connector.genai_json(
@@ -530,6 +538,26 @@ class TaskEvalsApplier:
         version = (saved or {}).get("version")
         if version:
             self._checked_versions[spec.name] = int(version)
+            if spec.kind == LLM_AS_A_JUDGE and (
+                spec.config or spec.model_name or spec.model_provider
+            ):
+                self._named_settings[spec.name] = spec
+
+    def _pinned_off_named_settings(self, task_id: str, ce: dict[str, Any]) -> bool:
+        """Whether a continuous eval is pinned to a version of its judge, other than
+        the one this run checked, that is not on the settings the spec names: it
+        judges with that version, whatever the latest one says."""
+        name = ce.get("llm_eval_name") or ""
+        spec = self._named_settings.get(name)
+        pinned = ce.get("llm_eval_version")
+        if spec is None or pinned is None:
+            return False
+        if int(pinned) == self._checked_versions.get(name):
+            return False
+        return not on_named_settings(
+            self.eval_version(task_id, name, int(pinned)),
+            spec,
+        )
 
     def _ready_judge(self, spec: TaskEvalSpec, saved: dict[str, Any] | None) -> None:
         version = (saved or {}).get("version")
@@ -738,6 +766,19 @@ class TaskEvalsApplier:
                     outcome.errors.append(f"{label}: {_reason(e)}")
                     continue
                 pinned = match.get("llm_eval_version")
+                if version is None:
+                    try:
+                        off_settings = self._pinned_off_named_settings(task_id, match)
+                    except Exception as e:
+                        outcome.errors.append(f"{label}: {_reason(e)}")
+                        continue
+                    if off_settings:
+                        outcome.conflicts.append(
+                            f"{label}: pinned to version {pinned} of eval "
+                            f"{spec.llm_eval_name}, which is not on the settings "
+                            "the spec names",
+                        )
+                        continue
                 if version is not None:
                     # The engine takes a new version only with the mapping it checks.
                     changes["llm_eval_name"] = spec.llm_eval_name
@@ -752,6 +793,10 @@ class TaskEvalsApplier:
                     # between that check and the write is not caught here.
                     changes["llm_eval_name"] = spec.llm_eval_name
                     changes["llm_eval_version"] = int(pinned)
+                    # The engine takes an eval only with a mapping: the one it has.
+                    changes["transform_variable_mapping"] = match[
+                        "transform_variable_mapping"
+                    ]
                 if not changes:
                     outcome.existing.append(label)
                     continue

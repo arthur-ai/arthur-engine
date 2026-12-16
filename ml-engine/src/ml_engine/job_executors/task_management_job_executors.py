@@ -492,6 +492,14 @@ class _TaskRuleAdder:
             )
             if self._rejects(kept_plan):
                 plan = kept_plan
+            else:
+                # the rules are kept all the same, as the first matching rejects a
+                # rule: what it rejects stays rejected, and the rest are matched
+                # with the kept rules counted, so none is added beside its equal
+                plan = [
+                    step if step.action in ("conflict", "left_disabled") else kept
+                    for step, kept in zip(plan, kept_plan)
+                ]
         outcome = RuleApplyOutcome()
         created_rules = []
         reenabled_rules = []

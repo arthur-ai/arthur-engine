@@ -248,6 +248,13 @@ class FakeEngine:
             ce = next(
                 c for c in self.continuous_evals if c["id"] == path.split("/")[-1]
             )
+            if (
+                "llm_eval_name" in body or "llm_eval_version" in body
+            ) and "transform_variable_mapping" not in body:
+                # The engine's request model refuses an eval without the mapping.
+                response = requests.Response()
+                response.status_code = 422
+                raise requests.HTTPError(response=response)
             if "llm_eval_version" in body:
                 name, version = body["llm_eval_name"], body["llm_eval_version"]
                 if version in self.deleted_versions.get(name, []):
@@ -732,6 +739,8 @@ def test_a_disabled_continuous_eval_is_turned_back_on() -> None:
                 "enabled": True,
                 "llm_eval_name": ce["llm_eval_name"],
                 "llm_eval_version": ce["llm_eval_version"],
+                # The mapping it already has: the engine takes an eval only with one.
+                "transform_variable_mapping": ce["transform_variable_mapping"],
             },
         )
         for ce in engine.continuous_evals
@@ -782,6 +791,7 @@ def test_a_disabled_continuous_eval_with_a_new_rate_is_turned_on_at_it() -> None
             "sample_rate": 0.25,
             "llm_eval_name": "goal_accuracy",
             "llm_eval_version": 1,
+            "transform_variable_mapping": judge["transform_variable_mapping"],
         },
     ) in engine.patches
     assert "continuous eval goal_accuracy: re-enabled, sample rate 0.25" in (
@@ -1999,6 +2009,54 @@ def test_a_judge_with_the_settings_the_spec_names_is_already_there() -> None:
     outcome = apply(engine, _with_judge_config({"temperature": 0.2}))
 
     assert outcome.conflicts == [] and outcome.created == []
+
+
+def _judge_moved_to(engine: FakeEngine, config: dict[str, Any]) -> None:
+    """A new version of the judge on other settings; its continuous eval stays
+    pinned to the version before."""
+    latest = engine.evals["goal_accuracy"]
+    engine.genai_json(
+        "POST",
+        f"/api/v1/tasks/{TASK}/llm_evals/goal_accuracy",
+        {
+            "model_provider": latest["model_provider"],
+            "model_name": latest["model_name"],
+            "instructions": latest["instructions"],
+            "config": config,
+        },
+    )
+    engine.posts.clear()
+
+
+def test_a_continuous_eval_pinned_to_a_version_on_other_settings_is_a_conflict() -> (
+    None
+):
+    """The latest version has the settings the spec names; the continuous eval judges
+    with the version it is pinned to, which does not."""
+    engine = FakeEngine()
+    apply(engine, _with_judge_config({"temperature": 0.8}))
+    _judge_moved_to(engine, {"temperature": 0.2})
+
+    outcome = apply(engine, _with_judge_config({"temperature": 0.2}))
+
+    assert outcome.conflicts == [
+        "continuous eval goal_accuracy: pinned to version 1 of eval goal_accuracy, "
+        "which is not on the settings the spec names",
+    ]
+    assert "continuous eval goal_accuracy" not in outcome.existing
+    assert _ce_patches(engine) == []
+
+
+def test_a_continuous_eval_pinned_to_a_version_on_the_named_settings_is_there() -> None:
+    engine = FakeEngine()
+    apply(engine, _with_judge_config({"temperature": 0.2}))
+    _judge_moved_to(engine, {"temperature": 0.2, "max_tokens": 50})
+
+    outcome = apply(engine, _with_judge_config({"temperature": 0.2}))
+
+    assert outcome.conflicts == [] and outcome.errors == []
+    assert "continuous eval goal_accuracy" in outcome.existing
+    assert _ce_patches(engine) == []
 
 
 def test_the_instructions_upgrade_is_not_made_on_other_settings() -> None:

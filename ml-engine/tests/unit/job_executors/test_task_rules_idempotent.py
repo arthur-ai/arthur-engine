@@ -952,6 +952,33 @@ def test_a_batch_that_keeps_its_archived_rule_adds_no_equivalent_copy() -> None:
     assert engine.added == []
 
 
+def test_a_batch_that_keeps_its_archived_rules_adds_no_copy_of_one_of_them(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # "Banned words" is left switched off, so neither archive is made: "PII check"
+    # stays, and its equivalent under the new name is not added beside it
+    monkeypatch.setattr(task_management_job_executors, "REENABLE_DISABLED_RULES", False)
+    old_pii = _rule_response(_pii("PII check"))
+    old_words = _rule_response(_keywords("Blocked words", "alpha"))
+    off = _switched_off(_keywords("Legacy words", "alpha"))
+    engine = FakeEngine([old_pii, old_words, off])
+    executor, _ = _executor(engine)
+    spec = UpdateModelTaskRulesJobSpec(
+        scope_model_id=uuid.uuid4(),
+        rules_to_archive=[uuid.UUID(old_pii.id), uuid.UUID(old_words.id)],
+        rules_to_add=[_pii("PII leakage"), _keywords("Banned words", "alpha")],
+    )
+
+    with pytest.raises(RuleConflictException, match="Banned words"):
+        executor.execute(spec)
+
+    assert engine.added == []
+    assert [r.name for r in engine.rules if r.type == RuleType.PII_DATA] == [
+        "PII check",
+    ]
+    assert _names(engine) == ["Blocked words", "Legacy words", "PII check"]
+
+
 def test_a_batch_that_keeps_its_archived_rule_conflicts_on_its_edit() -> None:
     # an edit under the same name cannot go in beside the rule it would replace
     old = _rule_response(_keywords("Banned words", "alpha"))

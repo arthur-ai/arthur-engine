@@ -931,16 +931,6 @@ class TaskRepository:
         task = self.get_db_task_by_id(task_id)
         for rule_link in task.rule_links:
             if rule_link.rule_id == rule_id:
-                # Switching an LLM rule on counts against the limit as adding one
-                # does; one already on is left as it is.
-                if (
-                    enabled
-                    and not rule_link.enabled
-                    and rule_link.rule.type in LLM_RULE_TYPES
-                ):
-                    self.check_llm_rule_count(
-                        [link.rule for link in task.rule_links if link.enabled],
-                    )
                 rule_link.enabled = enabled
         self.db_session.commit()
         return
