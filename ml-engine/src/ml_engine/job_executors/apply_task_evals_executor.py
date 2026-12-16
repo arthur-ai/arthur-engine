@@ -172,12 +172,16 @@ def _clean(value: Any) -> Any:
 
 def eval_matches(existing: dict[str, Any], spec: TaskEvalSpec) -> bool:
     """Whether the eval on the task is the one the spec asks for. An LLM judge is its
-    instructions, and its model only when the spec names one: with none named, the
-    model is the engine's default at the time, which may have changed since."""
+    instructions, and its model and settings only when the spec names them: with none
+    named, the model is the engine's default at the time, which may have changed
+    since, and a setting is whatever the judge was saved with."""
     if existing.get("eval_kind") != spec.kind:
         return False
     if spec.kind == LLM_AS_A_JUDGE:
         if existing.get("instructions") != spec.instructions:
+            return False
+        saved = _clean(existing.get("config") or {})
+        if any(saved.get(k) != v for k, v in _clean(spec.config or {}).items()):
             return False
         if spec.model_name and existing.get("model_name") != spec.model_name:
             return False
@@ -389,11 +393,20 @@ class TaskEvalsApplier:
 
     def apply(self, task_id: str, spec: ApplyTaskEvalsJobSpec) -> ApplyOutcome:
         outcome = ApplyOutcome()
-        ready_evals = self._apply_evals(task_id, spec.evals, outcome)
-        transform_ids = self._apply_transforms(task_id, spec.transforms, outcome)
+        evals = _named_once(spec.evals, "eval", outcome)
+        transforms = _named_once(spec.transforms, "transform", outcome)
+        continuous_evals = _named_once(
+            spec.continuous_evals, "continuous eval", outcome
+        )
+        # An eval named twice differently is neither: one of its name made by hand
+        # does not stand in for it.
+        ready_evals = self._apply_evals(task_id, evals, outcome) - (
+            {e.name for e in spec.evals} - {e.name for e in evals}
+        )
+        transform_ids = self._apply_transforms(task_id, transforms, outcome)
         self._apply_continuous_evals(
             task_id,
-            spec.continuous_evals,
+            continuous_evals,
             ready_evals,
             transform_ids,
             outcome,
@@ -492,6 +505,7 @@ class TaskEvalsApplier:
                             "model_provider": provider,
                             "model_name": model,
                             "instructions": spec.instructions,
+                            **({"config": spec.config} if spec.config else {}),
                         },
                     )
                 else:
@@ -781,6 +795,30 @@ class TaskEvalsApplier:
                 outcome.errors.append(f"{label}: {_reason(e)}")
                 continue
             outcome.created.append(label)
+
+
+def _named_once[ItemSpec: TaskEvalSpec | TaskTransformSpec | TaskContinuousEvalSpec](
+    items: list[ItemSpec],
+    kind: str,
+    outcome: ApplyOutcome,
+) -> list[ItemSpec]:
+    """The items with each name once. Each collection is matched against the task as
+    it was read before any write, so an item named twice would go in twice: a repeat
+    with the same definition is dropped, and a name given different definitions is a
+    conflict, left out with every item of that name."""
+    by_name: dict[str, list[ItemSpec]] = {}
+    for item in items:
+        by_name.setdefault(item.name, []).append(item)
+    once: list[ItemSpec] = []
+    for name, named in by_name.items():
+        if any(item != named[0] for item in named[1:]):
+            outcome.conflicts.append(
+                f"{kind} {name}: named more than once in the job with different "
+                "definitions",
+            )
+            continue
+        once.append(named[0])
+    return once
 
 
 def is_disabled(existing: dict[str, Any]) -> bool:

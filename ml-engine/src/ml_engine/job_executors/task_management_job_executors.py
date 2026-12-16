@@ -246,13 +246,28 @@ class TaskManagementJobExecutor:
 
         return model, task_datasets, conn, task_id
 
-    @staticmethod
-    def _all_pages(read: Callable[[int], list[_Item]]) -> list[_Item]:
-        """Every item of a paged list: pages are read until one comes back short."""
+    def _all_pages(
+        self,
+        read: Callable[[int], list[_Item]],
+        strict: bool,
+        what: str,
+    ) -> list[_Item]:
+        """Every item of a paged list: pages are read until one comes back short. When
+        not strict, a page after the first that fails keeps the pages already read,
+        rather than discard them for an empty list; a first page that fails raises."""
         items: list[_Item] = []
         page = 0
         while True:
-            batch = read(page)
+            try:
+                batch = read(page)
+            except Exception as e:
+                if strict or page == 0:
+                    raise
+                self.logger.warning(
+                    f"Failed to fetch page {page} of {what}, keeping the "
+                    f"{len(items)} read: {e}",
+                )
+                return items
             items.extend(batch)
             if len(batch) < STATE_PAGE_SIZE:
                 return items
@@ -283,6 +298,8 @@ class TaskManagementJobExecutor:
                     page=page,
                     page_size=STATE_PAGE_SIZE,
                 ),
+                strict,
+                "transforms",
             )
             self.logger.info(f"Retrieved {len(transforms)} transforms")
             return transforms
@@ -317,6 +334,8 @@ class TaskManagementJobExecutor:
                     page=page,
                     page_size=STATE_PAGE_SIZE,
                 ),
+                strict,
+                "continuous evals",
             )
             self.logger.info(f"Retrieved {len(continuous_evals)} continuous evals")
             return continuous_evals
@@ -351,6 +370,8 @@ class TaskManagementJobExecutor:
                     page=page,
                     page_size=STATE_PAGE_SIZE,
                 ).llm_metadata,
+                strict,
+                "LLM evals",
             )
 
             # For each eval, get the latest version

@@ -7,8 +7,10 @@ import google.auth
 from arthur_common.tools.trace_builder import ProviderSpan
 from google.api_core.exceptions import Forbidden, GoogleAPICallError
 from google.auth.credentials import Credentials, with_scopes_if_required
+from google.auth.exceptions import GoogleAuthError
 from google.auth.transport.requests import AuthorizedSession
 from google.cloud import storage  # type: ignore[attr-defined]
+from requests.exceptions import RequestException
 
 # OpenTelemetry GenAI attributes holding a model call's content, and the attributes
 # the GenAI instrumentation's upload hook writes in their place: a gs:// object
@@ -174,7 +176,16 @@ class GoogleCloudTraceContentReader:
         }
         entries: list[dict[str, Any]] = []
         while True:
-            response = self._logging().post(CLOUD_LOGGING_ENTRIES_URL, json=body)
+            try:
+                response = self._logging().post(CLOUD_LOGGING_ENTRIES_URL, json=body)
+            except (RequestException, GoogleAuthError) as e:
+                # A timeout or a failed token refresh: like an error status, the
+                # next batch is still asked for.
+                self._add_problem(
+                    f"Could not read the agent's prompts and responses from Cloud "
+                    f"Logging in GCP project {self.project_id}. Error: {e}",
+                )
+                return []
             if response.status_code == 403:
                 self._logging_unreadable = True
                 self._add_problem(

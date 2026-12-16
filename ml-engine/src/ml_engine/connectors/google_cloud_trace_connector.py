@@ -274,8 +274,14 @@ class GoogleCloudTraceConnector(Connector):
 
     @staticmethod
     def _trace_start(trace: trace_v1.Trace) -> datetime:
+        """The start of the trace's root span, the key Cloud Trace orders a listing by;
+        a child's clock may be skewed before it. A trace whose root is not in the
+        response starts at its earliest span."""
+        spans = [span for span in trace.spans if not span.parent_span_id] or list(
+            trace.spans
+        )
         return min(
-            (span.start_time for span in trace.spans),
+            (span.start_time for span in spans),
             default=datetime.min.replace(tzinfo=timezone.utc),
         )
 

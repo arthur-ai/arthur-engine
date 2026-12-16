@@ -49,12 +49,14 @@ from typing import Any, Callable, Protocol
 
 import arthur_client.api_bindings as api_bindings
 import genai_client
+import urllib3
 from arthur_client.api_bindings import (
     ApiClient,
     AvailableDataset,
     DatasetLocator,
     DatasetLocatorField,
 )
+from arthur_client.api_bindings.exceptions import ServiceException
 from arthur_common.models.connectors import ConnectorPaginationOptions
 from genai_client import (
     OnboardingAnalysisRequest,
@@ -104,6 +106,12 @@ MAX_CONSECUTIVE_READ_FAILURES = 5
 # has not changed for 30 minutes, so a run still going after this is one the job
 # cannot follow any more.
 WAIT_CEILING = timedelta(minutes=35)
+# Sends of the result, the first included, when a send fails in transit or the
+# Platform answers 5xx, and the wait before each resend, times its number. The same
+# result goes to the same attempt each time: a resend of one the Platform stored is a
+# no-op there.
+RESULT_UPLOAD_ATTEMPTS = 3
+RESULT_UPLOAD_RETRY_SECONDS = 5.0
 # The window a provider's traces are read in when the spec names none.
 ONBOARDING_WINDOW = timedelta(days=30)
 # The most traces of a provider's project the job reads and sends to the engine.
@@ -331,13 +339,34 @@ class OnboardingAnalysisExecutor:
             raise
         self.logger.info(f"Onboarding analysis {job_id} ended {result.outcome.value}")
         try:
-            self.uploader.upload(job_id, job_run_id, result)
+            self._upload(job_id, job_run_id, result)
         except OnboardingResultNotSent as e:
             # Nothing was sent for this attempt. After a send that failed the Platform
             # may hold the result already, so only this case reports a different one.
             self._report_failure(job_id, job_run_id, e)
             raise
         return result
+
+    def _upload(
+        self,
+        job_id: str,
+        job_run_id: str,
+        result: OnboardingAnalysisResult,
+    ) -> None:
+        """Sends the result, and sends it again after a failure in transit or a 5xx.
+        Any other refusal, a 409 for a different result among them, is final."""
+        for attempt in range(1, RESULT_UPLOAD_ATTEMPTS + 1):
+            try:
+                self.uploader.upload(job_id, job_run_id, result)
+                return
+            except (urllib3.exceptions.HTTPError, ServiceException) as e:
+                if attempt == RESULT_UPLOAD_ATTEMPTS:
+                    raise
+                self.logger.warning(
+                    f"Sending the result of onboarding analysis {job_id} failed "
+                    f"({type(e).__name__}); sending it again",
+                )
+                self.sleep(RESULT_UPLOAD_RETRY_SECONDS * attempt)
 
     def _report_failure(self, job_id: str, job_run_id: str, error: Exception) -> None:
         """Best effort: tell the wizard the run failed, so it need not wait out its timeout.
@@ -360,7 +389,7 @@ class OnboardingAnalysisExecutor:
             ),
         )
         try:
-            self.uploader.upload(job_id, job_run_id, result)
+            self._upload(job_id, job_run_id, result)
         except Exception as upload_error:
             self.logger.error(
                 f"Could not upload the failed result of onboarding analysis {job_id}",

@@ -394,6 +394,41 @@ def test_create_too_many_llm_rules(count, client: GenaiEngineTestClientBase):
 
 
 @pytest.mark.unit_tests
+def test_enabling_an_llm_rule_at_the_limit_is_refused(
+    client: GenaiEngineTestClientBase,
+):
+    _, task = client.create_task(str(random.random()))
+    rule_ids = []
+    for _ in range(3):
+        status_code, rule = client.create_rule(
+            "",
+            RuleType.MODEL_HALLUCINATION_V2,
+            examples=[],
+            prompt_enabled=False,
+            task_id=task.id,
+        )
+        assert status_code == 200
+        rule_ids.append(rule.id)
+    # One switched off makes room for another: the task is back at the limit.
+    assert client.patch_rule(task.id, rule_ids[0], enabled=False)[0] == 200
+    status_code, _ = client.create_rule(
+        "",
+        RuleType.MODEL_HALLUCINATION_V2,
+        examples=[],
+        prompt_enabled=False,
+        task_id=task.id,
+    )
+    assert status_code == 200
+
+    assert client.patch_rule(task.id, rule_ids[0], enabled=True)[0] == 400
+    # A rule already on is switched on again, and one is switched off, at the limit.
+    assert client.patch_rule(task.id, rule_ids[1], enabled=True)[0] == 200
+    assert client.patch_rule(task.id, rule_ids[1], enabled=False)[0] == 200
+    # Below the limit, the rule is switched back on.
+    assert client.patch_rule(task.id, rule_ids[0], enabled=True)[0] == 200
+
+
+@pytest.mark.unit_tests
 def test_create_pii_rule_default_confg(client: GenaiEngineTestClientBase):
     _, task = client.create_task()
     status_code, rule = client.create_rule(

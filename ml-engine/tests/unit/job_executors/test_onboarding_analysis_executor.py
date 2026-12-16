@@ -16,7 +16,9 @@ from unittest.mock import MagicMock
 import arthur_client.api_bindings as api_bindings
 import genai_client
 import pytest
+import urllib3
 from arthur_client.api_bindings import ApiClient, Configuration
+from arthur_client.api_bindings.exceptions import ApiException, ServiceException
 from genai_client import ApiClient as GenaiApiClient
 from genai_client import Configuration as GenaiConfiguration
 from genai_client import (
@@ -41,6 +43,7 @@ from job_executors.onboarding_analysis_executor import (
     PLAN_LINE,
     POLL_SECONDS,
     REQUEST_TIMEOUT_SECONDS,
+    RESULT_UPLOAD_ATTEMPTS,
     WAIT_CEILING,
     OnboardingAnalysisError,
     OnboardingAnalysisExecutor,
@@ -1164,3 +1167,42 @@ def test_a_result_not_sent_is_replaced_by_a_failed_one() -> None:
     assert second.outcome == OnboardingOutcome.FAILED
     assert second.error is not None
     assert second.error.message == "The analysis failed (OnboardingResultNotSent)."
+
+
+def test_a_result_send_that_fails_in_transit_is_retried_with_the_same_result() -> None:
+    run = _Run([read("completed", [], _insufficient_json())])
+    run.uploader.upload.side_effect = [
+        urllib3.exceptions.ProtocolError("Connection reset by peer"),
+        ServiceException(status=503, reason="Service Unavailable"),
+        None,
+    ]
+
+    result = run()
+
+    first, second, third = run.uploaded()
+    assert first is result and second is result and third is result
+    assert [c.args[:2] for c in run.uploader.upload.call_args_list] == [
+        (run.job_id, "run-1"),
+    ] * 3
+
+
+def test_a_result_send_that_keeps_failing_in_transit_sends_no_other_result() -> None:
+    run = _Run([read("completed", [], _insufficient_json())])
+    run.uploader.upload.side_effect = ServiceException(status=502, reason="Bad Gateway")
+
+    with pytest.raises(ServiceException):
+        run()
+
+    uploaded = run.uploaded()
+    assert len(uploaded) == RESULT_UPLOAD_ATTEMPTS
+    assert all(r.outcome == OnboardingOutcome.INSUFFICIENT_TRACES for r in uploaded)
+
+
+def test_a_result_the_platform_refuses_is_not_sent_again() -> None:
+    run = _Run([read("completed", [], _insufficient_json())])
+    run.uploader.upload.side_effect = ApiException(status=409, reason="Conflict")
+
+    with pytest.raises(ApiException):
+        run()
+
+    assert len(run.uploaded()) == 1

@@ -3,7 +3,9 @@ import logging
 from datetime import datetime, timedelta, timezone
 from unittest.mock import Mock, patch
 
+import google.auth.exceptions
 import pytest
+import requests
 from arthur_client.api_bindings import (
     ConnectorCheckOutcome,
     DatasetLocator,
@@ -219,6 +221,29 @@ def test_read_finds_traces_naming_the_agent_the_openinference_way(
     assert [row["trace_id"] for row in rows] == ["trace-1", "trace-2"]
 
 
+def test_read_merges_the_listings_by_root_span_start(connector, trace_client):
+    # trace-1's root starts at 12:00:10, but a child span, clock-skewed, at 12:00:02;
+    # trace-2's root starts at 12:00:08. Cloud Trace orders by the root's start, so
+    # trace-1 is the newer one.
+    skewed = make_trace("trace-1", offset_seconds=10)
+    skewed.spans[1].start_time = START + timedelta(seconds=2)
+    openinference = make_trace("trace-2", offset_seconds=8)
+    for span in openinference.spans:
+        span.labels["agent.name"] = span.labels.pop("gen_ai.agent.name")
+    trace_client.list_traces.side_effect = lambda request: iter(
+        [skewed] if "gen_ai" in request.filter else [openinference]
+    )
+
+    rows = connector.read(
+        make_dataset(),
+        START,
+        START + timedelta(hours=1),
+        pagination_options=ConnectorPaginationOptions(page=1, page_size=1),
+    )
+
+    assert [row["trace_id"] for row in rows] == ["trace-1"]
+
+
 def test_read_returns_only_the_requested_page(connector, trace_client):
     trace_client.list_traces.side_effect = gen_ai_traces(
         [make_trace("trace-1"), make_trace("trace-2"), make_trace("trace-3")],
@@ -429,6 +454,28 @@ def test_a_logging_error_that_is_not_a_lack_of_access_skips_one_batch_only(
     # 51 traces are two batches: the second is still asked for.
     assert logging_session.post.call_count == 2
     assert "503" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        requests.exceptions.Timeout("read timed out"),
+        google.auth.exceptions.RefreshError("token refresh failed"),
+    ],
+)
+def test_a_logging_request_that_raises_keeps_the_trace_rows_and_later_batches(
+    connector, trace_client, logging_session, caplog, error
+):
+    traces = [make_trace(f"trace-{n:02d}", offset_seconds=n) for n in range(51)]
+    trace_client.list_traces.side_effect = gen_ai_traces(traces)
+    logging_session.post.side_effect = [error, log_response()]
+
+    rows = connector.read(make_dataset(), START, START + timedelta(hours=1))
+
+    assert len(rows) == 51
+    # 51 traces are two batches: the second is still asked for.
+    assert logging_session.post.call_count == 2
+    assert str(error) in caplog.text
 
 
 def test_read_leaves_out_content_the_credentials_cannot_read(

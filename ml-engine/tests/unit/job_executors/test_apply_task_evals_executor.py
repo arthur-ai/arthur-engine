@@ -1897,3 +1897,166 @@ def test_an_eval_whose_name_holds_a_slash_is_addressed_as_one_segment() -> None:
     # The repeat reads the judge back by the same path: already there.
     assert again.errors == [] and again.conflicts == [] and again.created == []
     assert f"eval {name}" in again.existing
+
+
+def _with_repeats(**repeats: dict[str, Any]) -> dict[str, Any]:
+    """The spec with one more item appended to each named collection."""
+    spec = copy.deepcopy(SPEC)
+    for collection, item in repeats.items():
+        spec[collection].append(copy.deepcopy(item))
+    return spec
+
+
+def test_an_item_named_twice_with_the_same_definition_goes_in_once() -> None:
+    engine = FakeEngine()
+    spec = _with_repeats(
+        evals=SPEC["evals"][0],
+        transforms=SPEC["transforms"][0],
+        continuous_evals=SPEC["continuous_evals"][0],
+    )
+
+    outcome = apply(engine, spec)
+
+    assert outcome.conflicts == [] and outcome.errors == []
+    assert engine.versions["pii"] == 1
+    assert [t["name"] for t in engine.transforms].count("first_llm_input") == 1
+    assert [ce["name"] for ce in engine.continuous_evals].count("pii_input") == 1
+
+
+def test_an_item_named_twice_with_different_definitions_is_a_conflict() -> None:
+    engine = FakeEngine()
+    other_input = copy.deepcopy(SPEC["transforms"][0])
+    other_input["variables"][0]["span_name"] = "respond"
+    other_pii = {**SPEC["evals"][0], "config": {}}
+    spec = _with_repeats(evals=other_pii, transforms=other_input)
+
+    outcome = apply(engine, spec)
+
+    assert outcome.conflicts == [
+        "eval pii: named more than once in the job with different definitions",
+        "transform first_llm_input: named more than once in the job with different "
+        "definitions",
+    ]
+    assert "pii" not in engine.evals
+    assert "first_llm_input" not in {t["name"] for t in engine.transforms}
+    # What depends on them does not go in; the rest does.
+    assert {ce["name"] for ce in engine.continuous_evals} == {"goal_accuracy"}
+
+
+def test_an_eval_named_twice_differently_does_not_fall_back_to_one_made_by_hand() -> (
+    None
+):
+    engine = FakeEngine()
+    apply(engine)
+    engine.continuous_evals.clear()
+    spec = _with_repeats(evals={**SPEC["evals"][0], "config": {}})
+
+    outcome = apply(engine, spec)
+
+    assert {ce["name"] for ce in engine.continuous_evals} == {"goal_accuracy"}
+    assert len(outcome.errors) == 2
+
+
+def _with_judge_config(
+    config: dict[str, Any], spec: dict[str, Any] = SPEC
+) -> dict[str, Any]:
+    return {
+        **spec,
+        "evals": [
+            {**e, "config": config} if e["name"] == "goal_accuracy" else e
+            for e in spec["evals"]
+        ],
+    }
+
+
+def test_a_judge_is_created_with_the_settings_the_spec_names() -> None:
+    engine = FakeEngine()
+
+    apply(engine, _with_judge_config({"temperature": 0.2}))
+
+    assert engine.evals["goal_accuracy"]["config"] == {"temperature": 0.2}
+
+
+def test_a_judge_on_other_settings_than_the_spec_names_is_a_conflict() -> None:
+    engine = FakeEngine()
+    apply(engine)
+
+    outcome = apply(engine, _with_judge_config({"temperature": 0.2}))
+
+    assert outcome.conflicts == [
+        "eval goal_accuracy: already on the task with a different definition",
+    ]
+
+
+def test_a_judge_with_the_settings_the_spec_names_is_already_there() -> None:
+    engine = FakeEngine()
+    apply(engine, _with_judge_config({"temperature": 0.2}))
+    # The engine echoes the settings it was not sent as null.
+    engine.evals["goal_accuracy"]["config"]["max_tokens"] = None
+
+    outcome = apply(engine, _with_judge_config({"temperature": 0.2}))
+
+    assert outcome.conflicts == [] and outcome.created == []
+
+
+def test_the_instructions_upgrade_is_not_made_on_other_settings() -> None:
+    engine = FakeEngine()
+    apply(engine)
+
+    outcome = apply(engine, _with_judge_config({"temperature": 0.2}, _with_new_judge()))
+
+    assert engine.evals["goal_accuracy"]["version"] == 1
+    assert outcome.conflicts == [
+        "eval goal_accuracy: already on the task with a different definition",
+    ]
+
+
+def _fail_after_the_first_page(items: list[Any]) -> Any:
+    def read(task_id: str, page: int, page_size: int) -> list[Any]:
+        if page > 0:
+            raise RuntimeError("engine unavailable")
+        return items[:page_size]
+
+    return read
+
+
+def test_a_later_page_that_fails_keeps_the_pages_read_when_not_strict() -> None:
+    job, connector, tasks_client = _state_uploader()
+    transforms = [MagicMock(name=f"transform {n}") for n in range(101)]
+    continuous_evals = [MagicMock(name=f"continuous eval {n}") for n in range(101)]
+    metadata = [MagicMock(name=f"eval {n}") for n in range(101)]
+    connector.read_transforms.side_effect = _fail_after_the_first_page(transforms)
+    connector.read_continuous_evals.side_effect = _fail_after_the_first_page(
+        continuous_evals,
+    )
+    connector.read_llm_evals.side_effect = lambda task_id, page, page_size: MagicMock(
+        llm_metadata=_fail_after_the_first_page(metadata)(task_id, page, page_size),
+    )
+
+    with (
+        patch.object(task_management_job_executors, "PutTaskStateCacheRequest") as put,
+        patch.object(task_management_job_executors, "ScopeClientTypeConverter"),
+    ):
+        job.upload_final_task_state("model-1", MagicMock(id=TASK), connector)
+
+    # What the first page held is uploaded, as before the later pages were read.
+    assert put.call_args.kwargs["transforms"] == transforms[:100]
+    assert put.call_args.kwargs["continuous_evals"] == continuous_evals[:100]
+    assert len(put.call_args.kwargs["evals"]) == 100
+
+
+def test_a_later_page_that_fails_uploads_nothing_when_strict() -> None:
+    job, connector, tasks_client = _state_uploader()
+    transforms = [MagicMock(name=f"transform {n}") for n in range(101)]
+    connector.read_transforms.side_effect = _fail_after_the_first_page(transforms)
+
+    with (
+        patch.object(task_management_job_executors, "PutTaskStateCacheRequest"),
+        patch.object(task_management_job_executors, "ScopeClientTypeConverter"),
+        pytest.raises(RuntimeError, match="engine unavailable"),
+    ):
+        job.upload_final_task_state(
+            "model-1", MagicMock(id=TASK), connector, strict=True
+        )
+
+    tasks_client.put_task_state_cache.assert_not_called()
