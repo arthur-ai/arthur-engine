@@ -62,7 +62,7 @@ from typing import Callable, ClassVar, Iterator, Mapping, Optional, Sequence, Un
 import google.auth
 import requests
 from arthur_client.api_bindings import DiscoverySourceConfigSpec
-from arthur_common.models.agent_discovery_schemas import DiscoveredAgentRecord
+from arthur_common.models.agent_discovery_schemas import DiscoveryOutputRecord
 from arthur_common.models.agent_governance_schemas import Platform, RunsOn
 from google.auth.credentials import Credentials
 from google.auth.exceptions import DefaultCredentialsError
@@ -87,6 +87,7 @@ from discovery.cloud.vm_inventory import (
     report_scope,
 )
 from discovery.endpoint.device import ManagedDevice
+from discovery.endpoint.records import INVENTORY_REPORTS
 from discovery.endpoint.scope import DeviceScope
 from discovery.gcp_credentials import (
     SERVICE_ACCOUNT_KEY_FIELD,
@@ -104,6 +105,7 @@ from job_executors.discovery_scan import (
     DeniedScope,
     DeviceCoverage,
     DiscoveryConfigurationError,
+    RecordClass,
 )
 
 VENDOR = "gcp_compute_engine"
@@ -187,6 +189,7 @@ class ComputeEngineConnector:
     """
 
     SENSITIVE_FIELDS: ClassVar[frozenset[str]] = frozenset({SERVICE_ACCOUNT_KEY_FIELD})
+    REPORTS: ClassVar[frozenset[RecordClass]] = INVENTORY_REPORTS
 
     def __init__(
         self,
@@ -229,7 +232,7 @@ class ComputeEngineConnector:
         credentials: Mapping[str, Optional[str]],
         source_fields: Mapping[str, str],
         logger: logging.Logger,
-    ) -> Iterator[Sequence[DiscoveredAgentRecord]]:
+    ) -> Iterator[Sequence[DiscoveryOutputRecord]]:
         """`logger` is the JOB's, so what this reports reaches the Platform job log."""
         settings = settings_from(source_fields)
         google_credentials = service_account_credentials(
@@ -434,7 +437,7 @@ class ComputeEngineConnector:
         ],
         carried: set[str],
         logger: logging.Logger,
-    ) -> Iterator[Sequence[DiscoveredAgentRecord]]:
+    ) -> Iterator[Sequence[DiscoveryOutputRecord]]:
         """One project's VMs. A refusal ends it with the error, for the caller to judge."""
 
         def flag(instance: Instance, key: str, own: Optional[str]) -> Optional[str]:

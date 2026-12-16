@@ -144,6 +144,7 @@ from job_executors.discovery_scan import (
     DENIED_UNREACHABLE,
     DeniedScope,
     DiscoveryConfigurationError,
+    RecordClass,
 )
 
 VENDOR = "gcp_vertex"
@@ -349,6 +350,7 @@ class VertexAgentEngineConnector:
     """
 
     SENSITIVE_FIELDS: ClassVar[frozenset[str]] = frozenset({SERVICE_ACCOUNT_KEY_FIELD})
+    REPORTS: ClassVar[frozenset[RecordClass]] = frozenset({RecordClass.AGENT})
 
     def __init__(
         self,

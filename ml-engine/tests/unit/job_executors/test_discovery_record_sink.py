@@ -26,9 +26,11 @@ from genai_client import TaskResolutionMethod as WireMethod
 from job_executors import discovery_record_sink as sink_module
 from job_executors.discovery_record_sink import GenAIEngineRecordSink
 from job_executors.discovery_scan import (
+    AgentFrameworkRecord,
     CorroboratingRecord,
     McpServerDetection,
     McpServerRecord,
+    NonAgentRecord,
 )
 
 SOURCE_ID = "44444444-4444-4444-4444-444444444444"
@@ -471,27 +473,38 @@ def test_corroborations_are_split_at_the_endpoint_limit_too(tasks: FakeTasks) ->
     assert result.accepted == 1
 
 
-def _mcp_server() -> McpServerRecord:
-    return McpServerRecord(
+SEEN = datetime(2026, 9, 17, 12, 0, tzinfo=timezone.utc)
+
+# One record of every class but an agent's.
+NOT_AGENTS: list[NonAgentRecord] = [
+    McpServerRecord(
         external_id="litellm:gw:mcp_server:github",
         name="github",
-        last_seen=datetime(2026, 9, 17, 12, 0, tzinfo=timezone.utc),
+        last_seen=SEEN,
         detection=McpServerDetection.CALLED,
-    )
+    ),
+    AgentFrameworkRecord(external_id="m1:langchain", name="LangChain", last_seen=SEEN),
+]
 
 
-def test_an_mcp_server_is_never_resolved_onto_a_task(tasks: FakeTasks) -> None:
-    """It is not an agent: resolved, it would mint a task for a server."""
-    result = _sink().publish("ws", "dp", _config(), [_record(), _mcp_server()])
+@pytest.mark.parametrize("found", NOT_AGENTS, ids=lambda r: r.RECORD_CLASS.value)
+def test_a_record_that_is_not_an_agent_is_never_resolved_onto_a_task(
+    tasks: FakeTasks,
+    found: NonAgentRecord,
+) -> None:
+    """Resolved, it would mint a task for a server or a library."""
+    result = _sink().publish("ws", "dp", _config(), [_record(), found])
 
     [request] = tasks.requests
     assert [r["external_id"] for r in _body(request)["records"]] == ["m1:codex-cli"]
-    assert (result.accepted, result.mcp_servers) == (1, 0)
+    assert (result.accepted, dict(result.delivered)) == (1, {})
 
 
-def test_a_batch_of_only_mcp_servers_sends_nothing(tasks: FakeTasks) -> None:
+def test_a_batch_of_only_records_that_are_not_agents_sends_nothing(
+    tasks: FakeTasks,
+) -> None:
     """An empty request is a 422, which would fail the scan over records it drops."""
-    result = _sink().publish("ws", "dp", _config(), [_mcp_server()])
+    result = _sink().publish("ws", "dp", _config(), NOT_AGENTS)
 
     assert tasks.requests == []
-    assert (result.accepted, result.mcp_servers) == (0, 0)
+    assert (result.accepted, dict(result.delivered)) == (0, {})

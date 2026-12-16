@@ -112,7 +112,7 @@ from discovery.cloud.vercel_ai.client import (
     VercelSettings,
 )
 from discovery.endpoint.scope import parse_group_names
-from job_executors.discovery_scan import DiscoveryConfigurationError
+from job_executors.discovery_scan import DiscoveryConfigurationError, RecordClass
 
 # The wire value. Identical to arthur-client's DiscoverySourceVendor member.
 VENDOR = "vercel_ai"
@@ -346,6 +346,7 @@ class VercelConnector:
 
     # Must equal the set of fields the Platform catalog marks is_sensitive.
     SENSITIVE_FIELDS: ClassVar[frozenset[str]] = frozenset({ACCESS_TOKEN_FIELD})
+    REPORTS: ClassVar[frozenset[RecordClass]] = frozenset({RecordClass.AGENT})
 
     def __init__(self, client_factory: ClientFactory = _default_client) -> None:
         self._client_factory = client_factory

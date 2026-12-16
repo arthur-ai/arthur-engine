@@ -16,15 +16,19 @@ from datetime import datetime, timedelta, timezone
 from typing import Callable, ClassVar, Iterator, Mapping, Optional, Sequence
 
 from arthur_client.api_bindings import DiscoverySourceConfigSpec
-from arthur_common.models.agent_discovery_schemas import DiscoveredAgentRecord
+from arthur_common.models.agent_discovery_schemas import DiscoveryOutputRecord
 
 from discovery.address import address_problem
 from discovery.catalog import Matcher
 from discovery.endpoint.device import ManagedDevice
 from discovery.endpoint.jamf.client import JamfClient, JamfSettings
-from discovery.endpoint.records import records_for
+from discovery.endpoint.records import INVENTORY_REPORTS, records_for
 from discovery.endpoint.scope import DeviceScope, parse_group_names
-from job_executors.discovery_scan import DeviceCoverage, DiscoveryConfigurationError
+from job_executors.discovery_scan import (
+    DeviceCoverage,
+    DiscoveryConfigurationError,
+    RecordClass,
+)
 
 VENDOR = "jamf_pro"
 
@@ -48,6 +52,7 @@ class JamfConnector:
     SENSITIVE_FIELDS: ClassVar[frozenset[str]] = frozenset(
         {CLIENT_ID_FIELD, CLIENT_SECRET_FIELD},
     )
+    REPORTS: ClassVar[frozenset[RecordClass]] = INVENTORY_REPORTS
 
     def __init__(self) -> None:
         self._coverage: Optional[DeviceCoverage] = None
@@ -89,7 +94,7 @@ class JamfConnector:
         credentials: Mapping[str, Optional[str]],
         source_fields: Mapping[str, str],
         logger: logging.Logger,
-    ) -> Iterator[Sequence[DiscoveredAgentRecord]]:
+    ) -> Iterator[Sequence[DiscoveryOutputRecord]]:
         """`logger` is the JOB's, so what this reports reaches the Platform job log.
 
         A module logger would put every unreadable device and every gap on process

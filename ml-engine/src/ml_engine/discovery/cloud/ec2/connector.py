@@ -51,7 +51,7 @@ from typing import Callable, ClassVar, Iterator, Mapping, Optional, Sequence
 
 import boto3
 from arthur_client.api_bindings import DiscoverySourceConfigSpec
-from arthur_common.models.agent_discovery_schemas import DiscoveredAgentRecord
+from arthur_common.models.agent_discovery_schemas import DiscoveryOutputRecord
 from arthur_common.models.agent_governance_schemas import Platform, RunsOn
 from botocore.exceptions import UnknownRegionError
 
@@ -81,6 +81,7 @@ from discovery.cloud.vm_inventory import (
     report_scope,
 )
 from discovery.endpoint.device import ManagedDevice
+from discovery.endpoint.records import INVENTORY_REPORTS
 from discovery.endpoint.scope import DeviceScope, parse_group_names
 from job_executors.discovery_scan import (
     DENIED_PERMISSION,
@@ -88,6 +89,7 @@ from job_executors.discovery_scan import (
     DeniedScope,
     DeviceCoverage,
     DiscoveryConfigurationError,
+    RecordClass,
 )
 
 VENDOR = "aws_ec2"
@@ -238,6 +240,7 @@ class Ec2Connector:
     """
 
     SENSITIVE_FIELDS: ClassVar[frozenset[str]] = SENSITIVE_FIELDS
+    REPORTS: ClassVar[frozenset[RecordClass]] = INVENTORY_REPORTS
 
     def __init__(
         self,
@@ -282,7 +285,7 @@ class Ec2Connector:
         credentials: Mapping[str, Optional[str]],
         source_fields: Mapping[str, str],
         logger: logging.Logger,
-    ) -> Iterator[Sequence[DiscoveredAgentRecord]]:
+    ) -> Iterator[Sequence[DiscoveryOutputRecord]]:
         """`logger` is the JOB's, so what this reports reaches the Platform job log."""
         settings = settings_from(source_fields)
         session = self._session_for(credentials, source_fields)
@@ -526,7 +529,7 @@ class Ec2Connector:
         reader: VmInventoryReader,
         carried: set[str],
         logger: logging.Logger,
-    ) -> Iterator[Sequence[DiscoveredAgentRecord]]:
+    ) -> Iterator[Sequence[DiscoveryOutputRecord]]:
         """One region's instances. A refusal ends it with the error, for the caller."""
         managed = client.managed_instance_ids(region)
         for instance in self._until_stopped(client.instances(region)):
