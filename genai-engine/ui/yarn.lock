@@ -2868,12 +2868,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/papaparse@npm:5.5.2":
-  version: 5.5.2
-  resolution: "@types/papaparse@npm:5.5.2"
+"@types/papaparse@npm:5.5.3":
+  version: 5.5.3
+  resolution: "@types/papaparse@npm:5.5.3"
   dependencies:
     "@types/node": "npm:*"
-  checksum: 10c0/27b097b6f8f204b20ade1f2cbf4798eb38caa5fbfa3180fd0faa5e3f9aea371c1786ae180d56f3287556463eefe3100c953e316ea6ee99d7ae1d04111cfc9e50
+  checksum: 10c0/309981c3429646080925cecfbd309484be50d55d72ff71d05e5113c5c91c50260633b6c5aeb474ada1b1d71cd82f5b3c2ee8700ceb53e9013214e5e13c195189
   languageName: node
   linkType: hard
 
@@ -8765,7 +8765,7 @@ __metadata:
     "@testing-library/react": "npm:^16.3.2"
     "@total-typescript/ts-reset": "npm:0.6.1"
     "@types/node": "npm:24.19.5"
-    "@types/papaparse": "npm:5.5.2"
+    "@types/papaparse": "npm:5.5.3"
     "@types/react": "npm:19.3.3"
     "@types/react-dom": "npm:19.3.0"
     "@vitejs/plugin-react": "npm:6.3.1"
