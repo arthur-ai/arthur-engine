@@ -774,7 +774,7 @@
           "is_sensitive": false,
           "is_optional": true,
           "d_type": "string",
-          "description": "Vertex AI regions the Agent Engines are deployed in, comma-separated. Each project is listed once per region. Defaults to us-central1. Example: us-central1, europe-west1",
+          "description": "Optional override: the Vertex AI regions to list, comma-separated. Left blank, the regions are found with Cloud Asset Inventory, and a project it cannot search is listed in us-central1. Example: us-central1, europe-west1",
           "allowed_values": null,
           "priority": 20
         },
