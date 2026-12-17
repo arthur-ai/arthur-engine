@@ -113,8 +113,8 @@ PROJECTS_SCAN_TIMEOUT="${PROJECTS_SCAN_TIMEOUT:-60}"
 #   globals    PLATFORM BASE DEEP_SCAN MCP_SCAN MCP_EXT MCP_MODULE CACHE_PATH WRITE STATUS
 #              PACK SCAN_ARGS NAMES IDENTIFIERS SUMMARY_NAMES SUMMARY_STATUS PROJECTS
 #              PROJECTS_SCAN_TIMEOUT
-#   functions  usage need_osqi payload_cte status_sql names_sql summary names_line
-#              mcp_branch
+#   functions  usage flag_value need_osqi payload_cte status_sql names_sql summary
+#              names_line mcp_branch
 #
 # Two globals have already bitten: DEEP was this script's --deep flag until it silently
 # became a file path, and CACHE was --cache's path until sourcing reset it to empty and every
@@ -129,26 +129,30 @@ IDENTIFIERS="${DISCOVER_IDENTIFIERS:-$ROOT/dist/identifiers.sql}"
 
 usage() { sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; }
 
+# flag_value WHAT FLAG [VALUE]: exit unless FLAG has a VALUE that is not itself a flag.
+# `--extension --names` took `--names` as the extension's path, so the scan ran without
+# names mode and looked for an extension at a file called `--names`. A path that does start
+# with `-` can be given as `./-x`.
+flag_value() {
+  case "${3:-}" in
+    ''|-*) echo "discover: $2 needs a $1${3:+, not $3}" >&2; exit 1 ;;
+  esac
+}
+
 while [ $# -gt 0 ]; do
   case "$1" in
     --deep)         DEEP_SCAN=1; shift ;;
     --names)        NAMES=1; shift ;;
     --mcp)          MCP_SCAN=1; shift ;;
     # --extension implies --mcp: bin/mcp-scan is the only thing that takes one.
-    --extension)    [ -n "${2:-}" ] || { echo "discover: --extension needs a path" >&2; exit 1; }
-                    MCP_EXT="$2"; MCP_SCAN=1; shift 2 ;;
+    --extension)    flag_value path "$@"; MCP_EXT="$2"; MCP_SCAN=1; shift 2 ;;
     # --cache implies --deep. Asking for the cached container data and then not including
     # it would be a foot-gun with no legitimate use.
-    --cache)        [ -n "${2:-}" ] || { echo "discover: --cache needs a path" >&2; exit 1; }
-                    CACHE_PATH="$2"; shift 2 ;;
-    --write)        [ -n "${2:-}" ] || { echo "discover: --write needs a path" >&2; exit 1; }
-                    WRITE="$2"; shift 2 ;;
-    --status)       [ -n "${2:-}" ] || { echo "discover: --status needs a path" >&2; exit 1; }
-                    STATUS="$2"; shift 2 ;;
-    --scan-timeout) [ -n "${2:-}" ] || { echo "discover: --scan-timeout needs a value" >&2; exit 1; }
-                    SCAN_ARGS+=(--scan-timeout "$2"); shift 2 ;;
-    --socket)       [ -n "${2:-}" ] || { echo "discover: --socket needs a value" >&2; exit 1; }
-                    SCAN_ARGS+=(--socket "$2"); shift 2 ;;
+    --cache)        flag_value path "$@"; CACHE_PATH="$2"; shift 2 ;;
+    --write)        flag_value path "$@"; WRITE="$2"; shift 2 ;;
+    --status)       flag_value path "$@"; STATUS="$2"; shift 2 ;;
+    --scan-timeout) flag_value value "$@"; SCAN_ARGS+=(--scan-timeout "$2"); shift 2 ;;
+    --socket)       flag_value value "$@"; SCAN_ARGS+=(--socket "$2"); shift 2 ;;
     -h|--help)      usage; exit 0 ;;
     *) echo "discover: unknown argument: $1" >&2; exit 1 ;;
   esac
@@ -162,6 +166,18 @@ done
 [ -z "$CACHE_PATH" ] || [ "$MCP_SCAN" = 0 ] || {
   echo "discover: --cache runs no query, so --mcp belongs on the --write that fills the" \
        "cache" >&2; exit 1; }
+# PROJECTS_SCAN_TIMEOUT IS WHOLE SECONDS, READ IN BASE 10, as bin/container-scan holds
+# --scan-timeout. run_bounded multiplies it in shell arithmetic, where `010` is octal 8
+# while the marker and the log said 010, `08` is an error and `abc` is 0. Checked under
+# --write alone, the one mode that reads it, so a stray value cannot fail a --cache read.
+if [ -n "$WRITE" ]; then
+  case "$PROJECTS_SCAN_TIMEOUT" in
+    ''|*[!0-9]*) false ;;
+    *) [ "$(( 10#$PROJECTS_SCAN_TIMEOUT ))" -ge 1 ] ;;
+  esac || { echo "discover: PROJECTS_SCAN_TIMEOUT needs whole seconds, at least 1" \
+                 "(got '$PROJECTS_SCAN_TIMEOUT')" >&2; exit 1; }
+  PROJECTS_SCAN_TIMEOUT=$(( 10#$PROJECTS_SCAN_TIMEOUT ))
+fi
 
 # bin/container-scan owns every candidate path; ask it rather than keeping a second list.
 # It lends the JSON helpers too -- json_str, json_row and osq_run. The name understates the
@@ -295,10 +311,18 @@ names_line() {
 # to create (bin/mcp-scan has the measurement).
 mcp_branch() {
   if [ -r "$MCP_MODULE" ]; then
+    # A FILE THAT DOES NOT LOAD, OR LOADS AND DEFINES NO mcp_scan, IS A FAILED BRANCH. The
+    # call printed nothing and this returned 0, so a live scan joined `[]` and reported no
+    # MCP gap at all. `error`, with the file in `loc`, as a missing file gets its own word.
     # shellcheck source=mcp-scan
-    . "$MCP_MODULE"
-    mcp_scan "$MCP_EXT"
-    return 0
+    if . "$MCP_MODULE" && declare -F mcp_scan >/dev/null; then
+      mcp_scan "$MCP_EXT"
+      return 0
+    fi
+    echo "discover: $MCP_MODULE did not load, or defines no mcp_scan, so the MCP branch" \
+         "could not run" >&2
+    printf '[%s]\n' "$(json_row scan mcp "$(date +%s)" "$MCP_MODULE" error '')"
+    return 1
   fi
   echo "discover: --mcp needs $MCP_MODULE, and this install has none. It is the opt-in MCP" \
        "extension's file (osquery/docs/mcp.md)." >&2
