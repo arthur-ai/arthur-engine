@@ -618,6 +618,9 @@ class VertexAgentEngineConnector:
                     key_project = self._project_resolver(
                         project, google_credentials, self._should_stop
                     )
+                except WalkStopped:
+                    stopped = True
+                    break
                 except ResourceManagerError as e:
                     if e.status_code == 401:
                         raise

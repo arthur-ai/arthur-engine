@@ -201,6 +201,7 @@ class DatasetLoader:
             page, page_size = pagination_options.page_params
             wanted = page * page_size
 
+        engine_failed = False
         try:
             engine = self._engine_connector(dataset)
             engine_rows, engine_total = self._read_newest(
@@ -211,17 +212,20 @@ class DatasetLoader:
                 f"Could not read task {task_id}'s traces from the engine; "
                 "reading the trace provider's alone."
             )
-            engine_rows, engine_total = [], 0
+            engine_rows, engine_total = [], None
+            engine_failed = True
         try:
             provider_rows, provider_total = self._read_newest(
                 provider, dataset, start_time, end_time, filters, wanted
             )
         except Exception:
+            if engine_failed:
+                raise
             self.logger.exception(
                 f"Could not read task {task_id}'s traces from the trace provider; "
                 "reading the engine's alone."
             )
-            provider_rows, provider_total = [], 0
+            provider_rows, provider_total = [], None
         engine_ids = {row.get("trace_id") for row in engine_rows}
         rows = engine_rows + [
             row for row in provider_rows if row.get("trace_id") not in engine_ids
