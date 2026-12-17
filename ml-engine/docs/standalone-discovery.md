@@ -137,7 +137,8 @@ the source names still fails the scan when it is refused.
 Agent Engines are regional and Vertex AI has no all-regions listing. With `location`
 blank, every project is listed in every location Google documents Agent Runtime in
 ([Agent locations](https://docs.cloud.google.com/gemini/platform/resources/agent-locations):
-23 regions and the `us` and `eu` multi-regions), so a scan never comes up empty because
+23 regions and the `us` and `eu` multi-regions), and in `australia-southeast1`, a Vertex AI
+region beside the documented `australia-southeast2`, so a scan never comes up empty because
 an index did not know where an engine was. The cost is one listing per location per
 project, most of them empty; set `location` to list fewer. A project where the Vertex AI
 API is off still costs one call.

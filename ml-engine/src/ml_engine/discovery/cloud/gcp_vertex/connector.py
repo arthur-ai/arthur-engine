@@ -167,7 +167,7 @@ READ_AUDIT_LOGS_FIELD = "read_audit_logs"
 DEFAULT_LOCATION = "us-central1"
 # Every location Google documents Agent Runtime (Agent Engine) in, the regions and the
 # two multi-regions, as https://docs.cloud.google.com/gemini/platform/resources/agent-locations
-# listed them on 2026-12-16. With `location` blank, every project is listed in each, and
+# listed them on 2026-12-16, and australia-southeast1 (below). With `location` blank, every project is listed in each, and
 # in any other region Cloud Asset Inventory places an engine in. The SDK sends `us` and
 # `eu` to their own hosts (`aiplatform.{us,eu}.rep.googleapis.com`).
 AGENT_ENGINE_LOCATIONS: tuple[str, ...] = (
@@ -178,6 +178,9 @@ AGENT_ENGINE_LOCATIONS: tuple[str, ...] = (
     "asia-south1",
     "asia-southeast1",
     "asia-southeast2",
+    # Not on Google's Agent Runtime list, but a Vertex AI region beside its documented
+    # Australian one: listed so that an engine there never rests on the search alone.
+    "australia-southeast1",
     "australia-southeast2",
     "eu",
     "europe-southwest1",

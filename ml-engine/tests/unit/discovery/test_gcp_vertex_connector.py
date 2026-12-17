@@ -1573,13 +1573,13 @@ AUSTRALIA = "australia-southeast2"
 
 
 def test_the_documented_locations_are_googles_agent_runtime_regions() -> None:
-    """Agent Runtime's own list, not every Vertex AI region: australia-southeast1 is a
-    Vertex AI region Agent Runtime is not documented in, and the multi-regions are."""
-    assert AUSTRALIA in REAL_LOCATIONS
-    assert "australia-southeast1" not in REAL_LOCATIONS
+    """Agent Runtime's own list, multi-regions included, not every Vertex AI region,
+    and both Australian regions, though only one is documented."""
+    assert {AUSTRALIA, "australia-southeast1"} <= set(REAL_LOCATIONS)
+    assert "asia-south2" not in REAL_LOCATIONS
     assert {"us", "eu", "us-central1"} <= set(REAL_LOCATIONS)
     assert "global" not in REAL_LOCATIONS
-    assert len(REAL_LOCATIONS) == len(set(REAL_LOCATIONS)) == 25
+    assert len(REAL_LOCATIONS) == len(set(REAL_LOCATIONS)) == 26
     assert all(vertex._LOCATION.match(location) for location in REAL_LOCATIONS)
 
 
@@ -1652,7 +1652,7 @@ def test_an_engine_in_australia_is_found_whatever_the_search_says(
         )
     assert [r.creation_source.address.scope for r in records] == [AUSTRALIA]
     assert ("acme-au-001", AUSTRALIA) in lister.asked
-    assert "in every documented Agent Engine location (25)" in caplog.text
+    assert "in every documented Agent Engine location (26)" in caplog.text
 
 
 def test_an_organization_with_engines_only_in_australia_is_found_when_the_search_is_empty(
@@ -1691,22 +1691,22 @@ def test_a_region_only_the_search_knows_is_listed_besides_the_documented_ones(
     stub_key_loader: list[dict[str, Any]],
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """australia-southeast1 is not a documented Agent Runtime location; an engine the
-    search places there is still listed."""
-    sydney = "australia-southeast1"
-    lister = OrgLister({("acme-au-001", sydney): [engine_in(sydney, "3")]})
+    """asia-south2 is not a documented Agent Runtime location; an engine the search
+    places there is still listed."""
+    region = "asia-south2"
+    lister = OrgLister({("acme-au-001", region): [engine_in(region, "3")]})
     with caplog.at_level(logging.INFO):
         records, _ = scan_org(
             lister,
             Projects({}),
             config,
             {"project_id": "acme-au-001"},
-            region_finder=Finder({"projects/acme-au-001": [("111", sydney)]}),
+            region_finder=Finder({"projects/acme-au-001": [("111", region)]}),
             locations=REAL_LOCATIONS,
         )
-    assert [r.creation_source.address.scope for r in records] == [sydney]
+    assert [r.creation_source.address.scope for r in records] == [region]
     assert len(lister.asked) == len(REAL_LOCATIONS) + 1
-    assert f"and 1 more it found an engine in ({sydney})" in caplog.text
+    assert f"and 1 more it found an engine in ({region})" in caplog.text
 
 
 def test_a_named_project_that_one_documented_location_fails_is_read_everywhere_else(
