@@ -8,7 +8,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-12-14T16:06:59.568298365Z"
+exclude-newer = "2026-12-14T16:20:20.163536Z"
 exclude-newer-span = "P3D"
 
 [options.exclude-newer-package]
@@ -160,7 +160,7 @@ wheels = [
 
 [[package]]
 name = "arthur-client"
-version = "1.4.3207"
+version = "1.4.3208"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "authlib" },
@@ -173,9 +173,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "urllib3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/32/3a/a24d25473c52bbf33b4942a993b30518378625e6faa17426c6c70c7ed02c/arthur_client-1.4.3207.tar.gz", hash = "sha256:bff48a6f512bd446d289c7eb079943d0f2b72b66c4cf6207e8197b0ea1f68ac7", size = 684475, upload-time = "2026-12-17T14:11:03.815Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/8c/e3/9151c403b45601f3829faf5ec8264e7b6cffb09603231d10125b4d9482d4/arthur_client-1.4.3208.tar.gz", hash = "sha256:c8c2b6a008c541facebb3df8ff43dd3303a5cc287996e59ea0a69b05ddb81395", size = 687182, upload-time = "2026-12-17T16:12:40.805Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/38/6e/866e6be199a22abffc375a06a2ecbaebba0918f29e480b84022b2d7d0264/arthur_client-1.4.3207-py3-none-any.whl", hash = "sha256:3f3f3f8df79281cf58b4556bca7624d30d19a4cce33a15aab62f2cbcb3134dca", size = 2305107, upload-time = "2026-12-17T14:11:00.971Z" },
+    { url = "https://files.pythonhosted.org/packages/9f/66/ea96cfc2758482189032972934d0e2b876189b68dfbedd4ccf59744ff792/arthur_client-1.4.3208-py3-none-any.whl", hash = "sha256:3f4c2fd7a77e7d779d18b757d10444a1a6e3edaf654dc3e0d140ff56d7e08c7b", size = 2310903, upload-time = "2026-12-17T16:12:37.929Z" },
 ]
 
 [[package]]
@@ -1669,7 +1669,7 @@ linters = [
 [package.metadata]
 requires-dist = [
     { name = "adlfs", specifier = "==2026.8.0" },
-    { name = "arthur-client", specifier = "==1.4.3207" },
+    { name = "arthur-client", specifier = "==1.4.3208" },
     { name = "arthur-common", specifier = "==2.4.126" },
     { name = "azure-ai-projects", specifier = "==2.4.0" },
     { name = "azure-identity", specifier = "==1.27.1" },
