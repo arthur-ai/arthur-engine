@@ -199,7 +199,19 @@ def test_external_id_and_service_names_are_the_api_resource_name_verbatim(
     [batch] = scan(lister, config)
 
     assert [r.external_id for r in batch] == [PERSONAL_ASSISTANT, IMAGE_SCORING]
-    assert [r.service_names for r in batch] == [[PERSONAL_ASSISTANT], [IMAGE_SCORING]]
+    # Beside the verbatim name, the agent engine key the agent's Cloud Trace record carries
+    assert [r.service_names for r in batch] == [
+        [PERSONAL_ASSISTANT, f"{PROJECT_ID}/us-central1/1111111111111111111"],
+        [IMAGE_SCORING, f"{PROJECT_ID}/us-central1/2222222222222222222"],
+    ]
+    # Their traces are read from Cloud Trace by the same key
+    assert [
+        (r.creation_source.trace_source.connector_type, r.creation_source.trace_source.locator)
+        for r in batch
+    ] == [
+        ("google_cloud_trace", f"{PROJECT_ID}/us-central1/1111111111111111111"),
+        ("google_cloud_trace", f"{PROJECT_ID}/us-central1/2222222222222222222"),
+    ]
     # The configured project ID must not leak into the identity: the legacy mapping key
     # carries the project number, and only the verbatim string matches it.
     for record in batch:
@@ -1095,7 +1107,8 @@ def test_a_project_named_by_number_is_resolved_where_an_id_could_meet_it(
     stub_key_loader: list[dict[str, Any]],
 ) -> None:
     """Under a parent it is read once, not once per spelling; beside an exclusion by ID
-    it is excluded; with neither, it is listed by its number as it always was."""
+    it is excluded; with neither, it is listed by its number as it always was, and its
+    ID is looked up for its agents' engine keys."""
     resolver = Resolver({PROJECT_NUMBER: "acme-prod-123"})
     lister = OrgLister({})
     scan_org(
@@ -1132,7 +1145,7 @@ def test_a_project_named_by_number_is_resolved_where_an_id_could_meet_it(
         {"project_id": PROJECT_NUMBER},
         project_resolver=resolver,
     )
-    assert resolver.asked == []
+    assert resolver.asked == [PROJECT_NUMBER]
     assert lister.asked == [(PROJECT_NUMBER, "us-central1")]
 
 
@@ -1303,7 +1316,7 @@ def test_a_refused_search_lists_its_projects_in_us_central1_and_says_why(
         },
     )
     lister = OrgLister({})
-    with caplog.at_level(logging.WARNING):
+    with caplog.at_level(logging.INFO):
         scan_org(
             lister,
             Projects({ORG: ["acme-prod-123"]}),
@@ -1318,6 +1331,15 @@ def test_a_refused_search_lists_its_projects_in_us_central1_and_says_why(
     ]
     assert f"regions under {ORG} not found" in caplog.text
     assert "cloudasset.assets.searchAllResources" in caplog.text
+    # The fallback region is not reported as found.
+    assert (
+        "regions found by Cloud Asset Inventory: 1 of 2 project(s) to list "
+        "(acme-named-321/europe-west1)" in caplog.text
+    )
+    assert (
+        "regions not found for 1 project(s) (acme-prod-123), which are listed in "
+        f"{DEFAULT_LOCATION} as a fallback" in caplog.text
+    )
 
 
 def test_a_refused_search_keeps_the_regions_another_search_found(

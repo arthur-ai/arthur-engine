@@ -7,6 +7,7 @@ from uuid import UUID
 from arthur_common.models.agent_governance_schemas import (
     AgentCreationSource,
     AgentObservations,
+    AgentTraceSource,
     DataSource,
     DiscoveryAgentCreationSource,
     EnrichedAgentMetadata,
@@ -562,6 +563,11 @@ class TaskRepository:
                 observations=(
                     AgentObservations.model_validate(row.observations)
                     if row.observations
+                    else None
+                ),
+                trace_source=(
+                    AgentTraceSource.model_validate(row.trace_source)
+                    if row.trace_source
                     else None
                 ),
                 # Stored as naive UTC; served with its offset, so a consumer comparing

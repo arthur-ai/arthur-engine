@@ -1,6 +1,6 @@
 [project]
 name = "arthur-genai-engine"
-version = "2.1.1201"
+version = "2.1.1211"
 description = ""
 authors = [{ name = "Arthur", email = "engineering@arthur.ai" }]
 readme = "README.md"
@@ -12,7 +12,7 @@ dependencies = [
   # re-resolve at all. Raise this only once litellm supports openai v3.
   "openai==2.54.0",
   "fastapi==0.168.0",
-  "uvicorn==0.56.0",
+  "uvicorn==0.57.0",
   "pydantic==2.14.4",
   "sse-starlette==3.8.0",
   "fastapi-sqlalchemy==0.2.1",
@@ -71,16 +71,16 @@ dependencies = [
   # The [mcp] extra is required, not optional: since 1.106.0 litellm imports `mcp` on every
   # completion() that passes tools, so without it every tool-calling feature returns a 500
   # (UP-5288). Drop the extra once litellm makes that import lazy.
-  "litellm[mcp]==1.113.2",
+  "litellm[mcp]==1.113.4",
   "jinja2>=3.1.6,<4",
   "python-benedict>=0.41,<0.42",
   "weaviate-client>=4.17.0,<5",
-  "arthur-common==2.4.124",
+  "arthur-common==2.4.126",
   "google-auth>=2.48.0,<3",
   "google-cloud-aiplatform>=1.38",
   "google-cloud-trace>=1.11.0,<2",
   "opentelemetry-semantic-conventions>=0.65b0,<0.67",
-  "arthur-client==1.4.3203",
+  "arthur-client==1.4.3210",
 ]
 
 [project.scripts]

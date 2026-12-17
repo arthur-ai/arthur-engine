@@ -1,6 +1,6 @@
 [project]
 name = "arthur-observability-sdk"
-version = "2.1.1201"
+version = "2.1.1211"
 description = "Arthur Observability SDK — telemetry, prompt management, and framework instrumentation"
 authors = [{ name = "Arthur AI", email = "engineering@arthur.ai" }]
 readme = "README.md"
@@ -114,6 +114,12 @@ exclude-newer = "3 days"
 # (backend/utils.py) — it never passes schema=, so the vulnerable resolver is unreachable, and
 # that signature is unchanged in 0.63.2. Drop this once beeai-framework widens its pin.
 override-dependencies = ["json-repair>=0.60.1"]
+# Security: keep transitive litellm (via the `beeai` extra) past CVE-2026-114612, fixed in 1.100.4.
+# litellm >= 1.98 needs boto3, and botocore caps python-dateutil < 3, so without this floor uv
+# prefers python-dateutil 4 and falls back to litellm 1.97.0. The beeai floor is needed too: up to
+# 0.1.6 it does not depend on beeai-framework, so uv would pick that and drop litellm from the
+# lock instead of upgrading it (PR #2806). Drop both once botocore accepts python-dateutil 4.
+constraint-dependencies = ["litellm>=1.100.4", "openinference-instrumentation-beeai>=0.1.7"]
 
 [build-system]
 requires = ["hatchling"]
