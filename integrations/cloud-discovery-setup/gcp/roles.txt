@@ -1,0 +1,21 @@
+# The roles a Google Cloud discovery connection reads with, and the only copy of them:
+# arthur-discovery-gcp.sh and terraform/ both read this file, and test/lint.sh checks each
+# line against ml-engine/docs/standalone-discovery.md.
+#
+# One grant per line: when it applies, then the role. A service (vertex, compute,
+# containers) applies when the connection scans it; "hierarchy" applies to an organization
+# or folder scope; "audit-log-callers" applies when callers are read from audit logs.
+
+vertex roles/aiplatform.viewer
+# Finds the regions that hold Agent Engines with Cloud Asset Inventory. Without it each
+# project is listed in us-central1 only, and engines elsewhere are missed.
+vertex roles/cloudasset.viewer
+compute roles/compute.viewer
+containers roles/run.viewer
+# Covers the Kubernetes reads inside each GKE cluster too, not Secrets.
+containers roles/container.viewer
+# Lists the projects under the scope, and turns the project numbers Cloud Asset Inventory
+# returns into IDs.
+hierarchy roles/browser
+# Data Access audit logs; Logs Viewer cannot read them.
+audit-log-callers roles/logging.privateLogViewer

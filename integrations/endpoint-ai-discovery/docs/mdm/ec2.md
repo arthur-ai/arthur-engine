@@ -314,6 +314,10 @@ sudo tail -n 100 /var/log/amazon/ssm/amazon-ssm-agent.log   # the upload, or why
 
 ## 07 · Access for the Arthur collector
 
+To grant this access with Bedrock's and the containers' together, as one role an AWS discovery
+connection assumes, use [cloud discovery setup](../../../cloud-discovery-setup/README.md#aws)
+instead of the member role below.
+
 The collector is an `aws_ec2` discovery source, in the Platform's Cloud class. Per region it
 lists instances, lists the instances SSM manages, and reads each in-scope instance's
 `Custom:ArthurAIDiscovery` entries. The least privilege is three actions, none of which can be

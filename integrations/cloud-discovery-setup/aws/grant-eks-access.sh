@@ -26,14 +26,16 @@ EOF
 }
 
 die() { echo "grant-eks-access: $*" >&2; exit 1; }
+# Called with the parser's "$@": the flag, then its value.
+value() { [ $# -ge 2 ] || die "$1 needs a value"; }
 
 role_arn="" regions="" clusters="" dry_run=false profile_args=()
 while [ $# -gt 0 ]; do
   case "$1" in
-    --role-arn) [ $# -ge 2 ] || die "$1 needs a value"; role_arn=$2; shift 2 ;;
-    --regions) [ $# -ge 2 ] || die "$1 needs a value"; regions=$2; shift 2 ;;
-    --clusters) [ $# -ge 2 ] || die "$1 needs a value"; clusters=$2; shift 2 ;;
-    --profile) [ $# -ge 2 ] || die "$1 needs a value"; profile_args=(--profile "$2"); shift 2 ;;
+    --role-arn) value "$@"; role_arn=$2; shift 2 ;;
+    --regions) value "$@"; regions=$2; shift 2 ;;
+    --clusters) value "$@"; clusters=$2; shift 2 ;;
+    --profile) value "$@"; profile_args=(--profile "$2"); shift 2 ;;
     --dry-run) dry_run=true; shift ;;
     -h|--help) usage; exit 0 ;;
     *) usage >&2; die "unknown argument: $1" ;;
@@ -78,24 +80,32 @@ for region in $(echo "$regions" | tr ',' ' '); do
       skipped=$((skipped + 1))
       continue
     fi
-    if aws_ eks describe-access-entry --region "$region" --cluster-name "$cluster" \
-      --principal-arn "$role_arn" --output text >/dev/null 2>&1; then
+    # Only a missing entry is created. Any other refusal, access denied included, stops here:
+    # creating an entry that is there fails anyway, and less clearly.
+    if err=$(aws_ eks describe-access-entry --region "$region" --cluster-name "$cluster" \
+      --principal-arn "$role_arn" --output text 2>&1 >/dev/null); then
       echo "$region/$cluster: access entry exists"
-    else
+    elif [[ "$err" == *ResourceNotFoundException* ]]; then
       run eks create-access-entry --region "$region" --cluster-name "$cluster" \
         --principal-arn "$role_arn" --type STANDARD --output text
-      echo "$region/$cluster: access entry created"
+      $dry_run || echo "$region/$cluster: access entry created"
+    else
+      die "cannot read the access entries of $region/$cluster: $err"
     fi
     # Associating a policy that is already associated changes nothing.
     run eks associate-access-policy --region "$region" --cluster-name "$cluster" \
       --principal-arn "$role_arn" --policy-arn "$policy_arn" \
       --access-scope type=cluster --output text
-    echo "$region/$cluster: AmazonEKSViewPolicy at cluster scope"
+    $dry_run || echo "$region/$cluster: AmazonEKSViewPolicy at cluster scope"
     granted=$((granted + 1))
   done
 done
 
 echo
-echo "$granted cluster(s) granted, $skipped skipped."
+if $dry_run; then
+  echo "Dry run: $granted cluster(s) would be granted, $skipped skipped. Nothing was changed."
+else
+  echo "$granted cluster(s) granted, $skipped skipped."
+fi
 echo "The engine must also reach each cluster's API endpoint: a private endpoint it is outside"
 echo "of is a denied scope in the scan."

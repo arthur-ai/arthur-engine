@@ -28,9 +28,13 @@ Parameters:
     Description: The connection's External ID. The role refuses an AssumeRole without it.
   RoleName:
     Type: String
-    Default: arthur-discovery
+    # The name EC2's accounts mode assumes in each member account when member_role_name is
+    # left empty, and the endpoint template's MemberRoleName: one role serves both.
+    Default: arthur-ai-discovery
     AllowedPattern: "^[A-Za-z0-9+=,.@_-]{1,64}$"
-    Description: The role's name. Its ARN goes in the connection's Role ARN field.
+    Description: >-
+      The role's name. Its ARN goes in the connection's Role ARN field; across an organization,
+      EC2's member_role_name, which defaults to this name.
   ScanEc2:
     Type: String
     AllowedValues: ["true", "false"]

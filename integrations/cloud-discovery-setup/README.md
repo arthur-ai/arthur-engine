@@ -16,14 +16,17 @@ the rest of a workload's definition: `roles/run.viewer` (Cloud Run
 services and jobs), `roles/container.viewer` and `AmazonEKSViewPolicy` (Kubernetes pod specs,
 and on EKS pod logs and ConfigMaps), and `ecs:DescribeTaskDefinition`. The connectors need
 those reads, keep only images, roles, names, guest attributes and timestamps from them, and
-never store or log startup scripts, other instance metadata or the environment. The grants are the ones each connector's field help in Arthur names,
-and the ones [the ML Engine's standalone discovery doc](../../ml-engine/docs/standalone-discovery.md)
-lists; `test/lint.sh` fails if they drift apart.
+never store or log startup scripts, other instance metadata or the environment. The grants are
+the ones each connector's field help in Arthur names, and the ones
+[the ML Engine's standalone discovery doc](../../ml-engine/docs/standalone-discovery.md) lists
+for each connector; `test/lint.sh` fails if they drift apart.
 
 ## Google Cloud
 
 Google has no customer-installable managed role, so the script grants Google's
-predefined viewer roles. There is no custom role to keep up to date.
+predefined viewer roles. There is no custom role to keep up to date. The roles are listed once,
+in [`gcp/roles.txt`](gcp/roles.txt), which the script and the Terraform module both read, so
+run the script from a checkout of this folder.
 
 | Role | For |
 |---|---|
@@ -39,9 +42,11 @@ Run it in Cloud Shell, or anywhere `gcloud` is signed in as someone who can:
 - grant roles at the scope: `roles/resourcemanager.organizationAdmin` or
   `roles/iam.securityAdmin` on an organization, `roles/resourcemanager.folderIamAdmin` on a
   folder, or `roles/resourcemanager.projectIamAdmin` on a project;
-- enable the Cloud Asset API in the service account's own project, when Vertex AI is scanned
-  (`serviceusage.services.enable`, in `roles/serviceusage.serviceUsageAdmin` or
-  `roles/editor`);
+- enable APIs in the service account's own project (`serviceusage.services.enable`, in
+  `roles/serviceusage.serviceUsageAdmin` or `roles/editor`). Cloud Asset Inventory and Resource
+  Manager charge their calls to that project, so the script enables the Cloud Asset API there
+  when Vertex AI is scanned, and the Resource Manager API for an organization or folder scope.
+  Without Resource Manager, listing the projects answers 403 and every scan fails;
 - with `--create-service-account`, create accounts in that project
   (`roles/iam.serviceAccountAdmin`), and with `--create-key`, create keys for the account
   (`roles/iam.serviceAccountKeyAdmin`).
@@ -57,8 +62,9 @@ Run it in Cloud Shell, or anywhere `gcloud` is signed in as someone who can:
 ```
 
 `--dry-run` prints the `gcloud` commands without running them, and needs no `gcloud`. Google's
-Compute Engine and App Engine default accounts work with `--service-account` too; for any
-account whose email names no project, give `--service-account-project`. `--services` limits the
+Compute Engine and App Engine default accounts work with `--service-account` too, and so do
+domain-scoped projects (`example.com:my-project`); for any account whose email names no project,
+give `--service-account-project`. `--services` limits the
 grants to some of `vertex`, `compute` and `containers`. Running it again changes nothing that
 is already granted.
 
@@ -66,11 +72,13 @@ Then add a **Google Cloud** connection in Arthur with the same organization, fol
 projects, and paste the key into **Service account key** (then delete the file). Leave the key
 empty when the engine reads with its own workload identity.
 
-The Terraform module makes the same grants:
+The Terraform module makes the same grants and enables the same APIs. Pin `REF` to a release
+tag of this repository, such as `2.1.1195`, never a branch: the module grants roles across your
+organization, so it should change only when you change the tag.
 
 ```hcl
 module "arthur_discovery" {
-  source = "github.com/arthur-ai/arthur-engine//integrations/cloud-discovery-setup/gcp/terraform?ref=dev"
+  source = "git::https://github.com/arthur-ai/arthur-engine.git//integrations/cloud-discovery-setup/gcp/terraform?ref=REF&depth=1"
 
   scope_type                        = "organization"
   scope_ids                         = ["123456789012"]
@@ -80,7 +88,7 @@ module "arthur_discovery" {
 
 ## AWS
 
-The CloudFormation template creates one role, `arthur-discovery`, that trusts only the
+The CloudFormation template creates one role, `arthur-ai-discovery`, that trusts only the
 principal Arthur reads as, and only with the connection's External ID. Its policies list each
 action the connectors call. AWS's read-only managed policies are not used: they also read
 instance user data, Parameter Store, and Bedrock agents' prompts and environment variables.
@@ -99,15 +107,32 @@ aws cloudformation deploy --stack-name arthur-discovery \
   --parameter-overrides ArthurPrincipalArn=arn:aws:iam::111122223333:user/arthur ExternalId=pick-one
 ```
 
-Across an AWS Organization, deploy the same template as a service-managed StackSet to the
-accounts you want scanned, with one region. Each account then needs its own connection, since
-a connection reads one account.
+An AWS connection reads one account: the role's. EC2 can read more, through its own source:
+
+- **EC2 across an AWS Organization.** Deploy the template as a service-managed StackSet to the
+  member accounts, in one region, and as a stack in the management account if it runs
+  instances (a service-managed StackSet skips it). `ArthurPrincipalArn` is the principal the
+  EC2 source reads as before it assumes the member role: the role in its **Role ARN** field, or
+  its access key's user when that field is empty. Set the source's `accounts` to the account IDs,
+  or `all`, and leave `member_role_name` empty: it defaults to `arthur-ai-discovery`, the
+  template's default `RoleName`. Give the stack another `RoleName` and `member_role_name` must
+  name it. That principal needs `sts:AssumeRole` on the member roles, and
+  `organizations:ListAccounts` for `all`: they are its own permissions, which this template,
+  creating the role it assumes, does not grant.
+- **Bedrock, ECS and EKS** read one account each, so each account needs its own connection.
+
+**Beside the endpoint collector's template.** The EC2 collector's template
+([`arthur-ai-discovery.cfn.yaml`](../endpoint-ai-discovery/deploy/arthur-ai-discovery.cfn.yaml))
+can create a member role of the same name, with EC2's actions only. Deploy one of the two roles
+per account, not both: they would collide on the name. Where this template is deployed, leave
+that template's `ArthurPrincipalArn` empty, so it installs the collector and creates no role;
+this role reads EC2 and the rest.
 
 **EKS.** IAM does not reach inside a cluster. Give the role an access entry with
 `AmazonEKSViewPolicy` on each cluster:
 
 ```bash
-./aws/grant-eks-access.sh --role-arn arn:aws:iam::444455556666:role/arthur-discovery \
+./aws/grant-eks-access.sh --role-arn arn:aws:iam::444455556666:role/arthur-ai-discovery \
   --regions us-east-1,us-west-2
 ```
 
@@ -125,6 +150,6 @@ is [the EC2 runbook](../endpoint-ai-discovery/docs/mdm/ec2.md); **Compute Engine
 ## Tests
 
 ```bash
-test/lint.sh         # shellcheck, cfn-lint, terraform validate, and the grants against the doc
+test/lint.sh         # shellcheck, cfn-lint, terraform validate and test, and the grants against the doc
 test/run-scripts.sh  # the scripts against stand-in gcloud and aws commands
 ```

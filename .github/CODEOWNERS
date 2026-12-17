@@ -59,6 +59,9 @@
 # Customers paste dist/collect.sh into Jamf as a Script, or install it with the
 # LaunchDaemon in deploy/, and it runs as root on every managed Mac.
 /integrations/endpoint-ai-discovery/**                            @arthur-ai/arthur-engineers
+# Customers run arthur-discovery-gcp.sh, the Terraform module and arthur-discovery.cfn.yaml
+# to grant Arthur IAM roles across their own Google Cloud organizations and AWS accounts.
+/integrations/cloud-discovery-setup/**                            @arthur-ai/arthur-engineers
 
 # --- auth: genai-engine ---
 /genai-engine/src/auth/**                                         @arthur-ai/arthur-engineers

@@ -6,8 +6,11 @@
 # to date. Every grant is an add, never a replacement, and running the script again changes
 # nothing that is already in place. --dry-run prints the gcloud commands instead.
 #
-# Bash 3.2 or newer, so the macOS default runs it; Cloud Shell has gcloud signed in already.
+# The roles come from roles.txt beside this script, which the Terraform module reads too, so
+# run it from a checkout of this folder. Bash 3.2 or newer, so the macOS default runs it;
+# Cloud Shell has gcloud signed in already.
 set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
 
 usage() {
   cat <<'EOF'
@@ -17,7 +20,7 @@ Usage:
 Scope (one of):
   --organization ID        The organization's number. Every active project under it is read.
   --folders ID[,ID...]     Folder numbers. Every active project under each is read.
-  --projects ID[,ID...]    Project IDs (not numbers).
+  --projects ID[,ID...]    Project IDs (not numbers), domain-scoped ones included.
 
 Identity (one of):
   --service-account EMAIL  An existing service account, such as the engine's workload identity.
@@ -26,7 +29,8 @@ Identity (one of):
                            --name given) if it does not exist yet, and use it.
 
 Options:
-  --name NAME              The account to create. Default: arthur-discovery.
+  --name NAME              The account to create. Default: arthur-discovery. Only with
+                           --create-service-account.
   --services LIST          Comma-separated: vertex, compute, containers. Default: all three.
   --audit-log-callers      Also grant roles/logging.privateLogViewer, so Vertex and Cloud Run
                            and GKE can find workloads that call Vertex AI models. Data Access
@@ -44,9 +48,13 @@ EOF
 }
 
 die() { echo "arthur-discovery-gcp: $*" >&2; exit 1; }
+# Called with the parser's "$@": the flag, then its value.
+value() { [ $# -ge 2 ] || die "$1 needs a value"; }
 
-scope_kind="" scope_ids="" sa_email="" sa_project="" sa_name="arthur-discovery"
-services="vertex,compute,containers" audit_logs=false key_file="" dry_run=false sa_home=""
+# create_in_project is where --create-service-account makes the account; home_project is the
+# project the account belongs to, where the APIs it calls through are enabled.
+scope_kind="" scope_ids="" sa_email="" create_in_project="" sa_name="arthur-discovery" name_given=false
+services="vertex,compute,containers" audit_logs=false key_file="" dry_run=false home_project=""
 
 set_scope() {
   [ -z "$scope_kind" ] || die "name one scope: --organization, --folders or --projects"
@@ -55,16 +63,16 @@ set_scope() {
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --organization) [ $# -ge 2 ] || die "$1 needs a value"; set_scope organization "$2"; shift 2 ;;
-    --folders) [ $# -ge 2 ] || die "$1 needs a value"; set_scope folder "$2"; shift 2 ;;
-    --projects) [ $# -ge 2 ] || die "$1 needs a value"; set_scope project "$2"; shift 2 ;;
-    --service-account) [ $# -ge 2 ] || die "$1 needs a value"; sa_email=$2; shift 2 ;;
-    --create-service-account) [ $# -ge 2 ] || die "$1 needs a value"; sa_project=$2; shift 2 ;;
-    --name) [ $# -ge 2 ] || die "$1 needs a value"; sa_name=$2; shift 2 ;;
-    --services) [ $# -ge 2 ] || die "$1 needs a value"; services=$2; shift 2 ;;
+    --organization) value "$@"; set_scope organization "$2"; shift 2 ;;
+    --folders) value "$@"; set_scope folder "$2"; shift 2 ;;
+    --projects) value "$@"; set_scope project "$2"; shift 2 ;;
+    --service-account) value "$@"; sa_email=$2; shift 2 ;;
+    --create-service-account) value "$@"; create_in_project=$2; shift 2 ;;
+    --name) value "$@"; sa_name=$2; name_given=true; shift 2 ;;
+    --services) value "$@"; services=$2; shift 2 ;;
     --audit-log-callers) audit_logs=true; shift ;;
-    --service-account-project) [ $# -ge 2 ] || die "$1 needs a value"; sa_home=$2; shift 2 ;;
-    --create-key) [ $# -ge 2 ] || die "$1 needs a value"; key_file=$2; shift 2 ;;
+    --service-account-project) value "$@"; home_project=$2; shift 2 ;;
+    --create-key) value "$@"; key_file=$2; shift 2 ;;
     --dry-run) dry_run=true; shift ;;
     -h|--help) usage; exit 0 ;;
     *) usage >&2; die "unknown argument: $1" ;;
@@ -72,12 +80,18 @@ while [ $# -gt 0 ]; do
 done
 
 [ -n "$scope_kind" ] || { usage >&2; die "name a scope: --organization, --folders or --projects"; }
-if [ -n "$sa_email" ] && [ -n "$sa_project" ]; then
+if [ -n "$sa_email" ] && [ -n "$create_in_project" ]; then
   die "give --service-account or --create-service-account, not both"
 fi
-[ -n "$sa_email" ] || [ -n "$sa_project" ] || die "give --service-account or --create-service-account"
+[ -n "$sa_email" ] || [ -n "$create_in_project" ] || die "give --service-account or --create-service-account"
+if $name_given && [ -z "$create_in_project" ]; then
+  die "--name names the account --create-service-account makes; --service-account names its own"
+fi
 
 # The values are checked before any reach gcloud, so a typo fails here, not halfway through.
+# A project ID, as the engine's GCP_PROJECT_ID reads one: domain-scoped (example.com:my-app)
+# or not.
+project_re='^([a-z0-9.-]+:)?[a-z][a-z0-9-]{4,28}[a-z0-9]$'
 ids=$(echo "$scope_ids" | tr ',' ' ')
 [ -n "${ids// /}" ] || die "the scope names no IDs"
 for id in $ids; do
@@ -85,56 +99,76 @@ for id in $ids; do
     organization|folder)
       [[ "$id" =~ ^[0-9]+$ ]] || die "$scope_kind IDs are numbers: $id" ;;
     project)
-      [[ "$id" =~ ^[a-z][a-z0-9-]{4,28}[a-z0-9]$ ]] || die "not a project ID (use the ID, not the number): $id" ;;
+      [[ "$id" =~ $project_re ]] || die "not a project ID (use the ID, not the number): $id" ;;
   esac
 done
 if [ "$scope_kind" = organization ] && [ "$(echo "$ids" | wc -w)" -ne 1 ]; then
   die "--organization takes one ID"
 fi
 [[ "$sa_name" =~ ^[a-z][a-z0-9-]{4,28}[a-z0-9]$ ]] || die "not a service account name: $sa_name"
-if [ -n "$sa_project" ]; then
-  [[ "$sa_project" =~ ^[a-z][a-z0-9-]{4,28}[a-z0-9]$ ]] || die "not a project ID: $sa_project"
-  sa_email="$sa_name@$sa_project.iam.gserviceaccount.com"
+if [ -n "$create_in_project" ]; then
+  [[ "$create_in_project" =~ $project_re ]] || die "not a project ID: $create_in_project"
+  # A domain-scoped project's accounts are NAME@PROJECT.DOMAIN.iam.gserviceaccount.com.
+  case "$create_in_project" in
+    *:*) sa_email="$sa_name@${create_in_project#*:}.${create_in_project%%:*}.iam.gserviceaccount.com" ;;
+    *) sa_email="$sa_name@$create_in_project.iam.gserviceaccount.com" ;;
+  esac
 else
   # Created accounts, and Google's Compute Engine and App Engine default accounts.
-  [[ "$sa_email" =~ ^[^@[:space:]]+@([a-z][a-z0-9-]+\.iam|developer|appspot)\.gserviceaccount\.com$ ]] ||
+  [[ "$sa_email" =~ ^[^@[:space:]]+@([a-z][a-z0-9.-]+\.iam|developer|appspot)\.gserviceaccount\.com$ ]] ||
     die "not a service account email: $sa_email"
 fi
-# Cloud Asset Inventory charges its quota to the service account's own project, which no
-# override changes, so the API is enabled there. The email names it: PROJECT_ID in
-# NAME@PROJECT_ID.iam and PROJECT_ID@appspot, the project number in NUMBER-compute@developer.
+if [ -n "$home_project" ]; then
+  [[ "$home_project" =~ $project_re|^[0-9]+$ ]] || die "not a project ID or number: $home_project"
+fi
+# Cloud Asset Inventory and Resource Manager charge their calls to the service account's own
+# project, which no override changes, so their APIs are enabled there. The email names it:
+# PROJECT_ID in NAME@PROJECT_ID.iam (NAME@PROJECT.DOMAIN.iam for a domain-scoped project) and
+# PROJECT_ID@appspot, the project number in NUMBER-compute@developer.
 named=""
 case "$sa_email" in
-  *.iam.gserviceaccount.com) named=${sa_email#*@}; named=${named%%.iam.gserviceaccount.com} ;;
+  *.iam.gserviceaccount.com)
+    named=${sa_email#*@}; named=${named%%.iam.gserviceaccount.com}
+    # Project IDs hold no dots, so one here is a domain-scoped project's.
+    case "$named" in *.*) named="${named#*.}:${named%%.*}" ;; esac ;;
   *@appspot.gserviceaccount.com) named=${sa_email%@*} ;;
   *-compute@developer.gserviceaccount.com) named=${sa_email%-compute@*} ;;
 esac
-if [ -n "$sa_home" ] && [ -n "$named" ]; then
+if [ -n "$home_project" ] && [ -n "$named" ]; then
   die "$sa_email belongs to $named: --service-account-project is only for an email that names no project"
 fi
-sa_home=${sa_home:-$named}
+home_project=${home_project:-$named}
+if [ -n "$key_file" ] && [ -e "$key_file" ]; then
+  die "$key_file exists already; not overwriting it"
+fi
 
-# The roles each service's scan needs; the field help in Arthur names the same ones.
-roles=""
-add_role() { case " $roles " in *" $1 "*) ;; *) roles="$roles $1" ;; esac; }
+# The grants that apply: the services scanned, then the scope's and the options'.
+[ -r "$here/roles.txt" ] || die "roles.txt is not beside this script: run it from a checkout of its folder"
+applies=" "
 for service in $(echo "$services" | tr ',' ' '); do
   case "$service" in
-    vertex)
-      add_role roles/aiplatform.viewer
-      # Finds the regions that hold Agent Engines with Cloud Asset Inventory. Without it each
-      # project is listed in us-central1 only, and engines elsewhere are missed.
-      add_role roles/cloudasset.viewer ;;
-    compute) add_role roles/compute.viewer ;;
-    # container.viewer covers the Kubernetes reads inside each GKE cluster too, not Secrets.
-    containers) add_role roles/run.viewer; add_role roles/container.viewer ;;
+    vertex|compute|containers) applies="$applies$service " ;;
     *) die "unknown service: $service (vertex, compute or containers)" ;;
   esac
 done
-[ -n "$roles" ] || die "--services names none"
-# Under an organization or folder the scan lists the projects there and turns the project
-# numbers Cloud Asset Inventory returns into IDs.
-if [ "$scope_kind" != project ]; then add_role roles/browser; fi
-if $audit_logs; then add_role roles/logging.privateLogViewer; fi
+[ "$applies" != " " ] || die "--services names none"
+if [ "$scope_kind" != project ]; then applies="${applies}hierarchy "; fi
+if $audit_logs; then applies="${applies}audit-log-callers "; fi
+roles=""
+while read -r when role _; do
+  case "$when" in ''|'#'*) continue ;; esac
+  case "$applies" in *" $when "*) ;; *) continue ;; esac
+  case " $roles " in *" $role "*) ;; *) roles="$roles $role" ;; esac
+done <"$here/roles.txt"
+
+# The APIs the scan calls through that bill the account's own project: Cloud Asset Inventory
+# for Vertex AI, and Resource Manager to list the projects under an organization or folder.
+apis=""
+case "$applies" in *" vertex "*) apis="cloudasset.googleapis.com" ;; esac
+if [ "$scope_kind" != project ]; then apis="$apis cloudresourcemanager.googleapis.com"; fi
+if [ -n "$apis" ] && [ -z "$home_project" ]; then
+  die "$sa_email names no project: give --service-account-project, where$apis will be enabled"
+fi
 
 run() {
   if $dry_run; then
@@ -168,22 +202,18 @@ if ! $dry_run; then
   done
 fi
 
-if [ -n "$sa_project" ]; then
-  if ! $dry_run && gcloud iam service-accounts describe "$sa_email" --project "$sa_project" --format=none 2>/dev/null; then
+if [ -n "$create_in_project" ]; then
+  if ! $dry_run && gcloud iam service-accounts describe "$sa_email" --project "$create_in_project" --format=none 2>/dev/null; then
     echo "Using the existing $sa_email"
   else
-    run gcloud iam service-accounts create "$sa_name" --project "$sa_project" \
+    run gcloud iam service-accounts create "$sa_name" --project "$create_in_project" \
       --display-name "Arthur discovery" \
       --description "Reads the services an Arthur discovery connection scans"
   fi
 fi
 
 # Enabling an API that is already on changes nothing.
-case " $roles " in
-  *" roles/cloudasset.viewer "*)
-    [ -n "$sa_home" ] || die "$sa_email names no project: give --service-account-project"
-    run gcloud services enable cloudasset.googleapis.com --project "$sa_home" ;;
-esac
+for api in $apis; do run gcloud services enable "$api" --project "$home_project"; done
 
 # A service account just created can take a few seconds to be visible to IAM, and a binding
 # to it is refused until then, so each grant is tried a few times.
@@ -202,7 +232,6 @@ for id in $ids; do
 done
 
 if [ -n "$key_file" ]; then
-  [ ! -e "$key_file" ] || die "$key_file exists already; not overwriting it"
   if ! run gcloud iam service-accounts keys create "$key_file" --iam-account "$sa_email"; then
     die "no key was created. If the organization policy iam.disableServiceAccountKeyCreation
 is on, leave the key empty in Arthur and let the engine read with its own workload identity,
