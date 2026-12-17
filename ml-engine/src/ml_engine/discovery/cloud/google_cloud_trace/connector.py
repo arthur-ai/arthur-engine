@@ -3,7 +3,6 @@ from datetime import datetime, timedelta, timezone
 from typing import Callable, ClassVar, Iterable, Iterator, Mapping, Optional, Sequence
 
 import google.auth
-
 from arthur_client.api_bindings import ConnectorType, DiscoverySourceConfigSpec
 from arthur_common.models.agent_discovery_schemas import DiscoveredAgentRecord
 from arthur_common.models.agent_governance_schemas import (
@@ -22,8 +21,10 @@ from google.auth.credentials import Credentials
 from google.auth.exceptions import DefaultCredentialsError, RefreshError
 from google.auth.transport.requests import AuthorizedSession
 
-from tools.gcp_agent_engine import parse_agent_engine_key
-from connectors.google_cloud_trace_connector import GoogleCloudTraceConnector, TraceAgent
+from connectors.google_cloud_trace_connector import (
+    GoogleCloudTraceConnector,
+    TraceAgent,
+)
 from discovery.gcp_credentials import (
     SERVICE_ACCOUNT_KEY_FIELD,
     mark_refused_credential,
@@ -41,6 +42,7 @@ from job_executors.discovery_scan import (
     DeniedScope,
     DiscoveryConfigurationError,
 )
+from tools.gcp_agent_engine import parse_agent_engine_key
 
 VENDOR = "google_cloud_trace"
 ALLOW_ADC_ENV_VAR = "ARTHUR_ENGINE_GOOGLE_CLOUD_TRACE_ALLOW_ADC"
@@ -146,8 +148,12 @@ class GoogleCloudTraceDiscoveryConnector:
                 if not listed:
                     setattr(e, "status_code", 403)
                     raise
-                self._denied.append(DeniedScope(f"projects/{project}", DENIED_PERMISSION))
-                logger.warning("projects/%s: not read (%s): %s", project, DENIED_PERMISSION, e)
+                self._denied.append(
+                    DeniedScope(f"projects/{project}", DENIED_PERMISSION)
+                )
+                logger.warning(
+                    "projects/%s: not read (%s): %s", project, DENIED_PERMISSION, e
+                )
                 continue
             logger.info(
                 "Google Cloud Trace scan found %s agent(s) in %s", len(agents), project

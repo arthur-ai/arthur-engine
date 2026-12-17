@@ -670,8 +670,8 @@ def test_list_datasets_returns_one_dataset_per_agent(connector, trace_client):
     assert filters(trace_client) == [
         "label:gen_ai.agent.name",
         "label:agent.name",
-        "label:cloud.resource_id",
-        "label:cloud.resource.id",
+        "+cloud.platform:gcp.agent_engine label:cloud.resource_id",
+        "+cloud.platform:gcp.agent_engine label:cloud.resource.id",
     ]
     assert [dataset.name for dataset in datasets] == [
         "checkout_assistant",
