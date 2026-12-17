@@ -8,7 +8,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-12-14T09:59:51.33171104Z"
+exclude-newer = "2026-12-14T16:06:52.279679458Z"
 exclude-newer-span = "P3D"
 
 [options.exclude-newer-package]
@@ -142,7 +142,7 @@ wheels = [
 
 [[package]]
 name = "arthur-client"
-version = "1.4.3204"
+version = "1.4.3207"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "authlib" },
@@ -155,9 +155,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "urllib3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a5/82/3877f53aee947a99e8dd8b4903dde5e8c034956241e962bc63ca819067ec/arthur_client-1.4.3204.tar.gz", hash = "sha256:becb8e56dbed6bddd1a10ac456394a74b2bcbc574af4d04682650bdf20942f78", size = 684469, upload-time = "2026-12-17T03:10:34.711Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/32/3a/a24d25473c52bbf33b4942a993b30518378625e6faa17426c6c70c7ed02c/arthur_client-1.4.3207.tar.gz", hash = "sha256:bff48a6f512bd446d289c7eb079943d0f2b72b66c4cf6207e8197b0ea1f68ac7", size = 684475, upload-time = "2026-12-17T14:11:03.815Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/25/05/5e6e2ab17889402c619a2a7802c4ab30f2a555dbb3e58ac8e72147de31d9/arthur_client-1.4.3204-py3-none-any.whl", hash = "sha256:13c9d79afb2e420c1abd9160a2cc5dd58496b06a42ec9c320613ae3da37e27e6", size = 2305105, upload-time = "2026-12-17T03:10:32.478Z" },
+    { url = "https://files.pythonhosted.org/packages/38/6e/866e6be199a22abffc375a06a2ecbaebba0918f29e480b84022b2d7d0264/arthur_client-1.4.3207-py3-none-any.whl", hash = "sha256:3f3f3f8df79281cf58b4556bca7624d30d19a4cce33a15aab62f2cbcb3134dca", size = 2305107, upload-time = "2026-12-17T14:11:00.971Z" },
 ]
 
 [[package]]
@@ -188,7 +188,7 @@ wheels = [
 
 [[package]]
 name = "arthur-genai-engine"
-version = "2.1.1208"
+version = "2.1.1210"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },
@@ -277,7 +277,7 @@ performance = [
 requires-dist = [
     { name = "alembic", specifier = "==1.20.1" },
     { name = "amplitude-analytics", specifier = ">=1.1.5,<2" },
-    { name = "arthur-client", specifier = "==1.4.3204" },
+    { name = "arthur-client", specifier = "==1.4.3207" },
     { name = "arthur-common", specifier = "==2.4.126" },
     { name = "bcrypt", specifier = "==5.1.0" },
     { name = "bert-score", specifier = "==0.3.13" },
@@ -334,7 +334,7 @@ requires-dist = [
     { name = "torch", marker = "sys_platform == 'darwin'", specifier = "==2.13.0" },
     { name = "torch", marker = "sys_platform == 'linux' or sys_platform == 'win32'", specifier = "==2.13.0+cpu", index = "https://download.pytorch.org/whl/cpu" },
     { name = "transformers", specifier = "==5.13.1" },
-    { name = "uvicorn", specifier = "==0.56.0" },
+    { name = "uvicorn", specifier = "==0.57.0" },
     { name = "weaviate-client", specifier = ">=4.17.0,<5" },
 ]
 
@@ -4209,15 +4209,15 @@ wheels = [
 
 [[package]]
 name = "uvicorn"
-version = "0.56.0"
+version = "0.57.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "click" },
     { name = "h11" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b5/ed/e5edf642fd8ce51f4695d71ce6ac8a3396bf04ddc0c58fa1e88979096117/uvicorn-0.56.0.tar.gz", hash = "sha256:060a22a20146effda0dc29a84b500504a5645f357b796f2e53c075b39c3ca440", size = 116944, upload-time = "2026-12-07T13:56:52.882Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/5d/3c/8c3871968aa2fd6ecbc8c446ac285bff7f370ffa2c7d0d83c92ef822e6d7/uvicorn-0.57.0.tar.gz", hash = "sha256:f5e31b22f98a13f276241bfc971f639e6fc97b7e34019d9056f99e9eeac3f276", size = 118937, upload-time = "2026-12-14T12:57:29.15Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/89/03/e02c59c64b5e225d7a277e10586ac3e60ddb3c9ee839ce201313520d914a/uvicorn-0.56.0-py3-none-any.whl", hash = "sha256:978b4f27e7959078085df9213cc290aa1e3eb03de47dbee9dc3522dbd861827d", size = 88595, upload-time = "2026-12-07T13:56:51.747Z" },
+    { url = "https://files.pythonhosted.org/packages/52/10/be7ba43079ce8f0d73c4b33a084dcec26e8d99b1ca898158ccbf033e70fd/uvicorn-0.57.0-py3-none-any.whl", hash = "sha256:b43db6f4fd31710c256e4f026f06c04a3a299e41941894a5ceba3b96c137e374", size = 89545, upload-time = "2026-12-14T12:57:27.763Z" },
 ]
 
 [[package]]
