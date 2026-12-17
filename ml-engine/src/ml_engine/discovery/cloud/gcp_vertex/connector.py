@@ -28,28 +28,31 @@ project could be read twice, or escape an exclusion by its spelling. The parent'
 `roles/browser` already allows `resourcemanager.projects.get`; a source naming numbers
 and excluding projects with no parent needs it on those projects.
 
-REGIONS ARE FOUND, NOT ASKED FOR. Agent Engines are regional and Vertex AI has no
-all-regions listing, so a source that had to name its regions missed every engine
-deployed anywhere else, and listing every region Vertex AI serves in every project would
-be dozens of calls per project, nearly all of them empty. With `location` blank, the
-scan first asks Cloud Asset Inventory where Agent Engines exist -- one paginated search
-per organization, folder or named project (`searchAllResources`, asset type
-`aiplatform.googleapis.com/ReasoningEngine`) -- and then lists engines only in the
-project regions that hold one. A project with none costs no Vertex AI call at all. The
-records still come from Vertex AI's own listing, so the resource name every task is
-mapped by is unchanged; the index only says where to look. It is eventually consistent
-and can trail Vertex AI by hours, so a newly deployed engine may be missed by the scans
-in between.
+EVERY REGION AN ENGINE CAN BE IN IS LISTED. Agent Engines are regional and Vertex AI has
+no all-regions listing, so a source that had to name its regions missed every engine
+deployed anywhere else. With `location` blank, every project is listed in every location
+Google documents Agent Runtime in (`AGENT_ENGINE_LOCATIONS`), whatever else is known. A
+scan that came back empty while the customer has engines is the one outcome a discovery
+scan must not have, and no index can promise it away: the cost is one listing per
+location per project, most of them empty, and a project without the Vertex AI API still
+costs one call.
 
-The search needs `cloudasset.assets.searchAllResources` on the scope (in
+Cloud Asset Inventory is asked as well -- one paginated search per organization, folder
+or named project (`searchAllResources`, asset type
+`aiplatform.googleapis.com/ReasoningEngine`) -- and every region it places an engine in
+is listed too, so an engine in a location Google has not yet documented is still found.
+The search only ever adds. It is eventually consistent and can trail Vertex AI by hours,
+and it needs `cloudasset.assets.searchAllResources` on the scope (in
 `roles/cloudasset.viewer`) and the Cloud Asset API enabled in the credential's own
-project, which is where its quota is charged. A search Google refuses or that does not
-answer is not a reason to read nothing: the projects it would have placed are listed in
-`us-central1`, the legacy poller's region, as well as wherever another search found an
-engine, and the scan says so. With `read_audit_logs` on, a project with no engine is
-listed in `us-central1` too, so its audit log is read only where that listing finds the
-Vertex AI API enabled, as before. A hit under a parent
-names its project by number, which Resource Manager turns into the ID the roster holds.
+project; a search refused, unanswered or empty takes nothing away, and the scan log says
+which happened. A hit under a parent names its project by number, which Resource Manager
+turns into the ID the roster holds. The records still come from Vertex AI's own listing,
+so the resource name every task is mapped by is unchanged.
+
+In a location the scan chose itself, a NAMED project that fails for any reason but a
+refusal (an error, or no answer) is a denied scope rather than the end of the scan: one
+of two dozen regional endpoints misbehaving is not a reason to read none of the others.
+A refusal still ends it, as below.
 
 A `location` the source sets is an override: those regions, in every project, as before,
 and no search.
@@ -153,16 +156,47 @@ VENDOR = "gcp_vertex"
 # The projects to read, comma-separated; `project_ids` is read as well. Beside it, the
 # fields that name an organization, folders and exclusions (`discovery.gcp_projects`).
 PROJECT_ID_FIELD = "project_id"
-# The regions to list each project's engines in, comma-separated. Blank: the regions
-# Cloud Asset Inventory finds engines in.
+# The regions to list each project's engines in, comma-separated. Blank: every
+# documented Agent Engine location, and any other Cloud Asset Inventory finds one in.
 LOCATION_FIELD = "location"
 # "true" to also read the project's Vertex AI Data Access audit log for the service
 # accounts that call models directly. See `discovery.cloud.gcp_vertex.audit`.
 READ_AUDIT_LOGS_FIELD = "read_audit_logs"
 
-# The legacy Vertex poller's default: where a project is listed when Cloud Asset
-# Inventory could not say where its engines are.
+# The legacy Vertex poller's default region.
 DEFAULT_LOCATION = "us-central1"
+# Every location Google documents Agent Runtime (Agent Engine) in, the regions and the
+# two multi-regions, as https://docs.cloud.google.com/gemini/platform/resources/agent-locations
+# listed them on 2026-12-16. With `location` blank, every project is listed in each, and
+# in any other region Cloud Asset Inventory places an engine in. The SDK sends `us` and
+# `eu` to their own hosts (`aiplatform.{us,eu}.rep.googleapis.com`).
+AGENT_ENGINE_LOCATIONS: tuple[str, ...] = (
+    "asia-east1",
+    "asia-east2",
+    "asia-northeast1",
+    "asia-northeast3",
+    "asia-south1",
+    "asia-southeast1",
+    "asia-southeast2",
+    "australia-southeast2",
+    "eu",
+    "europe-southwest1",
+    "europe-west1",
+    "europe-west2",
+    "europe-west3",
+    "europe-west4",
+    "europe-west6",
+    "europe-west8",
+    "me-west1",
+    "northamerica-northeast1",
+    "northamerica-northeast2",
+    "southamerica-east1",
+    "us",
+    "us-central1",
+    "us-east1",
+    "us-east4",
+    "us-west1",
+)
 # A region's name. Each one becomes part of the host the SDK sends the credential's
 # token to (`https://{location}-aiplatform.googleapis.com/`), so nothing else is taken.
 _LOCATION = re.compile(r"^[a-z][a-z0-9-]{0,62}$")
@@ -196,7 +230,8 @@ class VertexSettings(BaseModel):
 @dataclass(frozen=True)
 class VertexSourceSettings:
     """What a source's fields ask for: every project of `projects`, in every region of
-    `locations`, or, with none, in the regions Cloud Asset Inventory finds engines in.
+    `locations`, or, with none, in every documented Agent Engine location and any other
+    region Cloud Asset Inventory finds engines in.
     """
 
     projects: ProjectScope
@@ -360,6 +395,7 @@ class VertexAgentEngineConnector:
         project_lister: ProjectLister = list_projects_under,
         project_resolver: ProjectResolver = resolve_project_id,
         region_finder: Optional[RegionFinder] = None,
+        locations: Optional[Sequence[str]] = None,
     ) -> None:
         self._lister = lister
         self._audit_reader = audit_reader
@@ -369,6 +405,11 @@ class VertexAgentEngineConnector:
         # Looked up when the connector is built, not when the module is, so a test can
         # stand in for the search without passing it to every connector.
         self._region_finder = region_finder or find_engine_regions
+        # Where every project is listed when the source names no region. Read here for
+        # the same reason.
+        self._locations = tuple(
+            AGENT_ENGINE_LOCATIONS if locations is None else locations
+        )
         self._denied: list[DeniedScope] = []
         self._should_stop: Callable[[], bool] = lambda: False
 
@@ -413,14 +454,13 @@ class VertexAgentEngineConnector:
             if e.status_code == 401:
                 raise
             logger.warning(
-                "Vertex AI Agent Engine regions under %s not found: %s. Its projects "
-                "are listed in %s as well. Grant the credential "
+                "Vertex AI Agent Engine regions under %s not searched: %s. Its projects "
+                "are still listed in every documented Agent Engine location, but an "
+                "engine in any other region will be missed. Grant the credential "
                 "cloudasset.assets.searchAllResources there and enable the Cloud Asset "
-                "API in its own project, or set '%s'.",
+                "API in its own project.",
                 scope,
                 e,
-                DEFAULT_LOCATION,
-                LOCATION_FIELD,
             )
             return None
 
@@ -431,19 +471,20 @@ class VertexAgentEngineConnector:
         credentials: Optional[Credentials],
         logger: logging.Logger,
     ) -> dict[str, tuple[str, ...]]:
-        """The regions to list each project of the roster in: the source's, or where
-        Cloud Asset Inventory has its engines. See the module docstring."""
+        """The regions to list each project of the roster in: the source's, or every
+        documented Agent Engine location and wherever Cloud Asset Inventory has its
+        engines. See the module docstring."""
         if settings.locations:
             return {project: settings.locations for project in roster.projects}
 
         found: dict[str, set[str]] = {}
-        placed: set[str] = set()
+        # Scopes whose search was refused, did not answer, or could not be placed.
+        unsearched: list[str] = []
 
-        parents_found = True
         for parent in settings.projects.parents:
             hits = self._search(parent, credentials, logger)
             if hits is None:
-                parents_found = False
+                unsearched.append(parent)
                 continue
             # A hit names its project by number; the roster holds IDs.
             ids: dict[str, str] = {}
@@ -459,67 +500,65 @@ class VertexAgentEngineConnector:
                         logger.warning(
                             "Vertex AI Agent Engine regions under %s not placed: "
                             "project %s, which holds one, could not be named: %s. Its "
-                            "projects are listed in %s as well.",
+                            "projects are still listed in every documented Agent "
+                            "Engine location.",
                             parent,
                             number,
                             e,
-                            DEFAULT_LOCATION,
                         )
-                        parents_found = False
+                        unsearched.append(parent)
                         break
                 found.setdefault(ids[number], set()).add(location)
-        if parents_found:
-            placed.update(roster.enumerated)
 
         for project, listed in roster.projects.items():
             if listed:
                 continue
             hits = self._search(f"projects/{project}", credentials, logger)
             if hits is None:
+                unsearched.append(f"projects/{project}")
                 continue
-            placed.add(project)
             # The search was of this project alone, whichever spelling its hits use.
             found.setdefault(project, set()).update(location for _, location in hits)
 
-        # A project some search could not place keeps what the others found, and is
-        # listed in us-central1 as well: never less than the legacy poller read.
+        documented = set(self._locations)
         regions = {
-            project: tuple(
-                sorted(
-                    found.get(project, set())
-                    | (set() if project in placed else {DEFAULT_LOCATION})
-                )
-            )
+            project: tuple(sorted(documented | found.get(project, set())))
             for project in roster.projects
         }
-        # What the searches found, apart from the us-central1 fallback, so the log
-        # never credits Cloud Asset Inventory with a region it did not report.
+        # What the searches found, so the log never credits Cloud Asset Inventory with a
+        # region it did not report, and what they added to the documented locations.
         holding = {
             project: tuple(sorted(found[project]))
             for project in roster.projects
             if found.get(project)
         }
-        fallback = [project for project in roster.projects if project not in placed]
+        extra = sorted(
+            {location for held in holding.values() for location in held} - documented
+        )
         logger.info(
-            "Vertex AI Agent Engine regions found by Cloud Asset Inventory: %s of %s "
-            "project(s) to list%s",
-            len(holding),
+            "Vertex AI Agent Engine regions: listing %s project(s) in every documented "
+            "Agent Engine location (%s)%s. Cloud Asset Inventory %s%s",
             len(regions),
+            len(documented),
+            (
+                f" and {len(extra)} more it found an engine in ({', '.join(extra)})"
+                if extra
+                else ""
+            ),
+            (
+                f"found engines in {len(holding)} of them"
+                if holding
+                else "found no engine in any of them"
+            ),
             named([f"{p}/{','.join(r)}" for p, r in holding.items()]),
         )
-        if fallback:
+        if unsearched:
             logger.info(
-                "Vertex AI Agent Engine regions not found for %s project(s)%s, which "
-                "are listed in %s as a fallback",
-                len(fallback),
-                named(fallback),
-                DEFAULT_LOCATION,
+                "Vertex AI Agent Engine regions not searched under %s scope(s)%s; "
+                "listed in the documented locations only",
+                len(unsearched),
+                named(unsearched),
             )
-        if settings.read_audit_logs:
-            # The audit log is read only where a listing says the Vertex AI API is on,
-            # as it always was; a project with no engine is listed in us-central1 to
-            # learn that, at the cost it had before. Only for a source that asked.
-            regions = {p: r or (DEFAULT_LOCATION,) for p, r in regions.items()}
         return regions
 
     def scan(
@@ -573,7 +612,11 @@ class VertexAgentEngineConnector:
                 if settings.projects.describe()
                 else ""
             ),
-            ", ".join(settings.locations) or "found by Cloud Asset Inventory",
+            ", ".join(settings.locations)
+            or (
+                "every documented Agent Engine location, and any Cloud Asset "
+                "Inventory finds"
+            ),
             (
                 "the source's service account key"
                 if google_credentials is not None
@@ -600,6 +643,8 @@ class VertexAgentEngineConnector:
             except WalkStopped:
                 stopped = True
 
+        # Whether the regions are the scan's own choice rather than the source's.
+        swept = not settings.locations
         batch: list[DiscoveredAgentRecord] = []
         without_api: list[str] = []
         listings = 0
@@ -659,9 +704,11 @@ class VertexAgentEngineConnector:
                             stopped = True
                             break
                 except genai_errors.APIError as e:
-                    if not listed or e.code == 401:
+                    if e.code == 401 or (not listed and (e.code == 403 or not swept)):
                         # A named project is the source's own choice, and a refused
-                        # credential is not one project's problem: either ends the scan.
+                        # credential is not one project's problem: either ends the
+                        # scan. So does any failure of a named project in a region the
+                        # source named; in one the scan chose itself, only a refusal.
                         raise
                     if api_not_enabled(e):
                         # No Vertex AI API, so no engine can be deployed there, in this
@@ -683,7 +730,7 @@ class VertexAgentEngineConnector:
                 except httpx.TransportError as e:
                     # A regional endpoint that timed out or could not be reached. The
                     # SDK raises httpx's own error for it, not an `APIError`.
-                    if not listed:
+                    if not listed and not swept:
                         raise
                     scope = f"projects/{project}/locations/{location}"
                     self._denied.append(DeniedScope(scope, DENIED_UNREACHABLE))
