@@ -490,7 +490,14 @@ class VertexAgentEngineConnector:
             )
             for project in roster.projects
         }
-        holding = {project: r for project, r in regions.items() if r}
+        # What the searches found, apart from the us-central1 fallback, so the log
+        # never credits Cloud Asset Inventory with a region it did not report.
+        holding = {
+            project: tuple(sorted(found[project]))
+            for project in roster.projects
+            if found.get(project)
+        }
+        fallback = [project for project in roster.projects if project not in placed]
         logger.info(
             "Vertex AI Agent Engine regions found by Cloud Asset Inventory: %s of %s "
             "project(s) to list%s",
@@ -498,6 +505,14 @@ class VertexAgentEngineConnector:
             len(regions),
             named([f"{p}/{','.join(r)}" for p, r in holding.items()]),
         )
+        if fallback:
+            logger.info(
+                "Vertex AI Agent Engine regions not found for %s project(s)%s, which "
+                "are listed in %s as a fallback",
+                len(fallback),
+                named(fallback),
+                DEFAULT_LOCATION,
+            )
         if settings.read_audit_logs:
             # The audit log is read only where a listing says the Vertex AI API is on,
             # as it always was; a project with no engine is listed in us-central1 to
