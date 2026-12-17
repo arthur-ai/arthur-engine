@@ -612,6 +612,21 @@ class VertexAgentEngineConnector:
                 break
             api_off = False
             read = 0
+            key_project = project
+            if project.isdigit() and regions.get(project):
+                try:
+                    key_project = self._project_resolver(
+                        project, google_credentials, self._should_stop
+                    )
+                except ResourceManagerError as e:
+                    if e.status_code == 401:
+                        raise
+                    logger.warning(
+                        "projects/%s: project ID not found (%s); its agents' traces "
+                        "may not be matched to them",
+                        project,
+                        e,
+                    )
             for location in regions.get(project, ()):
                 if self._should_stop():
                     stopped = True
@@ -629,7 +644,7 @@ class VertexAgentEngineConnector:
                         google_credentials,
                     ):
                         count += 1
-                        record = record_for(engine, target, logger)
+                        record = record_for(engine, target, logger, key_project)
                         if record is None:
                             skipped += 1
                         else:
@@ -849,6 +864,7 @@ def record_for(
     engine: Any,
     settings: VertexSettings,
     logger: logging.Logger,
+    project_id: Optional[str] = None,
 ) -> Optional[DiscoveredAgentRecord]:
     """One engine's record, or None when the API returned one that cannot be addressed."""
     resource = getattr(engine, "api_resource", None)
@@ -877,6 +893,7 @@ def record_for(
         )
         return None
 
+    key_project = project_id or settings.project_id
     return DiscoveredAgentRecord(
         # Verbatim, both times: see the module docstring.
         external_id=name,
@@ -896,13 +913,13 @@ def record_for(
             observations=AgentObservations(
                 service_names=[
                     name,
-                    agent_engine_key(settings.project_id, region, engine_id),
+                    agent_engine_key(key_project, region, engine_id),
                 ],
             ),
             # Agent Runtime sends the agent's traces to Cloud Trace
             trace_source=cloud_trace_source(
-                settings.project_id,
-                agent_engine_key(settings.project_id, region, engine_id),
+                key_project,
+                agent_engine_key(key_project, region, engine_id),
             ),
         ),
     )

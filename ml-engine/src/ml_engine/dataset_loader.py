@@ -212,15 +212,22 @@ class DatasetLoader:
                 "reading the trace provider's alone."
             )
             engine_rows, engine_total = [], 0
-        provider_rows, provider_total = self._read_newest(
-            provider, dataset, start_time, end_time, filters, wanted
-        )
+        try:
+            provider_rows, provider_total = self._read_newest(
+                provider, dataset, start_time, end_time, filters, wanted
+            )
+        except Exception:
+            self.logger.exception(
+                f"Could not read task {task_id}'s traces from the trace provider; "
+                "reading the engine's alone."
+            )
+            provider_rows, provider_total = [], 0
         engine_ids = {row.get("trace_id") for row in engine_rows}
         rows = engine_rows + [
             row for row in provider_rows if row.get("trace_id") not in engine_ids
         ]
         total = None
-        if engine_total is not None and provider_total is not None:
+        if engine_total == len(engine_rows) and provider_total == len(provider_rows):
             total = (
                 engine_total
                 + provider_total

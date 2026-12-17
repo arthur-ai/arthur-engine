@@ -1107,7 +1107,8 @@ def test_a_project_named_by_number_is_resolved_where_an_id_could_meet_it(
     stub_key_loader: list[dict[str, Any]],
 ) -> None:
     """Under a parent it is read once, not once per spelling; beside an exclusion by ID
-    it is excluded; with neither, it is listed by its number as it always was."""
+    it is excluded; with neither, it is listed by its number as it always was, and its
+    ID is looked up for its agents' engine keys."""
     resolver = Resolver({PROJECT_NUMBER: "acme-prod-123"})
     lister = OrgLister({})
     scan_org(
@@ -1144,7 +1145,7 @@ def test_a_project_named_by_number_is_resolved_where_an_id_could_meet_it(
         {"project_id": PROJECT_NUMBER},
         project_resolver=resolver,
     )
-    assert resolver.asked == []
+    assert resolver.asked == [PROJECT_NUMBER]
     assert lister.asked == [(PROJECT_NUMBER, "us-central1")]
 
 
