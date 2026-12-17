@@ -2,5 +2,5 @@ apiVersion: v2
 name: arthur-ml-engine
 description: Arthur's ML Engine Helm Chart
 type: application
-version: 2.1.1208
-appVersion: 2.1.1208
+version: 2.1.1209
+appVersion: 2.1.1209
