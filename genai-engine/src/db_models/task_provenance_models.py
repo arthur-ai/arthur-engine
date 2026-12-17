@@ -87,6 +87,12 @@ class DatabaseTaskProvenanceSource(Base):
         JSON().with_variant(postgresql.JSONB, "postgresql"),
         nullable=True,
     )
+    # The record's `AgentTraceSource`, as JSON: where the agent's traces can be read, as
+    # the latest report said. Null when the source did not say.
+    trace_source: Mapped[Optional[Any]] = mapped_column(
+        JSON().with_variant(postgresql.JSONB, "postgresql"),
+        nullable=True,
+    )
     # UTC, naive, and the engine's clock rather than the source's: these say when a scan
     # handed the record over, which is what the fetch job windows on. When the source
     # itself saw the agent is `last_seen`, below.

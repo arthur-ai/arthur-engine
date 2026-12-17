@@ -1,5 +1,6 @@
 import heapq
 import re
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from logging import Logger
 from typing import Any, Iterator
@@ -24,8 +25,13 @@ from arthur_common.models.connectors import (
 )
 from arthur_common.tools.trace_builder import ProviderSpan, TraceBuilder
 from google.api_core.exceptions import PermissionDenied, ResourceExhausted
+from google.auth.credentials import Credentials
 from google.cloud import trace_v1
 from openinference.semconv.trace import SpanAttributes
+from opentelemetry.semconv._incubating.attributes.cloud_attributes import (
+    CLOUD_PLATFORM,
+    CloudPlatformValues,
+)
 from opentelemetry.semconv._incubating.attributes.gen_ai_attributes import (
     GEN_AI_AGENT_NAME,
 )
@@ -33,6 +39,12 @@ from opentelemetry.semconv._incubating.attributes.gen_ai_attributes import (
 from connectors.connector import Connector
 from connectors.connector_credentials import load_google_credentials
 from connectors.gcp_trace_content import GoogleCloudTraceContentReader
+from tools.gcp_agent_engine import (
+    RESOURCE_ID_LABELS,
+    agent_engine_key_of,
+    parse_agent_engine_key,
+    resource_id_of,
+)
 
 # Cloud Trace returns at most 100 traces a page in the COMPLETE view
 CLOUD_TRACE_COMPLETE_PAGE_SIZE = 100
@@ -47,6 +59,17 @@ LIST_DATASETS_LOOKBACK = timedelta(days=7)
 TEST_CONNECTION_LOOKBACK = timedelta(hours=1)
 
 
+@dataclass
+class TraceAgent:
+    """An agent found in Cloud Trace: an Agent Runtime agent by its agent engine key, any
+    other by its agent name."""
+
+    locator: str
+    name: str
+    last_seen: datetime
+    service_names: list[str] = field(default_factory=list)
+
+
 class CloudTraceQuotaExceededError(Exception):
     def __init__(self, project_id: str) -> None:
         super().__init__(
@@ -59,7 +82,8 @@ class GoogleCloudTraceConnector(Connector):
     """Reads an agent's traces from Google Cloud Trace through the v1 read API.
 
     A dataset is one agent, located by the gen_ai.agent.name or agent.name on its
-    spans. Traces are read, not copied: each read returns AGENTIC_TRACE_SCHEMA rows
+    spans, or for an Agent Runtime agent by its agent engine key, since deployments can
+    share an agent name. Traces are read, not copied: each read returns AGENTIC_TRACE_SCHEMA rows
     built from the spans Cloud Trace returns.
     """
 
@@ -67,9 +91,34 @@ class GoogleCloudTraceConnector(Connector):
 
     def __init__(self, connector_config: ConnectorSpec, logger: Logger):
         connector_fields = {f.key: f.value for f in connector_config.fields}
-        self.project_id = connector_fields[GOOGLE_CONNECTOR_PROJECT_ID_FIELD]
-        self.agent_name = connector_fields.get(GOOGLE_CLOUD_TRACE_AGENT_NAME_FIELD)
-        credentials = load_google_credentials(connector_fields)
+        self._setup(
+            connector_fields[GOOGLE_CONNECTOR_PROJECT_ID_FIELD],
+            connector_fields.get(GOOGLE_CLOUD_TRACE_AGENT_NAME_FIELD),
+            load_google_credentials(connector_fields),
+            logger,
+        )
+
+    @classmethod
+    def for_project(
+        cls,
+        project_id: str,
+        credentials: Credentials | None,
+        logger: Logger,
+    ) -> "GoogleCloudTraceConnector":
+        """A connector reading every agent of a project, for a discovery scan."""
+        connector = cls.__new__(cls)
+        connector._setup(project_id, None, credentials, logger)
+        return connector
+
+    def _setup(
+        self,
+        project_id: str,
+        agent_name: str | None,
+        credentials: Credentials | None,
+        logger: Logger,
+    ) -> None:
+        self.project_id = project_id
+        self.agent_name = agent_name
         self.client = trace_v1.TraceServiceClient(credentials=credentials)
         self.content_reader = GoogleCloudTraceContentReader(
             self.project_id,
@@ -183,37 +232,59 @@ class GoogleCloudTraceConnector(Connector):
         )
 
     def list_datasets(self) -> PutAvailableDatasets:
-        """Lists one dataset per agent that sent traces in the last 7 days. The agent's
-        name is not on the root span, so the traces are read whole."""
+        """Lists one dataset per agent that sent traces in the last 7 days."""
         end_time = datetime.now(timezone.utc)
-        traces = self._list_agent_traces(
-            start_time=end_time - LIST_DATASETS_LOOKBACK,
-            end_time=end_time,
-            page_size=CLOUD_TRACE_COMPLETE_PAGE_SIZE,
-        )
-        agent_names = {
-            span.labels[label]
-            for trace in traces
-            for span in trace.spans
-            for label in AGENT_NAME_LABELS
-            if span.labels.get(label)
-        }
+        agents = self.list_agents(end_time - LIST_DATASETS_LOOKBACK, end_time)
         return PutAvailableDatasets(
             available_datasets=[
                 PutAvailableDataset(
-                    name=agent_name,
+                    name=agent.name,
                     dataset_locator=DatasetLocator(
                         fields=[
                             DatasetLocatorField(
                                 key=GOOGLE_CLOUD_TRACE_AGENT_NAME_FIELD,
-                                value=agent_name,
+                                value=agent.locator,
                             ),
                         ],
                     ),
                 )
-                for agent_name in sorted(agent_names)
+                for agent in agents
             ],
         )
+
+    def list_agents(self, start_time: datetime, end_time: datetime) -> list[TraceAgent]:
+        """The agents that sent traces in the window. The agent's name is not on the root
+        span, so the traces are read whole."""
+        agents: dict[str, TraceAgent] = {}
+        unnamed: set[str] = set()
+        traces = self._list_agent_traces(
+            start_time=start_time,
+            end_time=end_time,
+            page_size=CLOUD_TRACE_COMPLETE_PAGE_SIZE,
+        )
+        for trace in traces:
+            engines, names = self._find_agents_in_trace(
+                [span.labels for span in trace.spans]
+            )
+            found = [(key, name, [key]) for key, name in engines.items()] + [
+                (name, name, []) for name in names
+            ]
+            for locator, name, service_names in found:
+                if locator in agents:
+                    # Listed newest first, so the first trace of an agent is its latest
+                    if name and locator in unnamed:
+                        agents[locator].name = name
+                        unnamed.discard(locator)
+                    continue
+                if name is None:
+                    unnamed.add(locator)
+                agents[locator] = TraceAgent(
+                    locator=locator,
+                    name=name or locator,
+                    last_seen=self._trace_start(trace),
+                    service_names=service_names,
+                )
+        return sorted(agents.values(), key=lambda agent: agent.locator)
 
     def extract_image(self, image_uri: str) -> str:
         return image_uri
@@ -250,8 +321,24 @@ class GoogleCloudTraceConnector(Connector):
         page_size: int,
         agent_name: str | None = None,
     ) -> Iterator[trace_v1.Trace]:
-        """Yields traces naming the agent (any agent if none given) under either label,
-        newest first, each once."""
+        """Yields traces of the agent (any agent if none given), newest first, each once.
+        An agent engine key is matched by the resource id Agent Runtime puts on its
+        spans, an agent name by either agent name label."""
+        if agent_name is None:
+            runtime = f"+{CLOUD_PLATFORM}:{_filter_value(CloudPlatformValues.GCP_AGENT_ENGINE.value)}"
+            filters = [f"label:{label}" for label in AGENT_NAME_LABELS] + [
+                f"{runtime} label:{label}" for label in RESOURCE_ID_LABELS
+            ]
+        else:
+            filters = [
+                f"+{label}:{_filter_value(agent_name)}" for label in AGENT_NAME_LABELS
+            ]
+            engine = parse_agent_engine_key(agent_name)
+            if engine:
+                filters += [
+                    f"+{label}:{_filter_value(resource_id_of(*engine))}"
+                    for label in RESOURCE_ID_LABELS
+                ]
         # Cloud Trace filters can't match one label or another, so each is listed alone.
         listings = [
             self._list_traces(
@@ -259,19 +346,53 @@ class GoogleCloudTraceConnector(Connector):
                 start_time=start_time,
                 end_time=end_time,
                 page_size=page_size,
-                trace_filter=(
-                    f"+{label}:{_filter_value(agent_name)}"
-                    if agent_name
-                    else f"label:{label}"
-                ),
+                trace_filter=trace_filter,
             )
-            for label in AGENT_NAME_LABELS
+            for trace_filter in filters
         ]
         seen = set()
         for trace in heapq.merge(*listings, key=self._trace_start, reverse=True):
             if trace.trace_id not in seen:
                 seen.add(trace.trace_id)
                 yield trace
+
+    @staticmethod
+    def _find_agents_in_trace(
+        labels: list[Any],
+    ) -> tuple[dict[str, str | None], list[str]]:
+        """The agent engine keys of the Agent Runtime spans in a trace, each with the
+        agent name on its spans, if any, and the agent names on its other spans."""
+        engines: dict[str, str | None] = {}
+        names: dict[str, None] = {}
+        for span_labels in labels:
+            name = next(
+                (
+                    span_labels[label]
+                    for label in AGENT_NAME_LABELS
+                    if span_labels.get(label)
+                ),
+                None,
+            )
+            key = None
+            if (
+                span_labels.get(CLOUD_PLATFORM)
+                == CloudPlatformValues.GCP_AGENT_ENGINE.value
+            ):
+                key = next(
+                    (
+                        key
+                        for label in RESOURCE_ID_LABELS
+                        if (key := agent_engine_key_of(span_labels.get(label, "")))
+                    ),
+                    None,
+                )
+            if key is not None:
+                if engines.get(key) is None:
+                    engines[key] = name
+            elif name is not None:
+                names[name] = None
+        runtime_names = set(engines.values())
+        return engines, [name for name in names if name not in runtime_names]
 
     @staticmethod
     def _trace_start(trace: trace_v1.Trace) -> datetime:

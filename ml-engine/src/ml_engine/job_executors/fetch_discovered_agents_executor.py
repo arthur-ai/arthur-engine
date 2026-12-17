@@ -474,6 +474,8 @@ def source_evidence(
         }
         if entry.get("observations"):
             creation_source["observations"] = entry["observations"]
+        if entry.get("trace_source"):
+            creation_source["trace_source"] = entry["trace_source"]
         records.append(
             {
                 "creation_source": creation_source,
