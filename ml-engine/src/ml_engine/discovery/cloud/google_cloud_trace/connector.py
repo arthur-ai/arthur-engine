@@ -41,6 +41,7 @@ from job_executors.discovery_scan import (
     DENIED_PERMISSION,
     DeniedScope,
     DiscoveryConfigurationError,
+    RecordClass,
 )
 from tools.gcp_agent_engine import parse_agent_engine_key
 
@@ -91,6 +92,7 @@ class GoogleCloudTraceDiscoveryConnector:
     """
 
     SENSITIVE_FIELDS: ClassVar[frozenset[str]] = frozenset({SERVICE_ACCOUNT_KEY_FIELD})
+    REPORTS: ClassVar[frozenset[RecordClass]] = frozenset({RecordClass.AGENT})
 
     def __init__(
         self,
@@ -126,9 +128,11 @@ class GoogleCloudTraceDiscoveryConnector:
                 project_roster(
                     scope,
                     lambda parent: self._project_lister(
-                        parent, scope.exclude_folder_ids, google_credentials
+                        parent,
+                        scope.exclude_folder_ids,
+                        google_credentials,
                     ),
-                ).projects
+                ).projects,
             )
         except WalkStopped:
             return
@@ -149,14 +153,19 @@ class GoogleCloudTraceDiscoveryConnector:
                     setattr(e, "status_code", 403)
                     raise
                 self._denied.append(
-                    DeniedScope(f"projects/{project}", DENIED_PERMISSION)
+                    DeniedScope(f"projects/{project}", DENIED_PERMISSION),
                 )
                 logger.warning(
-                    "projects/%s: not read (%s): %s", project, DENIED_PERMISSION, e
+                    "projects/%s: not read (%s): %s",
+                    project,
+                    DENIED_PERMISSION,
+                    e,
                 )
                 continue
             logger.info(
-                "Google Cloud Trace scan found %s agent(s) in %s", len(agents), project
+                "Google Cloud Trace scan found %s agent(s) in %s",
+                len(agents),
+                project,
             )
             if agents:
                 yield [record_for(project, agent) for agent in agents]
