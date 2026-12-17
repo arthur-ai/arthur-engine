@@ -793,6 +793,16 @@ for url in ("https://x.example/a'b", "https://x.example/a;b", "https://x.example
     if re.fullmatch(pat.group(1), url):
         print(f"FAIL: the document's baseUrl pattern admits {url!r}"); sys.exit(1)
 
+# THE MEMBER ROLE TRUSTS ONE USER OR ROLE, NEVER AN ACCOUNT: an account ARN in its trust
+# policy trusts every identity in that account allowed sts:AssumeRole. Empty creates no role.
+principal = re.search(r"^  ArthurPrincipalArn:\n(?:    .*\n)*?    AllowedPattern: \"(.+)\"$", tpl, re.M)
+for arn, ok in (("", True), ("arn:aws:iam::123456789012:user/arthur", True),
+                ("arn:aws:iam::123456789012:role/engine", True),
+                ("arn:aws-us-gov:iam::123456789012:role/engine", True),
+                ("arn:aws:iam::123456789012:root", False), ("123456789012", False)):
+    if not principal or bool(re.fullmatch(principal.group(1), arn)) != ok:
+        print(f"FAIL: ArthurPrincipalArn's AllowedPattern {'refuses' if ok else 'admits'} {arn!r}"); sys.exit(1)
+
 # THE MEMBER ROLE GRANTS EXACTLY WHAT THE SOURCE CALLS IN AN ACCOUNT. A call it lacks reads
 # as a denied scope on every account; one the source never makes is access nobody needs.
 # Organizations is the source credential's own, never the member role's.
