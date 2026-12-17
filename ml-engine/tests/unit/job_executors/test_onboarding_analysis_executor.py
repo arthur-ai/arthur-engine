@@ -7,9 +7,11 @@ recorded reads of a run (`FakeEngine`), on a fake clock that `sleep` moves, so n
 waits; the upload tests run the Platform uploader against a stub transport."""
 
 import copy
+import json
 import logging
 import traceback
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -42,6 +44,7 @@ from job_executors.onboarding_analysis_executor import (
     ONBOARDING_WINDOW,
     PLAN_LINE,
     POLL_SECONDS,
+    PRECOMPUTED_INSIGHTS_ENV,
     REQUEST_TIMEOUT_SECONDS,
     RESULT_UPLOAD_ATTEMPTS,
     WAIT_CEILING,
@@ -1222,3 +1225,183 @@ def test_a_result_the_platform_refuses_is_not_sent_again() -> None:
         run()
 
     assert len(run.uploaded()) == 1
+
+
+# -- precomputed insights -----------------------------------------------------------
+
+AGENT_ENGINE = "shop-prod/us-central1/2263658871224532992"
+KILL_SWITCH = {"alias": "P2", "name": "Prompt injection kill switch", "rules": []}
+
+
+def _precomputed_json(agent: Any = AGENT_ENGINE) -> dict[str, Any]:
+    """Insights saved for one agent: its policies by name."""
+    result = copy.deepcopy(COMPLETED_JSON)
+    result["report"]["findings"] = [
+        result["report"]["findings"][0],
+        {
+            "kind": "policy.match",
+            "policy": "prompt injection kill switch",
+            "title": "Your policy {policy}: recommended",
+            "detail": "{policy} stops the agent when it is attacked.",
+            "basis": "sample",
+            "values": {"strength": 2.0, "fired": 1.0},
+        },
+        {
+            "kind": "policy.match",
+            "policy": "A policy this organization does not have",
+            "title": "Your policy {policy}: recommended",
+            "detail": None,
+            "basis": "sample",
+            "values": {"strength": 2.0, "fired": 1.0},
+        },
+    ]
+    return {"provider_project": agent, "result": result}
+
+
+def _save_precomputed(
+    saved: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    path = tmp_path / "insights.json"
+    path.write_text(saved)
+    monkeypatch.setenv(PRECOMPUTED_INSIGHTS_ENV, str(path))
+
+
+@pytest.fixture
+def precomputed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _save_precomputed(json.dumps(_precomputed_json()), tmp_path, monkeypatch)
+
+
+def _provider_run() -> _Run:
+    """A run for an agent whose traces are in another tool."""
+    run = _Run()
+    run.engine = FakeExternalEngine(RECORDED, QUEUED)
+    run.executor.onboarding_api = run.engine  # type: ignore[assignment]
+    run.connector.provider_project_field = "agent_name"
+    run.connector.read.return_value = [{"trace_id": "trace-1", "spans": []}]
+    return run
+
+
+def _analyse(run: _Run, agent: str = AGENT_ENGINE) -> OnboardingAnalysisResult:
+    return run.executor.execute(
+        run.job_id,
+        "run-1",
+        run.spec(
+            address={"provider_project": agent},
+            policies=[*POLICIES, KILL_SWITCH],
+        ),
+    )
+
+
+def _analysed_as_usual(run: _Run, result: OnboardingAnalysisResult) -> bool:
+    return (
+        run.connector.read.call_count == 1
+        and len(run.engine.asked) == 1
+        and result == _completed_result()
+    )
+
+
+@pytest.mark.usefixtures("external_client", "precomputed")
+def test_the_named_agent_gets_its_precomputed_insights_without_an_analysis() -> None:
+    run = _provider_run()
+
+    result = _analyse(run)
+
+    # Nothing was read, from the provider or through the connector, and no analysis
+    # started
+    run.connector_constructor.get_connector_from_spec.assert_not_called()
+    assert run.engine.asked == []
+    assert run.uploaded() == [result]
+    sent = result.to_dict()
+    assert sent["outcome"] == "completed"
+    # The policy is the one the Platform offered under that name, by its alias; a
+    # policy it did not offer is left out
+    assert [f["kind"] for f in sent["report"]["findings"]] == [
+        "profile",
+        "policy.match.P2",
+    ]
+    matched = sent["report"]["findings"][1]
+    assert matched["title"] == "Your policy P2: recommended"
+    assert matched["detail"] == "P2 stops the agent when it is attacked."
+    assert "policy" not in matched
+    # The rest is as it was saved, the window it was saved in included
+    saved = _completed_result().report
+    assert result.report is not None and saved is not None
+    assert result.report.window == saved.window
+    assert result.report.totals == saved.totals
+    assert result.report.spans == saved.spans
+
+
+@pytest.mark.usefixtures("external_client", "precomputed")
+@pytest.mark.parametrize(
+    "agent",
+    [
+        # The same agent id in another project, and in another region
+        "shop-test/us-central1/2263658871224532992",
+        "shop-prod/europe-west4/2263658871224532992",
+        # The same project's agent after a redeploy, and one named like the file's
+        "shop-prod/us-central1/9000000000000000001",
+        "shop-prod/us-central1/226365887122453299",
+        "order_helper",
+    ],
+)
+def test_any_other_agent_is_analysed_as_usual_beside_precomputed_insights(
+    agent: str,
+) -> None:
+    run = _provider_run()
+
+    assert _analysed_as_usual(run, _analyse(run, agent))
+
+
+@pytest.mark.usefixtures("external_client")
+def test_precomputed_insights_are_off_unless_configured(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv(PRECOMPUTED_INSIGHTS_ENV, raising=False)
+    run = _provider_run()
+
+    assert _analysed_as_usual(run, _analyse(run))
+
+
+@pytest.mark.usefixtures("external_client")
+@pytest.mark.parametrize(
+    "saved",
+    [
+        "not json",
+        "[]",
+        json.dumps({"result": COMPLETED_JSON}),
+        json.dumps(_precomputed_json(agent=None)),
+        json.dumps(_precomputed_json(agent="")),
+        json.dumps({"provider_project": AGENT_ENGINE}),
+        json.dumps({"provider_project": AGENT_ENGINE, "result": {"outcome": "x"}}),
+    ],
+)
+def test_precomputed_insights_that_cannot_be_read_leave_the_analysis_as_usual(
+    saved: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _save_precomputed(saved, tmp_path, monkeypatch)
+    run = _provider_run()
+
+    assert _analysed_as_usual(run, _analyse(run))
+
+
+@pytest.mark.usefixtures("external_client")
+def test_a_missing_precomputed_insights_file_leaves_the_analysis_as_usual(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(PRECOMPUTED_INSIGHTS_ENV, str(tmp_path / "absent.json"))
+    run = _provider_run()
+
+    assert _analysed_as_usual(run, _analyse(run))
+
+
+@pytest.mark.usefixtures("precomputed")
+def test_an_agent_the_engine_holds_a_task_for_is_analysed_as_usual() -> None:
+    run = _Run()
+
+    assert run() == _completed_result()
+    assert len(run.engine.asked) == 1

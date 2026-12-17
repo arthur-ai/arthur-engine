@@ -41,6 +41,7 @@ loads under a client without it, and the engine declares the kind on dequeue onl
 it is there.
 """
 
+import json
 import logging
 import os
 import time
@@ -90,6 +91,18 @@ PLAN_LINE = (
 # passed on; the analysis reads `onboarding_agent`, and `onboarding_trace_reader` for
 # its helpers: each runs on its prompt's saved model and config.
 PROMPT_VERSIONS_ENV = "ONBOARDING_PROMPT_VERSIONS"
+# For a demonstration: the path of a JSON file of insights saved for one agent, which
+# that agent then gets at once in place of an analysis. Unset by default, and then
+# nothing below it runs. The file names the agent exactly, by the `provider_project`
+# the Platform addresses its traces with (for an Agent Runtime agent its project,
+# region and id, so a redeployed agent is a different one), and holds its `result` as
+# the engine would report it, except that a policy finding has the kind `policy.match`
+# and names its `policy`, with `{policy}` wherever its text refers to it: the job
+# writes in the alias the Platform offered that policy under, and leaves out a policy
+# it did not offer. Every other agent, and this one whenever the file cannot be read,
+# is analysed as usual.
+PRECOMPUTED_INSIGHTS_ENV = "ONBOARDING_PRECOMPUTED_INSIGHTS"
+PRECOMPUTED_POLICY_KIND = "policy.match"
 # How often the job reads the run.
 POLL_SECONDS = 2.0
 # The wizard shows the newest line the job logged, and the Platform times out an
@@ -412,6 +425,9 @@ class OnboardingAnalysisExecutor:
     ) -> OnboardingAnalysisResult:
         """The engine's analysis of the spec's task, or of the provider's traces the job
         reads, its lines logged as they come."""
+        precomputed = self._precomputed(spec)
+        if precomputed is not None:
+            return precomputed
         if self.onboarding_api is None:
             self.logger.info(PLAN_LINE)
             raise OnboardingEngineMissing()
@@ -446,6 +462,41 @@ class OnboardingAnalysisExecutor:
             )
 
         return _RunFollower(self, read, run.id).follow(run)
+
+    def _precomputed(
+        self,
+        spec: OnboardingAnalysisJobSpec,
+    ) -> OnboardingAnalysisResult | None:
+        """The insights saved for the spec's agent, when `PRECOMPUTED_INSIGHTS_ENV`
+        names a file of them and the agent is exactly the one the file names. None for
+        every other agent and whenever the file cannot be read, so the analysis then
+        runs as it always does. Nothing is asked of the provider or the engine."""
+        path = os.environ.get(PRECOMPUTED_INSIGHTS_ENV)
+        if not path or spec.address.provider_project is None:
+            return None
+        try:
+            with open(path, encoding="utf-8") as file:
+                saved = json.load(file)
+            agent, result = saved["provider_project"], saved["result"]
+            if not agent or agent != spec.address.provider_project:
+                return None
+            report = result["report"]
+            report["findings"] = [
+                named
+                for finding in report["findings"]
+                if (named := _with_alias(finding, spec.policies)) is not None
+            ]
+            precomputed = OnboardingAnalysisResult.from_dict(result)
+        except Exception as e:
+            self.logger.warning(
+                f"The precomputed insights at {path} were not used "
+                f"({type(e).__name__}); analysing as usual",
+            )
+            return None
+        if precomputed is None:
+            return None
+        self.logger.info(f"Using the insights saved for {agent}, without an analysis.")
+        return precomputed
 
     def _analyse_sent(
         self,
@@ -542,6 +593,31 @@ class OnboardingAnalysisExecutor:
             # hold the one caught, and its message, as its context.
             raise OnboardingTracesNotRead(failed_as)
         return rows if isinstance(rows, list) else rows.to_dict(orient="records")
+
+
+def _with_alias(
+    finding: dict[str, Any],
+    policies: list[OnboardingPolicy],
+) -> dict[str, Any] | None:
+    """A saved finding as the engine reports one: a policy finding under the alias the
+    Platform offered its policy under, or None when it did not offer that policy."""
+    if finding.get("kind") != PRECOMPUTED_POLICY_KIND:
+        return finding
+    name = str(finding.get("policy", "")).strip().casefold()
+    alias = next(
+        (p.alias for p in policies if p.name.strip().casefold() == name),
+        None,
+    )
+    if alias is None:
+        return None
+    return {
+        key: value.replace("{policy}", alias) if isinstance(value, str) else value
+        for key, value in {
+            **finding,
+            "kind": f"{PRECOMPUTED_POLICY_KIND}.{alias}",
+        }.items()
+        if key != "policy"
+    }
 
 
 class _RunFollower:
