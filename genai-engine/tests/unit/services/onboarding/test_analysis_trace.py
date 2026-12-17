@@ -28,6 +28,7 @@ from litellm.llms.anthropic.common_utils import AnthropicModelInfo
 from litellm.utils import type_to_response_format_param
 from sqlalchemy.orm import Session
 
+from catalog.checks import catalog_text
 from clients.llm.llm_client import LLMClient, LLMModelResponse
 from clients.trace_providers import PageRequest, SentTraceSource, TraceQuery
 from db_models.onboarding_models import DatabaseOnboardingAnalysis
@@ -45,8 +46,10 @@ from services.onboarding.analysis_explore import (
     AGENT_PROMPT_NAME,
     EXPLORE_ATTEMPTS,
     EXPLORE_NAME,
+    EXTERNAL_SOURCE_TEXT,
     READER_NAME,
     READER_PROMPT_NAME,
+    SOURCE_TEXT,
 )
 from services.onboarding.analysis_service import (
     ANALYSIS_NAME,
@@ -114,15 +117,23 @@ ANSWER = {
 ANSWER_MESSAGE: dict[str, Any] = {"role": "assistant", "content": json.dumps(ANSWER)}
 
 
-def _client(error: Optional[Exception] = None) -> LLMClient:
+def _client(
+    error: Optional[Exception] = None,
+    answer: Optional[dict[str, Any]] = None,
+) -> LLMClient:
     """A provider client answering the tool loop as the fake engine would."""
     client = LLMClient(provider=ModelProvider.OPENAI, api_key="key")
+    message = (
+        ANSWER_MESSAGE
+        if answer is None
+        else {"role": "assistant", "content": json.dumps(answer)}
+    )
 
     def completion(**kwargs: Any) -> LLMModelResponse:
         if error is not None:
             raise error
         response = litellm.ModelResponse(
-            choices=[{"message": ANSWER_MESSAGE}],
+            choices=[{"message": message}],
             usage={"prompt_tokens": 100, "completion_tokens": 20, "total_tokens": 120},
         )
         return LLMModelResponse(response=response, cost="0.0125")
@@ -1095,8 +1106,57 @@ def test_a_sub_agents_run_is_an_agent_span_under_its_delegate_step(
     [call] = [s for s in spans if s.span_name == READER_NAME]
     assert (call.span_kind, call.parent_span_id) == ("LLM", sub_agent.span_id)
     assert {s.parent_span_id for s in spans if s.span_name == EXPLORE_NAME} == {
-        root.span_id
+        root.span_id,
     }
     output = _attributes(root)["output"]["value"]
     assert output["sub_agents_run"] == 1
     assert output["llm_calls"] == 3
+
+
+def test_an_external_run_neither_offers_nor_decides_evals(
+    db_session: Session,
+    analysis: _Analysis,
+) -> None:
+    request = OnboardingAnalysisRequest(session_id=f"onboarding_analysis:{uuid4()}")
+    external = OnboardingAnalysisService(
+        db_session,
+        None,
+        traces=EXTERNAL_TRACES,
+    ).analysis(request, logging.Logger("test-onboarding-external"))
+    external.now = lambda: NOW
+    external.engine.default_model = FakeEngine([]).default_model  # type: ignore[method-assign]
+    client = _client(
+        answer={
+            **ANSWER,
+            "items": [i for i in ANSWER["items"] if not i["key"].startswith("eval.")],
+        },
+    )
+    try:
+        with (
+            patch(GET_CLIENT, return_value=client),
+            patch.object(
+                AgenticPromptRepository,
+                "_with_resolved_model",
+                _on_default_model,
+            ),
+        ):
+            external_result = external.run(request)
+    finally:
+        _delete_trace(db_session, request.session_id or "")
+    engine_result = analysis.run()
+
+    def kinds(result: Any) -> list[str]:
+        return [finding.kind for finding in result.report.findings]
+
+    eval_entries = set(catalog_text().splitlines()) - set(
+        catalog_text(include_evals=False).splitlines(),
+    )
+    external_prompt = str(client.completion.call_args_list)
+    engine_prompt = str(analysis.client.completion.call_args_list)
+    assert eval_entries
+    assert EXTERNAL_SOURCE_TEXT in external_prompt
+    assert SOURCE_TEXT in engine_prompt
+    assert not [entry for entry in eval_entries if entry in external_prompt]
+    assert all(entry in engine_prompt for entry in eval_entries)
+    assert not [kind for kind in kinds(external_result) if kind.startswith("eval.")]
+    assert [kind for kind in kinds(engine_result) if kind.startswith("eval.")]

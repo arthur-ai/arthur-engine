@@ -140,6 +140,10 @@ SOURCE_TEXT = (
     "started for. The tools read only that agent's traces."
 )
 
+EXTERNAL_SOURCE_TEXT = (
+    "An external trace provider (e.g. Google Cloud Trace or AWS X-Ray) that was connected to the Arthur platform"
+)
+
 STILL_UNSURE = (
     "You answered that you are not sure about this: {about}\n"
     "You still have rounds of tool calls left. If the agent's traces could settle "
@@ -177,6 +181,7 @@ def first_message(
     catalog: str,
     policies: str,
     sub_agents: bool = False,
+    external: bool = False,
 ) -> dict[str, str]:
     """The values of the first message's blanks: nothing read from a trace. With
     `sub_agents`, the limits also say what the sub-agents may do."""
@@ -205,7 +210,7 @@ def first_message(
             f"{EXPLORE_SUB_AGENT_ROUNDS} rounds of tool calls."
         )
     return {
-        "source": SOURCE_TEXT,
+        "source": EXTERNAL_SOURCE_TEXT if external else SOURCE_TEXT,
         "window": window,
         "already_in_place": already_in_place,
         "catalog": catalog,
@@ -235,7 +240,7 @@ def _shape(schema: Any) -> Any:
 def _arguments(tool: LLMTool) -> Any:
     parameters = tool.function.parameters
     return _shape(
-        parameters.model_dump(mode="json", exclude_none=True) if parameters else {}
+        parameters.model_dump(mode="json", exclude_none=True) if parameters else {},
     )
 
 

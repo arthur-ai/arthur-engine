@@ -9,7 +9,7 @@ import base64
 import json
 import logging
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
 from openinference.semconv.trace import MessageAttributes, SpanAttributes
@@ -242,7 +242,8 @@ def fuzzy_extract_query(system_prompt: str) -> str:
 def timestamp_ns_to_datetime(timestamp_ns: int) -> datetime:
     # Convert nanoseconds to seconds (divide by 1,000,000,000)
     timestamp_s = timestamp_ns / 1_000_000_000
-    return datetime.fromtimestamp(timestamp_s)
+    # tz=timezone.utc has fromtimestamp return UTC instead of the machine's local time
+    return datetime.fromtimestamp(timestamp_s, tz=timezone.utc).replace(tzinfo=None)
 
 
 def value_dict_to_value(value: dict[str, Any]) -> str | int | float | bool | Any:

@@ -173,14 +173,18 @@ def _twice(names: Sequence[str]) -> list[str]:
     return sorted({name for name in names if names.count(name) > 1})
 
 
-def answer_problems(given: AgentAnswer, aliases: Sequence[str]) -> list[str]:
+def answer_problems(
+    given: AgentAnswer,
+    aliases: Sequence[str],
+    items: Sequence[str] = MODEL_KEYS,
+) -> list[str]:
     """What keeps an answer that fits the schema from being taken: an empty
     description, a check or policy that is not offered, left out, or decided twice."""
     problems = [
         f"{name} is empty" for name in DESCRIBED if not getattr(given, name).strip()
     ]
     for named, given_names, offered in (
-        ("items", [i.key for i in given.items], MODEL_KEYS),
+        ("items", [i.key for i in given.items], tuple(items)),
         ("policies", [p.alias for p in given.policies], tuple(aliases)),
     ):
         unknown = sorted(set(given_names) - set(offered))
@@ -199,7 +203,11 @@ def answer_problems(given: AgentAnswer, aliases: Sequence[str]) -> list[str]:
     return problems
 
 
-def read_answer(content: str, aliases: Sequence[str]) -> AgentAnswer:
+def read_answer(
+    content: str,
+    aliases: Sequence[str],
+    items: Sequence[str] = MODEL_KEYS,
+) -> AgentAnswer:
     """The answer a reply with no tool call gives, in a run given the policies
     `aliases`. Raises `NotAnAnswer` saying what is wrong when the reply does not parse
     (a refusal, or a reply cut short) or does not hold together. One Markdown code
@@ -222,7 +230,7 @@ def read_answer(content: str, aliases: Sequence[str]) -> AgentAnswer:
         raise NotAnAnswer(
             NOT_READ.format(problems="; ".join(problems[:MOST_PROBLEMS])),
         ) from None
-    problems = answer_problems(given, aliases)
+    problems = answer_problems(given, aliases, items)
     if problems:
         raise NotAnAnswer(NOT_TAKEN.format(problems="; ".join(problems)))
     return given
