@@ -697,10 +697,15 @@ def test_real_payload_reconciles_and_collapses_routes() -> None:
 
     result = Matcher.from_source().match(rows)
 
-    evidence = sum(len(f.evidence) for f in result.findings)
+    # An `mcp` row is counted in mcp_server_rows, matched or not. A server found through a
+    # package or a process (npx, proc) is counted in its finding's evidence, as agents and
+    # frameworks are, so the evidence sum skips only `mcp` rows.
+    found = (*result.findings, *result.agent_frameworks, *result.mcp_servers)
+    evidence = sum(1 for f in found for row in f.evidence if row.get("kind") != "mcp")
     # Every bucket, so a Mac without Docker -- an `absent` marker -- reconciles too.
     assert (
         evidence
+        + len(result.mcp_server_rows)
         + result.unmatched
         + len(result.gaps)
         + len(result.scans)
@@ -711,7 +716,7 @@ def test_real_payload_reconciles_and_collapses_routes() -> None:
     assert result.dropped == 0, "a route is missing from the vendored catalog"
     assert result.findings, "this Mac is known to carry agents"
     # The grain actually collapsing something, on real evidence rather than a fixture.
-    assert evidence > len(result.findings)
+    assert sum(len(f.evidence) for f in result.findings) > len(result.findings)
     assert result.scanned_at is not None
 
 
