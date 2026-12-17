@@ -192,11 +192,13 @@ def test_a_reply_that_is_more_than_one_fence_is_not_an_answer(content: str) -> N
 
 def test_external_analysis_skips_evals() -> None:
     no_evals = tuple(key for key in MODEL_KEYS if not key.startswith("eval."))
-    answer = _answer(
-        items=[i for i in _answer()["items"] if not i["key"].startswith("eval.")],
+    answer = AgentAnswer.model_validate(
+        _answer(
+            items=[i for i in _answer()["items"] if not i["key"].startswith("eval.")],
+        ),
     )
 
-    given = read_answer(json.dumps(answer), ("P1",), no_evals)
+    given = read_answer(answer.model_dump_json(), ("P1",), no_evals)
 
     assert [i.key for i in given.items] == list(no_evals)
     assert "eval." not in catalog_text(include_evals=False)

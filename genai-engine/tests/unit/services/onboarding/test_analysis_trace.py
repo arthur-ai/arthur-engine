@@ -37,7 +37,11 @@ from repositories.agentic_prompts_repository import AgenticPromptRepository
 from repositories.onboarding_analysis_repository import OnboardingAnalysisRepository
 from repositories.system_task_repository import SystemTaskRepository
 from schemas.agentic_prompt_schemas import AgenticPrompt
-from schemas.onboarding_schemas import OnboardingAnalysisRequest, OnboardingOutcome
+from schemas.onboarding_schemas import (
+    OnboardingAnalysisRequest,
+    OnboardingAnalysisResult,
+    OnboardingOutcome,
+)
 from schemas.request_schemas import CreateAgenticPromptRequest
 from services.internal_agent.internal_tools import InternalToolSet
 from services.internal_agent.sub_agent_tool import DELEGATE
@@ -119,14 +123,14 @@ ANSWER_MESSAGE: dict[str, Any] = {"role": "assistant", "content": json.dumps(ANS
 
 def _client(
     error: Optional[Exception] = None,
-    answer: Optional[dict[str, Any]] = None,
+    answer: Optional[AgentAnswer] = None,
 ) -> LLMClient:
     """A provider client answering the tool loop as the fake engine would."""
     client = LLMClient(provider=ModelProvider.OPENAI, api_key="key")
     message = (
         ANSWER_MESSAGE
         if answer is None
-        else {"role": "assistant", "content": json.dumps(answer)}
+        else {"role": "assistant", "content": answer.model_dump_json()}
     )
 
     def completion(**kwargs: Any) -> LLMModelResponse:
@@ -1126,10 +1130,14 @@ def test_an_external_run_neither_offers_nor_decides_evals(
     external.now = lambda: NOW
     external.engine.default_model = FakeEngine([]).default_model  # type: ignore[method-assign]
     client = _client(
-        answer={
-            **ANSWER,
-            "items": [i for i in ANSWER["items"] if not i["key"].startswith("eval.")],
-        },
+        answer=AgentAnswer.model_validate(
+            {
+                **ANSWER,
+                "items": [
+                    i for i in ANSWER["items"] if not i["key"].startswith("eval.")
+                ],
+            },
+        ),
     )
     try:
         with (
@@ -1145,7 +1153,8 @@ def test_an_external_run_neither_offers_nor_decides_evals(
         _delete_trace(db_session, request.session_id or "")
     engine_result = analysis.run()
 
-    def kinds(result: Any) -> list[str]:
+    def kinds(result: OnboardingAnalysisResult) -> list[str]:
+        assert result.report is not None
         return [finding.kind for finding in result.report.findings]
 
     eval_entries = set(catalog_text().splitlines()) - set(
