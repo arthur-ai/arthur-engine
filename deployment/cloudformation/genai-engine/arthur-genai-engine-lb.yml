@@ -32,7 +32,7 @@ Parameters:
       - 'internet-facing'
       - 'internal'
   GenaiEngineLoadBalancerSSLPolicy:
-    Description: 'The SSL/TLS security policy for the HTTPS listener. Defaults to a FIPS-compliant TLS 1.2+ policy that offers only AEAD (AES-GCM) cipher suites, no CBC (SOC2 aws-application-loadbalancer-enforces-fips-tls).'
+    Description: 'The SSL/TLS security policy for the HTTPS listener. Defaults to a FIPS-compliant TLS 1.2+ policy (SOC2 aws-application-loadbalancer-enforces-fips-tls) that offers only AES-GCM cipher suites.'
     Type: String
     Default: 'ELBSecurityPolicy-TLS13-1-2-Res-FIPS-2023-04'
   GenaiEngineVPCId:
