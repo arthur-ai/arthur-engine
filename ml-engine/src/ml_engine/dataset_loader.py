@@ -1,8 +1,9 @@
 from datetime import datetime, timezone
 from logging import Logger
-from typing import Set, Tuple
+from typing import Any, Set, Tuple
 
 import duckdb
+import pandas as pd
 from arthur_client.api_bindings import (
     AvailableDataset,
     DataResultFilter,
@@ -74,6 +75,28 @@ class DatasetLoader:
         level: TraceViewLevel = TraceViewLevel.TRACE,
         level_schema: DatasetSchema | None = None,
     ) -> str:
+        rows = self.read_physical_dataset(
+            dataset,
+            start_time,
+            end_time,
+            filters,
+            pagination_options,
+            level,
+        )
+        return self.load_rows(conn, dataset, rows, level_schema)
+
+    def read_physical_dataset(
+        self,
+        dataset: Dataset | AvailableDataset,
+        start_time: datetime,
+        end_time: datetime,
+        filters: list[DataResultFilter] | None = None,
+        pagination_options: ConnectorPaginationOptions | None = None,
+        level: TraceViewLevel = TraceViewLevel.TRACE,
+    ) -> list[dict[str, Any]] | pd.DataFrame:
+        """The rows the dataset's connector returns, without loading them: a caller can
+        read the next page while it loads this one. Records the connector's total count.
+        """
         if isinstance(dataset, Dataset):
             if not dataset.connector:
                 raise ValueError(
@@ -96,9 +119,20 @@ class DatasetLoader:
             pagination_options,
             **({} if level == TraceViewLevel.TRACE else {"level": level}),
         )
-        data = read_result.rows
         self.total_counts[dataset.id] = read_result.total_count
-        self.logger.info(f"Retrieved {len(data)} inferences for dataset {dataset.id}")
+        self.logger.info(
+            f"Retrieved {len(read_result.rows)} inferences for dataset {dataset.id}",
+        )
+        return read_result.rows
+
+    def load_rows(
+        self,
+        conn: DuckDBPyConnection,
+        dataset: Dataset | AvailableDataset,
+        data: list[dict[str, Any]] | pd.DataFrame,
+        level_schema: DatasetSchema | None = None,
+    ) -> str:
+        """Rows read from the dataset's connector, in a DuckDB table named by the dataset."""
         schema = level_schema or (
             client_to_common_dataset_schema(dataset.dataset_schema)
             if dataset.dataset_schema

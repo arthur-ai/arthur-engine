@@ -2,6 +2,24 @@ The intention of this changelog is to document API changes as they happen to eff
 
 ---
 
+# 12/17/2026
+- **CHANGE** for **URL**: /api/v2/agent-tasks  added the optional property '/items/creation_source/anyOf[subschema #1: AgentCreationSource]/oneOf[subschema #4: CloudAgentCreationSource]/trace_source' to the response with the '200' status
+- **CHANGE** for **URL**: /api/v2/agent-tasks  added the optional property '/items/provenance/anyOf[subschema #1: Provenance]/sources/items/trace_source' to the response with the '200' status
+- **CHANGE** for **URL**: /api/v2/agent-tasks/resolve  added the new optional request property 'records/items/creation_source/oneOf[subschema #1: CloudAgentCreationSource]/trace_source'
+
+# 12/14/2026
+- **CHANGE** for **URL**: /api/v1/onboarding/analyses/external  endpoint added
+- **CHANGE** for **URL**: /api/v1/onboarding/analyses/external/{analysis_id}  endpoint added
+
+# 12/09/2026
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analyses  endpoint added
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analyses/{analysis_id}  endpoint added
+
+# 12/07/2026
+- **CHANGE** for **URL**: /api/v1/completions  added the optional property `cache_read_tokens` to the response with the `200` status
+- **CHANGE** for **URL**: /api/v1/completions  added the optional property `cache_write_tokens` to the response with the `200` status
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/prompts/{prompt_name}/versions/{prompt_version}/completions  added the optional property `cache_read_tokens` to the response with the `200` status
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/prompts/{prompt_name}/versions/{prompt_version}/completions  added the optional property `cache_write_tokens` to the response with the `200` status
 # 12/15/2026
 - **CHANGE** for **URL**: /api/v1/traces/users  added the new optional `query` request parameter `include_experiment_traces`
 # 12/14/2026
@@ -54,6 +72,14 @@ The intention of this changelog is to document API changes as they happen to eff
 # 12/06/2026
 - **BREAKING CHANGE** for **URL**: /api/chat/files  the 'file' request property type/format changed from 'string'/'' to 'string'/'binary'
 - **BREAKING CHANGE** for **URL**: /api/v2/demo/certificate  the 'file' request property type/format changed from 'string'/'' to 'string'/'binary'
+
+# 12/03/2026
+- **CHANGE** for **URL**: /api/v1/traces/spans  added the optional property `spans/items/status_message` to the response with the `200` status
+- **CHANGE** for **URL**: /api/v1/traces/spans  added the optional property `spans/items/tool_name` to the response with the `200` status
+
+# 12/01/2026
+- **BREAKING CHANGE** for **URL**: /api/v1/tasks/{task_id}/prompts/{prompt_name}/versions  added `subschema #2` to the `versions/items/model_provider` response property `anyOf` list for the response status `200`
+- **CHANGE**  a breaking change was detected but the version is still `2.1.1154`
 
 # 11/30/2026
 - **CHANGE** for **URL**: /api/v2/configuration  added the property `supported_currencies` to the response with the `200` status: the codes `default_currency` accepts on this engine, limited by `CURRENCY_SUPPORTED_CURRENCIES` when it is set
