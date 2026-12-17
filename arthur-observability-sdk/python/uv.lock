@@ -7,7 +7,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-12-14T15:36:50.701703679Z"
+exclude-newer = "2026-12-14T16:07:00.891285361Z"
 exclude-newer-span = "P3D"
 
 [manifest]
@@ -150,7 +150,7 @@ wheels = [
 
 [[package]]
 name = "arthur-observability-sdk"
-version = "2.1.1209"
+version = "2.1.1210"
 source = { editable = "." }
 dependencies = [
     { name = "httpx" },
