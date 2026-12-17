@@ -3,6 +3,7 @@ The intention of this changelog is to document API changes as they happen to eff
 ---
 
 # 12/16/2026
+# 12/17/2026
 - **CHANGE** for **URL**: /api/v2/agent-tasks  added the optional property '/items/creation_source/anyOf[subschema #1: AgentCreationSource]/oneOf[subschema #4: CloudAgentCreationSource]/trace_source' to the response with the '200' status
 - **CHANGE** for **URL**: /api/v2/agent-tasks  added the optional property '/items/provenance/anyOf[subschema #1: Provenance]/sources/items/trace_source' to the response with the '200' status
 - **CHANGE** for **URL**: /api/v2/agent-tasks/resolve  added the new optional request property 'records/items/creation_source/oneOf[subschema #1: CloudAgentCreationSource]/trace_source'

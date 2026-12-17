@@ -1315,7 +1315,7 @@ def test_a_refused_search_lists_its_projects_in_us_central1_and_says_why(
         },
     )
     lister = OrgLister({})
-    with caplog.at_level(logging.WARNING):
+    with caplog.at_level(logging.INFO):
         scan_org(
             lister,
             Projects({ORG: ["acme-prod-123"]}),
@@ -1330,6 +1330,15 @@ def test_a_refused_search_lists_its_projects_in_us_central1_and_says_why(
     ]
     assert f"regions under {ORG} not found" in caplog.text
     assert "cloudasset.assets.searchAllResources" in caplog.text
+    # The fallback region is not reported as found.
+    assert (
+        "regions found by Cloud Asset Inventory: 1 of 2 project(s) to list "
+        "(acme-named-321/europe-west1)" in caplog.text
+    )
+    assert (
+        "regions not found for 1 project(s) (acme-prod-123), which are listed in "
+        f"{DEFAULT_LOCATION} as a fallback" in caplog.text
+    )
 
 
 def test_a_refused_search_keeps_the_regions_another_search_found(
