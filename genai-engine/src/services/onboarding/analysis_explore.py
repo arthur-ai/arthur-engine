@@ -140,9 +140,7 @@ SOURCE_TEXT = (
     "started for. The tools read only that agent's traces."
 )
 
-EXTERNAL_SOURCE_TEXT = (
-    "An external trace provider (e.g. Google Cloud Trace or AWS X-Ray) that was connected to the Arthur platform"
-)
+EXTERNAL_SOURCE_TEXT = "An external trace provider (e.g. Google Cloud Trace or AWS X-Ray) that was connected to the Arthur platform"
 
 STILL_UNSURE = (
     "You answered that you are not sure about this: {about}\n"
