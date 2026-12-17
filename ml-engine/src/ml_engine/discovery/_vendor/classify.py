@@ -1354,10 +1354,13 @@ def _run(state, started):
     # agents, `agent_frameworks` as what an agent may be built with (SPEC.md 3.1) and
     # `mcp_servers` as what an agent can reach (SPEC.md 3.2).
     findings, agent_frameworks, mcp_servers = split(findings)
-    # WHETHER ANY CLIENT'S CONFIGURATION WAS READ. A binding that reads one emits a marker
-    # for that source whatever it found (SPEC.md 5.3). Without one, a server found here was
-    # found on disk or running, and a configured one could not have been.
-    configs_read = any(r.get("id") == MCP_SERVER_KIND for r in (*scans, *absences, *gaps))
+    # WHETHER ANY CLIENT'S CONFIGURATION WAS READ. An MCP server row is read out of one, so
+    # a row is proof. Without rows, a binding that read one still emits a marker for that
+    # source (SPEC.md 5.3), named for the source (SPEC.md 5.2): `mcp` in the osquery binding,
+    # not necessarily in another, which is why rows are not checked by that name. Without
+    # either, a server found here was found on disk or running, never configured.
+    configs_read = bool(mcp_server_rows) or any(
+        r.get("id") == MCP_SERVER_KIND for r in (*scans, *absences, *gaps))
     # ONE clock reading for the whole report. time.time() used to be called three times
     # per scan row inside a comprehension, so two rows in one payload could straddle a
     # second boundary and date themselves differently from the same scan.
@@ -1641,7 +1644,9 @@ def _measure(raw, rows, findings, agent_frameworks, mcp_servers, unmatched, gaps
     from a vocabulary this file declares.
     """
     kind_platforms = _kind_platforms(routes)
-    known = set(kind_platforms) | RESERVED_KINDS
+    # `mcp` keeps its name whether or not a route declares it (SPEC.md 5.1), as `scan` does.
+    # It is not in RESERVED_KINDS, which refuses a route of its kind.
+    known = set(kind_platforms) | RESERVED_KINDS | {MCP_SERVER_KIND}
     counts = defaultdict(int)
     for row in rows:
         kind = row.get("kind")
