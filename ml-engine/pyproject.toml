@@ -38,13 +38,9 @@ dependencies = [
   "fsspec==2026.9.0",
   "datasketches==5.2.0",
   "numpy==2.3.2",
-  "types-croniter==6.2.4.20261122",
-  "types-psutil==7.2.2.20261206",
-  "types-requests==2.33.0.20261030",
   "psutil==7.2.2",
   "pyarrow==26.0.1",
   "arthur-common==2.4.127",
-  "gunicorn>=27,<28",
   # Held below 2.1: snowflake-sqlalchemy subclasses sqlalchemy.orm.context.ORMSelectCompileState,
   # which SQLAlchemy 2.1 made private, so it fails at import. See the sqlalchemy rule in /renovate.json.
   "sqlalchemy==2.0.59",
@@ -63,6 +59,9 @@ dev = [
   "pytest-httpx==0.36.2",
   "pre-commit==4.7.0",
   "types-pytz>=2025.2.0.20250516",
+  "types-croniter==6.2.4.20261122",
+  "types-psutil==7.2.2.20261206",
+  "types-requests==2.33.0.20261030",
   "lazy-imports==1.2.0",
   "graphql-core==3.3.2",
 ]
