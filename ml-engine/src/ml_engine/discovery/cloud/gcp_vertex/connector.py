@@ -217,6 +217,11 @@ CLOUD_ASSET_PAGE_SIZE = 500
 # What a search hit's `name` starts with: the resource name the Vertex AI API uses.
 _AIPLATFORM_PREFIX = "//aiplatform.googleapis.com/"
 
+# How long one Vertex AI request may take, in milliseconds. Google's SDK sets no timeout
+# of its own, so an endpoint that accepts the connection and never answers would hold the
+# scan there for good, short of every region after it; timed out, it is a denied scope.
+LIST_TIMEOUT_MS = 60_000
+
 # Records per published batch. The list API pages internally, so this bounds how much a
 # failure part-way through the listing can cost rather than mirroring Google's pages.
 BATCH_SIZE = 100
@@ -369,12 +374,13 @@ def list_agent_engines(
     (name, display_name, create_time, update_time), so nothing downstream changes;
     checked live against a project with two deployed engines, where both calls return
     the same two. Credentials are passed explicitly rather than taken from the
-    process environment.
+    process environment, and every request is given `LIST_TIMEOUT_MS`.
     """
     client = agentplatform.Client(
         project=settings.project_id,
         location=settings.location,
         credentials=credentials,
+        http_options={"timeout": LIST_TIMEOUT_MS},
     )
     engines: Iterable[Any] = client.runtimes.list()
     return engines

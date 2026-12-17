@@ -1762,6 +1762,30 @@ def test_a_named_project_refused_in_a_documented_location_still_fails_the_scan(
     assert lister.asked == [("acme-au-001", REAL_LOCATIONS[0])]
 
 
+def test_every_vertex_request_has_a_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Google's SDK waits forever by default, so one silent endpoint among the
+    documented locations would stall every listing after it."""
+    made: list[dict[str, Any]] = []
+
+    class Client:
+        def __init__(self, **kwargs: Any) -> None:
+            made.append(kwargs)
+            self.runtimes = SimpleNamespace(list=lambda: iter(()))
+
+    monkeypatch.setattr(vertex.agentplatform, "Client", Client)
+    settings = VertexSettings(project_id="acme-au-001", location="australia-southeast2")
+    assert list(vertex.list_agent_engines(settings, None)) == []
+    assert made == [
+        {
+            "project": "acme-au-001",
+            "location": "australia-southeast2",
+            "credentials": None,
+            "http_options": {"timeout": vertex.LIST_TIMEOUT_MS},
+        },
+    ]
+    assert 0 < vertex.LIST_TIMEOUT_MS <= 120_000
+
+
 # --- registration -------------------------------------------------------------------
 
 
