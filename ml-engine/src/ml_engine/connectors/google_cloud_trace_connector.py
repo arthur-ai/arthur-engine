@@ -38,13 +38,13 @@ from opentelemetry.semconv._incubating.attributes.gen_ai_attributes import (
 
 from connectors.connector import Connector
 from connectors.connector_credentials import load_google_credentials
+from connectors.gcp_trace_content import GoogleCloudTraceContentReader
 from tools.gcp_agent_engine import (
     RESOURCE_ID_LABELS,
     agent_engine_key_of,
     parse_agent_engine_key,
     resource_id_of,
 )
-from connectors.gcp_trace_content import GoogleCloudTraceContentReader
 
 # Cloud Trace returns at most 100 traces a page in the COMPLETE view
 CLOUD_TRACE_COMPLETE_PAGE_SIZE = 100
@@ -273,7 +273,9 @@ class GoogleCloudTraceConnector(Connector):
             )
             engines = self._agent_engine_names(labels)
             if engines:
-                fallback_name = agent_names[0] if len(engines) == 1 and agent_names else None
+                fallback_name = (
+                    agent_names[0] if len(engines) == 1 and agent_names else None
+                )
                 found = [
                     (key, name or fallback_name or key, [key])
                     for key, name in engines.items()
@@ -331,9 +333,13 @@ class GoogleCloudTraceConnector(Connector):
         An agent engine key is matched by the resource id Agent Runtime puts on its
         spans, an agent name by either agent name label."""
         if agent_name is None:
-            filters = [f"label:{label}" for label in AGENT_NAME_LABELS + RESOURCE_ID_LABELS]
+            filters = [
+                f"label:{label}" for label in AGENT_NAME_LABELS + RESOURCE_ID_LABELS
+            ]
         else:
-            filters = [f"+{label}:{_filter_value(agent_name)}" for label in AGENT_NAME_LABELS]
+            filters = [
+                f"+{label}:{_filter_value(agent_name)}" for label in AGENT_NAME_LABELS
+            ]
             engine = parse_agent_engine_key(agent_name)
             if engine:
                 filters += [
@@ -363,7 +369,10 @@ class GoogleCloudTraceConnector(Connector):
         agent name on its spans, if any."""
         engines: dict[str, str | None] = {}
         for span_labels in labels:
-            if span_labels.get(CLOUD_PLATFORM) != CloudPlatformValues.GCP_AGENT_ENGINE.value:
+            if (
+                span_labels.get(CLOUD_PLATFORM)
+                != CloudPlatformValues.GCP_AGENT_ENGINE.value
+            ):
                 continue
             key = next(
                 (
@@ -376,7 +385,11 @@ class GoogleCloudTraceConnector(Connector):
             if key is None:
                 continue
             name = next(
-                (span_labels[label] for label in AGENT_NAME_LABELS if span_labels.get(label)),
+                (
+                    span_labels[label]
+                    for label in AGENT_NAME_LABELS
+                    if span_labels.get(label)
+                ),
                 None,
             )
             if engines.get(key) is None:

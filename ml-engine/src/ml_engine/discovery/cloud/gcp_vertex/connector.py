@@ -117,9 +117,8 @@ from google.auth.transport.requests import AuthorizedSession
 from google.genai import errors as genai_errors
 from pydantic import BaseModel
 
-from tools.gcp_agent_engine import agent_engine_key
-from discovery.cloud.google_cloud_trace.connector import cloud_trace_source
 from discovery.cloud.gcp_vertex.audit import EntryReader, audit_records, read_entries
+from discovery.cloud.google_cloud_trace.connector import cloud_trace_source
 from discovery.endpoint.scope import parse_group_names
 from discovery.gcp_credentials import (
     SERVICE_ACCOUNT_KEY_FIELD,
@@ -147,6 +146,7 @@ from job_executors.discovery_scan import (
     DeniedScope,
     DiscoveryConfigurationError,
 )
+from tools.gcp_agent_engine import agent_engine_key
 
 VENDOR = "gcp_vertex"
 
