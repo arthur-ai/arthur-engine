@@ -34,16 +34,19 @@ INLINE_SCRIPT_HASH = "'sha256-qznLcsROx4GACP2dm0UCKCzCG+HiZ1guq6ZZDob/Tng='"
 INDEX_HTML = "<!doctype html><title>ui</title><script>alert('Hello, world.');</script>"
 
 
+# tests.clients.base_test_client builds its app when it is imported, with whatever
+# GENAI_ENGINE_CSP_EXTRA_SOURCES the test run started with. The policy that app sends
+# is read here, on import as well, so that both come from the same value.
+SHARED_APP_POLICY = ui_content_security_policy()
+
+
 def assert_security_headers(
     headers: httpx.Headers,
-    content_security_policy: str | None = None,
+    content_security_policy: str,
 ) -> None:
     for name, value in EXPECTED_HEADERS.items():
         assert headers.get(name) == value
-    # The tests have no built UI, so by default the policy has no script hashes in it
-    assert headers.get("content-security-policy") == (
-        content_security_policy or ui_content_security_policy()
-    )
+    assert headers.get("content-security-policy") == content_security_policy
 
 
 def script_sources(headers: httpx.Headers) -> list[str]:
@@ -90,14 +93,14 @@ def spa_client(ui_dir: Path) -> TestClient:
 def test_security_headers_on_200(test_client: TestClient):
     resp = test_client.get("/health")
     assert resp.status_code == 200
-    assert_security_headers(resp.headers)
+    assert_security_headers(resp.headers, SHARED_APP_POLICY)
 
 
 @pytest.mark.unit_tests
 def test_security_headers_on_error_response(test_client: TestClient):
     resp = test_client.get("/api/v1/traces", params={"task_ids": "some-task"})
     assert resp.status_code in (401, 403)
-    assert_security_headers(resp.headers)
+    assert_security_headers(resp.headers, SHARED_APP_POLICY)
 
 
 @pytest.mark.unit_tests
@@ -110,7 +113,7 @@ def test_security_headers_on_cors_preflight(test_client: TestClient):
     )
     assert resp.status_code == 200
     assert resp.headers.get("access-control-allow-origin") == origin
-    assert_security_headers(resp.headers)
+    assert_security_headers(resp.headers, SHARED_APP_POLICY)
 
 
 @pytest.mark.unit_tests
@@ -223,7 +226,8 @@ def test_security_headers_on_each_app_factory(app_factory: Callable[[], FastAPI]
 
     resp = client.get("/health")
     assert resp.status_code == 200
-    assert_security_headers(resp.headers)
+    # Built in this test, after no_extra_sources cleared the variable
+    assert_security_headers(resp.headers, ui_content_security_policy())
 
     # Starlette answers this one outside the middleware stack.
     resp = client.get("/unhandled-exception")

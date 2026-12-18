@@ -55,6 +55,10 @@ def test_ui_policy_is_strict_about_scripts_and_framing():
     assert directives["form-action"] == ["'self'"]
     assert directives["frame-ancestors"] == ["'none'"]
     assert policy.endswith("; report-uri /api/v2/csp_report")
+    # reCAPTCHA needs all three: its script, its frame, and its calls from the page
+    assert "https://www.google.com/recaptcha/" in directives["script-src"]
+    assert "https://www.google.com/recaptcha/" in directives["frame-src"]
+    assert "https://www.google.com/recaptcha/" in directives["connect-src"]
     # A source without a path would allow every file its host serves
     for source in directives["script-src"]:
         if source.startswith("https://"):

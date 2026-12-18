@@ -9,10 +9,16 @@ from urllib.parse import urlsplit
 from utils import constants
 from utils.utils import get_env_var
 
-RECAPTCHA_SOURCES = [
+# The sources Google lists for reCAPTCHA on a page that has a policy
+RECAPTCHA_SCRIPT_SOURCES = [
     "https://www.google.com/recaptcha/",
     "https://www.gstatic.com/recaptcha/",
 ]
+RECAPTCHA_FRAME_SOURCES = [
+    "https://www.google.com/recaptcha/",
+    "https://recaptcha.google.com/recaptcha/",
+]
+RECAPTCHA_CONNECT_SOURCE = "https://www.google.com/recaptcha/"
 GOOGLE_FONTS_STYLESHEETS = "https://fonts.googleapis.com"
 GOOGLE_FONTS_FILES = "https://fonts.gstatic.com"
 
@@ -32,7 +38,7 @@ UI_DIRECTIVES: dict[str, list[str]] = {
     # No 'unsafe-inline' and no 'unsafe-eval'. The inline scripts of the UI's index.html
     # are allowed by hash, see ui_content_security_policy(). reCAPTCHA guards the
     # demo-mode signup form.
-    "script-src": ["'self'", *RECAPTCHA_SOURCES],
+    "script-src": ["'self'", *RECAPTCHA_SCRIPT_SOURCES],
     # MUI (Emotion), notistack and the Monaco editor add <style> elements at runtime,
     # and Monaco has no way to put a nonce on its own.
     "style-src": ["'self'", "'unsafe-inline'", GOOGLE_FONTS_STYLESHEETS],
@@ -40,19 +46,17 @@ UI_DIRECTIVES: dict[str, list[str]] = {
     "font-src": ["'self'", "data:", GOOGLE_FONTS_FILES],
     # Prompts and traces hold images as data: URLs or as links to any host
     "img-src": ["'self'", "data:", "blob:", "https:"],
-    # Product analytics, when the UI is built with an Amplitude key. The task tour
-    # draws its certificate to an image with the fonts embedded, which fetches the
-    # Google Fonts stylesheet and font files.
+    # Product analytics, when the UI is built with an Amplitude key. reCAPTCHA's script
+    # calls Google from the page. The task tour draws its certificate to an image with
+    # the fonts embedded, which fetches the Google Fonts stylesheet and font files.
     "connect-src": [
         "'self'",
         "https://*.amplitude.com",
+        RECAPTCHA_CONNECT_SOURCE,
         GOOGLE_FONTS_STYLESHEETS,
         GOOGLE_FONTS_FILES,
     ],
-    "frame-src": [
-        "https://www.google.com/recaptcha/",
-        "https://recaptcha.google.com/recaptcha/",
-    ],
+    "frame-src": RECAPTCHA_FRAME_SOURCES,
     # Amplitude compresses session replays in a worker it starts from a blob: URL
     "worker-src": ["'self'", "blob:"],
     "object-src": ["'none'"],
