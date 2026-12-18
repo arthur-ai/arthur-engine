@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 from litellm.utils import type_to_response_format_param
 
+from catalog.checks import catalog_text
 from services.internal_agent.internal_agent_loop import NotAnAnswer
 from services.onboarding.answer import (
     NOT_READ,
@@ -187,6 +188,21 @@ def test_an_answer_in_one_code_fence_is_read(opening: str) -> None:
 )
 def test_a_reply_that_is_more_than_one_fence_is_not_an_answer(content: str) -> None:
     assert _wrong(content).startswith(NOT_READ.split("{")[0])
+
+
+def test_external_analysis_skips_evals() -> None:
+    no_evals = tuple(key for key in MODEL_KEYS if not key.startswith("eval."))
+    answer = AgentAnswer.model_validate(
+        _answer(
+            items=[i for i in _answer()["items"] if not i["key"].startswith("eval.")],
+        ),
+    )
+
+    given = read_answer(answer.model_dump_json(), ("P1",), no_evals)
+
+    assert [i.key for i in given.items] == list(no_evals)
+    assert "eval." not in catalog_text(include_evals=False)
+    assert "eval." in catalog_text()
 
 
 def test_a_run_given_no_policies_takes_an_answer_with_none() -> None:
