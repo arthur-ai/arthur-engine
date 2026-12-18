@@ -15,6 +15,7 @@ from arthur_common.models.agent_governance_schemas import (
 )
 
 from job_executors.discovery_scan import (
+    AgentFrameworkRecord,
     CorroboratingRecord,
     DeviceCoverage,
     DiscoveryErrorCode,
@@ -22,11 +23,13 @@ from job_executors.discovery_scan import (
     FailedDiscoveryRecord,
     McpServerDetection,
     McpServerRecord,
+    RecordClass,
     UnreadableDevice,
     run_source_scan,
 )
 from standalone.sinks import Destination
 from standalone.sinks.common import (
+    AGENT_FRAMEWORK_EVENT,
     DISCOVERED_AGENT_EVENT,
     EVENT_SCHEMA_VERSION,
     MCP_SERVER_EVENT,
@@ -344,7 +347,11 @@ def test_an_mcp_server_is_sent_as_its_own_event_type_and_counted_apart() -> None
         [record("a"), server("github"), record("b")],
     )
 
-    assert (result.accepted, result.mcp_servers, len(result.failed)) == (2, 1, 0)
+    assert (
+        result.accepted,
+        result.delivered.get(RecordClass.MCP_SERVER, 0),
+        len(result.failed),
+    ) == (2, 1, 0)
     agent_a, github, agent_b = sink.sent[0]
     assert [agent_a["event_type"], agent_b["event_type"]] == [
         DISCOVERED_AGENT_EVENT
@@ -373,12 +380,60 @@ def test_a_refused_mcp_server_is_a_failed_record_and_not_a_delivered_one() -> No
         [record("a"), server("github"), server("jira")],
     )
 
-    assert (result.accepted, result.mcp_servers) == (1, 1)
+    assert (result.accepted, result.delivered.get(RecordClass.MCP_SERVER, 0)) == (1, 1)
     assert [f.external_id for f in result.failed] == ["litellm:gw:mcp_server:github"]
+
+
+def framework(name: str) -> AgentFrameworkRecord:
+    return AgentFrameworkRecord(
+        external_id=f"m1:{name}",
+        name=name,
+        last_seen=datetime(2026, 10, 7, 11, 0, tzinfo=timezone.utc),
+        creation_source=EndpointAgentCreationSource(
+            vendor="jamf_pro",
+            address=SourceAddress(
+                instance="m1",
+                resource_kind="pip",
+                resource_id=name,
+            ),
+            observations=AgentObservations(
+                install_path="/Users/n/proj/.venv/lib/python3.12/site-packages",
+                version="1.4.7",
+            ),
+        ),
+    )
+
+
+def test_an_agent_framework_is_sent_as_its_own_event_type_and_counted_apart() -> None:
+    """Under its class's own name, with the evidence an agent's event carries."""
+    sink = RecordingSink()
+
+    result = StandaloneRecordSink(sink, "macs", clock=lambda: OBSERVED_AT).publish(
+        "",
+        "",
+        config(),
+        [record("a"), framework("langchain")],
+    )
+
+    assert (result.accepted, result.delivered) == (
+        1,
+        {RecordClass.AGENT_FRAMEWORK: 1},
+    )
+    agent_a, langchain = sink.sent[0]
+    assert langchain["event_type"] == AGENT_FRAMEWORK_EVENT
+    assert langchain["schema_version"] == EVENT_SCHEMA_VERSION
+    assert set(langchain) - set(agent_a) == {"agent_framework"}
+    assert langchain["agent_framework"]["external_id"] == "m1:langchain"
+    source = langchain["agent_framework"]["creation_source"]
+    assert source["address"]["resource_kind"] == "pip"
+    assert source["observations"]["version"] == "1.4.7"
+    assert "classification" not in source["observations"]
 
 
 def test_a_scan_counts_its_mcp_servers_apart_from_its_agents() -> None:
     class Connector:
+        REPORTS = frozenset({RecordClass.AGENT, RecordClass.MCP_SERVER})
+
         def scan(self, *args: Any) -> Iterator[Sequence[DiscoveryOutputRecord]]:
             yield [record("a"), server("github")]
             yield [server("jira")]
@@ -400,4 +455,6 @@ def test_a_scan_counts_its_mcp_servers_apart_from_its_agents() -> None:
     payload = result.to_log_payload()
     assert payload["records_published"] == 1
     assert payload["mcp_servers_published"] == 2
+    assert payload["agent_frameworks_published"] == 0
+    assert payload["reports"] == ["agent", "mcp_server"]
     assert payload["succeeded"] is True

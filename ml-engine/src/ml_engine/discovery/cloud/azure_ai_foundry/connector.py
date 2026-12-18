@@ -61,6 +61,7 @@ from discovery.cloud.azure_ai_foundry.client import (
     settings_from,
     vendor_status,
 )
+from job_executors.discovery_scan import RecordClass
 
 VENDOR = "azure_ai_foundry"
 
@@ -85,6 +86,7 @@ class AzureAIFoundryConnector:
     """Implements `job_executors.discovery_scan.DiscoverySourceConnector`."""
 
     SENSITIVE_FIELDS: ClassVar[frozenset[str]] = SENSITIVE_FIELDS
+    REPORTS: ClassVar[frozenset[RecordClass]] = frozenset({RecordClass.AGENT})
 
     def __init__(self, agents_factory: AgentsFactory = project_agents) -> None:
         self._agents_factory = agents_factory

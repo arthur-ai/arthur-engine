@@ -199,7 +199,9 @@ against a real tenant, read-only; run it before a tenant's first scan.
 - The endpoint enumerates and redacts; the collector classifies (D17). Keep catalog matching
   off the device, and keep anything path-shaped out of the status line — `/Library/Managed
   Preferences` and the Jamf inventory record are readable by every Jamf admin. The bundle
-  carries `dist/signatures.sql` for upstream's `discover --names`; never pass that flag.
+  carries `dist/identifiers.sql` for upstream's `discover --names`; never pass that flag.
+  The one exception is upstream's projects walk, `dist/projects.sql`, which `--write` matches
+  on the device; `docs/architecture.md`'s decisions say why it is admitted.
 - A vendored ref pinned to a bare commit prints `PROVISIONAL`. That is legitimate; pin a tag
   once one carries it.
 

@@ -53,6 +53,7 @@ from job_executors.discovery_scan import (
     DiscoveryConfigurationError,
     McpServerDetection,
     McpServerRecord,
+    RecordClass,
 )
 
 VENDOR = "kong"
@@ -100,6 +101,7 @@ class KongConnector:
     """
 
     SENSITIVE_FIELDS: ClassVar[frozenset[str]] = frozenset({ADMIN_TOKEN_FIELD})
+    REPORTS: ClassVar[frozenset[RecordClass]] = frozenset({RecordClass.MCP_SERVER})
 
     def __init__(self, client_factory: ClientFactory = _default_client) -> None:
         self._client_factory = client_factory

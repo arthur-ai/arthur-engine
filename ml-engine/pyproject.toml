@@ -1,6 +1,6 @@
 [project]
 name = "ml-engine"
-version = "2.1.1211"
+version = "2.1.1219"
 description = ""
 authors = [{ name = "Arthur", email = "engineering@arthur.ai" }]
 license = "MIT"
@@ -19,7 +19,7 @@ dependencies = [
   "psycopg[binary]==3.3.10",
   "pymysql==1.2.4",
   "pyodbc==5.5.0",
-  "pyyaml==6.0.4",
+  "pyyaml==6.0.5",
   "jsonschema==4.26.0",
   "requests==2.34.2",
   "adlfs==2026.8.0",
@@ -51,7 +51,7 @@ dependencies = [
   "snowflake-sqlalchemy==2.1.0",
   "databricks-sqlalchemy>=2.0,<3",
   "databricks-sdk>=0.84.0,<1",
-  "arthur-client==1.4.3209",
+  "arthur-client==1.4.3216",
 ]
 
 [dependency-groups]
