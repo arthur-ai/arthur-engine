@@ -36,7 +36,7 @@ def test_model_provider_lifecycle(
         headers=client.authorized_user_api_key_headers,
     )
     assert response.status_code == 200
-    assert len(response.json()["providers"]) == 7
+    assert len(response.json()["providers"]) == len(ModelProvider)
     for provider in response.json()["providers"]:
         assert provider["provider"] in ModelProvider
         assert not provider["enabled"]
@@ -55,7 +55,7 @@ def test_model_provider_lifecycle(
         headers=client.authorized_user_api_key_headers,
     )
     assert response.status_code == 200
-    assert len(response.json()["providers"]) == 7
+    assert len(response.json()["providers"]) == len(ModelProvider)
     for provider in response.json()["providers"]:
         assert provider["provider"] in ModelProvider
         assert (
@@ -100,7 +100,7 @@ def test_model_provider_lifecycle(
         headers=client.authorized_user_api_key_headers,
     )
     assert response.status_code == 200
-    assert len(response.json()["providers"]) == 7
+    assert len(response.json()["providers"]) == len(ModelProvider)
     for provider in response.json()["providers"]:
         assert provider["provider"] in ModelProvider
         assert (
@@ -130,7 +130,7 @@ def test_model_provider_lifecycle(
         headers=client.authorized_user_api_key_headers,
     )
     assert response.status_code == 200
-    assert len(response.json()["providers"]) == 7
+    assert len(response.json()["providers"]) == len(ModelProvider)
     for provider in response.json()["providers"]:
         assert provider["provider"] in ModelProvider
         assert (
