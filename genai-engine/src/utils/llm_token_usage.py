@@ -4,6 +4,12 @@ Stands in for langchain_community's get_openai_callback, of which the engine onl
 read the prompt and completion token counts. The handler is registered through
 langchain_core's configure hook, so every LLM call made inside `track_token_usage()`
 reports to it without being passed it.
+
+langchain_core's own get_usage_metadata_callback is not used: it registers another
+configure hook each time it is entered, and langchain_core never removes one, so in a
+server the hooks pile up and every LLM call runs through all of them. It also drops
+the usage of any response whose message does not name its model. The hook here is
+registered once, at import.
 """
 
 import threading
