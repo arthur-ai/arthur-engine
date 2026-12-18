@@ -12,11 +12,13 @@ from arthur_client.api_bindings import (
     DatasetConnector,
     DatasetKind,
     DatasetLocator,
+    DatasetLocatorField,
     DatasetScalarType,
     DatasetSchema,
     Definition,
     MLTaskType,
 )
+from arthur_common.models.connectors import ConnectorPaginationOptions
 from arthur_common.models.enums import ModelProblemType, TraceViewLevel
 from arthur_common.models.schema_definitions import STATIC_DATASET_TIMESTAMP_COL
 from arthur_common.tools.functions import uuid_to_base26
@@ -183,3 +185,108 @@ def test_level_load_rejects_joined_dataset_before_reading():
         )
 
     loader.connector_constructor.get_connector_from_spec.assert_not_called()
+
+
+def trace_provider_dataset() -> Dataset:
+    """A traces dataset on a trace provider's connector that also names its task."""
+    return Dataset.model_construct(
+        id=str(uuid4()),
+        created_at=datetime.now(timezone.utc),
+        updated_at=datetime.now(timezone.utc),
+        project_id="project-1",
+        connector=DatasetConnector(
+            id="provider-connector",
+            name="cloud trace",
+            connector_type=ConnectorType.GOOGLE_CLOUD_TRACE,
+        ),
+        data_plane_id="engine-1",
+        dataset_locator=DatasetLocator(
+            fields=[
+                DatasetLocatorField(key="agent_name", value="order_helper"),
+                DatasetLocatorField(key="task_id", value="task-1"),
+            ],
+        ),
+        kind=DatasetKind.TRACES,
+        dataset_schema=None,
+        join_spec=None,
+        is_static=False,
+    )
+
+
+def merged_loader(provider_rows: list[dict], engine_rows: list[dict]):
+    provider = Mock(provider_project_field="agent_name")
+    provider.read_with_total_count.return_value = ConnectorReadResult(
+        rows=provider_rows, total_count=len(provider_rows)
+    )
+    engine = Mock(provider_project_field=None)
+    engine.read_with_total_count.return_value = ConnectorReadResult(
+        rows=engine_rows, total_count=len(engine_rows)
+    )
+    constructor = Mock()
+    constructor.get_connector_from_spec.side_effect = lambda connector_id: {
+        "provider-connector": provider,
+        "engine-connector": engine,
+    }[connector_id]
+    constructor.get_connectors_for_type.return_value = [
+        Mock(id="other-engine-connector", data_plane_id="engine-2"),
+        Mock(id="engine-connector", data_plane_id="engine-1"),
+    ]
+    return DatasetLoader(constructor, Mock(), logger), engine
+
+
+def test_a_trace_provider_dataset_also_reads_its_tasks_traces():
+    loader, engine = merged_loader(
+        provider_rows=[
+            {
+                "trace_id": "shared",
+                "start_time": "2026-12-16T10:00:00",
+                "source": "provider",
+            },
+            {"trace_id": "provider-only", "start_time": "2026-12-16T09:00:00"},
+        ],
+        engine_rows=[
+            {
+                "trace_id": "shared",
+                "start_time": "2026-12-16T10:00:00",
+                "source": "engine",
+            },
+            {"trace_id": "engine-only", "start_time": "2026-12-16T11:00:00"},
+        ],
+    )
+    dataset = trace_provider_dataset()
+
+    rows = loader.read_physical_dataset(
+        dataset, datetime(2026, 12, 16), datetime(2026, 12, 17)
+    )
+
+    # The engine's trace wins where both have one
+    assert sorted((r["trace_id"], r.get("source")) for r in rows) == [
+        ("engine-only", None),
+        ("provider-only", None),
+        ("shared", "engine"),
+    ]
+    assert loader.total_counts[dataset.id] == 3
+    engine_locator = engine.read_with_total_count.call_args.args[0].dataset_locator
+    assert [(f.key, f.value) for f in engine_locator.fields] == [("task_id", "task-1")]
+
+
+def test_a_page_is_cut_from_both_sources_newest_traces():
+    loader, _ = merged_loader(
+        provider_rows=[
+            {"trace_id": "p1", "start_time": "2026-12-16T09:00:00"},
+            {"trace_id": "p2", "start_time": "2026-12-16T07:00:00"},
+        ],
+        engine_rows=[
+            {"trace_id": "e1", "start_time": "2026-12-16T10:00:00"},
+            {"trace_id": "e2", "start_time": "2026-12-16T08:00:00"},
+        ],
+    )
+
+    rows = loader.read_physical_dataset(
+        trace_provider_dataset(),
+        datetime(2026, 12, 16),
+        datetime(2026, 12, 17),
+        pagination_options=ConnectorPaginationOptions(page=2, page_size=2),
+    )
+
+    assert [r["trace_id"] for r in rows] == ["e2", "p2"]

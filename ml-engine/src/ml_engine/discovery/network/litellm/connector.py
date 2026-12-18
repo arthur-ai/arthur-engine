@@ -91,6 +91,7 @@ from job_executors.discovery_scan import (
     DiscoveryConfigurationError,
     McpServerDetection,
     McpServerRecord,
+    RecordClass,
 )
 
 VENDOR = "litellm"
@@ -169,6 +170,9 @@ class LiteLLMConnector:
     """
 
     SENSITIVE_FIELDS: ClassVar[frozenset[str]] = frozenset({API_KEY_FIELD})
+    REPORTS: ClassVar[frozenset[RecordClass]] = frozenset(
+        {RecordClass.AGENT, RecordClass.MCP_SERVER}
+    )
 
     def __init__(
         self,

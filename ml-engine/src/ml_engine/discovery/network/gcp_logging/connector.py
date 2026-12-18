@@ -50,7 +50,7 @@ from discovery.network.gcp_logging.client import (
 )
 from discovery.network.gcp_logging.records import NetworkFold
 from discovery.network.hosts import DestinationMatcher
-from job_executors.discovery_scan import DiscoveryConfigurationError
+from job_executors.discovery_scan import DiscoveryConfigurationError, RecordClass
 
 VENDOR = "gcp_network"
 
@@ -94,6 +94,7 @@ class GcpNetworkConnector:
     """Implements `job_executors.discovery_scan.DiscoverySourceConnector`."""
 
     SENSITIVE_FIELDS: ClassVar[frozenset[str]] = frozenset({SERVICE_ACCOUNT_KEY_FIELD})
+    REPORTS: ClassVar[frozenset[RecordClass]] = frozenset({RecordClass.AGENT})
 
     def __init__(
         self,

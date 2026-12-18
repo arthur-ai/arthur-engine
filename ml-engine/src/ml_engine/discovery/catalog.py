@@ -72,6 +72,10 @@ def _load_matcher() -> ModuleType:
 
 _matcher = _load_matcher()
 
+# What a catalog entry can be, one class per list (SPEC.md 3): an agent, an agent
+# framework or an MCP server. `MatchResult` holds one list of findings for each.
+CATALOG_CLASSES: tuple[str, ...] = tuple(_matcher.CLASSES)
+
 
 def _occurrence(row: Mapping[str, Any]) -> AgentOccurrence:
     """Where one row found the agent: its kind, and its path and version where it shows them.
@@ -123,17 +127,22 @@ class IdentifierMatch:
 
 @dataclass(frozen=True)
 class Finding:
-    """One agent on one device, with every row that proved it.
+    """One catalog entry on one device -- an agent, an agent framework or an MCP server --
+    with every row that proved it. Which of the three it is follows from the MatchResult list
+    it sits in, never from a field on it.
 
     Per (device, agent), not per row: one agent commonly arrives through several routes at
     once -- Codex CLI as an npm package and a CLI shim, Claude Desktop as a bundle id and
     a native-messaging host -- and a per-route finding reports one install several times.
     Measured on a developer Mac: 10 agents across 20 evidence rows.
 
-    `running`, `superseded` and `only_superseded` are what SPEC.md 6.6 has a matcher report:
-    whether a live route proved the agent, the ids of the rows an identifier the vendor has
-    replaced matched, and whether every row was one. AgentObservations carries none of them
-    yet.
+    `running`, `configured`, `superseded` and `only_superseded` are what SPEC.md 6.6 has a
+    matcher report: whether a live route proved the entry, whether a client's configuration
+    names it (an MCP server only, SPEC.md 5.3), the ids of the rows an identifier the vendor
+    has replaced matched, and whether every row was one. AgentObservations carries none of
+    them yet.
+
+    `classification` is an agent's alone (SPEC.md 4.5, 4.6), and "" on the other two.
 
     `identifiers` groups the same rows by the catalog identifier each matched, in the order
     they first appear. `occurrences` is each row as a place, in evidence order.
@@ -151,6 +160,7 @@ class Finding:
     install_path: Optional[str]
     permissions: tuple[str, ...]
     running: bool
+    configured: bool
     superseded: tuple[str, ...]
     only_superseded: bool
 
@@ -176,9 +186,18 @@ class MatchResult:
     every Mac without Docker permanently unable to say absence is assertable, which is
     false about the thing anyone would ask. A runtime that IS present and unread reports
     `unreadable:<runtime>`, which is a gap and stays one.
+
+    `findings` ARE AGENTS ONLY. An agent framework says an agent may be built on the machine
+    and an MCP server says what an agent can reach (SPEC.md 3.1, 3.2); each is its own list,
+    and a reader counting agents must not be able to count either. `mcp_server_rows` is every
+    row of kind `mcp`, matched or not: a configured server the catalog does not know is
+    neither unmatched nor dropped (SPEC.md 6.1).
     """
 
     findings: tuple[Finding, ...]
+    agent_frameworks: tuple[Finding, ...]
+    mcp_servers: tuple[Finding, ...]
+    mcp_server_rows: tuple[dict[str, Any], ...]
     gaps: tuple[dict[str, Any], ...]
     scans: tuple[dict[str, Any], ...]
     absences: tuple[dict[str, Any], ...]
@@ -295,19 +314,11 @@ class Matcher:
         months while row counts stayed right.
         """
         raw = [dict(r) for r in rows]
-        findings_by_agent, unmatched, gaps, scans, absences, dropped_rows = (
+        matched, unmatched, gaps, scans, absences, dropped_rows, mcp_server_rows = (
             _matcher.classify(raw, self._catalog, self._routes)
         )
-
-        findings = tuple(
-            sorted(
-                (
-                    self._build(agent_id, evidence)
-                    for agent_id, evidence in findings_by_agent.items()
-                ),
-                key=lambda f: f.agent_id,
-            ),
-        )
+        # Apart from here on, by the class each identifier was indexed under.
+        agents, agent_frameworks, mcp_servers = _matcher.split(matched)
 
         dropped = len(dropped_rows)
         if dropped:
@@ -318,13 +329,30 @@ class Matcher:
             )
 
         return MatchResult(
-            findings=findings,
+            findings=self._findings(agents),
+            agent_frameworks=self._findings(agent_frameworks),
+            mcp_servers=self._findings(mcp_servers),
+            mcp_server_rows=tuple(mcp_server_rows),
             gaps=tuple(gaps),
             scans=tuple(scans),
             absences=tuple(absences),
             unmatched=len(unmatched),
             dropped=dropped,
             rows_total=len(raw),
+        )
+
+    def _findings(
+        self,
+        found: Mapping[str, Sequence[tuple[Mapping[str, Any], Mapping[str, Any]]]],
+    ) -> tuple[Finding, ...]:
+        return tuple(
+            sorted(
+                (
+                    self._build(entry_id, evidence)
+                    for entry_id, evidence in found.items()
+                ),
+                key=lambda f: f.agent_id,
+            ),
         )
 
     def _build(
@@ -365,6 +393,7 @@ class Matcher:
             install_path=None if path is None else str(path),
             permissions=permissions,
             running=any(row.get("kind") in self._live_kinds for row in rows),
+            configured=any(row.get("kind") == _matcher.MCP_SERVER_KIND for row in rows),
             superseded=tuple(
                 str(row.get("id") or "") for row, flag in zip(rows, flags) if flag
             ),
@@ -412,10 +441,14 @@ def _from_document(doc: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]
 
     Read by upstream's own reader, so no second reading of a document exists. It validates
     the document against the vendored schema, and refuses whole a format it does not read or
-    an identifier it could not index (SPEC.md 4, 6 and 10). That is every check the matcher
-    needs, made once at load: a catalog that reached the matcher malformed would fail on every
-    device instead, naming a key rather than the entry that is wrong. It refuses by exiting,
-    as a command line does; here a refusal is a DiscoveryConfigurationError.
+    an identifier no route indexes (SPEC.md 4, 6 and 10). It refuses by exiting, as a command
+    line does.
+
+    THE ROUTES AND THE INDEX ARE BUILT HERE TOO, because upstream refuses the rest there: a
+    route a matcher cannot compare with, and an agent listing values on a route only MCP
+    servers may hold (SPEC.md 4.3, 4.6). Built once at load, a catalog that would fail on
+    every device instead fails the source, naming the entry that is wrong. Either way a
+    refusal here is a DiscoveryConfigurationError: the catalog is the config's to fix.
     """
     try:
         catalog, routes = _matcher.from_document(
@@ -423,9 +456,76 @@ def _from_document(doc: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]
             "the catalog document",
             schema=_CATALOG_SCHEMA,
         )
+        registry = _matcher.Registry(routes)
+        _matcher.build_index(catalog, registry)
     except SystemExit as exc:
         raise DiscoveryConfigurationError(str(exc.code)) from None
+    except ValueError as exc:
+        raise DiscoveryConfigurationError(str(exc)) from None
+    _refuse_shared_identity(catalog, registry)
     return catalog, routes
+
+
+# How the index keys a value, per match mode: `images` by the repository without its tag, a
+# PyPI name as PEP 503 compares it. A prefix or home-path value claims rows by containment
+# instead, which upstream's validator checks.
+_INDEX_KEYS = {
+    "exact": str,
+    "tool-dir": str,
+    "exact-normalised": _matcher.image_repo,
+    "pypi-normalised": _matcher.pypi_name,
+}
+
+
+def _refuse_shared_identity(catalog: dict[str, Any], registry: Any) -> None:
+    """Refuse two entries that share an id, or a row, across all three lists.
+
+    Upstream's matcher keys its findings by id and its index by (route, key), so a shared
+    id merges two entries and a shared key lets the later win. An agent and an MCP server
+    both called `foo` would put the server's rows on the agent's finding, and a Platform
+    scan would make a task of it. Upstream's validator refuses both (SPEC.md 4.4 rule 6,
+    4.6); its matcher does not, so a catalog from a source config is checked here.
+
+    Rule 6 is about rows, not route names. Several routes compare one row: `running_npm`
+    and `running_apps` both read a `proc` row, through `npm`'s and `bundle_ids`' values,
+    and an MCP server row meets each package route whose managers include its own. So a
+    claim is keyed on what a route compares and on the key the index files the value
+    under. A value that only contains another is left to that validator.
+    """
+    classes: dict[str, str] = {}
+    claimed: dict[tuple[Any, ...], tuple[str, str, str]] = {}
+    for entry, cls in _matcher.labelled(catalog):
+        entry_id = str(entry.get("id", ""))
+        if entry_id in classes:
+            raise DiscoveryConfigurationError(
+                f"The catalog lists the id {entry_id!r} twice, as {classes[entry_id]} and "
+                f"as {cls}. An id is unique across agents, agent frameworks and MCP "
+                f"servers (SPEC.md 4.6).",
+            )
+        classes[entry_id] = cls
+        for route, spec in registry.routes.items():
+            key_of = _INDEX_KEYS.get(registry.match[route])
+            if key_of is None or route in registry.retired:
+                continue
+            # As the index does: an MCP server route compares MCP servers only.
+            if spec["kind"] == _matcher.MCP_SERVER_KIND and cls != "mcp_server":
+                continue
+            compares = (
+                spec["kind"],
+                spec.get("reads", ""),
+                tuple(sorted(spec.get("managers") or ())),
+            )
+            for value in entry.get(registry.values_from.get(route, route)) or []:
+                owner = claimed.setdefault(
+                    (*compares, key_of(value)),
+                    (entry_id, route, str(value)),
+                )
+                if owner[0] != entry_id:
+                    raise DiscoveryConfigurationError(
+                        f"One {spec['kind']} row would match both {owner[0]!r}, through "
+                        f"{owner[1]} {owner[2]!r}, and {entry_id!r}, through {route} "
+                        f"{str(value)!r}. A row identifies one entry (SPEC.md 4.4 rule 6).",
+                    )
 
 
 def _epoch(value: Any) -> Optional[int]:

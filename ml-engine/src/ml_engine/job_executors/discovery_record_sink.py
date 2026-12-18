@@ -30,7 +30,7 @@ from job_executors.discovery_scan import (
     CorroboratingRecord,
     DiscoveryPublishResult,
     FailedDiscoveryRecord,
-    McpServerRecord,
+    NonAgentRecord,
 )
 
 # (connect, read). The generated client defaults to `_request_timeout=None`, which is
@@ -116,8 +116,10 @@ class GenAIEngineRecordSink:
             # connector that yields one anyway.
             return DiscoveryPublishResult(accepted=0)
 
-        # An MCP server is not an agent, and resolving one would mint a task for it.
-        records = [r for r in records if not isinstance(r, McpServerRecord)]
+        # A record of any class but an agent -- an MCP server, an agent framework -- is
+        # not one, and resolving it would mint a task for it. The Platform has nowhere
+        # to put one yet, so it goes no further than here.
+        records = [r for r in records if not isinstance(r, NonAgentRecord)]
         if not records:
             return DiscoveryPublishResult(accepted=0)
 

@@ -118,6 +118,7 @@ from job_executors.discovery_scan import (
     DENIED_UNREACHABLE,
     DeniedScope,
     DiscoveryConfigurationError,
+    RecordClass,
 )
 
 VENDOR = "aws_containers"
@@ -202,6 +203,7 @@ class AwsContainersConnector:
     """
 
     SENSITIVE_FIELDS: ClassVar[frozenset[str]] = SENSITIVE_FIELDS
+    REPORTS: ClassVar[frozenset[RecordClass]] = frozenset({RecordClass.AGENT})
 
     def __init__(
         self,
