@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = "==3.13.*"
 resolution-markers = [
     "sys_platform == 'win32'",
@@ -8,7 +8,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-12-15T06:49:09.062395171Z"
+exclude-newer = "0001-01-01T00:00:00Z" # This has no effect and is included for backwards compatibility when using relative exclude-newer values.
 exclude-newer-span = "P3D"
 
 [options.exclude-newer-package]
@@ -160,7 +160,7 @@ wheels = [
 
 [[package]]
 name = "arthur-client"
-version = "1.4.3212"
+version = "1.4.3213"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "authlib" },
@@ -173,9 +173,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "urllib3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/db/eb/8a0a17286e5e40197df09489b1284eecde6147d4f07fdb46991297753d55/arthur_client-1.4.3212.tar.gz", hash = "sha256:c6ebfcd24d6d357fa0fa46e37af89a481ac17b47a737a5bc631e21e0eb9ee41e", size = 687155, upload-time = "2026-12-17T22:10:51.679Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/db/18/da53784a1a00b8403befafe02f19628ece9c39be14f767656d7c3be8905c/arthur_client-1.4.3213.tar.gz", hash = "sha256:a0a1a77b0c6a1ed30224ccff74f9f74569b7d70b206088ac3dfdb50680cee5ca", size = 687174, upload-time = "2026-12-18T02:11:10.285Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/4b/17/5a5a68c7a2844581b8587ba959577b62871338a702cd9607d3f9718176fd/arthur_client-1.4.3212-py3-none-any.whl", hash = "sha256:201565b8139b1ab21abe428dab12ceeb4f98be6a2c5289773bbf36b3056235c1", size = 2310903, upload-time = "2026-12-17T22:10:48.675Z" },
+    { url = "https://files.pythonhosted.org/packages/c9/f7/f847cfd51ebb7edd370113f8d42c475fec41ee3e214fe5408d5812e8616d/arthur_client-1.4.3213-py3-none-any.whl", hash = "sha256:f8337a97879f71263027ad419847201e0132f2369c33b79edeebe3b45a563112", size = 2310902, upload-time = "2026-12-18T02:11:07.088Z" },
 ]
 
 [[package]]
@@ -1235,8 +1235,8 @@ name = "httpcore2"
 version = "2.18.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "h11", marker = "sys_platform != 'emscripten'" },
-    { name = "truststore", marker = "sys_platform != 'emscripten'" },
+    { name = "h11" },
+    { name = "truststore" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/5b/0a/1876043c01e3b70e99f7191e7ee27d7814ce78c53bbd45192fe49b4b1f1d/httpcore2-2.18.1.tar.gz", hash = "sha256:102fedc5041ea203b7776445c5a3a41566d8225b030a4bb33cd9c7486645cd5e", size = 72736, upload-time = "2026-12-07T12:51:55.224Z" }
 wheels = [
@@ -1669,7 +1669,7 @@ linters = [
 [package.metadata]
 requires-dist = [
     { name = "adlfs", specifier = "==2026.8.0" },
-    { name = "arthur-client", specifier = "==1.4.3212" },
+    { name = "arthur-client", specifier = "==1.4.3213" },
     { name = "arthur-common", specifier = "==2.4.126" },
     { name = "azure-ai-projects", specifier = "==2.4.0" },
     { name = "azure-identity", specifier = "==1.27.1" },
