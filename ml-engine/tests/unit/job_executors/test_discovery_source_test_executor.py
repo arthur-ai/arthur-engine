@@ -50,10 +50,12 @@ from discovery.endpoint.jamf.client import JamfError
 from discovery.endpoint.jamf.connector import JamfConnector
 from job_executors.discovery_output_contract import OutputContractError, check_columns
 from job_executors.discovery_scan import (
+    AgentFrameworkRecord,
     CorroboratingRecord,
     DiscoveryConfigurationError,
     McpServerDetection,
     McpServerRecord,
+    NonAgentRecord,
 )
 from job_executors.discovery_source_test_executor import (
     PREVIEW_DEADLINE_SECONDS,
@@ -257,16 +259,31 @@ def test_a_corroboration_is_not_a_row_of_its_own(job_log) -> None:
     assert [row["external_id"] for row in _delivered(client).rows] == ["a", "b"]
 
 
-def test_an_mcp_server_is_not_a_preview_row(job_log) -> None:
-    """The preview lists the agents a scan would create, and a server is not one."""
+@pytest.mark.parametrize(
+    "found",
+    [
+        McpServerRecord(
+            external_id="litellm:gw:mcp_server:github",
+            name="github",
+            last_seen=datetime(2026, 9, 17, 12, 0, tzinfo=timezone.utc),
+            detection=McpServerDetection.CALLED,
+        ),
+        AgentFrameworkRecord(
+            external_id="m1:langchain",
+            name="LangChain",
+            last_seen=datetime(2026, 9, 17, 12, 0, tzinfo=timezone.utc),
+        ),
+    ],
+    ids=lambda r: r.RECORD_CLASS.value,
+)
+def test_a_record_that_is_not_an_agent_is_not_a_preview_row(
+    job_log,
+    found: NonAgentRecord,
+) -> None:
+    """The preview lists the agents a scan would create, and a server or a library
+    is not one."""
     logger, _ = job_log
-    server = McpServerRecord(
-        external_id="litellm:gw:mcp_server:github",
-        name="github",
-        last_seen=datetime(2026, 9, 17, 12, 0, tzinfo=timezone.utc),
-        detection=McpServerDetection.CALLED,
-    )
-    connector = FakeConnector(batches=[[_record("a"), server, _record("b")]])
+    connector = FakeConnector(batches=[[_record("a"), found, _record("b")]])
     client = _client()
 
     _run(connector, _spec(), client, logger)

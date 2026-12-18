@@ -19,11 +19,15 @@ inventory does not see them.
 3. Arthur's collector reads the file through that platform's API and matches it against the
    agent catalog.
 
-The machine lists everything it finds and matches nothing; only the collector matches. So when
-a new agent is added to the catalog, Arthur finds it on machines that have already reported,
-without a new scan.
+The machine lists what it finds and the collector matches it. So when a new agent is added to
+the catalog, Arthur finds it on machines that have already reported, without a new scan. The
+exception is the packages inside each user's projects: there are too many to send, so the
+machine sends only the ones the catalog names.
 
-Model runners, MCP libraries and container runtimes are not agents, so they are out of scope.
+Beside agents, it reports agent frameworks, the libraries an agent is built with, and MCP
+servers, what an agent can reach. Neither is counted as an agent. Standalone discovery sends
+each as its own event; the Arthur Platform receives agents only, for now. Model runners and
+container runtimes are out of scope.
 
 ## What it collects
 

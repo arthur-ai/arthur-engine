@@ -56,6 +56,7 @@ from job_executors.discovery_scan import (
     DiscoveryConfigurationError,
     McpServerDetection,
     McpServerRecord,
+    RecordClass,
 )
 
 VENDOR = "azure_api_management"
@@ -117,6 +118,7 @@ class AzureApiManagementConnector:
     """
 
     SENSITIVE_FIELDS: ClassVar[frozenset[str]] = SENSITIVE_FIELDS
+    REPORTS: ClassVar[frozenset[RecordClass]] = frozenset({RecordClass.MCP_SERVER})
 
     def __init__(self, client_factory: ClientFactory = _default_client) -> None:
         self._client_factory = client_factory

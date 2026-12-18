@@ -36,7 +36,7 @@ from standalone.config_values import BASE_DIR_CONTEXT
 from standalone.sinks.common import (
     SinkDeliveryError,
     discovered_agent_event,
-    mcp_server_event,
+    non_agent_event,
     scan_outcome_event,
 )
 from standalone.sinks.csv_file import COLUMNS, CsvDestination, CsvSink
@@ -324,7 +324,7 @@ def test_mcp_servers_are_not_written(tmp_path: Path) -> None:
     sink = CsvSink(path, LOG)
 
     refused = sink.send(
-        [plain("a"), mcp_server_event(server, config("litellm"), "corp", OBSERVED_AT)],
+        [plain("a"), non_agent_event(server, config("litellm"), "corp", OBSERVED_AT)],
     )
     sink.close()
 

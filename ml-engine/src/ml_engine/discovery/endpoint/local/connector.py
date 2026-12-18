@@ -40,14 +40,23 @@ from pathlib import Path
 from typing import Callable, ClassVar, Iterator, Mapping, Optional, Sequence
 
 from arthur_client.api_bindings import DiscoverySourceConfigSpec
-from arthur_common.models.agent_discovery_schemas import DiscoveredAgentRecord
+from arthur_common.models.agent_discovery_schemas import DiscoveryOutputRecord
 
 from discovery.catalog import Matcher
 from discovery.cloud.vm_inventory import NOT_REPORTED_IN_WINDOW
 from discovery.endpoint.envelope import MAX_DECOMPRESSED_BYTES, read_document
 from discovery.endpoint.local.machine import read_machine
-from discovery.endpoint.records import UnreadableReason, records_from_rows
-from job_executors.discovery_scan import DeviceCoverage, DiscoveryConfigurationError
+from discovery.endpoint.records import (
+    INVENTORY_REPORTS,
+    UnreadableReason,
+    count_by_class,
+    records_from_rows,
+)
+from job_executors.discovery_scan import (
+    DeviceCoverage,
+    DiscoveryConfigurationError,
+    RecordClass,
+)
 
 VENDOR = "local"
 
@@ -70,6 +79,7 @@ class LocalConnector:
     """
 
     SENSITIVE_FIELDS: ClassVar[frozenset[str]] = frozenset()
+    REPORTS: ClassVar[frozenset[RecordClass]] = INVENTORY_REPORTS
 
     def __init__(
         self,
@@ -89,7 +99,7 @@ class LocalConnector:
         credentials: Mapping[str, Optional[str]],
         source_fields: Mapping[str, str],
         logger: logging.Logger,
-    ) -> Iterator[Sequence[DiscoveredAgentRecord]]:
+    ) -> Iterator[Sequence[DiscoveryOutputRecord]]:
         """A lookback of zero or less publishes the folder's scan however old it is."""
         folder = _folder_from(source_fields)
         device = read_machine(folder)
@@ -163,11 +173,15 @@ class LocalConnector:
                 )
 
         coverage.devices_decoded = 1
+        found = count_by_class(read.records)
         logger.info(
-            "Local scan from %s: %s row(s), %s agent(s)",
+            "Local scan from %s: %s row(s), %s agent(s), %s agent framework(s), %s MCP "
+            "server(s)",
             read.last_seen.isoformat(),
             len(envelope.rows),
-            len(read.records),
+            found.get(RecordClass.AGENT, 0),
+            found.get(RecordClass.AGENT_FRAMEWORK, 0),
+            found.get(RecordClass.MCP_SERVER, 0),
         )
         if read.records:
             yield read.records

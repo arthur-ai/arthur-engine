@@ -29,6 +29,7 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import (
     Callable,
+    ClassVar,
     Iterator,
     Mapping,
     Optional,
@@ -45,6 +46,7 @@ from arthur_common.models.agent_discovery_schemas import (
     DiscoveredAgentRecord,
     DiscoveryOutputRecord,
 )
+from arthur_common.models.agent_governance_schemas import DiscoveryCreationSourceUnion
 from pydantic import Field
 
 from job_executors.discovery_output_contract import (
@@ -333,8 +335,9 @@ class DiscoveryPublishResult:
 
     accepted: int
     failed: Sequence[FailedDiscoveryRecord] = ()
-    # `McpServerRecord`s the sink delivered. Apart from `accepted`, which counts agents.
-    mcp_servers: int = 0
+    # `NonAgentRecord`s the sink delivered, by class. Apart from `accepted`, which counts
+    # agents; a class the sink delivered none of may be left out.
+    delivered: Mapping["RecordClass", int] = field(default_factory=dict)
 
 
 class CorroboratingRecord(DiscoveredAgentRecord):
@@ -381,28 +384,90 @@ def corroborated_candidates(external_id: str) -> list[str]:
     return [external_id[:cut] for cut in cuts[:-1]]
 
 
+class RecordClass(str, Enum):
+    """What a discovery record says was found. Each class is an event type of its own,
+    `arthur.discovery.<value>`, so a destination searching or alerting on one never
+    counts another.
+
+    The values are ai-detection-spec's classes (SPEC.md 3, 3.1, 3.2), which say what a
+    catalog entry is, so a finding from the catalog maps onto a class by its own. A
+    source that finds a kind of thing none of these names adds a value here and a
+    `NonAgentRecord` subclass for it; the sinks, the outcome and Test Connection follow
+    from the class, and a connector that reports it says so in `REPORTS`.
+    """
+
+    # Acts on someone's behalf. The only class the Platform stores, as a task.
+    AGENT = "agent"
+    # A library an agent is built with: an agent may be built where it is found.
+    AGENT_FRAMEWORK = "agent_framework"
+    # A server an agent reaches for tools.
+    MCP_SERVER = "mcp_server"
+
+
+# The scan outcome's count of each class's delivered records, one field per class but
+# the agents, whose count is `records_published` and predates the others. Every field is
+# emitted, 0 included; `reports` is what says whether a 0 means none or cannot see.
+PUBLISHED_FIELDS: Mapping[RecordClass, str] = {
+    RecordClass.MCP_SERVER: "mcp_servers_published",
+    RecordClass.AGENT_FRAMEWORK: "agent_frameworks_published",
+}
+
+
+class NonAgentRecord(DiscoveryOutputRecord):
+    """Something a scan found that is NOT an agent, and is never resolved onto a task.
+
+    It shares the output contract's columns -- an identity, a name, when it was last
+    seen -- so it travels the same seam as an agent record. A standalone engine publishes
+    it as an event of its class's type. The Platform has nowhere to put one yet: its sink
+    and Test Connection drop every record of this type, whatever its class, so a class
+    added later can never mint a task.
+
+    `external_id` is the source's identity for the thing where the source saw it, as an
+    agent's is: the same server behind two gateways, or on two machines, is two records.
+
+    `creation_source` is what an agent record's is -- who reported it, where, and what
+    was observed there -- so a store that keeps evidence per source keeps this the same
+    way. Optional because a gateway knows a server only by the name it routes, and
+    supplies none.
+    """
+
+    RECORD_CLASS: ClassVar[RecordClass]
+
+    creation_source: Optional[DiscoveryCreationSourceUnion] = Field(
+        default=None,
+        description="The reporting source, its upstream address and what it observed. "
+        "Absent from a source that does not supply one.",
+    )
+
+
+def record_class(record: DiscoveryOutputRecord) -> RecordClass:
+    """The class a record reports: a `NonAgentRecord`'s own, an agent otherwise."""
+    if isinstance(record, NonAgentRecord):
+        return record.RECORD_CLASS
+    return RecordClass.AGENT
+
+
 class McpServerDetection(str, Enum):
-    """How a source knows an MCP server is there. One value per way a connector has of
-    knowing; a connector that learns of servers another way adds its own."""
+    """How a source knows an MCP server is there. One value per way a source has of
+    knowing; a source that learns of servers another way adds its own."""
 
     # Tool calls to it were seen passing through a gateway.
     CALLED = "called"
     # It is in a gateway's or a registry's own list of servers, called or not.
     REGISTERED = "registered"
+    # A process of it is running on the machine.
+    RUNNING = "running"
+    # An MCP client's configuration on the machine names it.
+    CONFIGURED = "configured"
+    # Its package or image is on the machine, with nothing seen running or configuring it.
+    INSTALLED = "installed"
 
 
-class McpServerRecord(DiscoveryOutputRecord):
-    """An MCP server a scan found. NOT AN AGENT, and never resolved onto a task.
+class McpServerRecord(NonAgentRecord):
+    """An MCP server a scan found: through a gateway that routes to it, a registry that
+    lists it, or a machine it is installed, running or configured on."""
 
-    It shares the output contract's columns -- an identity, a name, when it was last
-    seen, the tools it serves -- so it travels the same seam as an agent record. Only a
-    standalone engine publishes it, as an event of its own type, so a destination
-    alerting on new agents never sees a server among them. The Platform has nowhere to
-    put one: its sink and Test Connection drop it.
-
-    `external_id` is the source's identity for the server where the source saw it, as
-    an agent's is. The same server seen through two gateways is two records.
-    """
+    RECORD_CLASS: ClassVar[RecordClass] = RecordClass.MCP_SERVER
 
     detection: McpServerDetection = Field(
         description="How this source knows the server is there.",
@@ -413,6 +478,15 @@ class McpServerRecord(DiscoveryOutputRecord):
         "server. Absent when the source cannot tell who uses it, which is not the "
         "same as nobody using it.",
     )
+
+
+class AgentFrameworkRecord(NonAgentRecord):
+    """A library an agent is built with, found where it is installed: LangChain in a
+    project's virtualenv, the Vercel AI SDK in a node_modules. It says an agent MAY be
+    built on the machine, never that one is, so it is never counted among the agents.
+    """
+
+    RECORD_CLASS: ClassVar[RecordClass] = RecordClass.AGENT_FRAMEWORK
 
 
 class DiscoveryRecordSink(Protocol):
@@ -504,8 +578,15 @@ class DiscoveryScanOutcome:
     # Agent records the sink accepted, created and updated alike -- see
     # DiscoveryRecordSink.
     records_published: int = 0
-    # MCP server records the sink delivered. Never part of `records_published`.
-    mcp_servers_published: int = 0
+    # Records of every other class the sink delivered, by class. Never part of
+    # `records_published`; logged as one field per class (PUBLISHED_FIELDS). Always 0 in
+    # a Platform job, whose sink delivers agents alone.
+    delivered: dict[RecordClass, int] = field(default_factory=dict)
+    # The classes the source's connector can report (its `REPORTS`), so a destination
+    # can tell a source that found no MCP server from one that cannot see any. None when
+    # the scan never reached a connector. Neither this nor `delivered` reaches the
+    # Platform's run store, whose outcome has no field for either yet.
+    reports: Optional[frozenset[RecordClass]] = None
     # Records GenAI Engine could not resolve. They do not fail the run: the source
     # reported them and the rest of their batch landed, so the scan succeeded and these
     # are something for whoever configured the source to fix.
@@ -560,7 +641,15 @@ class DiscoveryScanOutcome:
             "finished_at": (self.finished_at.isoformat() if self.finished_at else None),
             "batches_published": self.batches_published,
             "records_published": self.records_published,
-            "mcp_servers_published": self.mcp_servers_published,
+            **{
+                name: self.delivered.get(cls, 0)
+                for cls, name in PUBLISHED_FIELDS.items()
+            },
+            "reports": (
+                sorted(cls.value for cls in self.reports)
+                if self.reports is not None
+                else None
+            ),
             "records_failed": len(self.failed_records),
             "failed_records": [asdict(record) for record in self.failed_records],
             "error_count": self.error_count,
@@ -573,6 +662,17 @@ class DiscoveryScanOutcome:
             "denied_scopes": [asdict(scope) for scope in self.denied_scopes],
             "succeeded": self.error is None,
         }
+
+
+def declared_reports(connector: object) -> Optional[frozenset[RecordClass]]:
+    """The classes a connector declares it can report, or None if it never said.
+
+    Declared on the connector class as `SENSITIVE_FIELDS` is, rather than learned from
+    what a scan yields: a scan that found no MCP server and a source that cannot see one
+    yield the same nothing, and only the declaration tells them apart.
+    """
+    declared = getattr(connector, "REPORTS", None)
+    return frozenset(RecordClass(c) for c in declared) if declared is not None else None
 
 
 def run_source_scan(
@@ -602,6 +702,10 @@ def run_source_scan(
     without a recorded failure its outcome would report a partial scan as a success.
     """
     known_secrets = secret_values(credentials)
+    outcome.reports = declared_reports(connector)
+    # Each undeclared class once per scan: a connector yielding one its REPORTS leaves
+    # out tells a destination that a 0 means none where it means the source cannot see.
+    undeclared: set[RecordClass] = set()
     publishing = False
     try:
         for batch in connector.scan(
@@ -628,12 +732,23 @@ def run_source_scan(
             except OutputContractError as contract_error:
                 outcome.output_column_check = contract_error.result
                 raise
+            if outcome.reports is not None:
+                for cls in (
+                    {record_class(r) for r in batch} - outcome.reports - undeclared
+                ):
+                    undeclared.add(cls)
+                    logger.warning(
+                        f"Source config '{config.name}' ({config.vendor}) produced "
+                        f"{cls.value} records, which its connector's REPORTS leaves "
+                        f"out. They are published; the declaration is wrong.",
+                    )
             publishing = True
             result = sink.publish(workspace_id, data_plane_id, config, batch)
             publishing = False
             outcome.batches_published += 1
             outcome.records_published += result.accepted
-            outcome.mcp_servers_published += result.mcp_servers
+            for cls, count in result.delivered.items():
+                outcome.delivered[cls] = outcome.delivered.get(cls, 0) + count
             if result.failed:
                 outcome.failed_records.extend(result.failed)
                 # Each failure's detail travels on the outcome; this is the line
