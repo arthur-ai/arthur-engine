@@ -282,16 +282,15 @@ SECURITY_HEADERS = {
     # A window another site opens on the engine, or the engine opens on another site, gets
     # no reference to the other one
     constants.CROSS_ORIGIN_OPENER_POLICY_HEADER: "same-origin",
-    # What a page loads from another site without that site's say-so is requested without
-    # cookies. Not require-corp, which would block it instead: prompts and traces show
-    # images from any host.
-    constants.CROSS_ORIGIN_EMBEDDER_POLICY_HEADER: "credentialless",
     # Other sites cannot load an engine response as an image, script or media. Requests
     # that CORS allows are not affected.
     constants.CROSS_ORIGIN_RESOURCE_POLICY_HEADER: "same-origin",
     constants.PERMISSIONS_POLICY_HEADER: "geolocation=(), microphone=(), camera=()",
     # Send only the origin, never the path, to other sites
     constants.REFERRER_POLICY_HEADER: "strict-origin-when-cross-origin",
+    # No Cross-Origin-Embedder-Policy: the UI uses nothing that needs cross-origin
+    # isolation, and the header blocks every frame from a site that does not send it too,
+    # such as the session recorder the UI loads on Arthur's development host.
 }
 
 

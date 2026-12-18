@@ -21,7 +21,6 @@ EXPECTED_HEADERS = {
     "x-frame-options": "DENY",
     "strict-transport-security": "max-age=31536000; includeSubDomains",
     "cross-origin-opener-policy": "same-origin",
-    "cross-origin-embedder-policy": "credentialless",
     "cross-origin-resource-policy": "same-origin",
     "permissions-policy": "geolocation=(), microphone=(), camera=()",
     "referrer-policy": "strict-origin-when-cross-origin",
@@ -47,6 +46,8 @@ def assert_security_headers(
     for name, value in EXPECTED_HEADERS.items():
         assert headers.get(name) == value
     assert headers.get("content-security-policy") == content_security_policy
+    # It would block frames from sites that do not send it as well
+    assert "cross-origin-embedder-policy" not in headers
 
 
 def script_sources(headers: httpx.Headers) -> list[str]:
