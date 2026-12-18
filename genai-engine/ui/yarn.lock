@@ -5,12 +5,12 @@ __metadata:
   version: 10
   cacheKey: 10c0
 
-"@amplitude/analytics-browser@npm:2.55.0":
-  version: 2.55.0
-  resolution: "@amplitude/analytics-browser@npm:2.55.0"
+"@amplitude/analytics-browser@npm:2.55.1":
+  version: 2.55.1
+  resolution: "@amplitude/analytics-browser@npm:2.55.1"
   dependencies:
     "@amplitude/analytics-core": "npm:2.68.0"
-    "@amplitude/plugin-autocapture-browser": "npm:1.34.0"
+    "@amplitude/plugin-autocapture-browser": "npm:1.34.1"
     "@amplitude/plugin-engaged-time-tracking-browser": "npm:1.1.3"
     "@amplitude/plugin-event-property-attribution-browser": "npm:0.2.34"
     "@amplitude/plugin-network-capture-browser": "npm:1.11.9"
@@ -18,7 +18,7 @@ __metadata:
     "@amplitude/plugin-page-view-tracking-browser": "npm:2.13.3"
     "@amplitude/plugin-web-vitals-browser": "npm:1.2.17"
     tslib: "npm:^2.4.1"
-  checksum: 10c0/866f3d87fc8a1bf962e5366e809e082bf5706a9a9dd0f09a4646b305e1d2e68acdf323c8d3508bb3b43842f93d2fb36e8a7a9c210919ca603f35f417f5b49c1e
+  checksum: 10c0/6a8c45f9cbb5f9f4dcd619120ada83f96bb18fc6c4c4faa6bb08913be7ee52370c5025a4e4ed028657c786bc6629639e4e384191e6956c890ff17fb9abc64f5d
   languageName: node
   linkType: hard
 
@@ -49,12 +49,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@amplitude/element-selector@npm:0.3.3":
-  version: 0.3.3
-  resolution: "@amplitude/element-selector@npm:0.3.3"
+"@amplitude/element-selector@npm:0.3.4":
+  version: 0.3.4
+  resolution: "@amplitude/element-selector@npm:0.3.4"
   dependencies:
     tslib: "npm:^2.4.1"
-  checksum: 10c0/61d2c045bb7a60e38dd8cd1ab6c736c3f4a2cf6f683087696c59464077c4b159f41595f846d7756a07b0c98d794c62a62fbe2a93a35eaa99dcaf888b8ed09e9c
+  checksum: 10c0/cd1d608a58ceffcfed45d58ad8ab66ff97f466519f943a0cc0f447d6eacbff9df5b9138f253de8623a563594c4296d335f94e9113f441c15ed5a3033b562d5ca
   languageName: node
   linkType: hard
 
@@ -89,14 +89,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@amplitude/plugin-autocapture-browser@npm:1.34.0":
-  version: 1.34.0
-  resolution: "@amplitude/plugin-autocapture-browser@npm:1.34.0"
+"@amplitude/plugin-autocapture-browser@npm:1.34.1":
+  version: 1.34.1
+  resolution: "@amplitude/plugin-autocapture-browser@npm:1.34.1"
   dependencies:
     "@amplitude/analytics-core": "npm:2.68.0"
-    "@amplitude/element-selector": "npm:0.3.3"
+    "@amplitude/element-selector": "npm:0.3.4"
     tslib: "npm:^2.4.1"
-  checksum: 10c0/36dd484f7971c1c4e500b0387763a8aed89c6bc20a95503239a8474a159ea63a6451a4eca2f729de77f665a32b16a8f4d8815924571d045745c0805bd18f920d
+  checksum: 10c0/4ee10d04c5af399739c2b8d555a8dae4a1742669d2f922cf8e24f2f8c7c5772a23b98ea427995f114aed5f8dbd10025810d8b11368d3a817f210372b5e131bfd
   languageName: node
   linkType: hard
 
@@ -151,16 +151,16 @@ __metadata:
   linkType: hard
 
 "@amplitude/plugin-session-replay-browser@npm:^1.33.6":
-  version: 1.39.5
-  resolution: "@amplitude/plugin-session-replay-browser@npm:1.39.5"
+  version: 1.39.6
+  resolution: "@amplitude/plugin-session-replay-browser@npm:1.39.6"
   dependencies:
     "@amplitude/analytics-core": "npm:2.68.0"
     "@amplitude/analytics-types": "npm:2.11.1"
     "@amplitude/rrweb-plugin-console-record": "npm:2.1.8"
     "@amplitude/rrweb-record": "npm:2.1.8"
-    "@amplitude/session-replay-browser": "npm:1.55.5"
+    "@amplitude/session-replay-browser": "npm:1.55.6"
     tslib: "npm:^2.4.1"
-  checksum: 10c0/3f768e452761d0b78cd48d284c81aa21e4f1558dc6ba8c51a22ede2e390268f66136407d72cde929e5816d268e14d38745a80afbcf087840a9631ced9f073a4d
+  checksum: 10c0/6b3b305ac47ab8fcda4aad617abd0fc0625b3e561efb9647e71b1219bc8cc5717a48abc6ed3c859491d36121c9080e3df645e3ec10f3901a941ea8f557f28be9
   languageName: node
   linkType: hard
 
@@ -242,41 +242,41 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@amplitude/session-replay-browser@npm:1.55.5":
-  version: 1.55.5
-  resolution: "@amplitude/session-replay-browser@npm:1.55.5"
+"@amplitude/session-replay-browser@npm:1.55.6":
+  version: 1.55.6
+  resolution: "@amplitude/session-replay-browser@npm:1.55.6"
   dependencies:
     "@amplitude/analytics-core": "npm:2.68.0"
     "@amplitude/analytics-types": "npm:2.11.1"
     "@amplitude/rrweb-plugin-console-record": "npm:2.1.8"
     "@amplitude/rrweb-record": "npm:2.1.8"
     "@amplitude/rrweb-types": "npm:2.1.5"
-    "@amplitude/session-replay-dom-privacy": "npm:0.3.0"
-    "@amplitude/targeting": "npm:0.3.11"
+    "@amplitude/session-replay-dom-privacy": "npm:0.3.1"
+    "@amplitude/targeting": "npm:0.3.12"
     idb: "npm:8.0.0"
     tslib: "npm:^2.4.1"
-  checksum: 10c0/f17d0c0f6054195167fc627be639cc117cd1026097478b753ae23b4274facec64b2798e5d4d7d43392e8d0cc8ad094c662524a9ab1d6b44c1017896d5f69e0c2
+  checksum: 10c0/73d1fadd012d8798050afd16b5a768f2cf1f88e8af1fa9aba060fd1377d6aaee8d11fdbcdea0f8af75c83035cf48fbe3da57fd34754056cf2865e6ebc4741356
   languageName: node
   linkType: hard
 
-"@amplitude/session-replay-dom-privacy@npm:0.3.0":
-  version: 0.3.0
-  resolution: "@amplitude/session-replay-dom-privacy@npm:0.3.0"
+"@amplitude/session-replay-dom-privacy@npm:0.3.1":
+  version: 0.3.1
+  resolution: "@amplitude/session-replay-dom-privacy@npm:0.3.1"
   dependencies:
     tslib: "npm:^2.4.1"
-  checksum: 10c0/f4b12259fb0bfe7cd3cd5908fda0980fe7555d87872ab85a72b22e7f3c77053f21dd903fbfd56f4c7d18fb7f358b8402d01f16bf0f04f0823d8afc8bf70cfafb
+  checksum: 10c0/d1a6a6ef74a40b944cc05f22c79a6da53ea37217670eb5daeb0221cb9b62670ebe4a869681177538f703a7e73d76d59b30c3bc657887c897ffca928eb67091ab
   languageName: node
   linkType: hard
 
-"@amplitude/targeting@npm:0.3.11":
-  version: 0.3.11
-  resolution: "@amplitude/targeting@npm:0.3.11"
+"@amplitude/targeting@npm:0.3.12":
+  version: 0.3.12
+  resolution: "@amplitude/targeting@npm:0.3.12"
   dependencies:
     "@amplitude/analytics-types": "npm:2.11.1"
     "@amplitude/experiment-core": "npm:0.7.2"
     idb: "npm:8.0.0"
     tslib: "npm:^2.4.1"
-  checksum: 10c0/03939db4456253b699e9fd8604d8b04821e3cdc4c935d77afb7318fb51f48970570c3b748933bc4b0ebe6a55ca84f17c6cd0a3eaa25d9e1b6ac857391544308e
+  checksum: 10c0/366d585e4a263e584f816aaf2535b4fa3d6dab65667617d7dc85bb88605810533bb866e4de88ff12612b8a81995b16c02870786550028ef8b806d2ad8079b82c
   languageName: node
   linkType: hard
 
@@ -680,13 +680,13 @@ __metadata:
   linkType: hard
 
 "@bramus/specificity@npm:^2.4.2":
-  version: 2.4.5
-  resolution: "@bramus/specificity@npm:2.4.5"
+  version: 2.4.6
+  resolution: "@bramus/specificity@npm:2.4.6"
   dependencies:
     css-tree: "npm:^3.2.1"
   bin:
     specificity: bin/cli.js
-  checksum: 10c0/5c1444d51ff605f65a4a404f2cf8fc83cc9f15716834d63b1f6b67e2426095959ee6de137254e4212184c58433087134c84d339b27b42ed7e647f8b10376f2f2
+  checksum: 10c0/bad993b755b0f655d3cbbeb7548a1eb2f98c04da98ffab8fa33cd0b412848aaf8aa9572cfdf4f45a9c0dfd86d31ed6bcecb2d9cf936c21a608b2fa431e30946e
   languageName: node
   linkType: hard
 
@@ -2548,13 +2548,13 @@ __metadata:
   linkType: hard
 
 "@tanstack/solid-virtual@npm:^3.13.52":
-  version: 3.13.61
-  resolution: "@tanstack/solid-virtual@npm:3.13.61"
+  version: 3.14.0
+  resolution: "@tanstack/solid-virtual@npm:3.14.0"
   dependencies:
-    "@tanstack/virtual-core": "npm:3.20.0"
+    "@tanstack/virtual-core": "npm:3.21.0"
   peerDependencies:
     solid-js: ^1.3.0
-  checksum: 10c0/46053723bc0363cd9c74f0c9dbe9d603cb45085be69cd28362e9eb9e5c2c6350362056e6146d97559299c7ca95aaee418017c9f7bb0d8a7c6ba1edd408339f6a
+  checksum: 10c0/c1046d57d1a4a105220ca925031a9874e7b02647be1e696f4ee52d251a564e29a49af7e5a2e22b9b5619474eb0961a993f59b4e530dc075f5935fa1965f4687c
   languageName: node
   linkType: hard
 
@@ -2588,10 +2588,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@tanstack/virtual-core@npm:3.20.0":
-  version: 3.20.0
-  resolution: "@tanstack/virtual-core@npm:3.20.0"
-  checksum: 10c0/bd541f12df51edf9a664e566211a8a71bbb047a74d8959f39f27fd786398e3f422110f551a126694893a42f38fd59345a27ad5972bf5949bd213a7486d906226
+"@tanstack/virtual-core@npm:3.21.0":
+  version: 3.21.0
+  resolution: "@tanstack/virtual-core@npm:3.21.0"
+  checksum: 10c0/d6ca96ed912824d2bc94f04aa67dd900cb422d747e47e2f0d1440a5ff232380c80509683587fdc538cba6939fd1b24c354684162d2b1044bf89196f0ddeca223
   languageName: node
   linkType: hard
 
@@ -2893,12 +2893,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/react@npm:19.3.3":
-  version: 19.3.3
-  resolution: "@types/react@npm:19.3.3"
+"@types/react@npm:19.3.4":
+  version: 19.3.4
+  resolution: "@types/react@npm:19.3.4"
   dependencies:
     csstype: "npm:^3.2.2"
-  checksum: 10c0/b435951e715578f769df747431bcdd95e07b93238008365622b76d46e3ec76235c869d3007b2ea9063c30f05c35dc3baa2d9833bf09c3faf1e548f0e028f79ec
+  checksum: 10c0/e064123fbae0fc1440a97737f1a54f344aae2d324f53822845c55fb2f11b5adfd55a93125200c70febbd14ee3018baf308c9c417e3a2c7179cfe9aad47a8173c
   languageName: node
   linkType: hard
 
@@ -2937,105 +2937,105 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@typescript-eslint/eslint-plugin@npm:8.75.0":
-  version: 8.75.0
-  resolution: "@typescript-eslint/eslint-plugin@npm:8.75.0"
+"@typescript-eslint/eslint-plugin@npm:8.76.0":
+  version: 8.76.0
+  resolution: "@typescript-eslint/eslint-plugin@npm:8.76.0"
   dependencies:
     "@eslint-community/regexpp": "npm:^4.12.2"
-    "@typescript-eslint/scope-manager": "npm:8.75.0"
-    "@typescript-eslint/type-utils": "npm:8.75.0"
-    "@typescript-eslint/utils": "npm:8.75.0"
-    "@typescript-eslint/visitor-keys": "npm:8.75.0"
+    "@typescript-eslint/scope-manager": "npm:8.76.0"
+    "@typescript-eslint/type-utils": "npm:8.76.0"
+    "@typescript-eslint/utils": "npm:8.76.0"
+    "@typescript-eslint/visitor-keys": "npm:8.76.0"
     ignore: "npm:^7.0.5"
     natural-compare: "npm:^1.4.0"
     ts-api-utils: "npm:^2.5.0"
   peerDependencies:
-    "@typescript-eslint/parser": ^8.75.0
+    "@typescript-eslint/parser": ^8.76.0
     eslint: ^8.57.0 || ^9.0.0 || ^10.0.0
     typescript: ">=4.8.4 <6.1.0"
-  checksum: 10c0/8742ec29b0027773c5055bc4d22fb28eba664fff8d8a7b0955a2157a6ca90d9a18e5b1ba733980d997ba6fafdd17ffb0de2bf999335d1503edb4b8bc3b2cd94f
+  checksum: 10c0/8161ed459aa5465eff67f6d6e2c1e5feadceb7e34f09cb7719c98c821f69f1fafff705726cce3cae612453cde0f447a4e52fe0f76030da69dfedd76a38694408
   languageName: node
   linkType: hard
 
-"@typescript-eslint/parser@npm:8.75.0":
-  version: 8.75.0
-  resolution: "@typescript-eslint/parser@npm:8.75.0"
+"@typescript-eslint/parser@npm:8.76.0":
+  version: 8.76.0
+  resolution: "@typescript-eslint/parser@npm:8.76.0"
   dependencies:
-    "@typescript-eslint/scope-manager": "npm:8.75.0"
-    "@typescript-eslint/types": "npm:8.75.0"
-    "@typescript-eslint/typescript-estree": "npm:8.75.0"
-    "@typescript-eslint/visitor-keys": "npm:8.75.0"
+    "@typescript-eslint/scope-manager": "npm:8.76.0"
+    "@typescript-eslint/types": "npm:8.76.0"
+    "@typescript-eslint/typescript-estree": "npm:8.76.0"
+    "@typescript-eslint/visitor-keys": "npm:8.76.0"
     debug: "npm:^4.4.3"
   peerDependencies:
     eslint: ^8.57.0 || ^9.0.0 || ^10.0.0
     typescript: ">=4.8.4 <6.1.0"
-  checksum: 10c0/0780d82628444fa8e972976d39dfa7d532b7b2ef739c6d2bbd859410363e00737996b7f54157847f954ad2fd7aea4ff4dbfc7178419f68884c96eed082bb4d89
+  checksum: 10c0/5f2e1dd6868617a2ddede96a622d9ef2a7ad0a750553811174518ba35bdfa93c4309d19cb090e1c8b48ea219e99a207cf41f1b1378b25704f690f35af4b5dd7f
   languageName: node
   linkType: hard
 
-"@typescript-eslint/project-service@npm:8.75.0":
-  version: 8.75.0
-  resolution: "@typescript-eslint/project-service@npm:8.75.0"
+"@typescript-eslint/project-service@npm:8.76.0":
+  version: 8.76.0
+  resolution: "@typescript-eslint/project-service@npm:8.76.0"
   dependencies:
-    "@typescript-eslint/tsconfig-utils": "npm:^8.75.0"
-    "@typescript-eslint/types": "npm:^8.75.0"
+    "@typescript-eslint/tsconfig-utils": "npm:^8.76.0"
+    "@typescript-eslint/types": "npm:^8.76.0"
     debug: "npm:^4.4.3"
   peerDependencies:
     typescript: ">=4.8.4 <6.1.0"
-  checksum: 10c0/636190587ef5f9a4dac16835cb9731b4166d892714ac17d32b5b622488c261adcd44625242ead11cecdf16bc219345bf49fcec9ae68dddc994be521ed047480e
+  checksum: 10c0/5d7cd1a9a3e5286410298ede116b42984366ef36ccc1998ad99e83acd7f9f98e768b8602b2f6d3ca7c292c7efa2522a600b9f862ec5778ee5cad4a4436096e90
   languageName: node
   linkType: hard
 
-"@typescript-eslint/scope-manager@npm:8.75.0":
-  version: 8.75.0
-  resolution: "@typescript-eslint/scope-manager@npm:8.75.0"
+"@typescript-eslint/scope-manager@npm:8.76.0":
+  version: 8.76.0
+  resolution: "@typescript-eslint/scope-manager@npm:8.76.0"
   dependencies:
-    "@typescript-eslint/types": "npm:8.75.0"
-    "@typescript-eslint/visitor-keys": "npm:8.75.0"
-  checksum: 10c0/7943f0a73420ee1a2b69676aff8420d9736e1852bd7ee0c940a8da007ecf23b33e2cb5c7813dc0ffacda551da9cc6fb0a0b34b74bd753e2646bfe3ddff2f0439
+    "@typescript-eslint/types": "npm:8.76.0"
+    "@typescript-eslint/visitor-keys": "npm:8.76.0"
+  checksum: 10c0/693b5d6e790b75dcee5eec8847264dab2bd647bc12e6ec3da2550c3ad2ede0a1217c2af0b360a87bcbd9a11006609644c24581af612d4185c00d156681986d08
   languageName: node
   linkType: hard
 
-"@typescript-eslint/tsconfig-utils@npm:8.75.0, @typescript-eslint/tsconfig-utils@npm:^8.75.0":
-  version: 8.75.0
-  resolution: "@typescript-eslint/tsconfig-utils@npm:8.75.0"
+"@typescript-eslint/tsconfig-utils@npm:8.76.0, @typescript-eslint/tsconfig-utils@npm:^8.76.0":
+  version: 8.76.0
+  resolution: "@typescript-eslint/tsconfig-utils@npm:8.76.0"
   peerDependencies:
     typescript: ">=4.8.4 <6.1.0"
-  checksum: 10c0/0e7e59cc79b2d9c60169eda7132dc0cef390fa875faa527f461f9afd9df2ef19ea7b116b01bd36a480496fb79a3ef59964c2bcc1cdc5a496f7747c813e5aaed1
+  checksum: 10c0/f07d48c4a52c2023c6933efa5a53daf250934909baabeabe55a87fef03f0eca1c882125704bbdddce4630f68c879cbe6a9494333cc55e301055e01e59da18826
   languageName: node
   linkType: hard
 
-"@typescript-eslint/type-utils@npm:8.75.0":
-  version: 8.75.0
-  resolution: "@typescript-eslint/type-utils@npm:8.75.0"
+"@typescript-eslint/type-utils@npm:8.76.0":
+  version: 8.76.0
+  resolution: "@typescript-eslint/type-utils@npm:8.76.0"
   dependencies:
-    "@typescript-eslint/types": "npm:8.75.0"
-    "@typescript-eslint/typescript-estree": "npm:8.75.0"
-    "@typescript-eslint/utils": "npm:8.75.0"
+    "@typescript-eslint/types": "npm:8.76.0"
+    "@typescript-eslint/typescript-estree": "npm:8.76.0"
+    "@typescript-eslint/utils": "npm:8.76.0"
     debug: "npm:^4.4.3"
     ts-api-utils: "npm:^2.5.0"
   peerDependencies:
     eslint: ^8.57.0 || ^9.0.0 || ^10.0.0
     typescript: ">=4.8.4 <6.1.0"
-  checksum: 10c0/667fba6cb1e8d88469242bf01ea8f05353c6f507687b9616debf9f692f13a504f3cac306fb77c477ed211e3bdaabe0d06394e9823badf677d0a68fca9bef56c8
+  checksum: 10c0/3348e775ddbdd9f72ed706e30bf1e3c5428189d823f8a2eede882e7cf2de35c1691a9a7595a15ca09248a97992860baf2a5232343043a0977047fcbc91647dbf
   languageName: node
   linkType: hard
 
-"@typescript-eslint/types@npm:8.75.0, @typescript-eslint/types@npm:^8.75.0":
-  version: 8.75.0
-  resolution: "@typescript-eslint/types@npm:8.75.0"
-  checksum: 10c0/90a63a92ab00ae338ae6aaa9cfe65a2bc2aff154d7bf5e8b46feb723e771b1e62da8bd91a4f177e298105a80e52fb987abcd6bf53d778c2c6eb12e633de89594
+"@typescript-eslint/types@npm:8.76.0, @typescript-eslint/types@npm:^8.76.0":
+  version: 8.76.0
+  resolution: "@typescript-eslint/types@npm:8.76.0"
+  checksum: 10c0/80c5dd3a655615e9ed5db021bb785f19e753f869befdeb0157e23b01592b83dbd294a6bf1c36153762157affb0cd8b80163c7146818933b0ec6a5a0b3c1508b1
   languageName: node
   linkType: hard
 
-"@typescript-eslint/typescript-estree@npm:8.75.0":
-  version: 8.75.0
-  resolution: "@typescript-eslint/typescript-estree@npm:8.75.0"
+"@typescript-eslint/typescript-estree@npm:8.76.0":
+  version: 8.76.0
+  resolution: "@typescript-eslint/typescript-estree@npm:8.76.0"
   dependencies:
-    "@typescript-eslint/project-service": "npm:8.75.0"
-    "@typescript-eslint/tsconfig-utils": "npm:8.75.0"
-    "@typescript-eslint/types": "npm:8.75.0"
-    "@typescript-eslint/visitor-keys": "npm:8.75.0"
+    "@typescript-eslint/project-service": "npm:8.76.0"
+    "@typescript-eslint/tsconfig-utils": "npm:8.76.0"
+    "@typescript-eslint/types": "npm:8.76.0"
+    "@typescript-eslint/visitor-keys": "npm:8.76.0"
     debug: "npm:^4.4.3"
     minimatch: "npm:^11.0.1"
     semver: "npm:^7.7.3"
@@ -3043,36 +3043,39 @@ __metadata:
     ts-api-utils: "npm:^2.5.0"
   peerDependencies:
     "@typescript/native": "*"
+    tsrs: ">=7.1.0-beta.tsrs2"
     typescript: ">=4.8.4 <6.1.0"
   peerDependenciesMeta:
     "@typescript/native":
       optional: true
-  checksum: 10c0/4ef1fd4857e7f920ffa936c00f4b9508bc837b0f50e7c31781913ded9e372facca6eaa2cbe1ec0314512f7b4622668d71b0632ec3e09d5f57f95e3a77d3a4eee
+    tsrs:
+      optional: true
+  checksum: 10c0/7323e203b1b0a8dd056817eae83a06bd975e3dbdbc93c77ca97a31130d882bac385038e71c213c3bb24c69d50aff95a7e0c7afd5fc92b73233195d88df1bd5e3
   languageName: node
   linkType: hard
 
-"@typescript-eslint/utils@npm:8.75.0, @typescript-eslint/utils@npm:^8.71.0":
-  version: 8.75.0
-  resolution: "@typescript-eslint/utils@npm:8.75.0"
+"@typescript-eslint/utils@npm:8.76.0, @typescript-eslint/utils@npm:^8.71.0":
+  version: 8.76.0
+  resolution: "@typescript-eslint/utils@npm:8.76.0"
   dependencies:
     "@eslint-community/eslint-utils": "npm:^4.9.1"
-    "@typescript-eslint/scope-manager": "npm:8.75.0"
-    "@typescript-eslint/types": "npm:8.75.0"
-    "@typescript-eslint/typescript-estree": "npm:8.75.0"
+    "@typescript-eslint/scope-manager": "npm:8.76.0"
+    "@typescript-eslint/types": "npm:8.76.0"
+    "@typescript-eslint/typescript-estree": "npm:8.76.0"
   peerDependencies:
     eslint: ^8.57.0 || ^9.0.0 || ^10.0.0
     typescript: ">=4.8.4 <6.1.0"
-  checksum: 10c0/23b76b5c23c75dc64681285fdf27a3f8704ceae38e720adead5e4a7f680c414a6616c9775b4a263d9ea99ee19030e8ff452300692a58a854088b0f0f221cf818
+  checksum: 10c0/f542b8c7a39c1c5052324d3e13e5b32833069e0187ca916ff94d450245d69a889c48c1bcae83544abfd0e3e1ec451bc8813e24255409525cf5d88112a5f25ba5
   languageName: node
   linkType: hard
 
-"@typescript-eslint/visitor-keys@npm:8.75.0":
-  version: 8.75.0
-  resolution: "@typescript-eslint/visitor-keys@npm:8.75.0"
+"@typescript-eslint/visitor-keys@npm:8.76.0":
+  version: 8.76.0
+  resolution: "@typescript-eslint/visitor-keys@npm:8.76.0"
   dependencies:
-    "@typescript-eslint/types": "npm:8.75.0"
+    "@typescript-eslint/types": "npm:8.76.0"
     eslint-visitor-keys: "npm:^5.0.0"
-  checksum: 10c0/9cf3e422719d4ab60f47aea801b5851c24e7af041ac01d1d1a27a9ed307ff332694d7d939e66a0f8cdd5e9152d4ca95103a581316a20704ce8465970996d0cc5
+  checksum: 10c0/00ca55a263f62f054e26b38fb5162797c0930069b05a9358306051fb6b69eb11b383250ec453d208a25fda43730aca803cf6ff486e617c646b4a1681f65d17ce
   languageName: node
   linkType: hard
 
@@ -4393,9 +4396,9 @@ __metadata:
   linkType: hard
 
 "electron-to-chromium@npm:^1.5.486":
-  version: 1.5.506
-  resolution: "electron-to-chromium@npm:1.5.506"
-  checksum: 10c0/a23c7070184aabef49cb1e1266b07b006501d993a279ff0ccb47cccf76320472e109451604bf40aafc9b768eae08d2ca3e45fa61a5032c80f32c4688f159bbfd
+  version: 1.5.507
+  resolution: "electron-to-chromium@npm:1.5.507"
+  checksum: 10c0/68360deccbe4e579727c1c3dfb9a0c86fc032ab68dd2690c1f8bdd3c1c1f52321d583cf9c7a939a5e546d3e63c2d5680784a5ba4f86fb8af0a2639565d7b1aa2
   languageName: node
   linkType: hard
 
@@ -4570,9 +4573,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"eslint-plugin-import-x@npm:4.20.1":
-  version: 4.20.1
-  resolution: "eslint-plugin-import-x@npm:4.20.1"
+"eslint-plugin-import-x@npm:4.20.2":
+  version: 4.20.2
+  resolution: "eslint-plugin-import-x@npm:4.20.2"
   dependencies:
     cjs-module-lexer: "npm:^2.2.1"
     comment-parser: "npm:^1.4.1"
@@ -4596,7 +4599,7 @@ __metadata:
       optional: true
     eslint-import-resolver-node:
       optional: true
-  checksum: 10c0/639784436acd3cddaae57472c68dda6bef403921b22521770cbb813d218acae58e655696f78a1a6ccfef1aa9a832c68f2e7ea0ed52f29ee5c995086077cae663
+  checksum: 10c0/da3f1ca652b0a4baed8d3c44e0cceca59eb9e6de07f34e46dec78d224197b0da48d1f777278e64e7227168afc980e59759259acf90bc84b0e97a1a67b90db552
   languageName: node
   linkType: hard
 
@@ -5905,11 +5908,11 @@ __metadata:
   linkType: hard
 
 "magic-string@npm:^1.1.0, magic-string@npm:^1.4.5":
-  version: 1.4.5
-  resolution: "magic-string@npm:1.4.5"
+  version: 1.5.0
+  resolution: "magic-string@npm:1.5.0"
   dependencies:
     "@jridgewell/sourcemap-codec": "npm:^1.6.0"
-  checksum: 10c0/79295b85e19f2e18bb01b81671d27ae192546e88534dfcef2e36f2c04f45b39db497ce85a62efda0336356308cdc037a1c73fc0f1bd0945d12ae1e794163b247
+  checksum: 10c0/f0faabd1e35546fa2261f4d8f5e10d9705b6a6744efe1ad7e34e735d60950a12e54f39d1bfe7378015ee2ece7f2c5ef4729e237d4d125f88276f5662368f6cbb
   languageName: node
   linkType: hard
 
@@ -7214,7 +7217,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"postcss@npm:^8.4.38, postcss@npm:^8.5.34":
+"postcss@npm:^8.4.38, postcss@npm:^8.5.35":
   version: 8.5.35
   resolution: "postcss@npm:8.5.35"
   dependencies:
@@ -8435,18 +8438,18 @@ __metadata:
   languageName: node
   linkType: hard
 
-"typescript-eslint@npm:8.75.0":
-  version: 8.75.0
-  resolution: "typescript-eslint@npm:8.75.0"
+"typescript-eslint@npm:8.76.0":
+  version: 8.76.0
+  resolution: "typescript-eslint@npm:8.76.0"
   dependencies:
-    "@typescript-eslint/eslint-plugin": "npm:8.75.0"
-    "@typescript-eslint/parser": "npm:8.75.0"
-    "@typescript-eslint/typescript-estree": "npm:8.75.0"
-    "@typescript-eslint/utils": "npm:8.75.0"
+    "@typescript-eslint/eslint-plugin": "npm:8.76.0"
+    "@typescript-eslint/parser": "npm:8.76.0"
+    "@typescript-eslint/typescript-estree": "npm:8.76.0"
+    "@typescript-eslint/utils": "npm:8.76.0"
   peerDependencies:
     eslint: ^8.57.0 || ^9.0.0 || ^10.0.0
     typescript: ">=4.8.4 <6.1.0"
-  checksum: 10c0/d28c5b73b73b8c0fb8e77a5312858b9f5ad935edfdbd8d4ab4185c231d01c1e42e3b210e7294f296a227bcbb33c9b14b08e9a13c56bbc40cbd10535e1bb59883
+  checksum: 10c0/b7e7cf09d3f946e9e33ea4d1412854a12ee85c9423b63b121ff18f465cfc6ecffc49c9b73fc16d103e9584ffb0c798587a6143d7a4713729a18c680ab0dc47c4
   languageName: node
   linkType: hard
 
@@ -8474,7 +8477,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "ui@workspace:."
   dependencies:
-    "@amplitude/analytics-browser": "npm:2.55.0"
+    "@amplitude/analytics-browser": "npm:2.55.1"
     "@amplitude/experiment-js-client": "npm:^1.21.1"
     "@amplitude/plugin-session-replay-browser": "npm:^1.33.6"
     "@arizeai/openinference-semantic-conventions": "npm:2.18.1"
@@ -8507,14 +8510,14 @@ __metadata:
     "@total-typescript/ts-reset": "npm:0.6.1"
     "@types/node": "npm:24.19.5"
     "@types/papaparse": "npm:5.5.3"
-    "@types/react": "npm:19.3.3"
+    "@types/react": "npm:19.3.4"
     "@types/react-dom": "npm:19.3.0"
     "@vitejs/plugin-react": "npm:6.3.1"
     axios: "npm:1.22.0"
     dayjs: "npm:1.11.23"
     eslint: "npm:10.17.0"
     eslint-config-prettier: "npm:10.2.0"
-    eslint-plugin-import-x: "npm:4.20.1"
+    eslint-plugin-import-x: "npm:4.20.2"
     eslint-plugin-react-hooks: "npm:7.1.1"
     eslint-plugin-react-refresh: "npm:0.5.8"
     globals: "npm:17.15.0"
@@ -8540,10 +8543,10 @@ __metadata:
     tailwind-merge: "npm:3.7.3"
     tailwindcss: "npm:4.3.5"
     typescript: "npm:6.0.3"
-    typescript-eslint: "npm:8.75.0"
+    typescript-eslint: "npm:8.76.0"
     usehooks-ts: "npm:3.1.1"
     uuid: "npm:14.0.3"
-    vite: "npm:8.4.2"
+    vite: "npm:8.4.3"
     vite-plugin-node-polyfills: "npm:^0.28.0"
     vitest: "npm:5.1.2"
     yaml: "npm:2.9.1"
@@ -8833,15 +8836,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"vite@npm:8.4.2":
-  version: 8.4.2
-  resolution: "vite@npm:8.4.2"
+"vite@npm:8.4.3":
+  version: 8.4.3
+  resolution: "vite@npm:8.4.3"
   dependencies:
     fsevents: "npm:~2.3.3"
     lightningcss: "npm:^1.33.0"
     napi-windows-process-start-time: "npm:^0.1.0"
     picomatch: "npm:^4.0.7"
-    postcss: "npm:^8.5.34"
+    postcss: "npm:^8.5.35"
     rolldown: "npm:~1.4.0"
     tinyglobby: "npm:^0.2.17"
   peerDependencies:
@@ -8889,7 +8892,7 @@ __metadata:
       optional: true
   bin:
     vite: bin/vite.js
-  checksum: 10c0/9611054ef118f9dc8ff1799ed3a3fe596620d2b7c976bd3df4ba6ea2ae88c4a3ff4fa1f15e4b6b520a04893101c231152a8eec85c8584d14300cb760ace669a0
+  checksum: 10c0/7e0c7b1e83d0389c26e00b24f68c1c368f3cc3913c29027eee030a1f79e29f134893c7acfe8acefb24c559585f1d6fb22f1858a2b84d0749b272e0b97f3774c8
   languageName: node
   linkType: hard
 

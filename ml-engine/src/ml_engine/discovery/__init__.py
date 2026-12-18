@@ -52,6 +52,12 @@ from discovery.cloud.gcp_containers.connector import VENDOR as GCP_CONTAINERS_VE
 from discovery.cloud.gcp_containers.connector import GcpContainersConnector
 from discovery.cloud.gcp_vertex.connector import VENDOR as GCP_VERTEX_VENDOR
 from discovery.cloud.gcp_vertex.connector import VertexAgentEngineConnector
+from discovery.cloud.google_cloud_trace.connector import (
+    VENDOR as GOOGLE_CLOUD_TRACE_VENDOR,
+)
+from discovery.cloud.google_cloud_trace.connector import (
+    GoogleCloudTraceDiscoveryConnector,
+)
 from discovery.cloud.vercel_ai.connector import VENDOR as VERCEL_AI_VENDOR
 from discovery.cloud.vercel_ai.connector import VercelConnector
 from discovery.cloud.wiz.connector import VENDOR as WIZ_VENDOR
@@ -88,6 +94,7 @@ def source_connectors() -> dict[str, DiscoveryConnectorFactory]:
         AWS_BEDROCK_VENDOR: BedrockConnector,
         AWS_CONTAINERS_VENDOR: AwsContainersConnector,
         GCP_VERTEX_VENDOR: VertexAgentEngineConnector,
+        GOOGLE_CLOUD_TRACE_VENDOR: GoogleCloudTraceDiscoveryConnector,
         GCP_CONTAINERS_VENDOR: GcpContainersConnector,
         AZURE_AI_FOUNDRY_VENDOR: AzureAIFoundryConnector,
         WIZ_VENDOR: WizConnector,

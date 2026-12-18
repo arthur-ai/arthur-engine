@@ -960,6 +960,11 @@ class _TaskDatasetAndModelCreator(_ValidationKeyManager):
                             key=self.provider_project_field,
                             value=self.trace_source.provider_project,
                         ),
+                        # The task too, so its traces are read alongside the provider's
+                        DatasetLocatorField(
+                            key=SHIELD_DATASET_TASK_ID_FIELD,
+                            value=self.task.id,
+                        ),
                     ],
                 ),
             )
@@ -1136,9 +1141,11 @@ class ExistingTaskCreator(_ValidationKeyManager):
         models_client: ModelsV1Api,
         tasks_client: TasksV1Api,
         logger: logging.Logger,
+        provider_project_field: str | None = None,
     ) -> None:
         self.conn = conn
         self.job_spec = job_spec
+        self.provider_project_field = provider_project_field
         self.datasets_client = datasets_client
         self.models_client = models_client
         self.tasks_client = tasks_client
@@ -1159,6 +1166,8 @@ class ExistingTaskCreator(_ValidationKeyManager):
             models_client=self.models_client,
             tasks_client=self.tasks_client,
             logger=self.logger,
+            trace_source=self.job_spec.trace_source,
+            provider_project_field=self.provider_project_field,
         )
         # don't use rollback here because if we fail we want the task to remain
         model, datasets = dataset_model_creator.create()
@@ -1258,6 +1267,11 @@ class LinkTaskJobExecutor(TaskManagementJobExecutor):
         conn: ShieldBaseConnector = self.get_shield_connector_from_connector_id(
             str(job_spec.connector_id),
         )
+        provider_project_field = None
+        if job_spec.trace_source is not None:
+            provider_project_field = self.connector_constructor.get_connector_from_spec(
+                str(job_spec.trace_source.connector_id),
+            ).provider_project_field
         creator = ExistingTaskCreator(
             conn=conn,
             job_spec=job_spec,
@@ -1265,6 +1279,7 @@ class LinkTaskJobExecutor(TaskManagementJobExecutor):
             models_client=self.models_client,
             tasks_client=self.tasks_client,
             logger=self.logger,
+            provider_project_field=provider_project_field,
         )
         model, _, task = creator.link()
         self.upload_final_task_state(
