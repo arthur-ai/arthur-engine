@@ -16,7 +16,6 @@ from arthur_common.models.common_schemas import (
 from arthur_common.models.enums import PaginationSortMethod
 from dotenv import load_dotenv
 from fastapi import HTTPException, Query
-from langchain_community.callbacks import OpenAICallbackHandler
 from opentelemetry import context as otel_context
 from opentelemetry import trace
 from opentelemetry.trace import Tracer
@@ -26,6 +25,7 @@ from sqlalchemy.orm import Session
 import utils.constants as constants
 from custom_types import P, PadTextT, T
 from utils.constants import DEFAULT_ORG_ID, SYSTEM_ORG_ID
+from utils.llm_token_usage import TokenUsageCallbackHandler
 
 _root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _genai_engine_version = None
@@ -72,7 +72,7 @@ def skip_model_loading() -> bool:
 
 def log_llm_metrics(
     operation: str,
-    openai_callback: OpenAICallbackHandler,
+    openai_callback: TokenUsageCallbackHandler,
 ) -> LLMTokenConsumption:
     prompt_tokens, completion_tokens = (
         openai_callback.prompt_tokens,

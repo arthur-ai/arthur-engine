@@ -95,11 +95,8 @@
       "matchManagers": ["pep621"],
       "groupName": "langchain + openai",
       "matchPackageNames": [
-        "langchain",
         "langchain-core",
-        "langchain-community",
         "langchain-openai",
-        "langchain-text-splitters",
         "langsmith",
         "litellm",
         "openai"
