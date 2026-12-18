@@ -518,6 +518,7 @@ const EvalDetailView = ({ evalData, isLoading, error, evalName, version, latestV
           initialModelProvider={evalData.model_provider ?? ("" as ModelProvider)}
           initialModelName={evalData.model_name ?? ""}
           initialConfig={evalData.config}
+          initialOutputFormat={evalData.output_format}
         />
       )}
 

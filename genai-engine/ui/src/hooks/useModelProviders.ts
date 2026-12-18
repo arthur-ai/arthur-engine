@@ -45,7 +45,7 @@ export function useAvailableModels(enabledProviders: ModelProvider[]) {
       const results = await Promise.all(
         enabledProviders.map(async (provider) => {
           try {
-            const response = await api.api.getModelProvidersAvailableModelsApiV1ModelProvidersProviderAvailableModelsGet(provider);
+            const response = await api.api.getModelProvidersAvailableModelsApiV1ModelProvidersProviderAvailableModelsGet({ provider });
             return { provider, models: response.data.available_models, failed: false };
           } catch (error) {
             console.error(`Failed to fetch models for provider ${provider}:`, error);

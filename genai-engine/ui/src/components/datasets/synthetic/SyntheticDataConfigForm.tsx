@@ -91,7 +91,7 @@ export const SyntheticDataConfigForm: React.FC<SyntheticDataConfigFormProps> = (
     useApiQuery<"getModelProvidersAvailableModelsApiV1ModelProvidersProviderAvailableModelsGet">({
       method: "getModelProvidersAvailableModelsApiV1ModelProvidersProviderAvailableModelsGet",
       // TS needs the tuple shape even when the query is disabled.
-      args: [activeProvider as ModelProvider] as const,
+      args: [{ provider: activeProvider as ModelProvider }] as const,
       enabled: !!activeProvider && promptStatus?.is_placeholder === true,
       queryOptions: { staleTime: 60000, refetchOnWindowFocus: false },
     });

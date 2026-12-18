@@ -858,3 +858,39 @@ def test_model_reasoning_options(
         "model_name": model_name,
         **expected,
     }
+
+
+@pytest.mark.unit_tests
+def test_available_models_judge_capable_filter(
+    client: GenaiEngineTestClientBase,
+    stub_catalog,
+):
+    stub_catalog(
+        ModelProvider.SCALEDOWN,
+        ["extract", "summarize", "compress", "classify", "decisions"],
+    )
+    stub_catalog(ModelProvider.OPENAI, ["gpt-4o", "gpt-3.5-turbo-instruct"])
+    assert client.set_model_provider("scaledown", {"api_key": "test-key"}) == 201
+    assert client.set_model_provider("openai", {"api_key": "test-key"}) == 201
+
+    _, models = client.get_model_provider_available_models("scaledown")
+    assert models.available_models == [
+        "extract",
+        "summarize",
+        "compress",
+        "classify",
+        "decisions",
+    ]
+    _, models = client.get_model_provider_available_models(
+        "scaledown",
+        judge_capable=True,
+    )
+    assert models.available_models == ["decisions"]
+    _, models = client.get_model_provider_available_models(
+        "openai",
+        judge_capable=True,
+    )
+    assert models.available_models == ["gpt-4o"]
+
+    assert client.delete_model_provider("scaledown") == 204
+    assert client.delete_model_provider("openai") == 204

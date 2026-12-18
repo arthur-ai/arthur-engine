@@ -17,6 +17,8 @@ import { isAxiosError } from "axios";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useEvaluatorTemplates } from "./hooks/useEvaluatorTemplates";
+import { defaultOutputFormat, outputFormatError, outputFormatForRequest, takesOutputFormat, type OutputFormat } from "./outputFormat";
+import OutputFormatFields from "./OutputFormatFields";
 import { applyReasoningSettings, EMPTY_REASONING_SETTINGS, reasoningSettingsError, reasoningSettingsFromConfig } from "./reasoningSettings";
 import ReasoningSettingsFields from "./ReasoningSettingsFields";
 import { EvalFormModalProps } from "./types";
@@ -35,6 +37,7 @@ const EvalFormModal = ({ open, onClose, onSubmit, isLoading = false }: EvalFormM
   const [modelProvider, setModelProvider] = useState<ModelProvider | "">("");
   const [modelName, setModelName] = useState("");
   const [reasoning, setReasoning] = useState(EMPTY_REASONING_SETTINGS);
+  const [outputFormat, setOutputFormat] = useState<OutputFormat>(defaultOutputFormat("binary"));
   // Config of the existing eval picked from the name list, carried into the new version.
   const [baseConfig, setBaseConfig] = useState<Eval["config"]>(null);
   const [error, setError] = useState<string | null>(null);
@@ -80,7 +83,10 @@ const EvalFormModal = ({ open, onClose, onSubmit, isLoading = false }: EvalFormM
     // Fetch models for all enabled providers in parallel
     const modelPromises = enabledProviders.map(async (provider) => {
       try {
-        const response = await apiClient.api.getModelProvidersAvailableModelsApiV1ModelProvidersProviderAvailableModelsGet(provider as ModelProvider);
+        const response = await apiClient.api.getModelProvidersAvailableModelsApiV1ModelProvidersProviderAvailableModelsGet({
+          provider: provider as ModelProvider,
+          judge_capable: true,
+        });
         return { provider, models: response.data.available_models };
       } catch (error) {
         console.error(`Failed to fetch models for provider ${provider}:`, error);
@@ -174,12 +180,19 @@ const EvalFormModal = ({ open, onClose, onSubmit, isLoading = false }: EvalFormM
       return;
     }
 
+    const formatError = takesOutputFormat(modelProvider) ? outputFormatError(outputFormat) : null;
+    if (formatError) {
+      setError(formatError);
+      return;
+    }
+
     try {
       const data: CreateEvalRequest = {
         instructions: instructions.trim(),
         model_provider: modelProvider as ModelProvider,
         model_name: modelName.trim(),
         config: applyReasoningSettings(baseConfig, reasoning, reasoningOptions),
+        output_format: outputFormatForRequest(modelProvider, outputFormat),
       };
 
       await onSubmit(evalName.trim(), data);
@@ -190,6 +203,7 @@ const EvalFormModal = ({ open, onClose, onSubmit, isLoading = false }: EvalFormM
       setModelProvider(enabledProviders.length > 0 ? enabledProviders[0] : "");
       setModelName("");
       setReasoning(EMPTY_REASONING_SETTINGS);
+      setOutputFormat(defaultOutputFormat("binary"));
       setBaseConfig(null);
       setError(null);
     } catch (err: unknown) {
@@ -218,6 +232,7 @@ const EvalFormModal = ({ open, onClose, onSubmit, isLoading = false }: EvalFormM
       setModelProvider(enabledProviders.length > 0 ? enabledProviders[0] : "");
       setModelName("");
       setReasoning(EMPTY_REASONING_SETTINGS);
+      setOutputFormat(defaultOutputFormat("binary"));
       setBaseConfig(null);
       setError(null);
       onClose();
@@ -227,6 +242,7 @@ const EvalFormModal = ({ open, onClose, onSubmit, isLoading = false }: EvalFormM
   const handleProviderChange = (_event: React.SyntheticEvent<Element, Event>, newValue: ModelProvider | null) => {
     setModelProvider(newValue || "");
     setModelName(""); // Clear model selection when provider changes
+    setOutputFormat(defaultOutputFormat("binary"));
   };
 
   const handleModelChange = (_event: React.SyntheticEvent<Element, Event>, newValue: string | null) => {
@@ -257,6 +273,7 @@ const EvalFormModal = ({ open, onClose, onSubmit, isLoading = false }: EvalFormM
         setModelName(evalData.model_name ?? "");
         setReasoning(reasoningSettingsFromConfig(evalData.config));
         setBaseConfig(evalData.config ?? null);
+        setOutputFormat(evalData.output_format ?? defaultOutputFormat("binary"));
       } catch (error) {
         console.error("Failed to fetch latest eval version:", error);
         // Don't show error to user, just fail silently
@@ -309,6 +326,8 @@ const EvalFormModal = ({ open, onClose, onSubmit, isLoading = false }: EvalFormM
         setModelProvider(enabledProviders.length > 0 ? enabledProviders[0] : "");
         setModelName("");
         setReasoning(EMPTY_REASONING_SETTINGS);
+        setOutputFormat(defaultOutputFormat("binary"));
+        setOutputFormat(defaultOutputFormat("binary"));
         setBaseConfig(null);
         prevEvalNameRef.current = "";
         return;
@@ -477,13 +496,17 @@ const EvalFormModal = ({ open, onClose, onSubmit, isLoading = false }: EvalFormM
               </FormControl>
             </Box>
 
-            <ReasoningSettingsFields
-              value={reasoning}
-              onChange={setReasoning}
-              options={reasoningOptions}
-              modelChosen={modelProvider !== "" && modelName !== ""}
-              disabled={isLoading}
-            />
+            {takesOutputFormat(modelProvider) ? (
+              modelName !== "" && <OutputFormatFields value={outputFormat} onChange={setOutputFormat} disabled={isLoading} />
+            ) : (
+              <ReasoningSettingsFields
+                value={reasoning}
+                onChange={setReasoning}
+                options={reasoningOptions}
+                modelChosen={modelProvider !== "" && modelName !== ""}
+                disabled={isLoading}
+              />
+            )}
 
             {error && (
               <Alert severity="error" onClose={() => setError(null)}>

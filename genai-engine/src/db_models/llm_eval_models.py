@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import TYPE_CHECKING, List, Optional
+from typing import TYPE_CHECKING, Any, List, Optional
 
 from arthur_common.models.llm_model_providers import LLMBaseConfigSettings
 from sqlalchemy import (
@@ -65,6 +65,13 @@ class DatabaseLLMEval(Base):
 
     # Eval configurations
     config: Mapped[Optional[LLMBaseConfigSettings]] = mapped_column(JSON, nullable=True)
+
+    # What an LLM judge decides and how it maps to pass/fail (EvalOutputFormat).
+    # None means binary.
+    output_format: Mapped[Optional[dict[str, Any]]] = mapped_column(
+        JSON,
+        nullable=True,
+    )
 
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP,

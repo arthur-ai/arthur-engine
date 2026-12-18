@@ -46,7 +46,7 @@ from tests.unit.routes.conftest import setup_db_session_context_mock
 
 @pytest.mark.unit_tests
 @patch("services.experiment_executor.db_session_context")
-@patch("repositories.llm_evals_repository.supports_response_schema")
+@patch("utils.judge_mode.supports_response_schema")
 @patch("clients.llm.llm_client.completion_cost")
 @patch("clients.llm.llm_client.litellm.completion")
 @patch("services.prompt_experiment_executor.logger")
@@ -605,7 +605,7 @@ def test_prompt_experiment_routes_happy_path(
 
 @pytest.mark.unit_tests
 @patch("services.experiment_executor.db_session_context")
-@patch("repositories.llm_evals_repository.supports_response_schema")
+@patch("utils.judge_mode.supports_response_schema")
 @patch("clients.llm.llm_client.completion_cost")
 @patch("clients.llm.llm_client.litellm.completion")
 @patch("services.prompt_experiment_executor.logger")
@@ -912,7 +912,7 @@ def test_prompt_experiment_none_value_conversion(
 
 @pytest.mark.unit_tests
 @patch("services.experiment_executor.db_session_context")
-@patch("repositories.llm_evals_repository.supports_response_schema")
+@patch("utils.judge_mode.supports_response_schema")
 @patch("clients.llm.llm_client.completion_cost")
 @patch("clients.llm.llm_client.litellm.completion")
 @patch("services.prompt_experiment_executor.logger")

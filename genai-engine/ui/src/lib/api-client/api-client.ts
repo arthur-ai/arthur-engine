@@ -1212,6 +1212,23 @@ export interface BaseDetailsResponse {
 /** BaseModel */
 export type BaseModel = object;
 
+/**
+ * BinaryOutputFormat
+ * The judge answers yes or no. Yes passes.
+ */
+export interface BinaryOutputFormat {
+  /**
+   * Pass Threshold
+   * Pass when the probability of 'yes' is at least this value. Only for models that return a probability (ScaleDown decisions); defaults to 0.5 there.
+   */
+  pass_threshold?: number | null;
+  /**
+   * Type
+   * @default "binary"
+   */
+  type?: "binary";
+}
+
 /** Body_add_tag_to_agentic_prompt_version_api_v1_tasks__task_id__prompts__prompt_name__versions__prompt_version__tags_put */
 export interface BodyAddTagToAgenticPromptVersionApiV1TasksTaskIdPromptsPromptNameVersionsPromptVersionTagsPut {
   /**
@@ -1945,6 +1962,23 @@ export interface CreateEvalRequest {
   model_name: string;
   /** Provider of the LLM model (e.g., 'openai', 'anthropic', 'azure') */
   model_provider: ModelProvider;
+  /**
+   * EvalOutputFormat
+   * What the judge decides and how that maps to pass/fail. Omit for binary. Choice and score formats, and pass_threshold, need a ScaleDown decisions model.
+   */
+  output_format?:
+    | (
+        | ({
+            type: "binary";
+          } & BinaryOutputFormat)
+        | ({
+            type: "choice";
+          } & ChoiceOutputFormat)
+        | ({
+            type: "score";
+          } & ScoreOutputFormat)
+      )
+    | null;
 }
 
 /** CreateMLEvalRequest */
@@ -2737,6 +2771,23 @@ export interface Eval {
    * Name of the llm eval
    */
   name: string;
+  /**
+   * EvalOutputFormat
+   * What the judge decides and how that maps to pass/fail. None means binary. None for ML evals.
+   */
+  output_format?:
+    | (
+        | ({
+            type: "binary";
+          } & BinaryOutputFormat)
+        | ({
+            type: "choice";
+          } & ChoiceOutputFormat)
+        | ({
+            type: "score";
+          } & ScoreOutputFormat)
+      )
+    | null;
   /**
    * Tags
    * List of tags for this llm eval version
@@ -3852,6 +3903,45 @@ export interface PutDefaultModelProvider {
   provider: ModelProvider;
 }
 
+/** ChoiceOption */
+export interface ChoiceOption {
+  /**
+   * Description
+   * When the judge should pick this option.
+   * @minLength 1
+   */
+  description: string;
+  /**
+   * Name
+   * Key the judge returns for this option.
+   * @minLength 1
+   */
+  name: string;
+  /**
+   * Passes
+   * Whether picking this option passes the eval.
+   */
+  passes: boolean;
+}
+
+/**
+ * ChoiceOutputFormat
+ * The judge picks one of several options. Each option passes or fails.
+ */
+export interface ChoiceOutputFormat {
+  /**
+   * Options
+   * Options the judge picks from.
+   * @minItems 2
+   */
+  options: ChoiceOption[];
+  /**
+   * Type
+   * @default "choice"
+   */
+  type?: "choice";
+}
+
 export type ClearDefaultModelProviderApiV1DefaultModelProviderDeleteData = any;
 
 export type GetDefaultModelProviderApiV1DefaultModelProviderGetData = DefaultModelProvider;
@@ -3916,6 +4006,16 @@ export type GetModelProvidersApiV1ModelProvidersGetData = ModelProviderList;
 export type GetModelProvidersAvailableModelsApiV1ModelProvidersProviderAvailableModelsGetData = ModelProviderModelList;
 
 export type GetModelProvidersAvailableModelsApiV1ModelProvidersProviderAvailableModelsGetError = HTTPValidationError;
+
+export interface GetModelProvidersAvailableModelsApiV1ModelProvidersProviderAvailableModelsGetParams {
+  /**
+   * Judge Capable
+   * Only return models that can run as an LLM judge.
+   * @default false
+   */
+  judge_capable?: boolean;
+  provider: ModelProvider;
+}
 
 export type GetModelReasoningOptionsApiV1ModelProvidersProviderReasoningOptionsGetData = ModelReasoningOptions;
 
@@ -10382,6 +10482,31 @@ export interface SavedRagConfigOutput {
   version: number;
 }
 
+/**
+ * ScoreOutputFormat
+ * The judge places the answer on an ordered scale of levels.
+ */
+export interface ScoreOutputFormat {
+  /**
+   * Levels
+   * Level descriptions, lowest first. Level i scores i.
+   * @maxItems 10
+   * @minItems 2
+   */
+  levels: string[];
+  /**
+   * Pass Threshold
+   * Pass when the score is at least this value.
+   * @min 0
+   */
+  pass_threshold: number;
+  /**
+   * Type
+   * @default "score"
+   */
+  type?: "score";
+}
+
 /** SearchDatasetsResponse */
 export interface SearchDatasetsResponse {
   /**
@@ -15786,13 +15911,17 @@ export class Api<SecurityDataType extends unknown> extends HttpClient<SecurityDa
      * @request GET:/api/v1/model_providers/{provider}/available_models
      * @secure
      */
-    getModelProvidersAvailableModelsApiV1ModelProvidersProviderAvailableModelsGet: (provider: ModelProvider, params: RequestParams = {}) =>
+    getModelProvidersAvailableModelsApiV1ModelProvidersProviderAvailableModelsGet: (
+      { provider, ...query }: GetModelProvidersAvailableModelsApiV1ModelProvidersProviderAvailableModelsGetParams,
+      params: RequestParams = {}
+    ) =>
       this.request<
         GetModelProvidersAvailableModelsApiV1ModelProvidersProviderAvailableModelsGetData,
         GetModelProvidersAvailableModelsApiV1ModelProvidersProviderAvailableModelsGetError
       >({
         path: `/api/v1/model_providers/${provider}/available_models`,
         method: "GET",
+        query: query,
         secure: true,
         format: "json",
         ...params,

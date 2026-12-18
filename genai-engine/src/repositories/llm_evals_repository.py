@@ -1,6 +1,7 @@
 import uuid
 from typing import List, Optional, Type, Union, cast
 
+from arthur_common.models.common_schemas import VariableTemplateValue
 from arthur_common.models.llm_model_providers import (
     LLMConfigSettings,
     LLMResponseFormat,
@@ -8,16 +9,22 @@ from arthur_common.models.llm_model_providers import (
     ModelProvider,
     OpenAIMessage,
 )
-from litellm import supports_response_schema
-from pydantic import BaseModel
+from litellm import ModelResponse
+from pydantic import BaseModel, TypeAdapter
 from sqlalchemy.orm import Session
 
+from clients.llm.llm_client import LLMClient
 from db_models.llm_eval_models import DatabaseLLMEval, DatabaseLLMEvalVersionTag
 from repositories.base_llm_repository import BaseLLMRepository
 from repositories.model_provider_repository import ModelProviderRepository
 from schemas.agentic_prompt_schemas import AgenticPrompt
 from schemas.enums import EvalKind
-from schemas.llm_eval_schemas import Eval, ReasonedScore
+from schemas.llm_eval_schemas import (
+    BinaryOutputFormat,
+    Eval,
+    EvalOutputFormat,
+    ReasonedScore,
+)
 from schemas.request_schemas import (
     BaseCompletionRequest,
     CreateEvalRequest,
@@ -32,6 +39,17 @@ from services.prompt.chat_completion_service import ChatCompletionService
 from services.prompt.prompt_caching import (
     apply_eval_prompt_caching,
     eval_prompt_cache_key,
+)
+from services.prompt.scaledown_decisions import (
+    VERDICT_QUESTION,
+    decisions_question,
+    decisions_text,
+    score_decisions_answer,
+)
+from utils.judge_mode import JudgeMode, judge_mode
+
+_OUTPUT_FORMAT: TypeAdapter[Optional[EvalOutputFormat]] = TypeAdapter(
+    Optional[EvalOutputFormat],
 )
 
 llm_eval_system_instructions = """
@@ -75,6 +93,7 @@ class LLMEvalsRepository(
             created_at=db_eval.created_at,
             deleted_at=db_eval.deleted_at,
             version=db_eval.version,
+            output_format=_OUTPUT_FORMAT.validate_python(db_eval.output_format),
         )
 
     def _to_versions_reponse_item(
@@ -102,6 +121,7 @@ class LLMEvalsRepository(
         db_item.model_name = ""
         db_item.instructions = ""
         db_item.config = None
+        db_item.output_format = None
 
     def _extract_variables_from_item(self, item: CreateEvalRequest) -> List[str]:
         return list(
@@ -213,20 +233,22 @@ class LLMEvalsRepository(
             provider=llm_eval.model_provider,
         )
 
-        # NOTE: We currently don't set litellm.enable_json_schema_validation=True, which has litellm validate schemas for models that support structured outputs
-        # Some vertex ai models return true for the function below, but don't do any schema validations: https://docs.litellm.ai/docs/completion/json_mode?#validate-json-schema
-        # If we choose to support vertex ai in the future, we should set the above flag to True to have litellm validate the schema
-        if not supports_response_schema(
-            model=llm_eval.model_name,
-            custom_llm_provider=llm_eval.model_provider,
-        ):
-            raise ValueError(
-                f"Model {llm_eval.model_name} with provider {llm_eval.model_provider} does not support structured outputs",
-            )
-
         variables = []
         if completion_request and completion_request.variables:
             variables = completion_request.variables
+
+        mode = judge_mode(llm_eval.model_provider, llm_eval.model_name)
+        if mode == JudgeMode.SCALEDOWN_DECISIONS:
+            return self._run_scaledown_decisions_eval(
+                llm_eval=llm_eval,
+                llm_client=llm_client,
+                variables=variables,
+                org_id=org_id,
+            )
+        if mode is None:
+            raise ValueError(
+                f"Model {llm_eval.model_name} with provider {llm_eval.model_provider} does not support structured outputs",
+            )
 
         # create the full completion request
         prompt_completion_request = PromptCompletionRequest(
@@ -273,6 +295,58 @@ class LLMEvalsRepository(
         return EvalRunResponse(
             reason=llm_model_response.structured_output_response.reason,
             score=llm_model_response.structured_output_response.score,
+            cost=llm_model_response.cost or "",
+        )
+
+    def _run_scaledown_decisions_eval(
+        self,
+        llm_eval: Eval,
+        llm_client: LLMClient,
+        variables: List[VariableTemplateValue],
+        org_id: uuid.UUID,
+    ) -> EvalRunResponse:
+        """Run a judge through ScaleDown's decisions API. It takes no system prompt
+        and no response_format, so the eval's instructions become the question and
+        its variables the text being judged. The eval's LLM config does not apply.
+        """
+        output_format = llm_eval.output_format or BinaryOutputFormat()
+        instructions = self.chat_completion_service.replace_variables(
+            {variable.name: variable.value for variable in variables},
+            [OpenAIMessage(role=MessageRole.USER, content=llm_eval.instructions)],
+        )[0].content
+        if not isinstance(instructions, str):
+            raise TypeError("Rendered eval instructions are not text")
+        if llm_eval.model_name is None:
+            raise ValueError(
+                f"LLM eval '{llm_eval.name}' has no model_name configured."
+            )
+
+        llm_model_response = llm_client.completion(
+            model=(
+                f"{ModelProvider.SCALEDOWN.value}/"
+                f"{llm_eval.model_name.removeprefix(f'{ModelProvider.SCALEDOWN.value}/')}"
+            ),
+            org_id=org_id,
+            messages=[
+                {"role": "user", "content": decisions_text(variables, instructions)},
+            ],
+            questions={
+                VERDICT_QUESTION: decisions_question(output_format, instructions),
+            },
+        )
+
+        response = llm_model_response.response
+        content = (
+            response.choices[0].message.get("content")
+            if isinstance(response, ModelResponse) and response.choices
+            else None
+        )
+        if not isinstance(content, str) or not content:
+            raise ValueError("No answer from ScaleDown decisions")
+        score, reason = score_decisions_answer(output_format, content)
+        return EvalRunResponse(
+            reason=reason,
+            score=score,
             cost=llm_model_response.cost or "",
         )
 

@@ -2986,10 +2986,12 @@ class GenaiEngineTestClientBase(httpx.Client):
         self,
         provider: str,
         headers: dict | None = None,
+        judge_capable: bool = False,
     ) -> tuple[int, ModelProviderModelList]:
         """List the models a provider exposes, after whitelist filtering."""
         resp = self.base_client.get(
             f"/api/v1/model_providers/{provider}/available_models",
+            params={"judge_capable": judge_capable},
             headers=headers or self.authorized_user_api_key_headers,
         )
 

@@ -19,7 +19,11 @@ from arthur_common.models.llm_model_providers import (
     ToolChoice,
     ToolChoiceEnum,
 )
-from arthur_common.models.task_eval_schemas import TraceTransformDefinition
+from arthur_common.models.task_eval_schemas import (
+    BinaryOutputFormat,
+    EvalOutputFormat,
+    TraceTransformDefinition,
+)
 from fastapi import HTTPException, Query
 from litellm.types.llms.anthropic import AnthropicThinkingParam
 from pydantic import (
@@ -54,6 +58,7 @@ from schemas.enums import (
     TaskAnalyticsBucketSize,
 )
 from utils.constants import ALLOWED_TRACE_RETENTION_DAYS
+from utils.judge_mode import SCALEDOWN_JUDGE_MODELS, JudgeMode, judge_mode
 from utils.reasoning_capabilities import reasoning_settings_error
 
 
@@ -872,6 +877,35 @@ class CreateEvalRequest(BaseModel):
         default=None,
         description="LLM configurations for this eval (e.g. temperature, max_tokens, etc.)",
     )
+    output_format: Optional[EvalOutputFormat] = Field(
+        default=None,
+        title="EvalOutputFormat",
+        description=(
+            "What the judge decides and how that maps to pass/fail. Omit for binary. "
+            "Choice and score formats, and pass_threshold, need a ScaleDown decisions model."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def validate_judge_model_and_output_format(self) -> "CreateEvalRequest":
+        mode = None
+        if self.model_provider == ModelProvider.SCALEDOWN:
+            mode = judge_mode(self.model_provider, self.model_name)
+            if mode is None:
+                raise ValueError(
+                    f"ScaleDown model '{self.model_name}' can't be an LLM judge. "
+                    f"Use one of: {', '.join(sorted(SCALEDOWN_JUDGE_MODELS))}.",
+                )
+        plain_binary = self.output_format is None or (
+            isinstance(self.output_format, BinaryOutputFormat)
+            and self.output_format.pass_threshold is None
+        )
+        if mode != JudgeMode.SCALEDOWN_DECISIONS and not plain_binary:
+            raise ValueError(
+                "Choice and score output formats, and pass_threshold, are only "
+                "supported for ScaleDown decisions judges.",
+            )
+        return self
 
     @model_validator(mode="after")
     def validate_reasoning_takes_effect(self) -> "CreateEvalRequest":

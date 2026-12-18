@@ -14,6 +14,8 @@ import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { defaultOutputFormat, outputFormatError, outputFormatForRequest, takesOutputFormat, type OutputFormat } from "./outputFormat";
+import OutputFormatFields from "./OutputFormatFields";
 import { applyReasoningSettings, reasoningSettingsError, reasoningSettingsFromConfig } from "./reasoningSettings";
 import ReasoningSettingsFields from "./ReasoningSettingsFields";
 import { useModelReasoningOptions } from "./useModelReasoningOptions";
@@ -32,6 +34,7 @@ interface EvalEditModalProps {
   initialModelName: string;
   // The eval's saved config. Its other settings are carried into the new version.
   initialConfig?: Eval["config"];
+  initialOutputFormat?: Eval["output_format"];
 }
 
 const EvalEditModal = ({
@@ -44,12 +47,14 @@ const EvalEditModal = ({
   initialModelProvider,
   initialModelName,
   initialConfig,
+  initialOutputFormat,
 }: EvalEditModalProps) => {
   const apiClient = useApi();
   const [instructions, setInstructions] = useState(initialInstructions);
   const [modelProvider, setModelProvider] = useState<ModelProvider | "">(initialModelProvider);
   const [modelName, setModelName] = useState(initialModelName);
   const [reasoning, setReasoning] = useState(() => reasoningSettingsFromConfig(initialConfig));
+  const [outputFormat, setOutputFormat] = useState<OutputFormat>(initialOutputFormat ?? defaultOutputFormat("binary"));
   const [error, setError] = useState<string | null>(null);
   const reasoningOptions = useModelReasoningOptions(modelProvider, modelName.trim());
   const [enabledProviders, setEnabledProviders] = useState<ModelProvider[]>([]);
@@ -63,7 +68,8 @@ const EvalEditModal = ({
     setModelProvider(initialModelProvider);
     setModelName(initialModelName);
     setReasoning(reasoningSettingsFromConfig(initialConfig));
-  }, [initialInstructions, initialModelProvider, initialModelName, initialConfig]);
+    setOutputFormat(initialOutputFormat ?? defaultOutputFormat("binary"));
+  }, [initialInstructions, initialModelProvider, initialModelName, initialConfig, initialOutputFormat]);
 
   const fetchProviders = useCallback(async () => {
     if (hasFetchedProviders.current) {
@@ -99,7 +105,10 @@ const EvalEditModal = ({
     // Fetch models for all enabled providers in parallel
     const modelPromises = enabledProviders.map(async (provider) => {
       try {
-        const response = await apiClient.api.getModelProvidersAvailableModelsApiV1ModelProvidersProviderAvailableModelsGet(provider as ModelProvider);
+        const response = await apiClient.api.getModelProvidersAvailableModelsApiV1ModelProvidersProviderAvailableModelsGet({
+          provider: provider as ModelProvider,
+          judge_capable: true,
+        });
         return { provider, models: response.data.available_models };
       } catch (error) {
         console.error(`Failed to fetch models for provider ${provider}:`, error);
@@ -159,12 +168,19 @@ const EvalEditModal = ({
       return;
     }
 
+    const formatError = takesOutputFormat(modelProvider) ? outputFormatError(outputFormat) : null;
+    if (formatError) {
+      setError(formatError);
+      return;
+    }
+
     try {
       const data: CreateEvalRequest = {
         instructions: instructions.trim(),
         model_provider: modelProvider as ModelProvider,
         model_name: modelName.trim(),
         config: applyReasoningSettings(initialConfig, reasoning, reasoningOptions),
+        output_format: outputFormatForRequest(modelProvider, outputFormat),
       };
 
       await onSubmit(data);
@@ -174,6 +190,7 @@ const EvalEditModal = ({
       setModelProvider(initialModelProvider);
       setModelName(initialModelName);
       setReasoning(reasoningSettingsFromConfig(initialConfig));
+      setOutputFormat(initialOutputFormat ?? defaultOutputFormat("binary"));
       setError(null);
     } catch (err) {
       console.error("Failed to update eval:", err);
@@ -204,6 +221,7 @@ const EvalEditModal = ({
       setModelProvider(initialModelProvider);
       setModelName(initialModelName);
       setReasoning(reasoningSettingsFromConfig(initialConfig));
+      setOutputFormat(initialOutputFormat ?? defaultOutputFormat("binary"));
       setError(null);
       onClose();
     }
@@ -212,6 +230,7 @@ const EvalEditModal = ({
   const handleProviderChange = (_event: React.SyntheticEvent<Element, Event>, newValue: ModelProvider | null) => {
     setModelProvider(newValue || "");
     setModelName(""); // Clear model selection when provider changes
+    setOutputFormat(defaultOutputFormat("binary"));
   };
 
   const handleModelChange = (_event: React.SyntheticEvent<Element, Event>, newValue: string | null) => {
@@ -320,13 +339,17 @@ const EvalEditModal = ({
               </FormControl>
             </Box>
 
-            <ReasoningSettingsFields
-              value={reasoning}
-              onChange={setReasoning}
-              options={reasoningOptions}
-              modelChosen={modelProvider !== "" && modelName !== ""}
-              disabled={isLoading}
-            />
+            {takesOutputFormat(modelProvider) ? (
+              modelName !== "" && <OutputFormatFields value={outputFormat} onChange={setOutputFormat} disabled={isLoading} />
+            ) : (
+              <ReasoningSettingsFields
+                value={reasoning}
+                onChange={setReasoning}
+                options={reasoningOptions}
+                modelChosen={modelProvider !== "" && modelName !== ""}
+                disabled={isLoading}
+              />
+            )}
 
             {error && (
               <Alert severity="error" onClose={() => setError(null)}>

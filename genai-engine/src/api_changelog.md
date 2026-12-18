@@ -3,6 +3,13 @@ The intention of this changelog is to document API changes as they happen to eff
 ---
 
 # 12/18/2026
+- **CHANGE** for **URL**: /api/v1/model_providers/{provider}/available_models  added the new optional 'query' request parameter 'judge_capable'
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/llm_evals/{eval_name}  added the new optional request property 'output_format'
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/llm_evals/{eval_name}  added the optional property 'output_format' to the response with the '200' status
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/llm_evals/{eval_name}/versions/tags/{tag}  added the optional property 'output_format' to the response with the '200' status
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/llm_evals/{eval_name}/versions/{eval_version}  added the optional property 'output_format' to the response with the '200' status
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/llm_evals/{eval_name}/versions/{eval_version}/tags  added the optional property 'output_format' to the response with the '200' status
+- **CHANGE** for **URL**: /api/v2/tasks/{task_id}/ml_evals/{eval_name}  added the optional property 'output_format' to the response with the '200' status
 - **CHANGE** for **URL**: /api/v1/chatbot/config  added the new 'scaledown' enum value to the 'model_provider/anyOf[subschema #1: ModelProvider]/' response property for the response status '200'
 - **CHANGE** for **URL**: /api/v1/default_model_provider  added the new 'scaledown' enum value to the 'provider/anyOf[subschema #1: ModelProvider]/' response property for the response status '200'
 - **CHANGE** for **URL**: /api/v1/model_providers  added the new 'scaledown' enum value to the 'providers/items/provider' response property for the response status '200'

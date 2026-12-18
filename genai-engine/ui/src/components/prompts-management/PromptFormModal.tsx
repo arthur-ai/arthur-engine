@@ -68,7 +68,9 @@ const PromptFormModal = ({ open, onClose, onSubmit, isLoading = false }: PromptF
     // Fetch models for all enabled providers in parallel
     const modelPromises = enabledProviders.map(async (provider) => {
       try {
-        const response = await apiClient.api.getModelProvidersAvailableModelsApiV1ModelProvidersProviderAvailableModelsGet(provider as ModelProvider);
+        const response = await apiClient.api.getModelProvidersAvailableModelsApiV1ModelProvidersProviderAvailableModelsGet({
+          provider: provider as ModelProvider,
+        });
         return { provider, models: response.data.available_models };
       } catch (error) {
         console.error(`Failed to fetch models for provider ${provider}:`, error);
