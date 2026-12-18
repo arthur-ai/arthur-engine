@@ -112,7 +112,6 @@ def _on_default_model(_: AgenticPromptRepository, prompt: AgenticPrompt) -> Any:
 # The model's answer to the tool loop, at once and with no tool call, on a run given
 # no policies.
 ANSWER = {
-    "evidence": "Nothing read.",
     **SURE,
     **json.loads(_recommendation()),
     "policies": [],
@@ -1168,4 +1167,8 @@ def test_an_external_run_neither_offers_nor_decides_evals(
     assert not [entry for entry in eval_entries if entry in external_prompt]
     assert all(entry in engine_prompt for entry in eval_entries)
     assert not [kind for kind in kinds(external_result) if kind.startswith("eval.")]
+    assert "eval." not in json.dumps(
+        client.completion.call_args.kwargs["response_format"],
+        default=str,
+    )
     assert [kind for kind in kinds(engine_result) if kind.startswith("eval.")]

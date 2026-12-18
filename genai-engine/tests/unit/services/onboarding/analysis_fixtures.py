@@ -252,7 +252,7 @@ def _support_trace(
                 "GUARDRAIL",
                 start + timedelta(seconds=4),
                 parent=root["span_id"],
-            )
+            ),
         )
     return _trace(trace_id, spans, user_id=user, session_id=session)
 
@@ -260,7 +260,11 @@ def _support_trace(
 def _rows(n: int = 24, **kwargs: Any) -> list[dict[str, Any]]:
     return [
         _support_trace(
-            i % 20, f"user-{i % 6}", f"session-{i % 8}", failed=i % 7 == 0, **kwargs
+            i % 20,
+            f"user-{i % 6}",
+            f"session-{i % 8}",
+            failed=i % 7 == 0,
+            **kwargs,
         )
         for i in range(n)
     ]
@@ -352,7 +356,7 @@ class FakeEngine:
     reply, or its text when it calls none; when they run out, or when it is asked to answer with no tool call, it
     answers with the JSON of `answer` (SURE and `recommendation` unless given, each
     policy the first message gives decided as its first policy is) and `said` as its
-    evidence."""
+    first check's reason."""
 
     def __init__(
         self,
@@ -525,10 +529,11 @@ class FakeEngine:
 
     def answer_given(self, variables: Mapping[str, str]) -> dict[str, Any]:
         """The answer it replies with."""
-        answer = {
-            "evidence": self.said,
-            **(self.answer or {**SURE, **json.loads(self.recommendation)}),
-        }
+        answer = dict(self.answer or {**SURE, **json.loads(self.recommendation)})
+        if self.said and answer.get("items"):
+            items = [dict(item) for item in answer["items"]]
+            items[0]["reason"] = self.said
+            answer["items"] = items
         decided = answer.get("policies")
         if isinstance(decided, list) and decided:
             # Each policy of the first message, as the first one given is decided: a
@@ -607,7 +612,9 @@ class _Run:
 
 
 def _run(
-    engine: Any, rows: list[dict[str, Any]] | None = None, **fields: Any
+    engine: Any,
+    rows: list[dict[str, Any]] | None = None,
+    **fields: Any,
 ) -> OnboardingAnalysisResult:
     run = _Run(rows if rows is not None else _rows(), engine_client=engine)
     run.analysis.logger = logging.getLogger("test-onboarding-run")

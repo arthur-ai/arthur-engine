@@ -19,7 +19,6 @@ from services.trace_tools.trace_tools import (
     DATA_BEGIN,
     DATA_END,
     IDENTIFIER_CHARS,
-    MAX_READ,
     TraceToolSet,
     identifier,
 )
@@ -156,7 +155,7 @@ def test_traces_search_pages(tools: TraceToolSet) -> None:
     assert second.splitlines()[1].startswith("t2 ")
     assert "  FAILED  " in second.splitlines()[1]
     assert second.endswith(
-        'Showing 3–4 of 5. Next page: {"page": "at-4", "page_size": 2}'
+        'Showing 3–4 of 5. Next page: {"page": "at-4", "page_size": 2}',
     )
 
     last, _ = _call(tools, "traces_search", page_size=2, page="at-4")
@@ -175,10 +174,10 @@ def test_traces_search_filters(tools: TraceToolSet) -> None:
 
 @pytest.mark.unit_tests
 def test_traces_search_caps_page_size(tools: TraceToolSet) -> None:
-    text, is_error = _call(tools, "traces_search", page_size=500)
+    text, is_error = _call(tools, "traces_search", page_size=600)
 
     assert not is_error
-    assert text.startswith("(page_size is at most 50)\n")
+    assert text.startswith("(page_size is at most 500)\n")
     assert text.endswith("Showing 1–5 of 5. End of results.")
 
 
@@ -365,17 +364,18 @@ def test_a_trace_read_that_fails_marks_none_of_its_traces_read() -> None:
 
 
 @pytest.mark.unit_tests
-def test_trace_read_reads_at_most_eight_per_call() -> None:
+def test_trace_read_reads_as_many_traces_as_fit_its_result() -> None:
     traces = [make_trace(f"t{n}", n) for n in range(1, 11)]
+    ids = [f"t{n}" for n in range(1, 11)]
     tools = TraceToolSet(FakeTraceSource(traces))
+    small = TraceToolSet(FakeTraceSource(traces), result_chars=2_000)
 
-    text, _ = _call(tools, "trace_read", trace_ids=[f"t{n}" for n in range(1, 11)])
+    _call(tools, "trace_read", trace_ids=ids)
+    text, _ = _call(small, "trace_read", trace_ids=ids)
 
-    assert len(tools.read_trace_ids) == MAX_READ
-    assert text.endswith(
-        "(not read, to keep this result whole: t9, t10. Ask for them in a separate "
-        "trace_read call.)",
-    )
+    assert len(tools.read_trace_ids) == 10
+    assert 0 < len(small.read_trace_ids) < 10
+    assert "(not read, to keep this result whole:" in text
 
 
 @pytest.mark.unit_tests

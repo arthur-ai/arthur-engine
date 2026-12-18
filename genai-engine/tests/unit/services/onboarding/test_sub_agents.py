@@ -239,7 +239,8 @@ def test_a_trace_only_a_sub_agent_read_may_be_cited() -> None:
 
 def test_a_trace_no_one_read_is_still_sent_back() -> None:
     rows = _rows()
-    unread = rows[1]["trace_id"]
+    # The first message reads the picked traces, so the one cited is none of them.
+    unread = "0" * 31 + "1"
     engine = FakeEngine(
         rows,
         [[_delegate("d1", f"Read {rows[0]['trace_id']}.")]],
@@ -251,7 +252,9 @@ def test_a_trace_no_one_read_is_still_sent_back() -> None:
 
     # Sent back as a user message.
     notes = [note for _, variables, _ in engine.sent for note in _notes(variables)]
-    assert UNREAD_CITED.format(unread=unread, read=rows[0]["trace_id"]) in notes
+    assert any(
+        note.startswith(UNREAD_CITED.split("{unread}")[0] + unread) for note in notes
+    )
 
 
 def test_a_sub_agent_prompt_that_does_not_fit_sends_the_shipped_one() -> None:

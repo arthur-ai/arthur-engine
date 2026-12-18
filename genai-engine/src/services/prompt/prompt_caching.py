@@ -1,6 +1,6 @@
 import hashlib
 import re
-from typing import Any, Callable, Sequence
+from typing import Any, Callable, Optional, Sequence
 
 from arthur_common.models.llm_model_providers import ModelProvider
 from litellm import get_supported_openai_params
@@ -164,12 +164,13 @@ def _mark_shared_prefix_cacheable(
 def _mark_conversation_cacheable(
     messages: list[dict[str, Any]],
     marker: dict[str, Any],
+    system_marker: Optional[dict[str, Any]] = None,
 ) -> None:
     """Breakpoints on the last system message and on the last message, so the next
     request in a tool loop reads everything this one sent."""
     system = [i for i, m in enumerate(messages) if m.get("role") == "system"]
     if system:
-        _mark_message_cacheable(messages[system[-1]], marker)
+        _mark_message_cacheable(messages[system[-1]], system_marker or marker)
     if messages and (not system or system[-1] != len(messages) - 1):
         _mark_message_cacheable(messages[-1], dict(marker))
 
@@ -293,6 +294,7 @@ def apply_conversation_caching(
     provider: ModelProvider,
     model_name: str,
     cache_key: str,
+    system_ttl: Optional[str] = None,
 ) -> None:
     """Make one request of a multi-turn tool loop cacheable for the provider, in
     place. Each request's breakpoint on its last message is read back by the next,
@@ -306,5 +308,13 @@ def apply_conversation_caching(
         place_breakpoints=lambda marker: _mark_conversation_cacheable(
             messages,
             marker,
+            # Anthropic's own API keeps the system message cached this long
+            (
+                {"cache_control": {**_EPHEMERAL_CACHE_CONTROL, "ttl": system_ttl}}
+                if system_ttl
+                and provider == ModelProvider.ANTHROPIC
+                and "cache_control" in marker
+                else marker
+            ),
         ),
     )
