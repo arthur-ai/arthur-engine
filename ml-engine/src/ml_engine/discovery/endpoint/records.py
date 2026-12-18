@@ -2,8 +2,9 @@
 
 Finds the `arthur1.` payload among a device's attributes, matches the rows against the
 catalog, and emits one record per (device, agent), followed by a `CorroboratingRecord` for
-each catalog identifier that agent matched. The carrier's package -- an MDM, or a
-cloud that lists its VMs -- supplies the device, the vendor tag and the record type.
+each catalog identifier that agent matched, then one record per (device, agent framework)
+and per (device, MCP server). The carrier's package -- an MDM, or a cloud that lists its
+VMs -- supplies the device, the vendor tag and the record type.
 """
 
 import logging
@@ -12,7 +13,10 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Mapping, Optional, Sequence, Union
 
-from arthur_common.models.agent_discovery_schemas import DiscoveredAgentRecord
+from arthur_common.models.agent_discovery_schemas import (
+    DiscoveredAgentRecord,
+    DiscoveryOutputRecord,
+)
 from arthur_common.models.agent_governance_schemas import (
     MAX_OCCURRENCES,
     AgentObservations,
@@ -32,8 +36,18 @@ from discovery.endpoint.envelope import (
     read,
 )
 from job_executors.discovery_scan import (
+    AgentFrameworkRecord,
     CorroboratingRecord,
+    McpServerDetection,
+    McpServerRecord,
+    RecordClass,
     corroboration_external_id,
+    record_class,
+)
+
+# What a connector that reads machines' inventories reports: every list the catalog has.
+INVENTORY_REPORTS = frozenset(
+    {RecordClass.AGENT, RecordClass.AGENT_FRAMEWORK, RecordClass.MCP_SERVER},
 )
 
 
@@ -63,7 +77,7 @@ class DeviceRead:
     and a reason is a device we cannot speak for.
     """
 
-    records: list[DiscoveredAgentRecord] = field(default_factory=list)
+    records: list[DiscoveryOutputRecord] = field(default_factory=list)
     unreadable: Optional[UnreadableReason] = None
     # When the payload dates its scan: set for every payload that decoded, whether or not
     # anything in it matched, so a carrier can judge how current the device is.
@@ -249,7 +263,7 @@ def records_from_rows(
         )
         return DeviceRead(unreadable=UnreadableReason.NO_SCAN_TIME)
 
-    records: list[DiscoveredAgentRecord] = []
+    records: list[DiscoveryOutputRecord] = []
     for finding in result.findings:
         record = DiscoveredAgentRecord(
             external_id=f"{device.device_key}:{finding.agent_id}",
@@ -267,7 +281,68 @@ def records_from_rows(
         records.extend(
             _corroborations(record, finding, device, vendor, source_type, log),
         )
+    # Each after the agents, under its own record type, so nothing downstream can count
+    # it as one. The same identity and evidence an agent's record has, without the
+    # corroborations: those join an agent's task, and these never have one.
+    for finding in result.agent_frameworks:
+        records.append(
+            AgentFrameworkRecord(
+                **_found(finding, device, last_seen),
+                creation_source=_source_for(finding, device, vendor, source_type, log),
+            ),
+        )
+    for finding in result.mcp_servers:
+        records.append(
+            McpServerRecord(
+                **_found(finding, device, last_seen),
+                creation_source=_source_for(finding, device, vendor, source_type, log),
+                detection=_mcp_detection(finding),
+            ),
+        )
     return DeviceRead(records=records, last_seen=last_seen)
+
+
+def _found(
+    finding: Finding,
+    device: ManagedDevice,
+    last_seen: datetime,
+) -> dict[str, Any]:
+    """The columns every record of a finding shares, whatever its class.
+
+    `external_id` is (device, catalog entry), as an agent's is. An id is unique across a
+    catalog's three lists (SPEC.md 3.2), so no two classes share one on a device.
+    """
+    return {
+        "external_id": f"{device.device_key}:{finding.agent_id}",
+        "name": finding.name,
+        "last_seen": last_seen,
+        "runs_on": device.runs_on,
+        "platform": device.platform,
+    }
+
+
+def _mcp_detection(finding: Finding) -> McpServerDetection:
+    """How the machine shows an MCP server, the strongest first: running is the server in
+    use, configured is a client set up to launch it, and anything else is its package or
+    image on disk (SPEC.md 6.6). Each row's own kind stays in the record's occurrences.
+    """
+    if finding.running:
+        return McpServerDetection.RUNNING
+    if finding.configured:
+        return McpServerDetection.CONFIGURED
+    return McpServerDetection.INSTALLED
+
+
+def count_by_class(records: Sequence[DiscoveryOutputRecord]) -> dict[RecordClass, int]:
+    """How many records of each class a device read gave, corroborations left out:
+    each is one more piece of its agent's evidence, not one more agent."""
+    counts: dict[RecordClass, int] = {}
+    for record in records:
+        if isinstance(record, CorroboratingRecord):
+            continue
+        cls = record_class(record)
+        counts[cls] = counts.get(cls, 0) + 1
+    return counts
 
 
 def _occurrences(
@@ -323,7 +398,7 @@ def _source_for(
             instance=device.device_key,
             scope=device.address_scope,
             resource_kind=finding.primary_kind,
-            resource_id=finding.primary_id,
+            resource_id=_resource_id(finding),
         ),
         observations=AgentObservations(
             # Already only where the row carries one: upstream's matcher takes `ver` as a
@@ -344,6 +419,22 @@ def _source_for(
             assigned_user=device.assigned_user,
         ),
     )
+
+
+def _resource_id(finding: Finding) -> str:
+    """The primary row's id, or, where that is blank, the catalog value the row matched.
+
+    A row's id can be anything a user typed: an `mcp` row's is the name a client's config
+    gives the server, and `" "` passes upstream's `id != ''`. `SourceAddress` refuses a
+    blank resource, and on an MDM one refused record ends the scan for every device. A
+    catalog value is never blank, and names what was found.
+    """
+    if finding.primary_id.strip():
+        return finding.primary_id
+    for match in finding.identifiers:
+        if (match.kind, match.id) == (finding.primary_kind, finding.primary_id):
+            return match.value
+    return finding.agent_id
 
 
 def _corroborations(

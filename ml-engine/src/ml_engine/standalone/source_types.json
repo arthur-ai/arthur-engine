@@ -774,7 +774,7 @@
           "is_sensitive": false,
           "is_optional": true,
           "d_type": "string",
-          "description": "Vertex AI regions the Agent Engines are deployed in, comma-separated. Each project is listed once per region. Defaults to us-central1. Example: us-central1, europe-west1",
+          "description": "Optional override: the Vertex AI regions to list, comma-separated. Left blank, the regions are found with Cloud Asset Inventory, and a project it cannot search is listed in us-central1. Example: us-central1, europe-west1",
           "allowed_values": null,
           "priority": 20
         },
@@ -798,6 +798,69 @@
             "false"
           ],
           "priority": 40
+        }
+      ]
+    },
+    "google_cloud_trace": {
+      "vendor": "google_cloud_trace",
+      "display_name": "Google Cloud Trace",
+      "source_class": "cloud",
+      "availability": "preview",
+      "query_language": "none",
+      "fields": [
+        {
+          "name": "project_ids",
+          "is_sensitive": false,
+          "is_optional": true,
+          "d_type": "string",
+          "description": "IDs of the GCP projects whose Cloud Trace traces are read for agents, comma-separated. Set this, organization_id or folder_ids. Example: my-project-123456",
+          "allowed_values": null,
+          "priority": 10
+        },
+        {
+          "name": "organization_id",
+          "is_sensitive": false,
+          "is_optional": true,
+          "d_type": "string",
+          "description": "The organization's number: every active project under it is read, its folders walked. Needs roles/browser and roles/cloudtrace.user granted on the organization. Example: 123456789012",
+          "allowed_values": null,
+          "priority": 12
+        },
+        {
+          "name": "folder_ids",
+          "is_sensitive": false,
+          "is_optional": true,
+          "d_type": "string",
+          "description": "Comma-separated folder numbers: every active project under each is read. Needs roles/browser and roles/cloudtrace.user granted on the folders. Example: 111111111111, 222222222222",
+          "allowed_values": null,
+          "priority": 14
+        },
+        {
+          "name": "exclude_project_ids",
+          "is_sensitive": false,
+          "is_optional": true,
+          "d_type": "string",
+          "description": "Comma-separated IDs of projects never to read. Wins over every other scope field: a project listed here is left out whether it was named or found under the organization or a folder. Use project IDs, not numbers. Example: sandbox-123456, scratch-654321",
+          "allowed_values": null,
+          "priority": 16
+        },
+        {
+          "name": "exclude_folder_ids",
+          "is_sensitive": false,
+          "is_optional": true,
+          "d_type": "string",
+          "description": "Comma-separated numbers of folders never to read: every project under each is left out, its subfolders included, and so is a folder named in folder_ids that sits below it. A project the source names is still read. Example: 333333333333",
+          "allowed_values": null,
+          "priority": 18
+        },
+        {
+          "name": "service_account_key",
+          "is_sensitive": true,
+          "is_optional": true,
+          "d_type": "string",
+          "description": "JSON key of the service account the engine reads traces with (roles/cloudtrace.user). Paste the whole key file. Leave empty only when the engine is configured to use its own workload credentials.",
+          "allowed_values": null,
+          "priority": 30
         }
       ]
     },

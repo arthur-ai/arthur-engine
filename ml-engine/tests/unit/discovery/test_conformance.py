@@ -30,11 +30,21 @@ VECTORS = json.loads(
 ROW = "conformance_row"
 
 
+# Each list a vector can expect, and the MatchResult member that holds it. A vector that
+# omits a list expects it empty (SPEC.md 6.6), so every list is compared in every vector.
+LISTS = {
+    "findings": "findings",
+    "agent_frameworks": "agent_frameworks",
+    "mcp_servers": "mcp_servers",
+}
+
+
 def _finding(f: dict[str, Any]) -> dict[str, Any]:
     """A vector's finding with the members it leaves out at their defaults (SPEC.md 6.6)."""
     return {
         "evidence": f["evidence"],
         "running": f.get("running", False),
+        "configured": f.get("configured", False),
         "superseded": f.get("superseded", []),
         "only_superseded": f.get("only_superseded", False),
     }
@@ -54,28 +64,37 @@ def test_the_matcher_gives_each_vectors_result(vector: dict[str, Any]) -> None:
     result = Matcher.from_source(catalog_json=catalog).match(rows)
 
     matches: list[Any] = [None] * len(rows)
-    findings = {}
-    for f in result.findings:
-        evidence = [int(r[ROW]) for r in f.evidence]
-        for i in evidence:
-            matches[i] = f.agent_id
-        findings[f.agent_id] = {
-            "evidence": evidence,
-            "running": f.running,
-            "superseded": list(f.superseded),
-            "only_superseded": f.only_superseded,
-        }
+    for key, member in LISTS.items():
+        found = {}
+        for f in getattr(result, member):
+            evidence = [int(r[ROW]) for r in f.evidence]
+            for i in evidence:
+                matches[i] = f.agent_id
+            found[f.agent_id] = {
+                "evidence": evidence,
+                "running": f.running,
+                "configured": f.configured,
+                "superseded": list(f.superseded),
+                "only_superseded": f.only_superseded,
+            }
+        assert found == {a: _finding(f) for a, f in expect.get(key, {}).items()}, key
     assert matches == expect["matches"]
-    assert findings == {a: _finding(f) for a, f in expect["findings"].items()}
+    assert sorted(int(r[ROW]) for r in result.mcp_server_rows) == expect.get(
+        "mcp_server_rows",
+        [],
+    )
 
     # The result counts unmatched and dropped rows rather than listing them, so the rows
-    # that are neither matched nor scan markers are held to the two lists together.
+    # that are neither matched, scan markers nor MCP server rows are held to the two lists
+    # together. An MCP server row no server claims is neither (SPEC.md 6.1).
     assert result.unmatched == len(expect["unmatched"])
-    assert result.dropped == len(expect["dropped"])
+    assert result.dropped == len(expect.get("dropped", []))
     neither = [
-        i for i, r in enumerate(rows) if matches[i] is None and r["kind"] != "scan"
+        i
+        for i, r in enumerate(rows)
+        if matches[i] is None and r["kind"] not in ("scan", "mcp")
     ]
-    assert neither == sorted(expect["unmatched"] + expect["dropped"])
+    assert neither == sorted(expect["unmatched"] + expect.get("dropped", []))
 
     for group in ("scans", "absences", "gaps"):
         if group in expect:

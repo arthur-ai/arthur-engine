@@ -1,13 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:ai-detection-spec:schema:catalog:0.2",
+  "$id": "urn:ai-detection-spec:schema:catalog:0.6",
   "title": "ai-detection-spec: catalog",
   "description": "A catalog of AI agents and how to recognise them on an endpoint. SPEC.md section 4.",
   "type": "object",
   "required": ["format", "platforms", "platform_groups", "classifications", "routes", "agents"],
   "additionalProperties": false,
   "properties": {
-    "format": {"type": "string", "pattern": "^ai-detection-spec/0\\.2$"},
+    "format": {"type": "string", "pattern": "^ai-detection-spec/0\\.6$"},
     "platforms": {
       "type": "array", "minItems": 1, "uniqueItems": true,
       "items": {"$ref": "#/$defs/name"}
@@ -38,6 +38,10 @@
       "additionalProperties": {"$ref": "#/$defs/route"}
     },
     "agents": {"type": "array", "items": {"$ref": "#/$defs/agent"}},
+    "agent_frameworks": {"type": "array", "items": {"$ref": "#/$defs/agent_framework"},
+                         "description": "Agent frameworks: libraries an agent is built with, listed apart from the agents. SPEC.md section 3.1 and 4.5."},
+    "mcp_servers": {"type": "array", "items": {"$ref": "#/$defs/agent_framework"},
+                    "description": "Model Context Protocol servers an agent can reach, listed apart from the agents, with an agent framework's members. SPEC.md section 3.2 and 4.6."},
     "removed": {
       "type": "array",
       "items": {
@@ -61,14 +65,33 @@
     "agent_id": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
     "match_mode": {
       "description": "SPEC.md 6.4. The one declaration other implementations read.",
-      "enum": ["exact", "prefix", "exact-normalised", "home-dir", "home-prefix", "tool-dir"]
+      "enum": ["exact", "prefix", "exact-normalised", "home-dir", "home-prefix", "tool-dir",
+               "pypi-normalised"]
     },
     "route": {
       "type": "object",
       "required": ["kind", "match", "platform", "bindings"],
       "additionalProperties": false,
+      "description": "SPEC.md 4.3. A route of kind mcp reads MCP server rows, declares `reads` and matches one whole value, exactly when it reads endpoint-host; no other route reads, and `managers` goes with `reads: package` alone.",
+      "if": {"properties": {"kind": {"const": "mcp"}}},
+      "then": {
+        "required": ["reads"],
+        "properties": {"match": {"enum": ["exact", "exact-normalised", "pypi-normalised"]}},
+        "if": {"properties": {"reads": {"const": "package"}}},
+        "then": {"required": ["managers"]},
+        "else": {"not": {"required": ["managers"]}, "properties": {"match": {"const": "exact"}}}
+      },
+      "else": {"allOf": [{"not": {"required": ["reads"]}}, {"not": {"required": ["managers"]}}]},
       "properties": {
-        "kind": {"$ref": "#/$defs/name"},
+        "kind": {
+          "description": "SPEC.md 4.3. scan is reserved for scan markers.",
+          "allOf": [{"$ref": "#/$defs/name"}, {"not": {"enum": ["scan"]}}]
+        },
+        "reads": {"enum": ["package", "endpoint-host"],
+                  "description": "What of an MCP server row the route compares (SPEC.md 6.4.10)."},
+        "managers": {"type": "array", "minItems": 1, "uniqueItems": true,
+                     "items": {"type": "string", "minLength": 1},
+                     "description": "The manager values whose package the route compares (SPEC.md 6.4.10)."},
         "match": {"$ref": "#/$defs/match_mode"},
         "platform": {"$ref": "#/$defs/name"},
         "bindings": {
@@ -101,6 +124,21 @@
         "id": {"$ref": "#/$defs/agent_id"},
         "name": {"type": "string", "minLength": 1},
         "classification": {"type": "string", "minLength": 1},
+        "platforms": {
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": {"$ref": "#/$defs/name"}
+        },
+        "identifiers": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/identifier"}}
+      }
+    },
+    "agent_framework": {
+      "description": "SPEC.md 4.5. An agent's members except classification, which the agents' vocabulary is for.",
+      "type": "object",
+      "required": ["id", "name", "platforms", "identifiers"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "#/$defs/agent_id"},
+        "name": {"type": "string", "minLength": 1},
         "platforms": {
           "type": "array", "minItems": 1, "uniqueItems": true,
           "items": {"$ref": "#/$defs/name"}

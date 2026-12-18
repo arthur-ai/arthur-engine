@@ -365,6 +365,12 @@ connected: the cloud resources of the configured Wiz Security Graph entity types
 (AI-SPM), and the AI frameworks and SDKs Wiz detected on VMs, container images and
 serverless functions (the workload inventory), which is where self-hosted agents show up.
 
+Unlike the sources that read machines, Wiz sends each framework or MCP technology it finds on
+a workload as an `arthur.discovery.agent` event, not an `arthur.discovery.agent_framework` or
+`arthur.discovery.mcp_server` one, and its outcome's `reports` is `["agent"]`. An alert on new
+agents therefore fires for LangChain in a container image that Wiz found, and not for
+LangChain in a virtualenv that Jamf found.
+
 | Field | Secret | Required | Notes |
 |---|---|---|---|
 | `api_endpoint_url` | no | yes | The tenant's GraphQL endpoint from Wiz's User Settings > Tenant: `https://api.<data center>.app.wiz.io/graphql`, or `.app.wiz.us/graphql` for FedRAMP. Any other host is refused |
@@ -589,10 +595,11 @@ The lookback is applied to each Mac's last inventory submission (`general.report
 Mac that has not submitted inside it is neither read nor counted, and a window of `0` reads
 every Mac.
 
-`query` is the agent catalog; leave it `""` to use the one the engine ships with. A catalog
-of your own is an [ai-detection-spec](https://github.com/arthur-ai/ai-detection-spec) catalog
-document (`format: ai-detection-spec/0.2`), such as the `catalog.json` a release attaches. It
-is validated against the spec's schema, and the scan refuses one that fails.
+`query` is the catalog of agents, agent frameworks and MCP servers; leave it `""` to use
+the one the engine ships with. A catalog of your own is an
+[ai-detection-spec](https://github.com/arthur-ai/ai-detection-spec) catalog document
+(`format: ai-detection-spec/0.6`), such as the `catalog.json` a release attaches. It is
+validated against the spec's schema, and the scan refuses one that fails.
 
 **A catalog of your own pins the engine's version.** The engine reads one `format` and
 refuses any other, so when an upgrade moves the format, every scan with a catalog from the
@@ -603,8 +610,8 @@ reads. Use `query_language: none`. Jamf scans stop early on shutdown and report 
 
 #### `local` — one machine's scan, from a folder
 
-Reads the scan Arthur's endpoint collector wrote into a folder, and reports each agent on
-that machine. It exists so someone can try discovery on their own laptop without an MDM
+Reads the scan Arthur's endpoint collector wrote into a folder, and reports each agent,
+agent framework and MCP server on that machine. It exists so someone can try discovery on their own laptop without an MDM
 or a cloud: run the collector on the machine, mount its folder into the engine, and the
 engine matches and sends what it found. **Standalone only**: the Platform has no such
 vendor, and a Platform-dispatched engine never runs it.
@@ -626,7 +633,7 @@ sources:
         lookback_window_seconds: 604800   # publish a scan up to 7 days old
 ```
 
-`query` is the agent catalog, as for Jamf; `""` uses the one the engine ships with.
+`query` is the catalog, as for Jamf; `""` uses the one the engine ships with.
 
 **What fills the folder.** Two files, both readable by the engine's user (UID `65532` in
 the image):
@@ -653,9 +660,9 @@ own id or hostname:
 | Key | Required | |
 |---|---|---|
 | `device_id` | yes | The left half of every `external_id`, so it must not change while the machine does: the platform UUID on macOS (`ioreg -rd1 -c IOPlatformExpertDevice`, `IOPlatformUUID`), `/etc/machine-id` on Linux, `MachineGuid` under `HKLM\SOFTWARE\Microsoft\Cryptography` on Windows. Never the hostname |
-| `hostname` | no | Reported as each agent's `host_name` |
+| `hostname` | no | Reported as each record's `host_name` |
 | `platform` | no | `darwin`, `linux` or `windows` |
-| `os_version` | no | Reported as each agent's `os_version` |
+| `os_version` | no | Reported as each record's `os_version` |
 
 **Freshness.** The engine re-reads the folder every interval; it changes only when the
 collector runs again. A collector run that fails leaves the previous scan in place, so
@@ -1281,6 +1288,13 @@ mounts `./output` at `/var/lib/arthur/discovery` for this.
 Every event says what it is and where it came from. `schema_version` changes only when a
 field changes meaning or goes away.
 
+Each kind of thing a scan finds is an event type of its own, `arthur.discovery.<class>`,
+holding the record under the class's name: an agent, an MCP server, an agent framework.
+So a search or an alert on agents never counts the others, and a destination that meets a
+type it does not know yet can store it without mistaking it for one it does. More classes
+may be added; a new one comes with its own type and its own count on the outcome, and does
+not change `schema_version`.
+
 A discovered agent, one per agent per scan:
 
 ```json
@@ -1304,8 +1318,9 @@ A discovered agent, one per agent per scan:
 ```
 
 A discovered MCP server, one per server per scan, from a source that can see them
-(today `litellm`, `aws_bedrock`, `azure_api_management`, `gcp_agent_registry`, and
-`kong`). It is never sent as an agent, so a search or an alert on
+(today `litellm`, `aws_bedrock`, `azure_api_management`, `gcp_agent_registry`, `kong`,
+and the sources that read machines: `jamf_pro`, `gcp_compute_engine`, `aws_ec2` and
+`local`). It is never sent as an agent, so a search or an alert on
 `arthur.discovery.agent` does not count servers:
 
 ```json
@@ -1327,10 +1342,61 @@ A discovered MCP server, one per server per scan, from a source that can see the
 
 | Field | Meaning |
 |---|---|
-| `external_id` | The server where this source saw it. The same server behind two gateways is two events; dedupe on it with `source.id`, as for an agent |
-| `detection` | How the source knows the server is there. `called`: tool calls to it passed through the gateway. `registered`: it is in a gateway's or a registry's own list of servers, called or not |
+| `external_id` | The server where this source saw it. The same server behind two gateways, or on two machines, is two events; dedupe on it with `source.id`, as for an agent |
+| `detection` | How the source knows the server is there. From a gateway or a registry: `called`, tool calls to it passed through the gateway; `registered`, it is in a gateway's or a registry's own list of servers, called or not. From a machine, the strongest it showed: `running`, a process of it is running; `configured`, an MCP client's configuration names it; `installed`, its package is there and nothing runs or configures it. A value not listed here may be added; treat one you do not know as the server being there |
 | `tools` | The tools the source saw on it, named as they are in an agent's `tools`. Left out when it saw none |
-| `used_by` | The `agent.external_id` of each agent in the same scan seen using the server. Left out when the source cannot name one |
+| `used_by` | The `agent.external_id` of each agent in the same scan seen using the server. Left out when the source cannot name one, which is not the same as nobody using it: a machine cannot tell which agent launched a server |
+| `creation_source` | What the source observed, in the shape an agent's carries: from a machine, the device, where the server's package or process is (`install_path`, `occurrences`) and the machine's name and user. Left out by a gateway or a registry |
+
+A server on a machine has `external_id` `{device}:{catalog id}`, as an agent there does,
+and its identity is the catalog's, so the same server installed by `npx` and configured in
+Claude Code is one event. The catalog lists the MCP servers it can recognise
+([ai-detection-spec](https://github.com/arthur-ai/ai-detection-spec)); a server it does
+not list is not reported from a machine.
+
+The collector finds a server on a machine by its package or its running process. It does
+not read MCP clients' configuration files, which is upstream's opt-in `--mcp` branch, so a
+server known only by its remote endpoint, such as Linear's or Sentry's, is not seen from a
+machine, and `configured` appears only in an inventory written with that branch.
+
+A discovered agent framework, one per framework per machine per scan, from the sources
+that read machines. A library an agent is built with, such as LangChain or the Vercel AI
+SDK, found where it is installed: it says an agent may be built there, never that one
+is, so it is never counted as an agent:
+
+```json
+{
+  "event_type": "arthur.discovery.agent_framework",
+  "schema_version": 1,
+  "observed_at": "2026-12-16T18:00:00.123456+00:00",
+  "source": {"id": "8c2e…", "name": "all-macs", "vendor": "jamf_pro", "config_name": "managed"},
+  "agent_framework": {
+    "external_id": "6F1A2B3C-0000-4000-8000-0123456789AB:langchain",
+    "name": "LangChain",
+    "last_seen": "2026-12-16T17:42:10+00:00",
+    "runs_on": "endpoint",
+    "platform": "darwin",
+    "creation_source": {
+      "vendor": "jamf_pro",
+      "address": {"instance": "6F1A2B3C-…", "resource_kind": "pip", "resource_id": "langchain"},
+      "observations": {
+        "install_path": "~/proj/.venv/lib/python3.12/site-packages",
+        "occurrences": [
+          {"kind": "pip", "path": "~/proj/.venv/lib/python3.12/site-packages", "version": "1.4.7"},
+          {"kind": "pip", "path": "~/other/.venv/lib/python3.12/site-packages", "version": "0.3.21"}
+        ],
+        "version": "1.4.7",
+        "host_name": "nadia-mbp",
+        "...": "the rest of what an agent's observations carry"
+      },
+      "type": "ENDPOINT"
+    }
+  }
+}
+```
+
+`occurrences` lists each project or environment the framework is installed in, up to a
+cap, and is empty when there is one, which `install_path` and `version` already name.
 
 A scan's outcome, one per scan when `emit_scan_outcomes` is on, so a source that stops
 working is visible where its agents are:
@@ -1345,6 +1411,8 @@ working is visible where its agents are:
     "succeeded": true,
     "records_published": 12,
     "mcp_servers_published": 3,
+    "agent_frameworks_published": 0,
+    "reports": ["agent", "mcp_server"],
     "batches_published": 1,
     "records_failed": 0,
     "failed_records": [],
@@ -1357,7 +1425,17 @@ working is visible where its agents are:
 }
 ```
 
-`failed_records` lists each agent or MCP server the destination refused on its own, as
+`records_published` counts agents alone; every other class has its own count,
+`<class>s_published`, present on every outcome with 0 included. `reports` lists the
+classes the source can report at all, so a 0 there can be read: a source that reports
+`mcp_server` and published none sent none, while one that does not report it could not
+have seen any. Sent is not found: one the destination refused is in `failed_records`
+below, and `reports` says what a source can see, not that it sees all of it (a machine
+sees an MCP server only by its package or process). A source starts reporting a class when the engine it runs on learns to,
+so the first outcome whose `reports` holds a class is when that class's events begin,
+and the right time to start treating a newly seen one as new.
+
+`failed_records` lists each agent, MCP server or framework the destination refused on its own, as
 `{"external_id": "…", "reason": "document_parsing_exception", "detail": "…"}`, while
 the rest of the scan's records were delivered. Only a destination that answers per event
 (`elasticsearch`) refuses one this way.

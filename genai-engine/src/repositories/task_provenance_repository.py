@@ -247,6 +247,11 @@ class TaskProvenanceRepository:
                     if observations is not None
                     else None
                 ),
+                "trace_source": (
+                    entry.trace_source.model_dump(mode="json")
+                    if entry.trace_source
+                    else None
+                ),
                 "first_reported_at": now,
                 "last_reported_at": now,
                 "last_seen": latest_seen[key],
@@ -272,6 +277,7 @@ class TaskProvenanceRepository:
                 "vendor": stmt.excluded.vendor,
                 "address": stmt.excluded.address,
                 "observations": stmt.excluded.observations,
+                "trace_source": stmt.excluded.trace_source,
                 "last_reported_at": stmt.excluded.last_reported_at,
                 "last_seen": _later_of(
                     DatabaseTaskProvenanceSource.last_seen,

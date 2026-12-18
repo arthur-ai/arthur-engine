@@ -32,7 +32,7 @@ from discovery.siem.elastic_security.client import (
 )
 from discovery.siem.records import records_from_rows, require_contract_columns
 from discovery.siem.tls import parse_tls_verification
-from job_executors.discovery_scan import DiscoveryConfigurationError
+from job_executors.discovery_scan import DiscoveryConfigurationError, RecordClass
 
 VENDOR = "elastic_security"
 
@@ -80,6 +80,7 @@ class ElasticSecurityConnector:
     """
 
     SENSITIVE_FIELDS: ClassVar[frozenset[str]] = frozenset({API_KEY_FIELD})
+    REPORTS: ClassVar[frozenset[RecordClass]] = frozenset({RecordClass.AGENT})
 
     def __init__(self, client_factory: ClientFactory = _default_client) -> None:
         self._client_factory = client_factory

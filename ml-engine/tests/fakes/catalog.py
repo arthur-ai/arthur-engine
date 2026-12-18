@@ -1,7 +1,7 @@
 """Catalog documents for tests, in the spec's form (SPEC.md 4).
 
 Built over the vendored catalog's own routes, platforms and classifications, so a test names
-only its agents, and every route it uses is declared as the shipped catalog declares it.
+only its entries, and every route it uses is declared as the shipped catalog declares it.
 """
 
 import json
@@ -62,7 +62,35 @@ def agent(
     }
 
 
-def document(*agents: dict[str, Any]) -> str:
-    """A catalog document holding `agents`, as the text a source config carries."""
+def entry(
+    id: str,
+    name: str,
+    platforms: Iterable[str] = ("darwin",),
+    **routes: list[str],
+) -> dict[str, Any]:
+    """An agent framework or an MCP server: an entry with no classification (SPEC.md 3.1,
+    3.2), its identifiers given per route as an agent's are."""
+    found = agent(id, name, "", platforms, **routes)
+    del found["classification"]
+    return found
+
+
+def document(
+    *agents: dict[str, Any],
+    agent_frameworks: Iterable[dict[str, Any]] = (),
+    mcp_servers: Iterable[dict[str, Any]] = (),
+) -> str:
+    """A catalog document holding `agents` and, when given, the other two lists, as the
+    text a source config carries."""
     keep = ("format", "platforms", "platform_groups", "classifications", "routes")
-    return json.dumps({**{k: _FLOOR[k] for k in keep}, "agents": list(agents)})
+    lists = {
+        "agent_frameworks": list(agent_frameworks),
+        "mcp_servers": list(mcp_servers),
+    }
+    return json.dumps(
+        {
+            **{k: _FLOOR[k] for k in keep},
+            "agents": list(agents),
+            **{k: v for k, v in lists.items() if v},
+        },
+    )

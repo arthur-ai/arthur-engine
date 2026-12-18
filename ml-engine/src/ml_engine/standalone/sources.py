@@ -67,6 +67,7 @@ SECRET_DESTINATION_FIELDS: dict[str, frozenset[str]] = {
     "gcp_containers": frozenset(),
     "gcp_network": frozenset(),
     "gcp_vertex": frozenset(),
+    "google_cloud_trace": frozenset(),
     "jamf_pro": frozenset({"base_url"}),
     "kong": frozenset({"base_url", "ca_certificate", "tls_verification"}),
     "litellm": frozenset({"base_url", "ca_certificate", "tls_verification"}),
