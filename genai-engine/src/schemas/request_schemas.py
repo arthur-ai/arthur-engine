@@ -3,7 +3,11 @@ from typing import Annotated, Any, Dict, List, Literal, Optional, Union
 from uuid import UUID
 
 from arthur_common.models.common_schemas import VariableTemplateValue
-from arthur_common.models.enums import AgenticAnnotationType, ContinuousEvalRunStatus
+from arthur_common.models.enums import (
+    AgenticAnnotationType,
+    ContinuousEvalRunStatus,
+    SupportedCurrency,
+)
 from arthur_common.models.llm_model_providers import (
     LLMResponseFormat,
     LLMTool,
@@ -42,7 +46,6 @@ from schemas.common_schemas import (
     NewDatasetVersionUpdateRowRequest,
 )
 from schemas.enums import (
-    DocumentStorageEnvironment,
     EvalKind,
     RagAPIKeyAuthenticationProviderEnum,
     RagProviderAuthenticationMethodEnum,
@@ -54,44 +57,8 @@ from utils.constants import ALLOWED_TRACE_RETENTION_DAYS
 from utils.reasoning_capabilities import reasoning_settings_error
 
 
-class DocumentStorageConfigurationUpdateRequest(BaseModel):
-    environment: DocumentStorageEnvironment
-    connection_string: Optional[str] = None
-    container_name: Optional[str] = None
-    bucket_name: Optional[str] = None
-    assumable_role_arn: Optional[str] = None
-
-    @model_validator(mode="before")
-    @classmethod
-    def check_azure_or_aws_complete_config(
-        cls,
-        values: dict[str, Any],
-    ) -> dict[str, Any]:
-        if values.get("environment") == "azure":
-            if (values.get("connection_string") is None) or (
-                values.get("container_name") is None
-            ):
-                raise ValueError(
-                    "Both connection string and container name must be supplied for Azure document configuration",
-                )
-        elif values.get("environment") == "aws":
-            if values.get("bucket_name") is None:
-                raise ValueError(
-                    "Bucket name must be supplied for AWS document configuration",
-                )
-            if values.get("assumable_role_arn") is None:
-                raise ValueError(
-                    "Role ARN must be supplied for AWS document configuration",
-                )
-        return values
-
-
 class ApplicationConfigurationUpdateRequest(BaseModel):
-    chat_task_id: Optional[str] = None
-    default_currency: Optional[str] = None
-    document_storage_configuration: Optional[
-        DocumentStorageConfigurationUpdateRequest
-    ] = None
+    default_currency: Optional[SupportedCurrency] = None
     max_llm_rules_per_task_count: Optional[int] = None
     trace_retention_days: Optional[int] = None
 

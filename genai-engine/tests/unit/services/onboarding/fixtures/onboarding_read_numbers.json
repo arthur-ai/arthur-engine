@@ -1,0 +1,253 @@
+{
+ "totals": {
+  "basis": "window",
+  "traces": 31,
+  "sessions": 9,
+  "end_users": 7,
+  "error_rate": 0.16129032258064516,
+  "p95_latency_ms": 5000.0,
+  "token_cost": 0.6200000000000002,
+  "currency": null,
+  "traces_per_day": [
+   {
+    "date": "2026-10-29",
+    "traces": 1
+   },
+   {
+    "date": "2026-10-30",
+    "traces": 1
+   },
+   {
+    "date": "2026-10-31",
+    "traces": 1
+   },
+   {
+    "date": "2026-11-01",
+    "traces": 1
+   },
+   {
+    "date": "2026-11-02",
+    "traces": 1
+   },
+   {
+    "date": "2026-11-03",
+    "traces": 1
+   },
+   {
+    "date": "2026-11-04",
+    "traces": 1
+   },
+   {
+    "date": "2026-11-05",
+    "traces": 1
+   },
+   {
+    "date": "2026-11-06",
+    "traces": 1
+   },
+   {
+    "date": "2026-11-07",
+    "traces": 1
+   },
+   {
+    "date": "2026-11-08",
+    "traces": 2
+   },
+   {
+    "date": "2026-11-09",
+    "traces": 2
+   },
+   {
+    "date": "2026-11-10",
+    "traces": 2
+   },
+   {
+    "date": "2026-11-11",
+    "traces": 2
+   },
+   {
+    "date": "2026-11-12",
+    "traces": 2
+   },
+   {
+    "date": "2026-11-13",
+    "traces": 2
+   },
+   {
+    "date": "2026-11-14",
+    "traces": 3
+   },
+   {
+    "date": "2026-11-15",
+    "traces": 2
+   },
+   {
+    "date": "2026-11-16",
+    "traces": 2
+   },
+   {
+    "date": "2026-11-17",
+    "traces": 2
+   }
+  ],
+  "traces_per_hour_avg": [
+   {
+    "hour_utc": 0,
+    "traces": 0.0
+   },
+   {
+    "hour_utc": 1,
+    "traces": 0.0
+   },
+   {
+    "hour_utc": 2,
+    "traces": 0.0
+   },
+   {
+    "hour_utc": 3,
+    "traces": 0.0
+   },
+   {
+    "hour_utc": 4,
+    "traces": 0.0
+   },
+   {
+    "hour_utc": 5,
+    "traces": 0.0
+   },
+   {
+    "hour_utc": 6,
+    "traces": 0.0
+   },
+   {
+    "hour_utc": 7,
+    "traces": 0.0
+   },
+   {
+    "hour_utc": 8,
+    "traces": 0.0
+   },
+   {
+    "hour_utc": 9,
+    "traces": 0.0
+   },
+   {
+    "hour_utc": 10,
+    "traces": 0.0
+   },
+   {
+    "hour_utc": 11,
+    "traces": 0.0
+   },
+   {
+    "hour_utc": 12,
+    "traces": 1.0333333333333334
+   },
+   {
+    "hour_utc": 13,
+    "traces": 0.0
+   },
+   {
+    "hour_utc": 14,
+    "traces": 0.0
+   },
+   {
+    "hour_utc": 15,
+    "traces": 0.0
+   },
+   {
+    "hour_utc": 16,
+    "traces": 0.0
+   },
+   {
+    "hour_utc": 17,
+    "traces": 0.0
+   },
+   {
+    "hour_utc": 18,
+    "traces": 0.0
+   },
+   {
+    "hour_utc": 19,
+    "traces": 0.0
+   },
+   {
+    "hour_utc": 20,
+    "traces": 0.0
+   },
+   {
+    "hour_utc": 21,
+    "traces": 0.0
+   },
+   {
+    "hour_utc": 22,
+    "traces": 0.0
+   },
+   {
+    "hour_utc": 23,
+    "traces": 0.0
+   }
+  ],
+  "quietest_hour_utc": 0
+ },
+ "calls_validate": true,
+ "span_names": [
+  "input_guard",
+  "issue_refund",
+  "lookup_order",
+  "plan",
+  "support_agent"
+ ],
+ "spans": [
+  {
+   "name": "issue_refund",
+   "kind": "TOOL",
+   "position": 3.0,
+   "traces": 31,
+   "reaches_outside": false,
+   "reference": false,
+   "model_call": false,
+   "tool_call": true
+  },
+  {
+   "name": "lookup_order",
+   "kind": "TOOL",
+   "position": 2.0,
+   "traces": 31,
+   "reaches_outside": false,
+   "reference": false,
+   "model_call": false,
+   "tool_call": true
+  },
+  {
+   "name": "plan",
+   "kind": "LLM",
+   "position": 1.0,
+   "traces": 31,
+   "reaches_outside": false,
+   "reference": false,
+   "model_call": true,
+   "tool_call": false
+  },
+  {
+   "name": "support_agent",
+   "kind": "AGENT",
+   "position": 0.0,
+   "traces": 31,
+   "reaches_outside": false,
+   "reference": false,
+   "model_call": false,
+   "tool_call": false
+  },
+  {
+   "name": "input_guard",
+   "kind": "GUARDRAIL",
+   "position": 4.0,
+   "traces": 1,
+   "reaches_outside": false,
+   "reference": false,
+   "model_call": false,
+   "tool_call": false
+  }
+ ]
+}

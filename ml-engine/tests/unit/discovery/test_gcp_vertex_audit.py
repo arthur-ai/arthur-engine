@@ -148,9 +148,9 @@ def test_an_empty_window_says_the_log_may_be_off(
 
 
 def test_the_toggle_is_off_unless_set() -> None:
-    assert settings_from({"project_id": "p"}).read_audit_logs is False
+    assert settings_from({"project_id": "my-proj"}).read_audit_logs is False
     assert settings_from(
-        {"project_id": "p", READ_AUDIT_LOGS_FIELD: "true"}
+        {"project_id": "my-proj", READ_AUDIT_LOGS_FIELD: "true"}
     ).read_audit_logs
 
 
@@ -175,10 +175,18 @@ def test_the_connector_reads_the_audit_log_only_when_asked(
     monkeypatch.setenv("ARTHUR_ENGINE_GCP_VERTEX_ALLOW_ADC", "true")
     monkeypatch.setattr("google.auth.default", lambda scopes=None: (None, None))
     off = Reader()
-    assert scan({"project_id": "demo-project"}, off) == []
+    # A region set, so no Cloud Asset Inventory search is made: not what this tests.
+    assert scan({"project_id": "demo-project", "location": "us-central1"}, off) == []
     assert off.calls == []
     on = Reader()
-    found = scan({"project_id": "demo-project", READ_AUDIT_LOGS_FIELD: "true"}, on)
+    found = scan(
+        {
+            "project_id": "demo-project",
+            "location": "us-central1",
+            READ_AUDIT_LOGS_FIELD: "true",
+        },
+        on,
+    )
     assert [r.creation_source.address.resource_id for r in found] == [WORKLOAD]
 
 

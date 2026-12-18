@@ -16,6 +16,7 @@ from arthur_common.models.agent_discovery_schemas import DiscoveredAgentRecord
 from arthur_common.models.agent_governance_schemas import (
     AgentCreationSource,
     AgentObservations,
+    AgentTraceSource,
     CloudAgentCreationSource,
     EndpointAgentCreationSource,
     GCPAgentCreationSource,
@@ -250,6 +251,30 @@ def test_cloud_finding_carries_its_account_and_resource(
     assert entry.address.instance == instance
     assert entry.address.scope == "us-east1"
     assert entry.address.resource_id == external_id
+
+
+@pytest.mark.unit_tests
+def test_a_cloud_finding_keeps_where_its_traces_are(
+    resolver,
+    task_repo,
+    tracked_tasks,
+):
+    source_id = uuid.uuid4()
+    external_id = f"{_run_id()}-google_cloud_trace-agent"
+    record = _cloud_record(external_id, "google_cloud_trace", "shop-prod", "global")
+    trace_source = AgentTraceSource(
+        connector_type="google_cloud_trace",
+        locator="order_helper",
+        connector_fields={"project_id": "shop-prod"},
+        secret_fields={"credentials": "service_account_key"},
+    )
+    record.creation_source.trace_source = trace_source
+
+    [resolved] = resolver.resolve_records([record], source_id=source_id).resolved
+    tracked_tasks.append(resolved.task_id)
+
+    [entry] = _served_provenance(task_repo, resolved.task_id).sources
+    assert entry.trace_source == trace_source
 
 
 @pytest.mark.unit_tests

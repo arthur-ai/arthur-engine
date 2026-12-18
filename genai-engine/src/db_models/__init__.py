@@ -13,11 +13,6 @@ from db_models.auth_models import DatabaseApiKey, DatabaseUser
 from db_models.organization_models import DatabaseOrganization
 from db_models.configuration_models import DatabaseApplicationConfiguration
 from db_models.dataset_models import DatabaseDataset
-from db_models.document_models import (
-    DatabaseDocument,
-    DatabaseEmbedding,
-    DatabaseEmbeddingReference,
-)
 from db_models.inference_models import (
     DatabaseInference,
     DatabaseInferenceFeedback,
@@ -90,7 +85,10 @@ from db_models.transform_models import (
     DatabaseTraceTransform,
     DatabaseTraceTransformVersion,
 )
-from db_models.onboarding_models import DatabaseOnboardingSubmission
+from db_models.onboarding_models import (
+    DatabaseOnboardingAnalysis,
+    DatabaseOnboardingSubmission,
+)
 from db_models.demo_certificate_models import DemoCertificate
 
 __all__ = [
@@ -121,10 +119,6 @@ __all__ = [
     "DatabaseKeywordEntity",
     "DatabaseRegexEntity",
     "DatabaseToxicityScore",
-    # Document models
-    "DatabaseDocument",
-    "DatabaseEmbedding",
-    "DatabaseEmbeddingReference",
     # Auth models
     "DatabaseUser",
     "DatabaseApiKey",
@@ -187,6 +181,7 @@ __all__ = [
     # Task provenance models
     "DatabaseTaskProvenanceSource",
     # Onboarding models
+    "DatabaseOnboardingAnalysis",
     "DatabaseOnboardingSubmission",
     # Demo certificate models
     "DemoCertificate",

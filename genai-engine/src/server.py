@@ -1,8 +1,5 @@
-import fcntl
 import logging
 import os
-import random
-import time
 from contextlib import asynccontextmanager
 from typing import AsyncGenerator
 
@@ -10,7 +7,6 @@ import torch
 import uvicorn
 from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import RedirectResponse
 from opentelemetry import _logs, trace
 from opentelemetry.exporter.otlp.proto.grpc._log_exporter import OTLPLogExporter
 from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
@@ -22,8 +18,7 @@ from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
-from starlette.middleware.sessions import SessionMiddleware
-from starlette.responses import Response
+from starlette.responses import PlainTextResponse, Response
 from starlette.types import Lifespan
 
 from auth.SPAStaticFiles import SPAStaticFiles
@@ -34,18 +29,13 @@ from dependencies import (
     db_session_context,
     get_db_engine,
     get_db_session,
-    get_keycloak_client,
-    get_keycloak_settings,
-    get_oauth_client,
     get_scorer_client,
 )
 from monitoring.audit_log_middleware import AuditLogMiddleware, setup_audit_logger
 from repositories.system_task_repository import SystemTaskRepository
 from routers.api_key_routes import api_keys_routes
-from routers.auth_routes import auth_routes
-from routers.chat_routes import app_chat_routes
 from routers.health_routes import health_router
-from routers.user_routes import user_identity_routes, user_management_routes
+from routers.user_routes import user_identity_routes
 from routers.v1.agentic_experiment_routes import agentic_experiment_routes
 from routers.v1.agentic_notebook_routes import agentic_notebook_routes
 from routers.v1.agentic_prompt_routes import agentic_prompt_routes
@@ -56,6 +46,7 @@ from routers.v1.legacy_span_routes import span_routes
 from routers.v1.llm_eval_routes import llm_eval_routes
 from routers.v1.model_provider_routes import model_provider_routes
 from routers.v1.notebook_routes import notebook_routes
+from routers.v1.onboarding_routes import onboarding_routes
 from routers.v1.prompt_experiment_routes import prompt_experiment_routes
 from routers.v1.rag_experiment_routes import rag_experiment_routes
 from routers.v1.rag_notebook_routes import rag_notebook_routes
@@ -98,8 +89,6 @@ from utils.utils import (
     get_genai_engine_version,
     get_logger,
     is_agentic_ui_enabled,
-    is_api_only_mode_enabled,
-    is_local_environment,
     is_transfer_encoding_middleware_enabled,
     new_relic_enabled,
     relevance_models_enabled,
@@ -175,22 +164,6 @@ tags_metadata = [
 ]
 
 
-def bootstrap_genai_engine_keycloak() -> None:
-    lock_file = "/tmp/bootstrap.lock"
-    with open(lock_file, "w") as f:
-        # Acquire an exclusive lock (blocking)
-        fcntl.flock(f, fcntl.LOCK_EX)
-        try:
-            logger.info("Bootstrapping GenAI Engine Keycloak")
-            # Perform the bootstrap operation
-            kc_client = get_keycloak_client().__next__()
-            kc_client.bootstrap_genai_engine_keycloak()
-        finally:
-            logger.info("GenAI Engine Keycloak bootstrapped")
-            # Release the lock
-            fcntl.flock(f, fcntl.LOCK_UN)
-
-
 def cleanup_cuda_cache() -> None:
     """Clean up PyTorch CUDA cache when the server is stopped."""
     if torch.cuda.is_available():
@@ -220,13 +193,6 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             initialize_system_tasks(init_db)
     except Exception as e:
         logger.error(f"Error initializing system tasks: {e}")
-
-    keycloak_settings = get_keycloak_settings()
-    if keycloak_settings.ENABLED:
-        bootstrap_genai_engine_keycloak()
-    if not is_api_only_mode_enabled():
-        get_oauth_client()
-        time.sleep(random.randint(0, 3))
 
     # Download models in worker process
     logger.info("Downloading models...")
@@ -299,64 +265,41 @@ class TransferEncodingMiddleware(BaseHTTPMiddleware):
         return response
 
 
-class SecurityHeadersMiddleware(BaseHTTPMiddleware):
-    def __get_default_csp_header_list(self, keycloak_uri: str) -> list[str]:
-        headers = [
-            # This is the fallback policy for everything else
-            "default-src 'none'",
-            "frame-ancestors 'none'",
-            "base-uri 'self'",
-            "form-action 'none'",
-            # Whitelist things we need:
-            # Fonts are served from our url /assets, so whitelist self for them
-            "font-src 'self'",
-            # This allows us to hit our API
-            # Docs site uses some external images / scripts / inline scripts, manually whitelist them
-            "img-src 'self' fastapi.tiangolo.com data:",
-            "script-src 'self' *.jsdelivr.net 'sha256-QOOQu4W1oxGqd2nbXbxiA1Di6OHQOLQD+o+G9oWL8YY=' 'nonce-b6e054c5-d77e-4712-916e-1c027d548ac4' 'unsafe-inline'",
-            # @todo make nonce hash generation as part of the build process
-            "style-src 'self' 'nonce-b6e054c5-d77e-4712-916e-1c027d548ac4' cdn.jsdelivr.net",
-            "report-uri /api/v2/csp_report",
-            "trusted-types dompurify 'allow-duplicates'",
-            # "require-trusted-types-for 'script'",
-        ]
-        if not is_local_environment():
-            headers.append("upgrade-insecure-requests")
-        if keycloak_uri:
-            headers.append(f"connect-src 'self' {keycloak_uri}")
-        else:
-            headers.append("connect-src 'self'")
-        return headers
+SECURITY_HEADERS = {
+    # Tell browsers to trust the content type header instead of trying to sniff the MIME type
+    constants.X_CONTENT_TYPE_OPTIONS_HEADER: "nosniff",
+    # Disallow browsers from loading GenAI Engine in an iframe. frame-ancestors is the
+    # current standard, X-Frame-Options covers browsers that predate it.
+    constants.X_FRAME_OPTIONS_HEADER: "DENY",
+    constants.CONTENT_SECURITY_POLICY_HEADER: "frame-ancestors 'none'",
+    # Tell browsers to use only HTTPS to connect to this service for the next year from request time
+    constants.STRICT_TRANSPORT_SECURITY_HEADER: "max-age=31536000; includeSubDomains",
+    constants.PERMISSIONS_POLICY_HEADER: "geolocation=(), microphone=(), camera=()",
+    # Send only the origin, never the path, to other sites
+    constants.REFERRER_POLICY_HEADER: "strict-origin-when-cross-origin",
+}
 
+
+class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     async def dispatch(
         self,
         request: Request,
         call_next: RequestResponseEndpoint,
     ) -> Response:
         response = await call_next(request)
-        # Tell browsers to trust the content type header instead of trying to sniff the MIME type
-        response.headers[constants.X_CONTENT_TYPE_OPTIONS_HEADER] = "nosniff"
-        # Disallow browsers from loading GenAI Engine in an iframe
-        response.headers[constants.X_FRAME_OPTIONS_HEADER] = "DENY"
-        # Tell browsers to use only HTTPS to connect to this service for the next 2 years from request time
-        response.headers[constants.STRICT_TRANSPORT_SECURITY_HEADER] = (
-            "max-age=63072000; includeSubDomains"
-        )
-
-        keycloak_uri = ""
-
-        # See this issue for why we can't apply the require-trusted-types-for 'script' policy to the entire site: https://github.com/acacode/swagger-typescript-api/issues/985
-        response.headers[constants.CONTENT_SECURITY_POLICY_HEADER] = "; ".join(
-            self.__get_default_csp_header_list(keycloak_uri),
-        )
-        response.headers[constants.CROSS_ORIGIN_OPENER_POLICY_HEADER] = "same-origin"
-        response.headers[constants.CROSS_ORIGIN_EMBEDDER_POLICY_HEADER] = "require-corp"
-        response.headers[constants.CROSS_ORIGIN_RESOURCE_POLICY_HEADER] = "same-origin"
-        response.headers[constants.PERMISSIONS_POLICY_HEADER] = (
-            "geolocation=(), camera=(), microphone=()"
-        )
-        response.headers[constants.REFERRER_POLICY_HEADER] = "no-referrer"
+        response.headers.update(SECURITY_HEADERS)
         return response
+
+
+async def internal_server_error_handler(request: Request, exc: Exception) -> Response:
+    # Starlette answers an unhandled exception outside the middleware stack, so
+    # SecurityHeadersMiddleware never sees that response. This is Starlette's default
+    # body with the headers added; Starlette still re-raises the exception afterwards.
+    return PlainTextResponse(
+        "Internal Server Error",
+        status_code=500,
+        headers=SECURITY_HEADERS,
+    )
 
 
 async def add_opentelemetry_custom_attributes(
@@ -497,6 +440,7 @@ def get_app_with_routes() -> FastAPI:
             agentic_experiment_routes,
             transform_routes,
             continuous_eval_routes,
+            onboarding_routes,
             demo_task_routes,
             demo_certificate_routes,
             tenant_signup_routes,
@@ -504,18 +448,16 @@ def get_app_with_routes() -> FastAPI:
     )
     if extra_feature_config.CHATBOT_ENABLED:
         add_routers(app, [chatbot_routes])
-    add_routers(app, [auth_routes, user_management_routes, user_identity_routes])
-    add_routers(app, [app_chat_routes])
+    add_routers(app, [user_identity_routes])
     return app
 
 
 def get_test_app() -> FastAPI:
     app = get_base_app()
-    # app.add_middleware(SecurityHeadersMiddleware)
+    app.add_middleware(SecurityHeadersMiddleware)
+    app.add_exception_handler(Exception, internal_server_error_handler)
     if is_transfer_encoding_middleware_enabled():
         app.add_middleware(TransferEncodingMiddleware)
-
-    app.add_middleware(SessionMiddleware, secret_key=Config.app_secret_key())
 
     if Config.audit_log_enabled():
         setup_audit_logger()
@@ -551,31 +493,24 @@ def get_test_app() -> FastAPI:
             agentic_experiment_routes,
             transform_routes,
             continuous_eval_routes,
+            onboarding_routes,
             chatbot_routes,
             demo_task_routes,
             demo_certificate_routes,
             tenant_signup_routes,
         ],
     )
-    add_routers(app, [auth_routes, user_management_routes, user_identity_routes])
-    add_routers(app, [app_chat_routes])
-
-    if is_api_only_mode_enabled():
-
-        @app.get("/", include_in_schema=False)
-        async def redirect_to_docs() -> RedirectResponse:
-            return RedirectResponse("/docs")
+    add_routers(app, [user_identity_routes])
 
     return app
 
 
 def get_app() -> FastAPI:
     app = get_base_app()
-    # app.add_middleware(SecurityHeadersMiddleware)
+    app.add_middleware(SecurityHeadersMiddleware)
+    app.add_exception_handler(Exception, internal_server_error_handler)
     if is_transfer_encoding_middleware_enabled():
         app.add_middleware(TransferEncodingMiddleware)
-
-    app.add_middleware(SessionMiddleware, secret_key=Config.app_secret_key())
 
     if Config.audit_log_enabled():
         setup_audit_logger()
@@ -614,19 +549,16 @@ def get_app() -> FastAPI:
             agentic_experiment_routes,
             transform_routes,
             continuous_eval_routes,
+            onboarding_routes,
         ],
     )
     if extra_feature_config.CHATBOT_ENABLED:
         add_routers(app, [chatbot_routes])
     if Config.demo_mode():
         add_routers(app, [demo_task_routes, demo_certificate_routes])
-    if extra_feature_config.CHAT_ENABLED:
-        add_routers(app, [app_chat_routes])
     if extra_feature_config.DEMO_MODE:
         add_routers(app, [tenant_signup_routes])
     add_routers(app, [user_identity_routes])
-    if not is_api_only_mode_enabled():
-        add_routers(app, [auth_routes, user_management_routes])
 
     if is_agentic_ui_enabled():
         # Serve the React SPA

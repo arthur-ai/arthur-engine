@@ -1244,6 +1244,7 @@ class SpanQueryService:
         pagination_parameters: PaginationParameters,
         start_time: Optional[datetime] = None,
         end_time: Optional[datetime] = None,
+        include_experiment_traces: bool = True,
     ) -> tuple[int, list[TraceUserMetadata]]:
         """Perform user-level aggregations with filtering."""
         if not task_ids:
@@ -1283,6 +1284,17 @@ class SpanQueryService:
 
         # Apply time range filters
         query = self._apply_trace_metadata_time_filters(query, start_time, end_time)
+
+        # Apply experiment traces filter
+        if not include_experiment_traces:
+            query = query.where(
+                or_(
+                    DatabaseTraceMetadata.session_id.is_(None),
+                    ~DatabaseTraceMetadata.session_id.startswith(
+                        AGENT_EXPERIMENT_SESSION_PREFIX,
+                    ),
+                ),
+            )
 
         # Group by both user_id and task_id to ensure proper boundaries
         query = query.group_by(

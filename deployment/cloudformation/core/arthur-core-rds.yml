@@ -23,6 +23,10 @@ Parameters:
     Type: Number
     Default: 5432
     Description: 'Port for bring-your-own database'
+  ArthurBringYourOwnDBResourceId:
+    Type: String
+    Default: ''
+    Description: 'Resource ID of the bring-your-own database (cluster-XXXX for a cluster, db-XXXX for an instance). Only used for IAM database authentication.'
   ArthurRDSDatabaseName:
     Type: String
     Default: 'arthur'
@@ -43,11 +47,19 @@ Parameters:
   ArthurRDSPrivateSubnets:
     Type: List<AWS::EC2::Subnet::Id>
     Description: 'List of private subnets to use for the cluster'
+  ArthurRDSIAMDatabaseAuthentication:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+    Description: 'Allow IAM database authentication on the provisioned cluster in addition to passwords. Password logins are unaffected. false leaves the cluster setting as it is.'
 
 Conditions:
   CreateRDS: !Equals
     - !Ref ArthurBringYourOwnDBEndpoint
     - ""
+  # Only ever set the property to true. Setting it to false would send a cluster modify on
+  # every existing stack that doesn't opt in, and switch off IAM auth enabled outside the stack.
+  IsIAMDatabaseAuthentication: !Equals [ !Ref ArthurRDSIAMDatabaseAuthentication, 'true' ]
 
 Resources:
   ArthurDBKMSKey:
@@ -88,6 +100,7 @@ Resources:
       DatabaseName: !Ref ArthurRDSDatabaseName
       Engine: 'aurora-postgresql'
       EngineVersion: '15'
+      EnableIAMDatabaseAuthentication: !If [ IsIAMDatabaseAuthentication, true, !Ref AWS::NoValue ]
       ServerlessV2ScalingConfiguration:
         MinCapacity: !Ref ArthurRDSScalingConfigurationMinCapacity
         MaxCapacity: !Ref ArthurRDSScalingConfigurationMaxCapacity
@@ -123,6 +136,9 @@ Outputs:
   RDSInstancePortOutput:
     Description: RDS Instance port.
     Value: !If [ CreateRDS, !GetAtt ArthurRDSCluster.Endpoint.Port, !Ref ArthurBringYourOwnDBPort ]
+  RDSResourceIdOutput:
+    Description: Resource ID of the database (cluster-XXXX or db-XXXX), used in rds-db:connect IAM resource ARNs.
+    Value: !If [ CreateRDS, !GetAtt ArthurRDSCluster.DBClusterResourceId, !Ref ArthurBringYourOwnDBResourceId ]
   RDSClusterIdentifierOutput:
     Description: RDS Cluster identifier.
     Value: !If [ CreateRDS, !Ref ArthurRDSCluster, 'None' ]

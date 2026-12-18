@@ -11,39 +11,26 @@ from arthur_common.models.llm_model_providers import ModelProvider
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
 
 from arthur_common.models.enums import MetricType, RuleType
-from authlib.integrations.starlette_client import OAuth
 from cachetools import TTLCache
 from dotenv import load_dotenv
 from fastapi import Depends, HTTPException, Query, Request
 from psycopg2 import OperationalError as Psycopg2OperationalError
 from sqlalchemy import create_engine
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import URL, Engine
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 from auth.api_key_validator_client import APIKeyValidatorClient
-from auth.auth_constants import OAUTH_CLIENT_NAME
-from auth.jwk_client import JWKClient
-from clients.auth.abc_keycloak_client import ABCAuthClient
-from clients.auth.keycloak_client import KeycloakClient
-from clients.s3.azure_client import AzureBlobStorageClient
-from clients.s3.InMemoryS3Client import InMemoryClient
-from clients.s3.S3Client import S3Client
 from config.config import Config
 from config.database_config import DatabaseConfig
-from config.keycloak_config import KeyCloakSettings
 from db_models import Base
 from metrics_engine import MetricsEngine
 from repositories.configuration_repository import ConfigurationRepository
 from repositories.metrics_repository import MetricRepository
 from repositories.rules_repository import RuleRepository
 from repositories.tasks_repository import TaskRepository
-from schemas.enums import DocumentStorageEnvironment, LLMMetadataSortField
-from schemas.internal_schemas import (
-    ApplicationConfiguration,
-    DocumentStorageConfiguration,
-    Task,
-)
+from schemas.enums import LLMMetadataSortField
+from schemas.internal_schemas import ApplicationConfiguration, Task
 from schemas.request_schemas import (
     LLMGetAllFilterRequest,
     LLMGetVersionsFilterRequest,
@@ -63,7 +50,6 @@ from scorer import (
     UserQueryRelevanceScorer,
 )
 from scorer.score import ScorerClient
-from utils import constants
 from utils.model_load import (
     CLAIM_CLASSIFIER_EMBEDDING_MODEL,
     PROMPT_INJECTION_MODEL,
@@ -72,23 +58,16 @@ from utils.model_load import (
     TOXICITY_TOKENIZER,
     USE_PII_MODEL_V2,
 )
-from utils.utils import (
-    get_auth_metadata_uri,
-    get_env_var,
-    is_local_environment,
-    seed_database,
-)
+from utils.rds_iam_auth import use_rds_iam_auth
+from utils.utils import seed_database
 
 SINGLETON_GRADER_LLM = None
 SINGLETON_INFERENCE_REPOSITORY = None
 SINGLETON_DB_ENGINE = None
 SINGLETON_SCORER_CLIENT: ScorerClient | None = None
 SINGLETON_METRICS_ENGINE = None
-SINGLETON_JWK_CLIENT = None
-SINGLETON_OAUTH_CLIENT: OAuth | None = None
 API_KEY_CACHE: TTLCache[str, Any] | None = None
 API_KEY_VALIDATOR_CLIENT = None
-KEYCLOAK_CLIENT: ABCAuthClient | None = None
 
 load_dotenv()
 
@@ -103,10 +82,6 @@ load_env_vars()
 logger = logging.getLogger(__name__)
 
 
-def get_keycloak_settings() -> KeyCloakSettings:
-    return KeyCloakSettings(_env_file=os.environ.get("KEYCLOAK_CONFIG_PATH", ".env"))  # type: ignore[call-arg]
-
-
 def get_db_config() -> DatabaseConfig:
     return DatabaseConfig(_env_file=os.environ.get("DATABASE_CONFIG_PATH", ".env"))  # type: ignore[call-arg]
 
@@ -119,6 +94,9 @@ def get_db_engine(db_config: DatabaseConfig | None = None) -> Engine:
         engine = create_engine(
             **db_config.get_connection_params(),
         )
+        # under IAM auth the URL has no password; each connection signs in with a fresh token
+        if db_config.POSTGRES_IAM_AUTH_ENABLED and not db_config.TEST_DATABASE:
+            use_rds_iam_auth(engine)
         SINGLETON_DB_ENGINE = engine
         if db_config.TEST_DATABASE:
             logger.info("Using in memory DB..")
@@ -139,11 +117,20 @@ def get_db_session() -> Generator[Session, None, None]:
     try:
         session = session_maker()
         yield session
-    except (OperationalError, Psycopg2OperationalError) as e:
-        logger.error(f"Error connecting to database: {db_config.url}")
+    except (OperationalError, Psycopg2OperationalError):
+        # Name the database by driver, host, port and name only. The connection URL carries
+        # the credentials, so it must never reach a log line or a response.
+        url = db_config.url
+        target = URL.create(
+            url.drivername,
+            host=url.host,
+            port=url.port,
+            database=url.database,
+        )
+        logger.error(f"Error connecting to database: {target}")
         raise HTTPException(
             status_code=500,
-            detail=f"Error connecting to database: {db_config.url}",
+            detail="Error connecting to database",
         ) from None
     finally:
         if session:
@@ -203,37 +190,6 @@ def get_metrics_engine() -> MetricsEngine:
     return SINGLETON_METRICS_ENGINE
 
 
-def get_jwk_client() -> JWKClient | None:
-    global SINGLETON_JWK_CLIENT
-    if not SINGLETON_JWK_CLIENT:
-        ingress_uri = get_env_var(
-            constants.GENAI_ENGINE_INGRESS_URI_ENV_VAR,
-            none_on_missing=True,
-        )
-        if ingress_uri:
-            SINGLETON_JWK_CLIENT = JWKClient(ingress_uri)
-        else:
-            SINGLETON_JWK_CLIENT = None
-    return SINGLETON_JWK_CLIENT
-
-
-def get_oauth_client() -> OAuth:
-    global SINGLETON_OAUTH_CLIENT
-    if not SINGLETON_OAUTH_CLIENT:
-        oauth = OAuth()
-        client = oauth.register(
-            name=OAUTH_CLIENT_NAME,
-            server_metadata_url=get_auth_metadata_uri(),
-            client_kwargs={"scope": "openid email profile"},
-            client_id=get_env_var(constants.GENAI_ENGINE_AUTH_CLIENT_ID_ENV_VAR),
-            client_secret=get_env_var(
-                constants.GENAI_ENGINE_AUTH_CLIENT_SECRET_ENV_VAR,
-            ),
-        )
-        SINGLETON_OAUTH_CLIENT = client
-    return SINGLETON_OAUTH_CLIENT
-
-
 def get_api_key_cache() -> TTLCache[str, Any]:
     # Creating a 10-second cache, the elements will expire after 10 seconds. As this cache is not centralized for all
     # genai-engine instances, every instance will have it's own cache. We don't need to kick elements out of the cache when
@@ -254,68 +210,6 @@ def get_api_key_validator_client(
     return API_KEY_VALIDATOR_CLIENT
 
 
-def get_keycloak_client() -> Generator[ABCAuthClient, None, None]:
-    keycloak_settings = KeyCloakSettings(
-        _env_file=os.environ.get("GENAI_ENGINE_CONFIG_FILE", ".env"),  # type: ignore[call-arg]
-    )
-    keycloak_client = KeycloakClient(keycloak_settings)
-    keycloak_client.get_genai_engine_realm_admin_connection()
-    yield keycloak_client
-
-
-def get_s3_client(
-    application_config: ApplicationConfiguration = Depends(get_application_config),
-) -> S3Client | AzureBlobStorageClient | InMemoryClient:
-    client = s3_client_from_config(application_config.document_storage_configuration)
-    if not is_local_environment() and type(client) == InMemoryClient:
-        raise HTTPException(
-            status_code=400,
-            detail="You cannot perform file operations without a valid document storage configuration",
-        )
-    return client
-
-
-def s3_client_from_config(
-    doc_storage_config: DocumentStorageConfiguration | None,
-) -> S3Client | AzureBlobStorageClient | InMemoryClient:
-    if doc_storage_config is None:
-        return InMemoryClient()
-    elif (
-        doc_storage_config.document_storage_environment
-        == DocumentStorageEnvironment.AWS
-    ):
-        if (
-            doc_storage_config.bucket_name is None
-            or doc_storage_config.assumable_role_arn is None
-        ):
-            raise HTTPException(
-                status_code=400,
-                detail="Bucket name and assumable role ARN are required for AWS document storage configuration",
-            )
-        return S3Client(
-            doc_storage_config.bucket_name,
-            doc_storage_config.assumable_role_arn,
-        )
-    elif (
-        doc_storage_config.document_storage_environment
-        == DocumentStorageEnvironment.AZURE
-    ):
-        if (
-            doc_storage_config.connection_string is None
-            or doc_storage_config.container_name is None
-        ):
-            raise HTTPException(
-                status_code=400,
-                detail="Connection string and container name are required for Azure document storage configuration",
-            )
-        return AzureBlobStorageClient(
-            doc_storage_config.connection_string,
-            doc_storage_config.container_name,
-        )
-    else:
-        raise NotImplementedError(doc_storage_config.document_storage_environment)
-
-
 def get_task_repository(
     db_session: Session,
     application_config: ApplicationConfiguration,
@@ -334,8 +228,8 @@ def get_org_scope(request: Request) -> Optional[UUID]:
     None has two meanings and callers must distinguish them by pairing this
     dependency with the auth dependency:
 
-    1. Authenticated admin / JWT user (cross-org access). org_scope was
-       explicitly set to None by MultiMethodValidator from api_key.org_id.
+    1. Authenticated admin (cross-org access). org_scope was explicitly
+       set to None by MultiMethodValidator from api_key.org_id.
     2. Unauthenticated request. MultiMethodValidator never ran, so
        request.state.org_scope was never set.
 

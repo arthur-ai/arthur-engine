@@ -14,6 +14,7 @@ from arthur_client.api_bindings import (
     PutAvailableDatasets,
 )
 from arthur_common.models.connectors import ConnectorPaginationOptions
+from arthur_common.models.enums import TraceViewLevel
 
 
 @dataclass(frozen=True)
@@ -24,6 +25,10 @@ class ConnectorReadResult:
 
 
 class Connector(ABC):
+    # For a trace provider's connector: the dataset locator field naming the
+    # provider's project, where an agent's traces are
+    provider_project_field: str | None = None
+
     @abstractmethod
     def __init__(self, connector_config: ConnectorSpec, logger: Logger):
         raise NotImplementedError
@@ -46,7 +51,12 @@ class Connector(ABC):
         end_time: datetime,
         filters: list[DataResultFilter] | None = None,
         pagination_options: ConnectorPaginationOptions | None = None,
+        level: TraceViewLevel = TraceViewLevel.TRACE,
     ) -> ConnectorReadResult:
+        if level != TraceViewLevel.TRACE:
+            raise NotImplementedError(
+                f"{type(self).__name__} does not support {level.value} level reads",
+            )
         return ConnectorReadResult(
             rows=self.read(dataset, start_time, end_time, filters, pagination_options),
             total_count=None,

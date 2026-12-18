@@ -14,16 +14,10 @@ class SPAStaticFiles(StaticFiles):
             return await super().get_response(path, scope)
         except starlette.middleware.exceptions.HTTPException as ex:
             if ex.status_code == 404:
-                # Handle specific legacy routes
+                # Handle specific top-level routes
                 if path in [
-                    "chat",
                     "login",
-                    "logout",
-                    "inferences",
                     "welcome",
-                    "admin/inference-deep-dive",
-                    "admin/tasks",
-                    "admin/index.tsx",
                 ]:
                     return await super().get_response("index.html", scope)
                 # Handle React SPA routes - any route starting with tasks or root

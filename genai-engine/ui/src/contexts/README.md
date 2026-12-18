@@ -13,7 +13,7 @@ React Context providers for app-wide state. This document covers display setting
 ### Costs are USD; conversion happens for display
 
 - Every cost in the engine's API responses is in USD, whatever the configured currency.
-- The display currency is configured via **`CURRENCY_DEFAULT_CURRENCY`** in `.env` or Docker (e.g. `CURRENCY_DEFAULT_CURRENCY=EUR`), or per application. The display settings API returns it together with the current rate from USD, which the backend's currency conversion service fetches and caches.
+- The display currency starts as **`CURRENCY_DEFAULT_CURRENCY`** (e.g. `CURRENCY_DEFAULT_CURRENCY=EUR` in `.env` or Docker). Org admins can change it in Settings, which wins. The display settings API returns it together with the rate from USD and its `rate_status`; the backend fetches and caches rates, or takes them from `CURRENCY_USD_RATES` on air-gapped engines.
 - The UI converts USD costs with that rate only when it formats them, so data never mixes currencies.
 
 ### Showing a cost in the UI

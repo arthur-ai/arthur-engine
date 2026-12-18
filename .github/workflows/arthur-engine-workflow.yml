@@ -443,6 +443,7 @@ jobs:
       github.ref != 'refs/heads/dev' &&
       needs.check-genai-engine-changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     container:
       image: python:3.12.9-bullseye
       credentials:
