@@ -19,7 +19,7 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.responses import PlainTextResponse, Response
-from starlette.types import Lifespan
+from starlette.types import ASGIApp, Lifespan
 
 from auth.SPAStaticFiles import SPAStaticFiles
 from clients.telemetry.telemetry_client import TelemetryEventTypes, send_telemetry_event
@@ -84,6 +84,10 @@ from services.trace_retention_service import (
 from utils import constants as constants
 from utils import model_load
 from utils.classifiers import get_device
+from utils.content_security_policy import (
+    api_docs_content_security_policy,
+    ui_content_security_policy,
+)
 from utils.utils import (
     get_env_var,
     get_genai_engine_version,
@@ -265,29 +269,94 @@ class TransferEncodingMiddleware(BaseHTTPMiddleware):
         return response
 
 
+UI_STATIC_DIR = "/home/nonroot/app/static"
+
 SECURITY_HEADERS = {
     # Tell browsers to trust the content type header instead of trying to sniff the MIME type
     constants.X_CONTENT_TYPE_OPTIONS_HEADER: "nosniff",
-    # Disallow browsers from loading GenAI Engine in an iframe. frame-ancestors is the
-    # current standard, X-Frame-Options covers browsers that predate it.
+    # Disallow browsers from loading GenAI Engine in an iframe. The policy's frame-ancestors
+    # is the current standard, X-Frame-Options covers browsers that predate it.
     constants.X_FRAME_OPTIONS_HEADER: "DENY",
-    constants.CONTENT_SECURITY_POLICY_HEADER: "frame-ancestors 'none'",
     # Tell browsers to use only HTTPS to connect to this service for the next year from request time
     constants.STRICT_TRANSPORT_SECURITY_HEADER: "max-age=31536000; includeSubDomains",
+    # A window another site opens on the engine, or the engine opens on another site, gets
+    # no reference to the other one
+    constants.CROSS_ORIGIN_OPENER_POLICY_HEADER: "same-origin",
+    # What a page loads from another site without that site's say-so is requested without
+    # cookies. Not require-corp, which would block it instead: prompts and traces show
+    # images from any host.
+    constants.CROSS_ORIGIN_EMBEDDER_POLICY_HEADER: "credentialless",
+    # Other sites cannot load an engine response as an image, script or media. Requests
+    # that CORS allows are not affected.
+    constants.CROSS_ORIGIN_RESOURCE_POLICY_HEADER: "same-origin",
     constants.PERMISSIONS_POLICY_HEADER: "geolocation=(), microphone=(), camera=()",
     # Send only the origin, never the path, to other sites
     constants.REFERRER_POLICY_HEADER: "strict-origin-when-cross-origin",
 }
 
 
+def is_https_request(request: Request) -> bool:
+    # TLS usually ends at a load balancer, which then reaches the engine over plain HTTP
+    forwarded_proto = request.headers.get("X-Forwarded-Proto", "")
+    return "https" in (
+        request.url.scheme,
+        # A chain of proxies lists the client's protocol first
+        forwarded_proto.split(",")[0].strip().lower(),
+    )
+
+
+def is_api_docs_page(request: Request, response: Response) -> bool:
+    path = request.scope["path"].removeprefix(request.scope.get("root_path", ""))
+    docs_paths = (
+        request.app.docs_url,
+        request.app.redoc_url,
+        request.app.swagger_ui_oauth2_redirect_url,
+    )
+    return path in docs_paths and response.headers.get("content-type", "").startswith(
+        "text/html",
+    )
+
+
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    def __init__(self, app: ASGIApp, ui_policy: str) -> None:
+        super().__init__(app)
+        self.ui_content_security_policy = ui_policy
+
     async def dispatch(
         self,
         request: Request,
         call_next: RequestResponseEndpoint,
     ) -> Response:
         response = await call_next(request)
+        if is_api_docs_page(request, response):
+            # The policy for a docs page comes from its HTML, so read all of it first
+            body = b"".join([chunk async for chunk in response.body_iterator])  # type: ignore[attr-defined]
+            response = Response(
+                body,
+                status_code=response.status_code,
+                headers=dict(response.headers),
+            )
+            content_security_policy = api_docs_content_security_policy(
+                body.decode("utf-8"),
+            )
+        else:
+            content_security_policy = self.ui_content_security_policy
+        if is_https_request(request):
+            # Not over plain HTTP: it would point every request of the page at an HTTPS
+            # port the engine does not have
+            content_security_policy += "; upgrade-insecure-requests"
+        # A route that serves something for other sites to embed says so itself
+        resource_policy = response.headers.get(
+            constants.CROSS_ORIGIN_RESOURCE_POLICY_HEADER,
+        )
         response.headers.update(SECURITY_HEADERS)
+        if resource_policy:
+            response.headers[constants.CROSS_ORIGIN_RESOURCE_POLICY_HEADER] = (
+                resource_policy
+            )
+        response.headers[constants.CONTENT_SECURITY_POLICY_HEADER] = (
+            content_security_policy
+        )
         return response
 
 
@@ -298,7 +367,11 @@ async def internal_server_error_handler(request: Request, exc: Exception) -> Res
     return PlainTextResponse(
         "Internal Server Error",
         status_code=500,
-        headers=SECURITY_HEADERS,
+        headers={
+            **SECURITY_HEADERS,
+            # Nothing in a plain-text body runs or loads anything
+            constants.CONTENT_SECURITY_POLICY_HEADER: "default-src 'none'; frame-ancestors 'none'",
+        },
     )
 
 
@@ -454,7 +527,10 @@ def get_app_with_routes() -> FastAPI:
 
 def get_test_app() -> FastAPI:
     app = get_base_app()
-    app.add_middleware(SecurityHeadersMiddleware)
+    app.add_middleware(
+        SecurityHeadersMiddleware,
+        ui_policy=ui_content_security_policy(),
+    )
     app.add_exception_handler(Exception, internal_server_error_handler)
     if is_transfer_encoding_middleware_enabled():
         app.add_middleware(TransferEncodingMiddleware)
@@ -507,7 +583,13 @@ def get_test_app() -> FastAPI:
 
 def get_app() -> FastAPI:
     app = get_base_app()
-    app.add_middleware(SecurityHeadersMiddleware)
+    # The policy is built here and not in the middleware, which Starlette only creates
+    # on the first request: a GENAI_ENGINE_CSP_EXTRA_SOURCES that cannot be read then
+    # stops the engine from starting instead of failing every request.
+    app.add_middleware(
+        SecurityHeadersMiddleware,
+        ui_policy=ui_content_security_policy(UI_STATIC_DIR),
+    )
     app.add_exception_handler(Exception, internal_server_error_handler)
     if is_transfer_encoding_middleware_enabled():
         app.add_middleware(TransferEncodingMiddleware)
@@ -562,11 +644,10 @@ def get_app() -> FastAPI:
 
     if is_agentic_ui_enabled():
         # Serve the React SPA
-        static_dir = "/home/nonroot/app/static"
-        if os.path.exists(static_dir):
+        if os.path.exists(UI_STATIC_DIR):
             app.mount(
                 "/",
-                SPAStaticFiles(directory=static_dir, html=True),
+                SPAStaticFiles(directory=UI_STATIC_DIR, html=True),
                 name="static",
             )
 
