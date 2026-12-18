@@ -39,12 +39,10 @@ from services.trace_tools.rendering import (
 DATA_BEGIN = "<<<data {label}>>>"
 DATA_END = "<<<end data>>>"
 
-MAX_TRACES_PAGE = 50
+MAX_TRACES_PAGE = 500
 DEFAULT_TRACES_PAGE = 10
 MAX_CALLS_PAGE = 20
 DEFAULT_CALLS_PAGE = 6
-# The most traces one trace_read call reads.
-MAX_READ = 8
 # What one tool call was given, and what it returned, in tool_calls_search.
 CALL_CHARS = 600
 # Names of tools and models as the profile shows them.
@@ -165,8 +163,8 @@ class TracesSearch(_Window):
 
 class TraceRead(BaseModel):
     trace_ids: list[str] = Field(
-        description=f"The ids of the traces to read, 1 to {MAX_READ}, as "
-        "traces_search or tool_calls_search gives them.",
+        description="The ids of the traces to read, as traces_search or "
+        "tool_calls_search gives them.",
     )
     detail: Literal["outline", "full"] = Field(
         default="outline",
@@ -290,7 +288,8 @@ class TraceToolSet(InternalToolSet):
                 'trace_read needs at least one trace id, for example {"trace_ids": '
                 '["<id from traces_search>"]}.',
             )
-        asked, later = trace_ids[:MAX_READ], trace_ids[MAX_READ:]
+        asked = trace_ids
+        later: list[str] = []
         budget = self.result_chars - NOTES_CHARS
         parts: list[str] = []
         notes: list[str] = []
@@ -467,10 +466,9 @@ class TraceToolSet(InternalToolSet):
             InternalTool(
                 name="trace_read",
                 description=(
-                    f"Read up to {MAX_READ} traces by id: each one's ask, answer, "
-                    "errors and steps, with tool inputs and outputs. Use it on ids "
-                    "from traces_search or tool_calls_search; ask for several in one "
-                    "call. To compare many calls of one tool, tool_calls_search is "
+                    "Read traces by id: each one's ask, answer, errors and steps, "
+                    "with tool inputs and outputs. Use it on ids from traces_search "
+                    "or tool_calls_search; ask for every trace you want in one call. To compare many calls of one tool, tool_calls_search is "
                     "cheaper. Traces that did not fit are named at the end: ask for "
                     "them in another call; an id not found is said so and skipped."
                 ),
@@ -565,8 +563,10 @@ def _nothing_found(what: str, query: TraceQuery, page: str) -> str:
     if query.min_duration_ms is not None or query.max_duration_ms is not None:
         tries.append("without the duration limits")
     tries.append(
-        "with a wider time window"
-        if query.start_time or query.end_time
-        else "after checking agent_profile that this application has traces"
+        (
+            "with a wider time window"
+            if query.start_time or query.end_time
+            else "after checking agent_profile that this application has traces"
+        ),
     )
     return f"No {what} matched. Try " + ", or ".join(tries) + "."

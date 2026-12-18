@@ -37,7 +37,7 @@ from services.internal_agent.internal_agent_loop import LoopLimits
 from services.internal_agent.internal_tools import InternalToolSet
 from services.internal_agent.sub_agent_tool import delegate_tool
 from services.trace_tools.catalog_tools import trace_and_catalog_definitions
-from services.trace_tools.trace_tools import MAX_READ, TraceToolSet
+from services.trace_tools.trace_tools import TraceToolSet
 
 EXPLORE_NAME = "onboarding_explore"
 # The saved prompt of the Arthur system task the run sends: its messages, its tools'
@@ -93,6 +93,7 @@ EXPLORE_SYSTEM_PROMPT = system_prompt(SKILL_NAME)
 EXPLORE_USER_MESSAGE = (
     "WHERE THE TRACES ARE\n{{ source }}\n\n"
     "TIME WINDOW\n{{ window }}\n\n"
+    "WHAT THE TRACES HOLD\n{{ overview }}\n\n"
     "CHECKS ALREADY IN PLACE\n{{ already_in_place }}\n\n"
     "CHECKS ARTHUR OFFERS\n{{ catalog }}\n\n"
     "POLICIES\n{{ policies }}\n\n"
@@ -102,6 +103,7 @@ EXPLORE_USER_MESSAGE = (
 USER_MESSAGE_VARIABLES = (
     "source",
     "window",
+    "overview",
     "already_in_place",
     "catalog",
     "policies",
@@ -151,16 +153,12 @@ STILL_UNSURE = (
     "traces could settle it, give your answer again and say so in not_sure_about."
 )
 
-STILL_OPEN = (
-    "You marked these checks consider, which means a question about this agent "
-    "is still open:\n{open}\n"
-    "You still have rounds of tool calls left. For each one, if the agent's "
-    "traces could answer the question, answer it now: tool_calls_search shows "
-    "what a tool was really given and returned, traces_search finds the traces "
-    "that call a tool or that failed, trace_read reads them, and catalog_read says "
-    "what a check needs. Then give your whole answer again, with each of these "
-    "checks recommended or not_needed where what you read settles it. Keep consider "
-    "only where no trace could answer the question, and say that in the reason."
+RECONSIDER = (
+    "You rated these checks consider:\n{open}\n"
+    "consider is only for one real open question about this agent that its traces "
+    "cannot settle, never to stay on the safe side or because something was not seen "
+    "in the traces. Give each its strength again, with one plain sentence why. Reply "
+    "with only these checks."
 )
 
 UNREAD_CITED = (
@@ -178,6 +176,7 @@ def first_message(
     already_in_place: str,
     catalog: str,
     policies: str,
+    overview: str,
     sub_agents: bool = False,
     external: bool = False,
 ) -> dict[str, str]:
@@ -197,8 +196,7 @@ def first_message(
     )
     limits = (
         f"At most {EXPLORE_LIMITS.tool_rounds} rounds of tool calls. Past them, a "
-        "tool call is not run and you answer from what you have. One trace_read "
-        f"reads at most {MAX_READ} traces."
+        "tool call is not run and you answer from what you have."
     )
     if sub_agents:
         limits += (
@@ -210,6 +208,7 @@ def first_message(
     return {
         "source": EXTERNAL_SOURCE_TEXT if external else SOURCE_TEXT,
         "window": window,
+        "overview": overview,
         "already_in_place": already_in_place,
         "catalog": catalog,
         "policies": policies,
@@ -332,19 +331,6 @@ def _cited_source_ids(content: str, ids: Iterable[str]) -> list[tuple[int, str]]
 
 def _joins(text: str, at: int) -> bool:
     return 0 <= at < len(text) and (text[at].isalnum() or text[at] in "_-")
-
-
-def unread_listed(listed: Iterable[str], read: Iterable[str]) -> list[str]:
-    """The trace ids an answer lists as cited that are not among those `read`, in
-    order, once each. The list is the answer's own field, so nothing is searched for."""
-    known = {trace_id.lower() for trace_id in read}
-    return list(
-        dict.fromkeys(
-            trace_id
-            for given in listed
-            if (trace_id := given.strip().lower()) and trace_id not in known
-        ),
-    )
 
 
 def unread_cited(

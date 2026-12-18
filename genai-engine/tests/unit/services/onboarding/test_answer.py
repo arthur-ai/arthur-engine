@@ -27,7 +27,6 @@ pytestmark = pytest.mark.unit_tests
 def _answer(**changes: Any) -> dict[str, Any]:
     """A whole answer for a run given the policy P1, with `changes`."""
     return {
-        "evidence": "Read two traces.",
         **SURE,
         "items": [
             {"key": key, "strength": "not_needed", "reason": "No need."}
@@ -72,11 +71,6 @@ def test_the_schema_litellm_sends_is_shaped_for_strict_structured_output() -> No
     item = schema["$defs"]["ItemAnswer"]["properties"]
     assert item["key"]["enum"] == list(MODEL_KEYS)
     assert item["strength"]["enum"] == ["recommended", "consider", "not_needed"]
-    # A confidence may be left out: it is typed nullable.
-    assert item["confidence"]["anyOf"] == [
-        {"enum": ["high", "medium", "low"], "type": "string"},
-        {"type": "null"},
-    ]
     # Every field says what it holds, and nothing is used that strict mode refuses.
     assert all(p.get("description") for o in objects for p in o["properties"].values())
     text = json.dumps(schema)
@@ -140,7 +134,6 @@ def test_an_answer_that_does_not_hold_together_says_what_is_wrong(
     ("change", "field"),
     [
         (lambda a: a["items"][0].update(strength="cannot_tell"), "items.0.strength"),
-        (lambda a: a["items"][1].update(confidence="certain"), "items.1.confidence"),
         (lambda a: a.update(sure="maybe"), "sure"),
         (lambda a: a.update(surprise="x"), "surprise"),
         (lambda a: a.pop("items"), "items"),
@@ -161,7 +154,7 @@ def test_an_answer_that_does_not_fit_the_schema_names_the_field(
 
 @pytest.mark.parametrize(
     "content",
-    ['{"evidence": "Read two', "", "I cannot help with that."],
+    ['{"in_short": "Read two', "", "I cannot help with that."],
 )
 def test_a_reply_that_is_not_json_says_so(content: str) -> None:
     wrong = _wrong(content)
@@ -243,11 +236,11 @@ def test_an_answer_is_read_on_one_line_with_readable_names() -> None:
     ]
 
 
-def test_the_evidence_and_the_reasons_are_what_may_cite_a_trace() -> None:
-    answer = _answer(evidence="Read trace a.", not_sure_about="Trace c.")
+def test_the_reasons_are_what_may_cite_a_trace() -> None:
+    answer = _answer(not_sure_about="Trace c.")
     answer["items"][0]["reason"] = "Trace b."
 
     cited = cited_text(AgentAnswer.model_validate(answer))
 
-    assert "Read trace a." in cited and "Trace b." in cited
+    assert "Trace b." in cited
     assert "Trace c." not in cited

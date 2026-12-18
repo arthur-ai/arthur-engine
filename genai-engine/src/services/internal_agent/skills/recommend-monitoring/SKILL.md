@@ -19,14 +19,15 @@ One kind of tool is judged by what it can return, not only by what it returned i
 
 Your answer describes the whole application, so each large part of its traces should be sampled before you answer: the failed runs, each busy tool, and the unusually slow or long runs. Match the reading to how many traces the overview shows.
 
-- Up to about 200 traces: read them yourself.
+- The first message holds up to 20 traces picked to cover failures, each tool, the slowest and longest runs and a few sessions, already read. Read more only where they leave a doubt.
+- Up to about 200 traces: read more yourself.
 - More than about 200: hand two to four slices that do not overlap to sub-agents in one reply, then read a few traces yourself where a report leaves a doubt. When the overview reports failures, the failed runs are one of the slices.
 
 An agent that does one thing the same way every time needs less reading than its trace count suggests. When there is no delegate tool, read a spread of the traces yourself.
 
 ## What to work out about the agent
 
-One or two plain sentences each, for someone who has never seen this agent:
+One plain sentence each, for someone who has never seen this agent:
 - in_short: one sentence of at most about 25 words saying what the agent is and who uses it.
 - what_it_does: what the agent is for and the kind of work it carries out.
 - who_uses_it: the organization's customers or the public, its own staff, or nobody because it runs by itself on a schedule or a trigger.
@@ -80,4 +81,4 @@ So outside_content says customer-written notes reach the model through fetch_not
 
 ## Your answer
 
-When you have finished looking, reply with your answer and no tool call. Its shape is fixed, with a field for everything above, and each field says what it holds. Trace ids belong in its evidence and in cited_traces, which lists every trace the answer depends on, never in a reason. When you are told your answer was not taken, correct what it names and give your whole answer again.
+When you have finished looking, reply with your answer and no tool call. Its shape is fixed, with a field for everything above, and each field says what it holds. When you are told your answer was not taken, correct what it names and give your whole answer again.
