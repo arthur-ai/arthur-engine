@@ -9,7 +9,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && rm -rf /var/lib/apt/lists/*
 
 # Same uv version as .github/workflows/composite-actions/setup-uv.
-RUN curl -LsSf --retry 5 https://astral.sh/uv/0.11.7/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh
+RUN curl -LsSf --retry 5 https://astral.sh/uv/0.13.13/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh
 
 # scanner contract: the checkout lives inside the image, at /src
 COPY . /src
