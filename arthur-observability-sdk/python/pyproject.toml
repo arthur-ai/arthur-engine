@@ -16,7 +16,6 @@ dependencies = [
   "opentelemetry-exporter-otlp-proto-http>=1.27,<2",
   "openinference-instrumentation>=0.1,<1",
   "openinference-semantic-conventions>=0.1,<1",
-  "httpx>=0.28,<1",
 ]
 
 [project.optional-dependencies]
@@ -100,7 +99,6 @@ dev = [
   "mypy",
   "pytest",
   "pytest-mock",
-  "respx",
   "pytest-asyncio",
 ]
 
