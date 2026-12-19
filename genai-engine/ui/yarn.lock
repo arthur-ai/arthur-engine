@@ -5442,11 +5442,11 @@ __metadata:
   linkType: hard
 
 "is-core-module@npm:^2.18.0":
-  version: 2.18.0
-  resolution: "is-core-module@npm:2.18.0"
+  version: 2.19.0
+  resolution: "is-core-module@npm:2.19.0"
   dependencies:
     hasown: "npm:^2.0.4"
-  checksum: 10c0/2962ad96ff260241a9059ec23b467c69fc5c824168d5f24e806839e32099be69c8e32f444b5ad43854d738e7ca073b31db74c20654f870c96e721d1d785c723b
+  checksum: 10c0/f3bd9e0abbc496ad1d97d64b9b58e2d008ebd5913743417e0107f411847038b8e4e65cf4f3a203c5c111cb4fea9ee83d68189b470a12377f08d65aabb5981f99
   languageName: node
   linkType: hard
 
