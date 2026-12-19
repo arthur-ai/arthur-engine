@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from auth.SPAStaticFiles import SPAStaticFiles
 from monitoring.audit_log_middleware import AUDIT_LOGGER
-from server import SecurityHeadersMiddleware, get_app, get_test_app
+from server import UI_STATIC_DIR, SecurityHeadersMiddleware, get_app, get_test_app
 from tests.clients.base_test_client import app
 from utils.constants import GENAI_ENGINE_CSP_EXTRA_SOURCES_ENV_VAR
 from utils.content_security_policy import (
@@ -201,7 +201,8 @@ def test_extra_sources_from_the_environment(monkeypatch: pytest.MonkeyPatch):
     resp = TestClient(get_app()).get("/health")
     assert resp.status_code == 200
     assert "https://collector.example.com; " in resp.headers["content-security-policy"]
-    assert_security_headers(resp.headers, ui_content_security_policy())
+    # get_app() hashes the scripts of the UI installed in the image, when there is one
+    assert_security_headers(resp.headers, ui_content_security_policy(UI_STATIC_DIR))
 
 
 @pytest.mark.unit_tests
@@ -214,8 +215,15 @@ def test_extra_sources_that_cannot_be_read_stop_the_engine_from_starting(
 
 
 @pytest.mark.unit_tests
-@pytest.mark.parametrize("app_factory", [get_app, get_test_app])
-def test_security_headers_on_each_app_factory(app_factory: Callable[[], FastAPI]):
+@pytest.mark.parametrize(
+    "app_factory,ui_dir",
+    [(get_app, UI_STATIC_DIR), (get_test_app, None)],
+    ids=["get_app", "get_test_app"],
+)
+def test_security_headers_on_each_app_factory(
+    app_factory: Callable[[], FastAPI],
+    ui_dir: str | None,
+):
     # get_app() is what production serves. The tests above only reach get_test_app().
     factory_app = app_factory()
 
@@ -223,12 +231,15 @@ def test_security_headers_on_each_app_factory(app_factory: Callable[[], FastAPI]
     async def unhandled_exception() -> None:
         raise RuntimeError("not an HTTPException")
 
+    # Ahead of the UI, which get_app() mounts at / when it is installed
+    factory_app.router.routes.insert(0, factory_app.router.routes.pop())
+
     client = TestClient(factory_app, raise_server_exceptions=False)
 
     resp = client.get("/health")
     assert resp.status_code == 200
     # Built in this test, after no_extra_sources cleared the variable
-    assert_security_headers(resp.headers, ui_content_security_policy())
+    assert_security_headers(resp.headers, ui_content_security_policy(ui_dir))
 
     # Starlette answers this one outside the middleware stack.
     resp = client.get("/unhandled-exception")
