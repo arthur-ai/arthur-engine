@@ -22,6 +22,7 @@ from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, LLMResult
 from langchain_core.tracers.context import register_configure_hook
+from pydantic import BaseModel
 
 
 class TokenUsageCallbackHandler(BaseCallbackHandler):
@@ -48,6 +49,13 @@ class TokenUsageCallbackHandler(BaseCallbackHandler):
         return self
 
 
+class LLMOutputTokenUsage(BaseModel):
+    """The token_usage that models other than chat models put in llm_output."""
+
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+
+
 def _token_counts(response: LLMResult) -> tuple[int, int]:
     """Chat models report usage on the message, other models in
     llm_output["token_usage"]."""
@@ -60,8 +68,10 @@ def _token_counts(response: LLMResult) -> tuple[int, int]:
         usage = generation.message.usage_metadata
         if usage:
             return usage["input_tokens"], usage["output_tokens"]
-    token_usage = (response.llm_output or {}).get("token_usage") or {}
-    return token_usage.get("prompt_tokens", 0), token_usage.get("completion_tokens", 0)
+    token_usage = LLMOutputTokenUsage.model_validate(
+        (response.llm_output or {}).get("token_usage") or {},
+    )
+    return token_usage.prompt_tokens, token_usage.completion_tokens
 
 
 _token_usage_handler: ContextVar[TokenUsageCallbackHandler | None] = ContextVar(
