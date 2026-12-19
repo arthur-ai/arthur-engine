@@ -19,6 +19,7 @@ from services.onboarding.analysis_service import (
     STILL_WORKING,
     OnboardingAnalysisService,
 )
+from services.onboarding.precomputed import precomputed_result
 
 logger = logging.getLogger(__name__)
 
@@ -118,6 +119,14 @@ class OnboardingAnalysisExecutor:
         repo = OnboardingAnalysisRepository(db_session)
         try:
             repo.mark_running(analysis_id)
+            if self.traces is not None:
+                saved = precomputed_result(self.traces, request.policies)
+                if saved is not None:
+                    progress_logger(analysis_id).info(
+                        "Using the insights saved for this agent, without an analysis.",
+                    )
+                    repo.mark_completed(analysis_id, saved)
+                    return
             analysis = OnboardingAnalysisService(
                 db_session,
                 self.task,
