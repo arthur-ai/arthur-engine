@@ -717,6 +717,51 @@
         }
       ]
     },
+    "gcp_security_operations": {
+      "vendor": "gcp_security_operations",
+      "display_name": "Google Security Operations",
+      "source_class": "siem",
+      "availability": "preview",
+      "query_language": "yara_l",
+      "fields": [
+        {
+          "name": "project_id",
+          "is_sensitive": false,
+          "is_optional": false,
+          "d_type": "string",
+          "description": "ID or number of the Google Cloud project the Google Security Operations instance is bound to. Example: my-secops-project",
+          "allowed_values": null,
+          "priority": 10
+        },
+        {
+          "name": "location",
+          "is_sensitive": false,
+          "is_optional": false,
+          "d_type": "string",
+          "description": "Region of the instance alone, not a URL or host: the engine builds the API host https://<location>-chronicle.googleapis.com from it. Examples: us, eu, europe-west2",
+          "allowed_values": null,
+          "priority": 20
+        },
+        {
+          "name": "instance_id",
+          "is_sensitive": false,
+          "is_optional": false,
+          "d_type": "string",
+          "description": "The instance's customer ID, a UUID, from SIEM Settings > Profile.",
+          "allowed_values": null,
+          "priority": 30
+        },
+        {
+          "name": "service_account_key",
+          "is_sensitive": true,
+          "is_optional": true,
+          "d_type": "string",
+          "description": "JSON key of the service account the engine queries with. It needs chronicle.dashboardQueries.execute on the instance: Chronicle API Viewer (roles/chronicle.viewer) or a custom role holding only that permission. Paste the whole key file. Leave empty only when the engine is configured to use its own workload credentials, which then need the same permission.",
+          "allowed_values": null,
+          "priority": 40
+        }
+      ]
+    },
     "gcp_vertex": {
       "vendor": "gcp_vertex",
       "display_name": "Vertex AI Agent Engine",
