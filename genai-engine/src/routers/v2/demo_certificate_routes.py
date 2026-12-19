@@ -9,6 +9,7 @@ from db_models.demo_certificate_models import DemoCertificate
 from dependencies import get_db_session
 from routers.route_handler import GenaiEngineRoute
 from schemas.response_schemas import CertificateUploadResponse
+from utils import constants
 from utils.utils import public_endpoint
 
 demo_certificate_routes = APIRouter(
@@ -40,7 +41,8 @@ async def upload_certificate(
 
     if len(image_bytes) > _MAX_CERT_BYTES:
         raise HTTPException(
-            status_code=413, detail="Certificate image exceeds 5 MB limit"
+            status_code=413,
+            detail="Certificate image exceeds 5 MB limit",
         )
 
     cert = DemoCertificate(id=uuid.uuid4(), image=image_bytes)
@@ -75,4 +77,9 @@ async def get_certificate(
     if cert is None:
         raise HTTPException(status_code=404, detail="Certificate not found")
 
-    return Response(content=cert.image, media_type="image/png")
+    return Response(
+        content=cert.image,
+        media_type="image/png",
+        # The certificate is there to be shared, so other sites may show it
+        headers={constants.CROSS_ORIGIN_RESOURCE_POLICY_HEADER: "cross-origin"},
+    )
