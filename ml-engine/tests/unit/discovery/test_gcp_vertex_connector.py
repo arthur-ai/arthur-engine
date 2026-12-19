@@ -133,10 +133,17 @@ def refused_search(
 @pytest.fixture(autouse=True)
 def no_region_search(monkeypatch: pytest.MonkeyPatch) -> None:
     """Every connector a test builds without a region finder of its own is refused the
-    Cloud Asset Inventory search, so a blank `location` lists us-central1 as the legacy
-    poller did: what the tests written before the search assume. The search's own
-    tests pass a finder."""
+    Cloud Asset Inventory search, and without locations of its own has us-central1 as
+    the only documented Agent Engine location, so a blank `location` lists us-central1
+    as the legacy poller did: what the tests written before the search assume. The
+    search's own tests pass a finder, and the sweep's own tests pass locations or read
+    `REAL_LOCATIONS`."""
     monkeypatch.setattr(vertex, "find_engine_regions", refused_search)
+    monkeypatch.setattr(vertex, "AGENT_ENGINE_LOCATIONS", (DEFAULT_LOCATION,))
+
+
+# Taken before the fixture above replaces them.
+REAL_LOCATIONS = vertex.AGENT_ENGINE_LOCATIONS
 
 
 @pytest.fixture
@@ -206,7 +213,10 @@ def test_external_id_and_service_names_are_the_api_resource_name_verbatim(
     ]
     # Their traces are read from Cloud Trace by the same key
     assert [
-        (r.creation_source.trace_source.connector_type, r.creation_source.trace_source.locator)
+        (
+            r.creation_source.trace_source.connector_type,
+            r.creation_source.trace_source.locator,
+        )
         for r in batch
     ] == [
         ("google_cloud_trace", f"{PROJECT_ID}/us-central1/1111111111111111111"),
@@ -877,7 +887,8 @@ def test_a_listed_project_region_that_does_not_answer_is_a_denied_scope(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """The SDK raises httpx's own error for a timeout or a refused connection, not an
-    `APIError`. Under a parent it is one denied scope; a named project still fails."""
+    `APIError`. Under a parent it is one denied scope; a named project still fails in
+    a region the source named."""
     answers: dict[tuple[str, str], Any] = {
         ("acme-dev-456", "us-central1"): httpx.ReadTimeout("timed out"),
         ("acme-old-000", "us-central1"): httpx.ConnectError("no route to host"),
@@ -907,7 +918,11 @@ def test_a_listed_project_region_that_does_not_answer_is_a_denied_scope(
             named,
             Projects({ORG: ["acme-prod-123"]}),
             config,
-            {"organization_id": "123456789", "project_ids": "acme-dev-456"},
+            {
+                "organization_id": "123456789",
+                "project_ids": "acme-dev-456",
+                "location": "us-central1",
+            },
         )
     assert named.asked == [("acme-dev-456", "us-central1")]
 
@@ -1218,7 +1233,7 @@ class Finder:
         return list(answer)
 
 
-def test_a_named_project_is_listed_only_in_the_regions_that_hold_an_engine(
+def test_a_named_project_is_listed_in_the_documented_locations_and_where_it_has_one(
     config: DiscoverySourceConfigSpec,
     stub_key_loader: list[dict[str, Any]],
 ) -> None:
@@ -1240,13 +1255,17 @@ def test_a_named_project_is_listed_only_in_the_regions_that_hold_an_engine(
         config,
         {"project_id": "acme-prod-123, acme-empty-000"},
         region_finder=finder,
+        locations=("us-central1", "europe-west4"),
     )
 
     assert finder.asked == ["projects/acme-prod-123", "projects/acme-empty-000"]
-    # Each region once, and nothing at all for a project with no engine.
+    # Each region once, and a project with no engine still in every documented one.
     assert lister.asked == [
         ("acme-prod-123", "asia-northeast1"),
         ("acme-prod-123", "europe-west4"),
+        ("acme-prod-123", "us-central1"),
+        ("acme-empty-000", "europe-west4"),
+        ("acme-empty-000", "us-central1"),
     ]
     assert [r.creation_source.address.scope for r in records] == ["europe-west4"]
 
@@ -1256,7 +1275,8 @@ def test_an_organization_is_searched_once_and_its_hits_are_placed_by_project_id(
     stub_key_loader: list[dict[str, Any]],
 ) -> None:
     """A hit names its project by number. One outside the roster -- excluded here --
-    is never listed, and a project without a hit costs no Vertex AI call."""
+    is never listed, and a project without a hit is listed in the documented
+    locations."""
     finder = Finder(
         {
             ORG: [
@@ -1282,6 +1302,7 @@ def test_an_organization_is_searched_once_and_its_hits_are_placed_by_project_id(
     assert lister.asked == [
         ("acme-prod-123", "us-central1"),
         ("acme-prod-123", "us-east4"),
+        ("acme-quiet-789", "us-central1"),
     ]
 
 
@@ -1302,13 +1323,13 @@ def test_a_location_the_source_sets_is_an_override_and_nothing_is_searched(
     assert lister.asked == [("acme-prod-123", "europe-west1")]
 
 
-def test_a_refused_search_lists_its_projects_in_us_central1_and_says_why(
+def test_a_refused_search_still_lists_its_projects_everywhere_and_says_why(
     config: DiscoverySourceConfigSpec,
     stub_key_loader: list[dict[str, Any]],
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Only the projects that search would have placed: a named project whose own
-    search answered keeps its regions."""
+    """A named project whose own search answered keeps the regions it found besides the
+    documented ones; the rest are listed in the documented ones."""
     finder = Finder(
         {
             ORG: ResourceManagerError("HTTP 403: SERVICE_DISABLED", status_code=403),
@@ -1327,19 +1348,18 @@ def test_a_refused_search_lists_its_projects_in_us_central1_and_says_why(
 
     assert lister.asked == [
         ("acme-named-321", "europe-west1"),
+        ("acme-named-321", DEFAULT_LOCATION),
         ("acme-prod-123", DEFAULT_LOCATION),
     ]
-    assert f"regions under {ORG} not found" in caplog.text
+    assert f"regions under {ORG} not searched" in caplog.text
     assert "cloudasset.assets.searchAllResources" in caplog.text
-    # The fallback region is not reported as found.
+    # A documented location is not reported as found.
     assert (
-        "regions found by Cloud Asset Inventory: 1 of 2 project(s) to list "
-        "(acme-named-321/europe-west1)" in caplog.text
+        "listing 2 project(s) in every documented Agent Engine location (1) and 1 "
+        "more it found an engine in (europe-west1). Cloud Asset Inventory found "
+        "engines in 1 of them (acme-named-321/europe-west1)" in caplog.text
     )
-    assert (
-        "regions not found for 1 project(s) (acme-prod-123), which are listed in "
-        f"{DEFAULT_LOCATION} as a fallback" in caplog.text
-    )
+    assert f"not searched under 1 scope(s) ({ORG})" in caplog.text
 
 
 def test_a_refused_search_keeps_the_regions_another_search_found(
@@ -1347,7 +1367,7 @@ def test_a_refused_search_keeps_the_regions_another_search_found(
     stub_key_loader: list[dict[str, Any]],
 ) -> None:
     """The organization places an engine in europe-west1; a refused folder search
-    adds us-central1 to it rather than replacing it."""
+    takes nothing from it."""
     lister = OrgLister({})
     scan_org(
         lister,
@@ -1450,13 +1470,12 @@ def test_a_stop_during_the_search_ends_the_scan_without_failing_it(
     assert connector.denied_scopes() == ()
 
 
-def test_with_audit_logs_a_project_with_no_engine_is_listed_to_learn_its_api(
+def test_with_audit_logs_a_project_without_the_api_has_none_read(
     config: DiscoverySourceConfigSpec,
     stub_key_loader: list[dict[str, Any]],
 ) -> None:
     """Its callers are still callers, but a project without the Vertex AI API has none:
-    a us-central1 listing says which, as it did before the search, and only for a
-    source that reads audit logs."""
+    the listing says which."""
     read: list[str] = []
 
     def audit(
@@ -1481,10 +1500,6 @@ def test_with_audit_logs_a_project_with_no_engine_is_listed_to_learn_its_api(
         ("acme-docs-222", "us-central1"),
     ]
     assert read == ["acme-prod-123"]
-
-    lister = OrgLister({})
-    scan_org(lister, projects, config, region_finder=finder, audit_reader=audit)
-    assert lister.asked == []
 
 
 def test_the_search_asks_for_agent_engines_and_reads_every_page(
@@ -1550,6 +1565,225 @@ def test_a_hit_is_placed_only_in_a_region_a_host_can_be_built_from(
     hit: dict[str, Any], expected: Optional[tuple[str, str]]
 ) -> None:
     assert engine_location(hit) == expected
+
+
+# --- every documented location -------------------------------------------------------
+
+AUSTRALIA = "australia-southeast2"
+
+
+def test_the_documented_locations_are_googles_agent_runtime_regions() -> None:
+    """Agent Runtime's own list, multi-regions included, not every Vertex AI region,
+    and both Australian regions, though only one is documented."""
+    assert {AUSTRALIA, "australia-southeast1"} <= set(REAL_LOCATIONS)
+    assert "asia-south2" not in REAL_LOCATIONS
+    assert {"us", "eu", "us-central1"} <= set(REAL_LOCATIONS)
+    assert "global" not in REAL_LOCATIONS
+    assert len(REAL_LOCATIONS) == len(set(REAL_LOCATIONS)) == 26
+    assert all(vertex._LOCATION.match(location) for location in REAL_LOCATIONS)
+
+
+def test_a_connector_built_with_no_locations_lists_every_documented_one(
+    monkeypatch: pytest.MonkeyPatch,
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+) -> None:
+    monkeypatch.setattr(vertex, "AGENT_ENGINE_LOCATIONS", REAL_LOCATIONS)
+    lister = OrgLister({})
+    scan_org(lister, Projects({}), config, {"project_id": "acme-au-001"})
+    assert lister.asked == [("acme-au-001", location) for location in REAL_LOCATIONS]
+
+
+@pytest.mark.parametrize(
+    "search",
+    [
+        pytest.param({"projects/acme-au-001": []}, id="search finds nothing"),
+        pytest.param(
+            {"projects/acme-au-001": [("111", "us-central1")]},
+            id="search misses the region",
+        ),
+        pytest.param(
+            {
+                "projects/acme-au-001": ResourceManagerError(
+                    "HTTP 403: permission denied", status_code=403
+                )
+            },
+            id="search refused",
+        ),
+        pytest.param(
+            {
+                "projects/acme-au-001": ResourceManagerError(
+                    "HTTP 403: SERVICE_DISABLED: Cloud Asset API has not been used",
+                    status_code=403,
+                )
+            },
+            id="cloud asset api off",
+        ),
+        pytest.param(
+            {
+                "projects/acme-au-001": ResourceManagerError(
+                    "HTTP 503: unavailable", status_code=503
+                )
+            },
+            id="search does not answer",
+        ),
+    ],
+)
+def test_an_engine_in_australia_is_found_whatever_the_search_says(
+    search: dict[str, Any],
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A&G's case: every engine in an Australian region, no `location` on the source.
+    No answer the search can give, or fail to give, keeps the scan from listing there.
+    """
+    lister = OrgLister(
+        {("acme-au-001", AUSTRALIA): [engine_in(AUSTRALIA, "7")]},
+    )
+    with caplog.at_level(logging.INFO):
+        records, _ = scan_org(
+            lister,
+            Projects({}),
+            config,
+            {"project_id": "acme-au-001"},
+            region_finder=Finder(search),
+            locations=REAL_LOCATIONS,
+        )
+    assert [r.creation_source.address.scope for r in records] == [AUSTRALIA]
+    assert ("acme-au-001", AUSTRALIA) in lister.asked
+    assert "in every documented Agent Engine location (26)" in caplog.text
+
+
+def test_an_organization_with_engines_only_in_australia_is_found_when_the_search_is_empty(
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The search answered, and answered nothing: every project is still listed
+    everywhere, and the log says the search found nothing rather than that there is
+    nothing."""
+    lister = OrgLister(
+        {
+            ("acme-au-001", AUSTRALIA): [engine_in(AUSTRALIA, "1")],
+            ("acme-au-002", "eu"): [engine_in("eu", "2")],
+        },
+    )
+    with caplog.at_level(logging.INFO):
+        records, connector = scan_org(
+            lister,
+            Projects({ORG: ["acme-au-001", "acme-au-002"]}),
+            config,
+            region_finder=Finder({ORG: []}),
+            locations=REAL_LOCATIONS,
+        )
+    assert sorted(r.creation_source.address.scope for r in records) == [
+        AUSTRALIA,
+        "eu",
+    ]
+    assert len(lister.asked) == 2 * len(REAL_LOCATIONS)
+    assert connector.denied_scopes() == ()
+    assert "Cloud Asset Inventory found no engine in any of them" in caplog.text
+
+
+def test_a_region_only_the_search_knows_is_listed_besides_the_documented_ones(
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """asia-south2 is not a documented Agent Runtime location; an engine the search
+    places there is still listed."""
+    region = "asia-south2"
+    lister = OrgLister({("acme-au-001", region): [engine_in(region, "3")]})
+    with caplog.at_level(logging.INFO):
+        records, _ = scan_org(
+            lister,
+            Projects({}),
+            config,
+            {"project_id": "acme-au-001"},
+            region_finder=Finder({"projects/acme-au-001": [("111", region)]}),
+            locations=REAL_LOCATIONS,
+        )
+    assert [r.creation_source.address.scope for r in records] == [region]
+    assert len(lister.asked) == len(REAL_LOCATIONS) + 1
+    assert f"and 1 more it found an engine in ({region})" in caplog.text
+
+
+def test_a_named_project_that_one_documented_location_fails_is_read_everywhere_else(
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+) -> None:
+    """In a location the scan chose itself, an error or no answer is a denied scope,
+    not the end of the scan, even for a project the source names."""
+    lister = OrgLister(
+        {
+            ("acme-au-001", "asia-east1"): google_error(503, "UNAVAILABLE"),
+            ("acme-au-001", "asia-east2"): httpx.ConnectError("no route to host"),
+            ("acme-au-001", AUSTRALIA): [engine_in(AUSTRALIA, "1")],
+        },
+    )
+    records, connector = scan_org(
+        lister,
+        Projects({}),
+        config,
+        {"project_id": "acme-au-001"},
+        locations=REAL_LOCATIONS,
+    )
+    assert [r.creation_source.address.scope for r in records] == [AUSTRALIA]
+    assert connector.denied_scopes() == (
+        DeniedScope("projects/acme-au-001/locations/asia-east1", DENIED_UNREACHABLE),
+        DeniedScope("projects/acme-au-001/locations/asia-east2", DENIED_UNREACHABLE),
+    )
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        pytest.param(google_error(403, "PERMISSION_DENIED"), id="refused"),
+        pytest.param(NO_VERTEX_API, id="vertex ai api off"),
+    ],
+)
+def test_a_named_project_refused_in_a_documented_location_still_fails_the_scan(
+    error: Exception,
+    config: DiscoverySourceConfigSpec,
+    stub_key_loader: list[dict[str, Any]],
+) -> None:
+    """A refusal is the project's, not the region's, and the source named the
+    project."""
+    lister = OrgLister({("acme-au-001", REAL_LOCATIONS[0]): error})
+    with pytest.raises(APIError):
+        scan_org(
+            lister,
+            Projects({}),
+            config,
+            {"project_id": "acme-au-001"},
+            locations=REAL_LOCATIONS,
+        )
+    assert lister.asked == [("acme-au-001", REAL_LOCATIONS[0])]
+
+
+def test_every_vertex_request_has_a_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Google's SDK waits forever by default, so one silent endpoint among the
+    documented locations would stall every listing after it."""
+    made: list[dict[str, Any]] = []
+
+    class Client:
+        def __init__(self, **kwargs: Any) -> None:
+            made.append(kwargs)
+            self.runtimes = SimpleNamespace(list=lambda: iter(()))
+
+    monkeypatch.setattr(vertex.agentplatform, "Client", Client)
+    settings = VertexSettings(project_id="acme-au-001", location="australia-southeast2")
+    assert list(vertex.list_agent_engines(settings, None)) == []
+    assert made == [
+        {
+            "project": "acme-au-001",
+            "location": "australia-southeast2",
+            "credentials": None,
+            "http_options": {"timeout": vertex.LIST_TIMEOUT_MS},
+        },
+    ]
+    assert 0 < vertex.LIST_TIMEOUT_MS <= 120_000
 
 
 # --- registration -------------------------------------------------------------------
