@@ -9,7 +9,6 @@ os.environ["TOKENIZERS_PARALLELISM"] = "false"
 
 import requests
 import torch
-from bert_score import BERTScorer
 from gliner import GLiNER, GLiNERConfig
 from huggingface_hub import hf_hub_download
 from huggingface_hub.constants import ENDPOINT as DEFAULT_HUGGINGFACE_CO_URL
@@ -26,6 +25,7 @@ from transformers.tokenization_utils_base import PreTrainedTokenizerBase
 
 from custom_types import P, T
 from utils import constants
+from utils.bert_score import BERTScorer
 from utils.classifiers import get_device
 from utils.utils import (
     get_env_var,
@@ -528,11 +528,7 @@ def get_bert_scorer() -> BERTScorer | None:
 
     if BERT_SCORER is None:
         model_path = get_local_model_path("microsoft/deberta-v2-xlarge-mnli")
-        BERT_SCORER = BERTScorer(
-            model_type=model_path,
-            use_fast_tokenizer=True,
-            num_layers=17,
-        )
+        BERT_SCORER = BERTScorer(model_path, num_layers=17)
 
     return BERT_SCORER
 

@@ -1,14 +1,13 @@
 import logging
 import os
 import threading
-from itertools import repeat
+from itertools import batched, repeat
 
 import torch
 from arthur_common.models.common_schemas import LLMTokenConsumption
 from arthur_common.models.enums import RuleResultEnum
 from langchain_core.messages.ai import AIMessage
 from langchain_openai import AzureChatOpenAI, ChatOpenAI
-from more_itertools import chunked
 from opentelemetry import trace
 from pydantic import BaseModel
 from sentence_transformers import SentenceTransformer
@@ -193,7 +192,9 @@ class HallucinationClaimsV2(RuleScorer):
             tuple[ClaimBatchValidation, RuleResultEnum]
         ] = []
         if claims:
-            batched_claims = chunked(claims, claims_batch_size)
+            batched_claims = (
+                list(batch) for batch in batched(claims, claims_batch_size)
+            )
             try:
                 with utils.TracedThreadPoolExecutor(tracer) as executor:
                     batch_validation_results_from_parallel_call = executor.map(

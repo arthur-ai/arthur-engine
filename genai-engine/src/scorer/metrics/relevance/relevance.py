@@ -11,7 +11,6 @@ from langchain_core.output_parsers.json import JsonOutputParser
 from langchain_core.prompts import PromptTemplate
 from langchain_core.runnables import RunnableSerializable
 from pydantic import BaseModel, Field
-from torch import Tensor
 
 from schemas.internal_schemas import MetricResult
 from schemas.metric_schemas import MetricScoreDetails
@@ -122,16 +121,11 @@ class BaseRelevanceScorer(MetricScorer):
         """Get BERT score using the same input format as reranker"""
         if not self.bert_scorer:
             raise ValueError("BERT scorer is not available.")
+        candidate, reference = model_input["text_pair"], model_input["text"]
+        if candidate is None or reference is None:
+            return None
         try:
-            _, _, f = self.bert_scorer.score(
-                [model_input["text_pair"]],
-                [model_input["text"]],
-                verbose=False,
-            )
-            if isinstance(f, Tensor):
-                return float(f.mean(dim=0))
-            else:
-                return None
+            return self.bert_scorer.f1(candidate=candidate, reference=reference)
         except Exception:
             return None
 

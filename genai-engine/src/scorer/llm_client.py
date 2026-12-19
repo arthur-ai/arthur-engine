@@ -12,7 +12,6 @@ import httpx
 import openai
 from arthur_common.models.common_schemas import LLMTokenConsumption
 from arthur_common.models.enums import RuleResultEnum
-from langchain_community.callbacks import get_openai_callback
 from langchain_openai import AzureChatOpenAI, ChatOpenAI
 from opentelemetry import trace
 from pydantic.types import SecretStr
@@ -27,6 +26,7 @@ from schemas.custom_exceptions import (
     LLMTokensPerPeriodRateLimitException,
 )
 from schemas.scorer_schemas import RuleScore, ScorerRuleDetails
+from utils.llm_token_usage import track_token_usage
 
 logger = logging.getLogger()
 
@@ -230,7 +230,7 @@ class LLMExecutor:
         start_time = time.perf_counter()
         success = False
         error_type: str | None = None
-        with get_openai_callback() as cb:
+        with track_token_usage() as cb:
             try:
                 result: Any = f()
                 token_consumption = utils.log_llm_metrics(operation_name, cb)

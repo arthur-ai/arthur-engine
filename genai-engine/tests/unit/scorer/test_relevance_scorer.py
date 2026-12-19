@@ -2,7 +2,6 @@ import os
 from unittest.mock import patch
 
 import pytest
-import torch
 from arthur_common.models.common_schemas import LLMTokenConsumption
 from arthur_common.models.enums import MetricType
 from arthur_common.models.metric_schemas import MetricRequest
@@ -16,6 +15,8 @@ from scorer.metrics.relevance.relevance import (
 from utils import utils
 
 os.environ[utils.constants.GENAI_ENGINE_OPENAI_GPT_ENDPOINTS_KEYS_ENV_VAR] = "1::2/::3"
+
+pytestmark = pytest.mark.unit_tests
 
 
 @pytest.fixture
@@ -34,7 +35,7 @@ def mock_models():
 
         # Default mock setup
         mock_enabled.return_value = True
-        mock_bert.return_value.score.return_value = (None, None, torch.tensor([0.75]))
+        mock_bert.return_value.f1.return_value = 0.75
         mock_reranker.return_value.return_value = {"score": 0.85}
         mock_llm.return_value.supports_structured_outputs.return_value = True
         mock_llm.return_value.execute.return_value = (
@@ -355,12 +356,8 @@ def test_relevance_scorer_empty_inputs(
     expected_detail_field,
 ):
     """Test handling of empty inputs"""
-    # Arrange
-    mock_models["bert"].return_value.score.return_value = (
-        None,
-        None,
-        torch.tensor([0.0]),
-    )
+    # Arrange - BERTScorer.f1 has no score for empty text
+    mock_models["bert"].return_value.f1.return_value = None
     mock_models["reranker"].return_value.return_value = {"score": 0.0}
 
     scorer = scorer_class()
@@ -375,7 +372,7 @@ def test_relevance_scorer_empty_inputs(
     assert result.metric_type == metric_type
 
     details = getattr(result.details, expected_detail_field)
-    assert details.bert_f_score == 0.0
+    assert details.bert_f_score is None
     assert details.reranker_relevance_score == 0.0
 
 
