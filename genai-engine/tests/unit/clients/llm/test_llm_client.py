@@ -650,7 +650,9 @@ def test_model_list_follows_the_price_map_litellm_swaps_in_after_a_failed_startu
     requests = serve_price_map((503, b""), (200, _changed_price_map()))
     threads_before = set(threading.enumerate())
 
-    get_model_cost_map(url=llm_client_module.model_cost_map_url)
+    # LiteLLM gives each download 5 seconds by default, which a stalled CI runner can outlast;
+    # the extra retry that follows would break the request count below.
+    get_model_cost_map(url=llm_client_module.model_cost_map_url, timeout=60)
     # LiteLLM waits at least 2 seconds before it retries.
     for retry_thread in set(threading.enumerate()) - threads_before:
         retry_thread.join()
