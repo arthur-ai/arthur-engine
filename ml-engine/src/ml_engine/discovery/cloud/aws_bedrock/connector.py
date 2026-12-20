@@ -105,6 +105,7 @@ from job_executors.discovery_scan import (
     DiscoveryConfigurationError,
     McpServerDetection,
     McpServerRecord,
+    RecordClass,
 )
 
 VENDOR = "aws_bedrock"
@@ -203,6 +204,9 @@ class BedrockConnector:
     """
 
     SENSITIVE_FIELDS: ClassVar[frozenset[str]] = SENSITIVE_FIELDS
+    REPORTS: ClassVar[frozenset[RecordClass]] = frozenset(
+        {RecordClass.AGENT, RecordClass.MCP_SERVER}
+    )
 
     def __init__(
         self,

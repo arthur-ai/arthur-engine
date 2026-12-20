@@ -33,11 +33,16 @@ from discovery.endpoint.local.connector import (
 )
 from discovery.endpoint.local.machine import MACHINE_FILE
 from job_executors.discovery_scan import (
+    AgentFrameworkRecord,
+    CorroboratingRecord,
     DiscoveryConfigurationError,
     DiscoveryErrorCode,
+    McpServerDetection,
+    McpServerRecord,
+    NonAgentRecord,
     failure_code,
 )
-from tests.fakes.catalog import agent, document
+from tests.fakes.catalog import agent, document, entry
 from tests.fakes.records import agent_records
 
 SCAN_AT = 1790100381
@@ -163,6 +168,185 @@ def test_a_scan_publishes_one_record_per_agent_on_the_machine(
     coverage = connector.device_coverage()
     assert coverage is not None
     assert (coverage.devices_read, coverage.devices_decoded) == (1, 1)
+
+
+# The real Mac scan's shapes (scrubbed): a LangChain in a project's virtualenv, and the
+# Playwright MCP server npx fetched, running under Claude Code and set up in its config.
+CLASSES_CATALOG = document(
+    agent(
+        "codex-cli",
+        "Codex CLI",
+        "Coding agent",
+        platforms=["darwin", "linux"],
+        npm=["@openai/codex"],
+    ),
+    agent_frameworks=[
+        entry(
+            "langchain", "LangChain", platforms=["darwin", "linux"], pypi=["langchain"]
+        ),
+    ],
+    mcp_servers=[
+        entry(
+            "playwright",
+            "Playwright MCP",
+            platforms=["darwin", "linux"],
+            npx=["@playwright/mcp"],
+        ),
+    ],
+)
+VENV = "/Users/n/proj/.venv/lib/python3.12/site-packages"
+NPX = "/Users/n/.npm/_npx/9833c18b2d85bc59/node_modules/.bin/playwright-mcp"
+PLAYWRIGHT = {
+    "installed": row("npx", "@playwright/mcp", loc="/Users/n/.npm/_npx"),
+    "running": row(
+        "proc",
+        "@playwright/mcp",
+        loc=NPX,
+        extra='{"client":"/Users/n/.local/share/claude/versions/2.1.348"}',
+    ),
+    "configured": row(
+        "mcp",
+        "playwright",
+        loc="/Users/n/.claude.json",
+        extra='{"manager":"npx","package":"@playwright/mcp"}',
+    ),
+}
+
+
+def all_records(
+    out: pathlib.Path,
+    caplog: Optional[pytest.LogCaptureFixture] = None,
+) -> list[Any]:
+    batches = LocalConnector().scan(
+        config(CLASSES_CATALOG),
+        0,
+        {},
+        {"inventory_dir": str(out)},
+        LOG,
+    )
+    return [r for batch in batches for r in batch]
+
+
+def test_agent_frameworks_and_mcp_servers_are_records_of_their_own_after_the_agents(
+    tmp_path: pathlib.Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    out = folder(
+        tmp_path,
+        [
+            row("npm", "@openai/codex", ver="0.5.0"),
+            row("pip", "langchain", ver="1.4.7", loc=VENV, extra="project"),
+            PLAYWRIGHT["installed"],
+            PLAYWRIGHT["running"],
+            scan_row("packages"),
+            scan_row("projects"),
+        ],
+    )
+
+    with caplog.at_level(logging.INFO):
+        records = all_records(out)
+
+    agents = [
+        r for r in records if not isinstance(r, (NonAgentRecord, CorroboratingRecord))
+    ]
+    frameworks = [r for r in records if isinstance(r, AgentFrameworkRecord)]
+    servers = [r for r in records if isinstance(r, McpServerRecord)]
+    assert [len(agents), len(frameworks), len(servers)] == [1, 1, 1]
+    assert records.index(agents[0]) < records.index(frameworks[0])
+    assert not any(
+        isinstance(r, CorroboratingRecord) and not r.corroborates.endswith(":codex-cli")
+        for r in records
+    ), "only an agent has evidence records: they join its task"
+    [langchain] = frameworks
+    assert langchain.external_id == f"{DEVICE_ID}:langchain"
+    assert (langchain.name, langchain.last_seen) == ("LangChain", SCANNED)
+    assert (langchain.runs_on, langchain.platform) == (RunsOn.ENDPOINT, Platform.DARWIN)
+    source = langchain.creation_source
+    assert isinstance(source, EndpointAgentCreationSource)
+    assert (source.vendor, source.address.instance) == ("local", DEVICE_ID)
+    assert (source.address.resource_kind, source.address.resource_id) == (
+        "pip",
+        "langchain",
+    )
+    assert (source.observations.version, source.observations.install_path) == (
+        "1.4.7",
+        "~/proj/.venv/lib/python3.12/site-packages",
+    ), "a home directory is written as ~, as an agent's is"
+    assert source.observations.classification is None
+    assert source.observations.host_name == "nadia-mbp"
+    [playwright] = servers
+    assert playwright.external_id == f"{DEVICE_ID}:playwright"
+    assert playwright.detection is McpServerDetection.RUNNING
+    assert playwright.used_by is None, "a machine cannot tell which agent calls it"
+    [summary] = [m for m in caplog.messages if m.startswith("Local scan from")]
+    assert summary.endswith(
+        "6 row(s), 1 agent(s), 1 agent framework(s), 1 MCP server(s)",
+    )
+
+
+@pytest.mark.parametrize(
+    "seen,detection",
+    [
+        (["installed"], McpServerDetection.INSTALLED),
+        (["installed", "configured"], McpServerDetection.CONFIGURED),
+        (["configured"], McpServerDetection.CONFIGURED),
+        (["installed", "configured", "running"], McpServerDetection.RUNNING),
+        (["running"], McpServerDetection.RUNNING),
+    ],
+    ids=lambda v: "+".join(v) if isinstance(v, list) else "",
+)
+def test_an_mcp_server_says_the_strongest_way_the_machine_shows_it(
+    tmp_path: pathlib.Path,
+    seen: list[str],
+    detection: McpServerDetection,
+) -> None:
+    out = folder(tmp_path, [*(PLAYWRIGHT[s] for s in seen), scan_row("mcp-servers")])
+
+    [server] = [r for r in all_records(out) if isinstance(r, McpServerRecord)]
+
+    assert server.detection is detection
+    source = server.creation_source
+    assert source is not None
+    # Every row is evidence, as an agent's are; one row is the address alone.
+    assert {o.kind for o in source.observations.occurrences} == (
+        {PLAYWRIGHT[s]["kind"] for s in seen} if len(seen) > 1 else set()
+    )
+
+
+def test_an_mcp_server_a_client_names_with_blanks_is_addressed_by_its_catalog_value(
+    tmp_path: pathlib.Path,
+) -> None:
+    """The name is the user's to type, and a blank one must not end the scan."""
+    catalog = document(
+        mcp_servers=[
+            entry(
+                "linear",
+                "Linear MCP",
+                platforms=["darwin", "linux"],
+                mcp_endpoints=["mcp.linear.app"],
+            ),
+        ],
+    )
+    out = folder(
+        tmp_path,
+        [
+            row(
+                "mcp",
+                " ",
+                loc="/Users/n/.claude.json",
+                extra='{"endpoint":"https://mcp.linear.app/sse"}',
+            ),
+            scan_row("mcp-servers"),
+        ],
+    )
+
+    [server] = scan(out, query=catalog)
+
+    assert isinstance(server, McpServerRecord)
+    assert server.detection is McpServerDetection.CONFIGURED
+    assert server.creation_source is not None
+    address = server.creation_source.address
+    assert (address.resource_kind, address.resource_id) == ("mcp", "mcp.linear.app")
 
 
 def test_a_machine_without_agents_publishes_nothing_and_counts_as_decoded(

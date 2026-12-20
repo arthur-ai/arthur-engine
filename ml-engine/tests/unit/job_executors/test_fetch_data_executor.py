@@ -202,7 +202,7 @@ def test_fetch_data_executor_without_level_reads_traces(
     datasets_client = Mock()
     datasets_client.get_dataset.side_effect = NotFoundException(status=404)
     datasets_client.get_available_dataset.return_value = available_dataset
-    connector = Mock()
+    connector = Mock(provider_project_field=None)
     connector.read_with_total_count.return_value = ConnectorReadResult(
         rows=[{"trace_id": "t1"}],
         total_count=1,

@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# The opt-in MCP extension's scan: the MCP servers that clients on this machine name in their
+# configuration files, as one JSON array of MCP server rows (SPEC.md 5.3) and their kind=scan
+# marker.
+#
+#     bin/discover --mcp               # how a scan runs it
+#     bin/mcp-scan --extension PATH    # this branch alone, to check an extension install
+#     bin/mcp-scan                     # the same, with the extension in osquery's autoload
+#
+# The rows come from `mcp_servers`, a table of the Mac Admins osquery extension, loaded by
+# --extension PATH or by osquery's autoload. osqueryi refuses an extension a non-root user
+# could have written, so PATH is one the deployment owns.
+#
+# WHAT NAMES THE EXTENSION LIVES HERE AND IN dist/discovery-mcp.sql. A default bundle
+# carries neither, and test/lint.sh fails one whose files name it (docs/mcp.md).
+#
+# bin/discover SOURCES THIS FILE AND NEVER RUNS IT AS A CHILD. osqueryi puts its extension
+# socket at $TMPDIR/osquery-<pid>/shell.em, macOS refuses a socket path over 103 characters,
+# and a child works one directory deeper. Measured on macOS 26 with osqueryi 5.24.0 and a
+# 49-character TMPDIR: the path came to 104 and the extension never loaded. CI runs under
+# sudo, where TMPDIR is short, so test/test_mcp_sql.py holds one scan to one TMPDIR.
+#
+# ALWAYS A MARKER, NEVER NOTHING: `[]` would read as a machine whose clients have no MCP
+# servers configured. The query's marker says `ok` or `unhealthy:incomplete`, and mcp_scan
+# adds `requires:mcp_servers`, `timeout:30` and `error`.
+#
+# It adds about 5s (queries/COST.md), so it belongs with --write, not in a 10s budget.
+set -uo pipefail
+
+# Run directly, this file loads the shell library itself: json_row, run_bounded,
+# osqueryi_path and own_run_dir are bin/container-scan's. Sourced, bin/discover has loaded
+# it, and a second load would reset its state. ROOT is never read from the environment,
+# which would choose the file a root shell sources. The three files are one namespace, and
+# test/lint.sh fails on a name two of them define.
+if ! (return 0 2>/dev/null); then
+  ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+  # shellcheck source=container-scan
+  . "$ROOT/bin/container-scan"
+fi
+MCP_SQL="${DISCOVER_MCP:-$ROOT/dist/discovery-mcp.sql}"
+
+# The branch's marker, alone in an array: what the branch prints when it has no rows.
+mcp_marker() {
+  printf '[%s]\n' "$(json_row scan mcp "$(date +%s)" "${2:-}" "$1" '')"
+}
+
+# mcp_scan [EXTENSION]: the rows and their marker, read with the caller's $osqi. It returns
+# 0 with rows, 1 for error, 2 for timeout and 3 for requires, and the marker is the answer.
+#
+# ONE osqueryi WHEN IT WORKS. Loading the extension costs about 3.7s per start
+# (queries/COST.md), so the query runs first and only a failure pays for a second start,
+# which asks the registry why: no `mcp_servers` table is `requires:mcp_servers`, and a table
+# that is there is `error`. Reading osqueryi's "no such table" text would save that start
+# and tie the outcome to SQLite's wording.
+#
+# osqueryi IS TOLD TO WAIT FOR THE EXTENSION, by name. A statement on stdin runs before an
+# extension has registered its tables: measured on 5.24.0, "no such table" in 0.46s.
+# --extensions_require holds the shell for up to --extensions_timeout, then runs the
+# statement anyway. With no extension configured it does not wait.
+#
+# THE EXTENSION'S OWN BUDGET IS BELOW THIS BRANCH'S 30s KILL. Its default is 60s
+# (MACADMINS_EXTENSION_WALK_TIMEOUT, a Go duration), so the kill would fire first and
+# discard every row. At 20s the extension stops itself and returns what it read, and the
+# marker says `unhealthy:incomplete`. osqueryi starts the extension with its own
+# environment, so `local -x` reaches it. A value the deployment set wins.
+mcp_scan() {
+  local -x MACADMINS_EXTENSION_WALK_TIMEOUT="${MACADMINS_EXTENSION_WALK_TIMEOUT:-20s}"
+  local ext_path="${1:-}" ext have guard err
+  # Never empty, so it needs no ${a[@]+...} guard under bash 3.2.
+  ext=(--extensions_require macadmins_extension --extensions_timeout 10)
+  [ -z "$ext_path" ] || ext+=(--extension "$ext_path")
+  [ -s "$MCP_SQL" ] || {
+    echo "mcp-scan: no $MCP_SQL (in a clone, run osquery/tools/build.py)" >&2
+    mcp_marker error "$MCP_SQL"; return 1; }
+  if run_bounded 30 "$MCP_SQL" "$osqi" "${ext[@]}" --json; then
+    printf '%s\n' "$BOUNDED_OUT"; return 0
+  fi
+  if [ -n "$BOUNDED_SIGNAL" ]; then
+    echo "mcp-scan: the MCP branch did not complete (no answer in 30s)" >&2
+    mcp_marker timeout:30; return 2
+  fi
+  err="$BOUNDED_ERR"
+  guard="$(mktemp "${TMPDIR:-/tmp}/mcp-scan.XXXXXX")" || { mcp_marker error; return 1; }
+  printf "SELECT count(*) AS n FROM osquery_registry WHERE registry='table' AND name='mcp_servers';\n" > "$guard"
+  # THE GUARD'S ANSWER IS ITS COUNT, NOT ITS EXIT. Measured on 5.24.0 on macOS: with
+  # --extension at a missing or non-executable file the statement still runs after the
+  # wait, prints 0 and exits 78, and at a binary that never registers it prints 0 and exits
+  # 0. Gating on the exit would read a misinstalled extension as `error`. A count is a row
+  # the statement returned, never a parse failure's `[\n\n]`, so only the kill discards it.
+  have=""
+  run_bounded 30 "$guard" "$osqi" "${ext[@]}" --csv --header=false
+  [ -n "$BOUNDED_SIGNAL" ] || have="$BOUNDED_OUT"
+  rm -f "$guard"
+  # With --extension, osqueryi's own lines say why the file did not load: missing, not
+  # executable, an unsafe owner. Without it they say only "no such table", so they are cut.
+  if [ "$have" = 0 ] && [ -n "$ext_path" ]; then
+    echo "mcp-scan: the extension at $ext_path did not load, so there is no mcp_servers" \
+         "table (osquery/docs/mcp.md)." >&2
+    [ -z "$err" ] || printf '%s\n' "$err" | sed 's/^/  osqueryi: /' >&2
+    mcp_marker requires:mcp_servers "$ext_path"; return 3
+  fi
+  if [ "$have" = 0 ]; then
+    echo "mcp-scan: the MCP branch needs the mcp_servers table, which the Mac Admins" \
+         "osquery extension provides and this osqueryi has not loaded (--extension PATH," \
+         "or osquery's extensions autoload; osquery/docs/mcp.md)." >&2
+    mcp_marker requires:mcp_servers; return 3
+  fi
+  echo "mcp-scan: the MCP branch did not complete" >&2
+  [ -z "$err" ] || printf '%s\n' "$err" | sed 's/^/  osqueryi: /' >&2
+  mcp_marker error; return 1
+}
+
+# Sourced? Define and stop. Executed? Parse arguments and run.
+(return 0 2>/dev/null) && return 0
+
+ext_path=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    # A flag is not a path: `--extension --help` would look for an extension at `--help`.
+    --extension) case "${2:-}" in
+                   ''|-*) echo "mcp-scan: --extension needs a path${2:+, not $2}" >&2; exit 1 ;;
+                 esac
+                 ext_path="$2"; shift 2 ;;
+    -h|--help)   sed -n '2,/^set -uo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "mcp-scan: unknown argument: $1" >&2; exit 1 ;;
+  esac
+done
+
+osqi="$(osqueryi_path)" || {
+  echo "mcp-scan: no osqueryi found (set OSQI)" >&2; mcp_marker error; exit 1; }
+own_run_dir mcp-scan || {
+  echo "mcp-scan: cannot create a working directory" >&2; mcp_marker error; exit 1; }
+mcp_scan "$ext_path"

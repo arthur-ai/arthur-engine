@@ -22,7 +22,7 @@ import os
 import threading
 import time
 from datetime import datetime, timezone
-from typing import Any, Callable, Mapping, Optional, Protocol, cast
+from typing import Any, Callable, Mapping, Optional, Protocol, Sequence, cast
 
 from arthur_common.models.llm_model_providers import (
     LLMTool,
@@ -32,7 +32,7 @@ from arthur_common.models.llm_model_providers import (
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from catalog.checks import catalog_text
+from catalog.checks import CATALOG_KEYS, catalog_text
 from clients.trace_providers import TraceSource
 from schemas.agentic_prompt_schemas import AgenticPrompt
 from schemas.internal_schemas import Task
@@ -106,6 +106,7 @@ from services.onboarding.outline import (
 )
 from services.onboarding.report import (
     MAX_POLICIES_OFFERED,
+    MODEL_KEYS,
     TraceRead,
     catalog_findings,
     checked_from,
@@ -542,6 +543,15 @@ class OnboardingAnalysis:
             read.model_call_outputs,
             complete=read.spans_complete,
         )
+        findings = catalog_findings(
+            traces,
+            already,
+            checked,
+            gaps,
+            coverage_notes(spans, gaps, read.calls_validate),
+            lookup_caps(spans, read.calls_validate),
+            keys=self._catalog_keys(CATALOG_KEYS),
+        )
         return [
             Finding(
                 kind="profile",
@@ -549,15 +559,15 @@ class OnboardingAnalysis:
                 detail=understanding_summary(understanding),
                 basis="sample",
             ),
-            *catalog_findings(
-                traces,
-                already,
-                checked,
-                gaps,
-                coverage_notes(spans, gaps, read.calls_validate),
-                lookup_caps(spans, read.calls_validate),
-            ),
+            *findings,
         ]
+
+    def _catalog_keys(self, keys: Sequence[str]) -> tuple[str, ...]:
+        """The catalog items this run decides: no evals for traces sent from another
+        tool, since Create can't set evals on them."""
+        if self.task_id is not None:
+            return tuple(keys)
+        return tuple(key for key in keys if not key.startswith("eval."))
 
     def _explore(
         self,
@@ -645,16 +655,17 @@ class OnboardingAnalysis:
                     NONE_IN_PLACE if in_place == "(none)" else in_place,
                 ],
             ),
-            catalog=catalog_text(),
+            catalog=catalog_text(include_evals=self.task_id is not None),
             policies=_policies_text(policies) or "(none)",
             sub_agents=sub_agents_on,
+            external=self.task_id is None,
         )
 
         def accept(
             content: str,
         ) -> tuple[dict[str, Any], tuple[list[Decision], list[Decision]]]:
             # A reply that does not parse or is not complete is sent back as it is.
-            given = read_answer(content, aliases)
+            given = read_answer(content, aliases, self._catalog_keys(MODEL_KEYS))
             understanding = understanding_of(given)
             parsed = decisions_of(given)
             answer = understanding, parsed
@@ -767,7 +778,7 @@ class OnboardingAnalysis:
             )
         understanding, parsed = outcome.answer
         step["sure"] = understanding["sure"]
-        checked = checked_from(*parsed)
+        checked = checked_from(*parsed, keys=self._catalog_keys(CATALOG_KEYS))
         step["missing"] = len(checked.missing)
         whole_by_id = dict(tools.read_traces)
         for sub_agent_tools in sub_agents.tool_sets if sub_agents else []:

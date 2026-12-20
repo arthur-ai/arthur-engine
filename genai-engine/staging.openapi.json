@@ -2,7 +2,7 @@
     "openapi": "3.1.0",
     "info": {
         "title": "Arthur GenAI Engine",
-        "version": "2.1.1202"
+        "version": "2.1.1224"
     },
     "paths": {
         "/api/v2/engine-config": {
@@ -17902,6 +17902,43 @@
                 "title": "AgentOccurrence",
                 "description": "One place a source found an agent on a host: an install, or a running process.\n\nA record names one agent on one host, but several rows can prove it at once: five\nversions of Claude Code running from ``~/.local/share/claude/versions/``, one Chrome\nextension in four profiles. ``install_path`` and ``version`` carry the one row that\nspeaks for the record; an occurrence is each of them."
             },
+            "AgentTraceSource": {
+                "properties": {
+                    "connector_type": {
+                        "type": "string",
+                        "title": "Connector Type",
+                        "description": "The connector type that reads the traces, e.g. 'google_cloud_trace'."
+                    },
+                    "locator": {
+                        "type": "string",
+                        "title": "Locator",
+                        "description": "The value the connector finds the agent's traces by."
+                    },
+                    "connector_fields": {
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "type": "object",
+                        "title": "Connector Fields",
+                        "description": "The connector's non-secret fields, e.g. its project."
+                    },
+                    "secret_fields": {
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "type": "object",
+                        "title": "Secret Fields",
+                        "description": "Each secret connector field, mapped to the discovery source credential that fills it."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "connector_type",
+                    "locator"
+                ],
+                "title": "AgentTraceSource",
+                "description": "Where a discovered agent's traces can be read: a connector of this type finds\nthem by the locator."
+            },
             "AgenticAnnotationAnalyticsResponse": {
                 "properties": {
                     "stats": {
@@ -20228,6 +20265,17 @@
                         "const": "CLOUD",
                         "title": "Type",
                         "default": "CLOUD"
+                    },
+                    "trace_source": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/AgentTraceSource"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Where the agent's traces can be read, when the source knows."
                     }
                 },
                 "type": "object",
@@ -25705,7 +25753,8 @@
                     "bedrock",
                     "vertex_ai",
                     "hosted_vllm",
-                    "azure"
+                    "azure",
+                    "scaledown"
                 ],
                 "title": "ModelProvider"
             },
@@ -28874,6 +28923,17 @@
                         ],
                         "title": "Last Scanned",
                         "description": "When a scan of this source last reported the record: scan recency on the reporting engine's clock, where `last_seen` is evidence recency on the source's. The same fact as `Evidence.last_scanned`, which staleness is derived from. Absent for OTEL, manual and legacy GCP agents, and from producers that predate it."
+                    },
+                    "trace_source": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/AgentTraceSource"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Where the agent's traces can be read, as the source reported."
                     }
                 },
                 "type": "object",

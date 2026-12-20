@@ -69,7 +69,9 @@ BOUNDED_SIGNAL=""
 unset RUN_DIR
 
 need_arg() {
-  [ $# -ge 2 ] && [ -n "${2:-}" ] || { echo "container-scan: $1 needs a value" >&2; exit 1; }
+  case "${2:-}" in
+    ''|-*) echo "container-scan: $1 needs a value${2:+, not $2}" >&2; exit 1 ;;
+  esac
 }
 
 # --- JSON ------------------------------------------------------------------------------

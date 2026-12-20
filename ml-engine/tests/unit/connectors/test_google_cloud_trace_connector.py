@@ -104,13 +104,13 @@ def log_entry(
     }
 
 
-def make_dataset() -> Mock:
+def make_dataset(locator: str = AGENT_NAME) -> Mock:
     dataset = Mock()
     dataset.dataset_locator = DatasetLocator(
         fields=[
             DatasetLocatorField(
                 key=GOOGLE_CLOUD_TRACE_AGENT_NAME_FIELD,
-                value=AGENT_NAME,
+                value=locator,
             ),
         ],
     )
@@ -121,6 +121,17 @@ def log_response(entries: list[dict] | None = None, status_code: int = 200) -> M
     response = Mock(status_code=status_code, ok=status_code < 400, text="denied")
     response.json.return_value = {"entries": entries or []}
     return response
+
+
+def on_agent_runtime(trace: trace_v1.Trace, engine_id: str) -> trace_v1.Trace:
+    """The trace as Agent Runtime exports it, with its engine on every span."""
+    for span in trace.spans:
+        span.labels["cloud.platform"] = "gcp.agent_engine"
+        span.labels["cloud.resource_id"] = (
+            "//aiplatform.googleapis.com/projects/my-project/locations/us-central1/"
+            f"reasoningEngines/{engine_id}"
+        )
+    return trace
 
 
 def with_content(trace: trace_v1.Trace, **labels: str) -> trace_v1.Trace:
@@ -241,6 +252,34 @@ def test_read_merges_the_listings_by_root_span_start(connector, trace_client):
         pagination_options=ConnectorPaginationOptions(page=1, page_size=1),
     )
 
+    assert [row["trace_id"] for row in rows] == ["trace-1"]
+
+
+def test_read_finds_an_agent_runtime_agent_by_its_agent_engine_key(
+    connector, trace_client
+):
+    trace_client.list_traces.side_effect = lambda request: iter(
+        [on_agent_runtime(make_trace("trace-1"), "123")]
+        if "cloud.resource_id" in request.filter
+        else []
+    )
+
+    rows = connector.read(
+        make_dataset("my-project/us-central1/123"),
+        START,
+        START + timedelta(hours=1),
+    )
+
+    resource_id = (
+        "//aiplatform.googleapis.com/projects/my-project/locations/us-central1/"
+        "reasoningEngines/123"
+    )
+    assert filters(trace_client) == [
+        '+gen_ai.agent.name:"my-project/us-central1/123"',
+        '+agent.name:"my-project/us-central1/123"',
+        f'+cloud.resource_id:"{resource_id}"',
+        f'+cloud.resource.id:"{resource_id}"',
+    ]
     assert [row["trace_id"] for row in rows] == ["trace-1"]
 
 
@@ -628,12 +667,52 @@ def test_list_datasets_returns_one_dataset_per_agent(connector, trace_client):
 
     request = trace_client.list_traces.call_args.kwargs["request"]
     assert request.view == trace_v1.ListTracesRequest.ViewType.COMPLETE
-    assert filters(trace_client) == ["label:gen_ai.agent.name", "label:agent.name"]
+    assert filters(trace_client) == [
+        "label:gen_ai.agent.name",
+        "label:agent.name",
+        "+cloud.platform:gcp.agent_engine label:cloud.resource_id",
+        "+cloud.platform:gcp.agent_engine label:cloud.resource.id",
+    ]
     assert [dataset.name for dataset in datasets] == [
         "checkout_assistant",
         AGENT_NAME,
     ]
     assert datasets[1].dataset_locator.fields[0].value == AGENT_NAME
+
+    # Two Agent Runtime deployments sharing an agent name are two agents, by engine
+    trace_client.list_traces.side_effect = gen_ai_traces(
+        [
+            on_agent_runtime(make_trace("trace-4", offset_seconds=10), "111"),
+            on_agent_runtime(make_trace("trace-5"), "222"),
+        ],
+    )
+
+    agents = connector.list_agents(START, START + timedelta(hours=1))
+
+    assert [(a.locator, a.name, a.service_names) for a in agents] == [
+        ("my-project/us-central1/111", AGENT_NAME, ["my-project/us-central1/111"]),
+        ("my-project/us-central1/222", AGENT_NAME, ["my-project/us-central1/222"]),
+    ]
+    assert agents[0].last_seen == START + timedelta(seconds=10)
+
+    # Every agent name in a trace without an engine, and every engine in one with several
+    with_worker = make_trace("trace-6")
+    with_worker.spans[1].labels["gen_ai.agent.name"] = "worker"
+    two_engines = on_agent_runtime(make_trace("trace-7"), "333")
+    two_engines.spans[1].labels["cloud.resource_id"] = (
+        "//aiplatform.googleapis.com/projects/my-project/locations/us-central1/"
+        "reasoningEngines/444"
+    )
+    trace_client.list_traces.side_effect = gen_ai_traces([with_worker, two_engines])
+
+    agents = connector.list_agents(START, START + timedelta(hours=1))
+
+    assert [a.locator for a in agents] == [
+        "my-project/us-central1/333",
+        "my-project/us-central1/444",
+        AGENT_NAME,
+        "worker",
+    ]
 
 
 def test_map_span():

@@ -163,7 +163,7 @@ def lookup_tools(
                 description=lookup_description(
                     (descriptions or {}).get(t, "") for t in tools
                 ),
-            )
+            ),
         )
     return out
 
@@ -219,7 +219,7 @@ def catalog_targets(spans: list[SpanProfile]) -> dict[str, list[Target]]:
     first_kind = next((s.name for s in llms if s.kind == LLM_SPAN_KIND), None)
     outside = _busiest([s for s in spans if s.reaches_outside])[:MAX_OUTSIDE_SPANS]
     reference = _busiest(
-        [s for s in spans if s.reference or s.kind == RETRIEVER_SPAN_KIND]
+        [s for s in spans if s.reference or s.kind == RETRIEVER_SPAN_KIND],
     )[:MAX_REFERENCE_SPANS]
     question, answer = (first, INPUT_PATH), (last, OUTPUT_PATH)
     grounded = [
@@ -276,12 +276,12 @@ def input_check(spans: list[SpanProfile]) -> tuple[dict[str, str], dict[str, str
                 where = path.removeprefix("attributes.")
                 if total == 0 or present < PATH_COVERAGE_BAR * total:
                     short.append(
-                        f"{where} is found on {present} of {total} recent traces with {name}"
+                        f"{where} is found on {present} of {total} recent traces with {name}",
                     )
                 elif present < total:
                     lacking.append(
                         f"{total - present} of {total} recent traces lack {where} on "
-                        f"{name}; the eval records an error on those"
+                        f"{name}; the eval records an error on those",
                     )
             if short:
                 refused.extend(short)
@@ -290,7 +290,7 @@ def input_check(spans: list[SpanProfile]) -> tuple[dict[str, str], dict[str, str
                 partial.extend(lacking)
         if not kept:
             gaps[key] = "Arthur can't find what this check reads: " + "; ".join(
-                dict.fromkeys(refused)
+                dict.fromkeys(refused),
             )
             continue
         partial.extend(f"not wired where {r}" for r in refused)
@@ -366,7 +366,8 @@ def span_gaps(
     elif complete and not any(s.kind == LLM_SPAN_KIND for s in spans):
         # The Platform's catalog picks the first model call by position, then name.
         first = min(
-            (s for s in spans if s.model_call), key=lambda s: (s.position, s.name)
+            (s for s in spans if s.model_call),
+            key=lambda s: (s.position, s.name),
         )
         if first.name not in set(model_call_outputs):
             gaps["eval.tool_selection"] = NO_READABLE_TOOL_CHOICE
@@ -381,7 +382,8 @@ def span_gaps(
 
 
 def lookup_caps(
-    spans: list[SpanProfile], calls_validate: bool | None
+    spans: list[SpanProfile],
+    calls_validate: bool | None,
 ) -> dict[str, int]:
     """The highest strength each grounding check may show on an agent whose only
     reference material is look-up tools. Nothing is ticked when the analysis runs, and
@@ -544,7 +546,7 @@ class TraceRead:
             totals=window_totals(window_traces, count, failing, start, end),
             guardrail_traces=guardrail_traces,
             span_names=sorted(
-                sorted(names, key=lambda n: (-names[n], n))[:MAX_SPAN_NAMES]
+                sorted(names, key=lambda n: (-names[n], n))[:MAX_SPAN_NAMES],
             ),
             spans=_row_profile(rows),
             span_tools=span_tools,
@@ -718,7 +720,8 @@ def _row_profile(rows: Iterable[Mapping[str, Any]]) -> list[SpanProfile]:
 
 
 def _row_path_counts(
-    rows: Iterable[Mapping[str, Any]], paths: Sequence[str]
+    rows: Iterable[Mapping[str, Any]],
+    paths: Sequence[str],
 ) -> dict[tuple[str, str], list[int]]:
     """For each span name and path: [traces holding the span, of those whose first
     span of that name carries an input path, or last span an output path]."""
@@ -771,6 +774,7 @@ MODEL_KEYS = tuple(key for key in CATALOG_KEYS if key not in NEEDS_INPUT)
 def checked_from(
     items: list[Decision],
     policies: list[Decision],
+    keys: Sequence[str] = CATALOG_KEYS,
 ) -> Checked:
     """The recommendation as `catalog_findings` reads it: each item's strength and reason, a
     reason `leaks` flags withheld; a catalog item the model left out is missing.
@@ -795,7 +799,7 @@ def checked_from(
             reason=reason,
             reason_dropped=not reason,
         )
-    checked.missing = [key for key in CATALOG_KEYS if key not in checked.items]
+    checked.missing = [key for key in keys if key not in checked.items]
     checked.policies = [
         PolicyDecision(d.name, MODEL_STRENGTH[d.strength], _kept_reason(d.reason))
         for d in policies
@@ -830,11 +834,12 @@ def catalog_findings(
     gaps: Mapping[str, str],
     notes: Mapping[str, str],
     caps: Mapping[str, int],
+    keys: Sequence[str] = CATALOG_KEYS,
 ) -> list[Finding]:
     """A finding per catalog item, then each policy matched. `already` counts, per item
     the task's own rules already run, the traces it runs on."""
     findings = []
-    for key in CATALOG_KEYS:
+    for key in keys:
         decision = checked.items.get(key)
         if decision is None:
             continue  # listed in skipped

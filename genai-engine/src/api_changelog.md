@@ -2,6 +2,78 @@ The intention of this changelog is to document API changes as they happen to eff
 
 ---
 
+# 12/18/2026
+- **CHANGE** for **URL**: /api/v1/chatbot/config  added the new 'scaledown' enum value to the 'model_provider/anyOf[subschema #1: ModelProvider]/' response property for the response status '200'
+- **CHANGE** in API PUT /api/v1/chatbot/config
+- **CHANGE**warning [response-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**  Adding new enum values to response could be unexpected for clients, use x-extensible-enum instead.
+- **CHANGE** for **URL**: /api/v1/model_providers  added the new 'scaledown' enum value to the 'providers/items/provider' response property for the response status '200'
+- **CHANGE** in API GET /api/v1/model_providers/{provider}/available_models
+- **CHANGE**warning [response-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**  Adding new enum values to response could be unexpected for clients, use x-extensible-enum instead.
+- **CHANGE** for **URL**: /api/v1/model_providers/{provider}/model_whitelist  added the new 'scaledown' enum value to the 'provider' response property for the response status '200'
+- **CHANGE** in API GET /api/v1/model_providers/{provider}/reasoning_options
+- **CHANGE**warning [response-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**  Adding new enum values to response could be unexpected for clients, use x-extensible-enum instead.
+- **CHANGE** for **URL**: /api/v1/notebooks/{notebook_id}  added the new 'scaledown' enum value to the 'state/prompt_configs/anyOf[subschema #1]/items/oneOf[subschema #2: UnsavedPromptConfig]/model_provider' response property for the response status '200'
+- **CHANGE** in API PUT /api/v1/notebooks/{notebook_id}
+- **CHANGE**warning [response-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**  Adding new enum values to response could be unexpected for clients, use x-extensible-enum instead.
+- **CHANGE** for **URL**: /api/v1/notebooks/{notebook_id}/history  added the new 'scaledown' enum value to the 'data/items/prompt_configs/items/oneOf[subschema #2: UnsavedPromptConfig]/model_provider' response property for the response status '200'
+- **CHANGE** in API GET /api/v1/notebooks/{notebook_id}/state
+- **CHANGE**warning [response-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**  Adding new enum values to response could be unexpected for clients, use x-extensible-enum instead.
+- **CHANGE** for **URL**: /api/v1/notebooks/{notebook_id}/state  added the new 'scaledown' enum value to the 'state/prompt_configs/anyOf[subschema #1]/items/oneOf[subschema #2: UnsavedPromptConfig]/model_provider' response property for the response status '200'
+- **CHANGE** in API GET /api/v1/prompt_experiments/{experiment_id}
+- **CHANGE**warning [response-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**  Adding new enum values to response could be unexpected for clients, use x-extensible-enum instead.
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/llm_evals/{eval_name}  added the new 'scaledown' enum value to the 'model_provider/anyOf[subschema #1: ModelProvider]/' response property for the response status '200'
+- **CHANGE** in API GET /api/v1/tasks/{task_id}/llm_evals/{eval_name}/versions
+- **CHANGE**warning [response-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**  Adding new enum values to response could be unexpected for clients, use x-extensible-enum instead.
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/llm_evals/{eval_name}/versions/{eval_version}  added the new 'scaledown' enum value to the 'model_provider/anyOf[subschema #1: ModelProvider]/' response property for the response status '200'
+- **CHANGE** in API PUT /api/v1/tasks/{task_id}/llm_evals/{eval_name}/versions/{eval_version}/tags
+- **CHANGE**warning [response-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**  Adding new enum values to response could be unexpected for clients, use x-extensible-enum instead.
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/notebooks  added the new 'scaledown' enum value to the 'state/prompt_configs/anyOf[subschema #1]/items/oneOf[subschema #2: UnsavedPromptConfig]/model_provider' response property for the response status '201'
+- **CHANGE** in API GET /api/v1/tasks/{task_id}/prompt_experiments
+- **CHANGE**warning [response-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**  Adding new enum values to response could be unexpected for clients, use x-extensible-enum instead.
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/prompts/{prompt_name}  added the new 'scaledown' enum value to the 'model_provider/anyOf[subschema #1: ModelProvider]/' response property for the response status '200'
+- **CHANGE** in API GET /api/v1/tasks/{task_id}/prompts/{prompt_name}/versions
+- **CHANGE**warning [response-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**  Adding new enum values to response could be unexpected for clients, use x-extensible-enum instead.
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/prompts/{prompt_name}/versions/{prompt_version}  added the new 'scaledown' enum value to the 'model_provider/anyOf[subschema #1: ModelProvider]/' response property for the response status '200'
+- **CHANGE** in API POST /api/v1/tasks/{task_id}/prompts/{prompt_name}/versions/{prompt_version}/renders
+- **CHANGE**warning [response-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**  Adding new enum values to response could be unexpected for clients, use x-extensible-enum instead.
+- **CHANGE** for **URL**: /api/v2/datasets/synthetic-data/prompt-status  added the new 'scaledown' enum value to the 'model_provider/anyOf[subschema #1: ModelProvider]/' response property for the response status '200'
+- **CHANGE** in API POST /api/v2/tasks/{task_id}/ml_evals/{eval_name}
+- **CHANGE**info [request-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**info [request-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**info [request-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**info [request-parameter-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**info [request-parameter-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**info [request-parameter-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**info [request-parameter-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**info [request-parameter-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**info [request-parameter-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**info [request-parameter-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**info [request-parameter-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**info [request-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**info [request-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**info [request-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**info [request-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**info [request-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**info [request-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**info [request-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+
+# 12/16/2026
+# 12/17/2026
+- **CHANGE** for **URL**: /api/v2/agent-tasks  added the optional property '/items/creation_source/anyOf[subschema #1: AgentCreationSource]/oneOf[subschema #4: CloudAgentCreationSource]/trace_source' to the response with the '200' status
+- **CHANGE** for **URL**: /api/v2/agent-tasks  added the optional property '/items/provenance/anyOf[subschema #1: Provenance]/sources/items/trace_source' to the response with the '200' status
+- **CHANGE** for **URL**: /api/v2/agent-tasks/resolve  added the new optional request property 'records/items/creation_source/oneOf[subschema #1: CloudAgentCreationSource]/trace_source'
+
 # 12/14/2026
 - **CHANGE** for **URL**: /api/v1/onboarding/analyses/external  endpoint added
 - **CHANGE** for **URL**: /api/v1/onboarding/analyses/external/{analysis_id}  endpoint added

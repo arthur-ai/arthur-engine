@@ -176,10 +176,12 @@ _KIND_HEADINGS = {
 }
 
 
-def catalog_text() -> str:
+def catalog_text(include_evals: bool = True) -> str:
     """The checks a model decides, one line each under its kind's heading."""
     lines: list[str] = []
     for kind, heading in _KIND_HEADINGS.items():
+        if kind == CheckKind.EVAL and not include_evals:
+            continue
         lines.append(heading)
         lines += [f"- {c.key}: {c.summary}" for c in MODEL_DECIDED if c.kind == kind]
     return "\n".join(lines)

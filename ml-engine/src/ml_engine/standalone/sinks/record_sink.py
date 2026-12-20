@@ -7,6 +7,7 @@ scan as a publication failure while the batches before it stay delivered. An eve
 destination refuses on its own is a failed record instead.
 """
 
+from collections import Counter
 from datetime import datetime, timezone
 from typing import Callable, Sequence
 
@@ -17,9 +18,9 @@ from job_executors.discovery_scan import (
     CorroboratingRecord,
     DiscoveryPublishResult,
     FailedDiscoveryRecord,
-    McpServerRecord,
+    NonAgentRecord,
 )
-from standalone.sinks.common import Sink, discovered_agent_event, mcp_server_event
+from standalone.sinks.common import Sink, discovered_agent_event, non_agent_event
 
 
 class StandaloneRecordSink:
@@ -61,8 +62,9 @@ class StandaloneRecordSink:
         evidence on its agent's task, and an event per record would report the agent
         once for each.
 
-        An `McpServerRecord` is sent as an MCP server event and counted apart from
-        the agents, so `accepted` stays a count of agents.
+        A `NonAgentRecord` -- an MCP server, an agent framework -- is sent as an event
+        of its class's type and counted by class apart from the agents, so `accepted`
+        stays a count of agents.
         """
         sent = [r for r in records if not isinstance(r, CorroboratingRecord)]
         if not sent:
@@ -71,8 +73,8 @@ class StandaloneRecordSink:
         refused = self._sink.send(
             [
                 (
-                    mcp_server_event(record, config, self._source_name, observed_at)
-                    if isinstance(record, McpServerRecord)
+                    non_agent_event(record, config, self._source_name, observed_at)
+                    if isinstance(record, NonAgentRecord)
                     else discovered_agent_event(
                         record,
                         config,
@@ -94,12 +96,13 @@ class StandaloneRecordSink:
             for r in refused
         )
         refused_at = {r.position for r in refused}
-        servers = sum(
-            isinstance(record, McpServerRecord) and position not in refused_at
+        delivered = Counter(
+            record.RECORD_CLASS
             for position, record in enumerate(sent)
+            if isinstance(record, NonAgentRecord) and position not in refused_at
         )
         return DiscoveryPublishResult(
-            accepted=len(sent) - len(refused_at) - servers,
+            accepted=len(sent) - len(refused_at) - sum(delivered.values()),
             failed=failed,
-            mcp_servers=servers,
+            delivered=dict(delivered),
         )

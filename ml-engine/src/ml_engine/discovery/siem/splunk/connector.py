@@ -26,7 +26,7 @@ from discovery.siem.splunk.client import (
     wait_for_job,
 )
 from discovery.siem.tls import parse_tls_verification
-from job_executors.discovery_scan import DiscoveryConfigurationError
+from job_executors.discovery_scan import DiscoveryConfigurationError, RecordClass
 
 VENDOR = "splunk_enterprise"
 
@@ -50,6 +50,7 @@ class SplunkConnector:
     """
 
     SENSITIVE_FIELDS: ClassVar[frozenset[str]] = frozenset({AUTH_TOKEN_FIELD})
+    REPORTS: ClassVar[frozenset[RecordClass]] = frozenset({RecordClass.AGENT})
 
     def __init__(
         self,

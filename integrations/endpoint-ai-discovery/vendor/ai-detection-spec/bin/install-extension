@@ -1,0 +1,69 @@
+#!/bin/bash
+# Install the Mac Admins osquery extension, which `discover --extension` reads MCP servers
+# through (osquery/docs/mcp.md), owned by root at DEST:
+#
+#     sudo osquery/bin/install-extension [DEST]
+#
+# DEST defaults to /usr/local/osquery-ext/macadmins_extension.ext, the path the quickstart
+# scans with.
+#
+# THE PIN LIVES HERE AND NOWHERE ELSE. The binding is built and tested against v1.5.5 only.
+# The quickstart runs this file, and so do the MCP scenarios, so what a reader installs is
+# what CI tested. The quickstart's hand-typed steps drew two review findings, a Linux build
+# installed under its arch name and a failed checksum the next step ignored, and both came
+# from copying these steps where nothing ran them.
+#
+# NOTHING AT DEST CHANGES UNTIL THE DOWNLOAD MATCHES THE PIN. Every step before the install
+# exits non-zero on failure and names itself, so an extension already at DEST stays as it
+# was. A scan would still load that one: discover does not check the version.
+#
+# AN OPERATOR RUNS THIS, not a scheduler, so it may use curl, unzip and a SHA-256 tool,
+# which osquery/bin/discover may not (osquery/CLAUDE.md). bash 3.2, BSD and GNU userlands.
+set -uo pipefail
+
+URL=https://github.com/macadmins/osquery-extension/releases/download/v1.5.5/macadmins_extension.zip
+SHA256=08a456b6c280ed220e4545ee6467726b4eff9d0f845085c73578bad2bf471f17
+
+die() { echo "install-extension: $*" >&2; exit 1; }
+
+case "${1:-}" in -*) echo "usage: sudo $0 [DEST]" >&2; exit 2 ;; esac
+[ "$#" -le 1 ] || die "takes at most one argument, the destination"
+dest="${1:-/usr/local/osquery-ext/macadmins_extension.ext}"
+case "$dest" in /*) ;; *) die "the destination must be an absolute path, not $dest" ;; esac
+
+# Before the download, so a refusal costs nothing. osquery loads an extension only if no
+# user other than root could have written it, and only root can install it so.
+[ "$(id -u)" = 0 ] || die "run it as root, with sudo: osquery refuses an extension that a" \
+                          "user other than root could have written"
+
+case "$(uname -s)/$(uname -m)" in
+  Darwin/*)      member=macadmins_extension/darwin/macadmins_extension.ext ;;
+  Linux/x86_64)  member=macadmins_extension/linux/macadmins_extension.amd64.ext ;;
+  Linux/aarch64) member=macadmins_extension/linux/macadmins_extension.arm64.ext ;;
+  *) die "v1.5.5 has no build for $(uname -s)/$(uname -m)" ;;
+esac
+
+command -v curl >/dev/null || die "needs curl"
+command -v unzip >/dev/null || die "needs unzip"
+if command -v sha256sum >/dev/null; then
+  sha256() { sha256sum "$1"; }
+elif command -v shasum >/dev/null; then
+  sha256() { shasum -a 256 "$1"; }
+else
+  die "needs sha256sum or shasum"
+fi
+
+work="$(mktemp -d)" || die "could not make a working directory"
+trap 'rm -rf "$work"' EXIT
+
+# --retry alone does not retry a refused connection. --retry-all-errors would, but it needs
+# curl 7.71 and RHEL 8 ships 7.61; --retry-connrefused needs 7.52.
+curl -fsSL --retry 3 --retry-connrefused --retry-delay 5 -o "$work/x.zip" "$URL" \
+  || die "could not download $URL"
+got="$(sha256 "$work/x.zip" | cut -d' ' -f1)"
+[ "$got" = "$SHA256" ] || die "$URL is not the file this repo pins: its SHA-256 is $got," \
+                              "not $SHA256. Nothing was installed."
+unzip -q "$work/x.zip" "$member" -d "$work" || die "could not unpack $member"
+install -d -o root -m 755 "$(dirname "$dest")" || die "could not create $(dirname "$dest")"
+install -o root -m 755 "$work/$member" "$dest" || die "could not install $dest"
+echo "installed the Mac Admins osquery extension v1.5.5 at $dest"

@@ -58,6 +58,7 @@ from job_executors.discovery_scan import (
     DiscoveryConfigurationError,
     McpServerDetection,
     McpServerRecord,
+    RecordClass,
 )
 
 VENDOR = "gcp_agent_registry"
@@ -118,6 +119,7 @@ class GcpAgentRegistryConnector:
     """
 
     SENSITIVE_FIELDS: ClassVar[frozenset[str]] = frozenset({SERVICE_ACCOUNT_KEY_FIELD})
+    REPORTS: ClassVar[frozenset[RecordClass]] = frozenset({RecordClass.MCP_SERVER})
 
     def __init__(
         self,
