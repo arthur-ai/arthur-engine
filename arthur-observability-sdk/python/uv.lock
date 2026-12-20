@@ -150,7 +150,7 @@ wheels = [
 
 [[package]]
 name = "arthur-observability-sdk"
-version = "2.1.1225"
+version = "2.1.1226"
 source = { editable = "." }
 dependencies = [
     { name = "openinference-instrumentation" },
