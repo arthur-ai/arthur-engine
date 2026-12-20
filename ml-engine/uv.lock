@@ -1704,7 +1704,7 @@ dev = [
     { name = "pytest-httpserver", specifier = "==1.2.1" },
     { name = "pytest-httpx", specifier = "==0.36.2" },
     { name = "responses", specifier = "==0.26.3" },
-    { name = "types-croniter", specifier = "==6.2.4.20261122" },
+    { name = "types-croniter", specifier = "==7.0.0.20261216" },
     { name = "types-psutil", specifier = "==7.2.2.20261216" },
     { name = "types-pytz", specifier = ">=2025.2.0.20250516" },
     { name = "types-requests", specifier = "==2.33.0.20261030" },
@@ -2776,11 +2776,11 @@ wheels = [
 
 [[package]]
 name = "types-croniter"
-version = "6.2.4.20261122"
+version = "7.0.0.20261216"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/87/93/84d343920c1182146307cdf83dba7f5e00a1d7f9b1771bc04cd9f74abaa6/types_croniter-6.2.4.20261122.tar.gz", hash = "sha256:c777dcde6a783dcc3b7959bf3b4e3ea3689dfa2da389270ff9879221b02c2bd0", size = 12452, upload-time = "2026-11-22T08:57:52.647Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a6/de/c45ef48e5b122a30abac6ab14e7cd4f99744d07e6ede0b828ac883632fc6/types_croniter-7.0.0.20261216.tar.gz", hash = "sha256:16b13fa70916e45d700bdfd1341e7b8e6af897f5bb0c9d428e6fa010dea2fb6f", size = 12502, upload-time = "2026-12-16T12:56:52.671Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/81/7e/956400200b46ebe562259ba0c5bb177a8287d6d64100fdb7a25d06c8f873/types_croniter-6.2.4.20261122-py3-none-any.whl", hash = "sha256:0f6231c362bcc1b28f2543a4f5e1d3839b6a814a71d6d3226f39deb8f5fdcfea", size = 9800, upload-time = "2026-11-22T08:57:51.901Z" },
+    { url = "https://files.pythonhosted.org/packages/c1/50/3e9661eb79e23b9ece19b5c8115003b750fc783fa5d4a2e17f752c6c8606/types_croniter-7.0.0.20261216-py3-none-any.whl", hash = "sha256:93c29c39402e46bf5deea4fe13a3f579c115fff031d76652b8b09014e1f9f6a7", size = 9812, upload-time = "2026-12-16T12:56:51.982Z" },
 ]
 
 [[package]]
