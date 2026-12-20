@@ -1705,7 +1705,7 @@ dev = [
     { name = "pytest-httpx", specifier = "==0.36.2" },
     { name = "responses", specifier = "==0.26.3" },
     { name = "types-croniter", specifier = "==6.2.4.20261122" },
-    { name = "types-psutil", specifier = "==7.2.2.20261216" },
+    { name = "types-psutil", specifier = "==7.2.2.20261217" },
     { name = "types-pytz", specifier = ">=2025.2.0.20250516" },
     { name = "types-requests", specifier = "==2.33.0.20261030" },
 ]
@@ -2785,11 +2785,11 @@ wheels = [
 
 [[package]]
 name = "types-psutil"
-version = "7.2.2.20261216"
+version = "7.2.2.20261217"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/a9/78/8bf74175dc9efe30a4dbaf33e414adf06c5ba49cf48415ebe19628d52d18/types_psutil-7.2.2.20261216.tar.gz", hash = "sha256:679bd9e62e67b43f5ebcdc1f37f1442f25d5456e94a0223f156e5e2646c8101a", size = 27727, upload-time = "2026-12-16T12:58:06.659Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/02/d8/40f3e360323377f9d8d5c23fc3b3a616c8055a5c8c742f53c24aa4c9c5a7/types_psutil-7.2.2.20261217.tar.gz", hash = "sha256:750b33c29a19f4932df8de26f583c29220c2b830261a682310dc09520d468697", size = 27909, upload-time = "2026-12-17T07:52:55.572Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c1/51/cb3a09399e046012bf00a12ce8c10248db9b3a7738954fa1bef6cf1da6e7/types_psutil-7.2.2.20261216-py3-none-any.whl", hash = "sha256:92cef1af617eed11a81310396964e966431ec4f71be822972f634d0214aa6d4b", size = 33474, upload-time = "2026-12-16T12:58:05.844Z" },
+    { url = "https://files.pythonhosted.org/packages/ac/a0/273d8a6a47287ed7fe5945e3192600b585ba802d6b70824320190d22662d/types_psutil-7.2.2.20261217-py3-none-any.whl", hash = "sha256:395153efd176eecfb0b1e5661e52cb7053f46bcceb22dfe52183c07d99968512", size = 33459, upload-time = "2026-12-17T07:52:54.577Z" },
 ]
 
 [[package]]
