@@ -309,7 +309,7 @@ requires-dist = [
     { name = "pydantic-settings", specifier = ">=2.3.4,<3" },
     { name = "python-benedict", specifier = ">=0.41,<0.42" },
     { name = "python-dotenv", specifier = "==1.2.4" },
-    { name = "python-multipart", specifier = "==0.0.34" },
+    { name = "python-multipart", specifier = "==0.0.35" },
     { name = "requests", specifier = "==2.34.2" },
     { name = "sentence-transformers", specifier = "==6.3.0" },
     { name = "sentencepiece", specifier = "==0.2.2" },
@@ -3142,11 +3142,11 @@ wheels = [
 
 [[package]]
 name = "python-multipart"
-version = "0.0.34"
+version = "0.0.35"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/7e/c0/c753d487a83d873f6946cee6cbc26cea3fe59a476ad0de99a14938a2fbd8/python_multipart-0.0.34.tar.gz", hash = "sha256:b998ae90ca6e1e363261ce2e0e230281b8af53867b757970abd69ee9edcd843a", size = 52456, upload-time = "2026-11-16T10:40:38.261Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/e8/c3/0ab30e9283ce5cb4f6cf45f7153d26ca0ccd3b019559abbc3ef9257aedda/python_multipart-0.0.35.tar.gz", hash = "sha256:86f89438d8d34a063fb1cc39473cbfdc10795ac9abdfc6be5f45f7c9374f8730", size = 54313, upload-time = "2026-12-17T07:36:05.893Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f5/0e/090c52b122d8ec5fa37942c1410fea9cf04ce98bca0c84dde7f0aa11594d/python_multipart-0.0.34-py3-none-any.whl", hash = "sha256:ebacd224bd686eee2f9aa1066a657affe07435a185834e05e5235e2e59173e91", size = 32585, upload-time = "2026-11-16T10:40:37.119Z" },
+    { url = "https://files.pythonhosted.org/packages/f2/fa/dfa67b3899e9d32402f0be018c28b591f45e43d533e1dbb672932616f6ee/python_multipart-0.0.35-py3-none-any.whl", hash = "sha256:1c111bf3bc0581c29af572ebc35a280f61b655d973c25e17711b2b220714c7fa", size = 32916, upload-time = "2026-12-17T07:36:04.646Z" },
 ]
 
 [[package]]
