@@ -642,25 +642,29 @@ def test_refresh_uses_bundled_price_map_without_a_download_when_offline(
 
 @pytest.mark.unit_tests
 def test_model_list_follows_the_price_map_litellm_swaps_in_after_a_failed_startup_download(
+    monkeypatch,
     serve_price_map,
     restore_price_map,
 ):
     # LiteLLM's own start-up load, run for real: the first download fails, so it falls back
     # to its bundled map, then its background retry downloads the map and swaps it in.
     requests = serve_price_map((503, b""), (200, _changed_price_map()))
-    threads_before = set(threading.enumerate())
+    # The retry thread is recorded as LiteLLM starts it, not looked up afterwards: it can
+    # finish before a lookup, and a lookup also finds the threads the local server starts
+    # per request, which join() refuses while they are still starting.
+    retry_threads: list[threading.Thread] = []
+    start_thread = threading.Thread.start
+
+    def start_and_record_retry(thread: threading.Thread) -> None:
+        start_thread(thread)
+        if thread.name == "litellm-model-cost-map-refresh":
+            retry_threads.append(thread)
+
+    monkeypatch.setattr(threading.Thread, "start", start_and_record_retry)
 
     # LiteLLM gives each download 5 seconds by default, which a stalled CI runner can outlast;
     # the extra retry that follows would break the request count below.
     get_model_cost_map(url=llm_client_module.model_cost_map_url, timeout=60)
-    # Only LiteLLM's retry thread is joined. Its first request follows the failed one within
-    # milliseconds, and the local server starts a thread to answer it that can still be
-    # starting when the threads are listed here; join() raises on a thread in that state.
-    retry_threads = [
-        thread
-        for thread in set(threading.enumerate()) - threads_before
-        if thread.name == "litellm-model-cost-map-refresh"
-    ]
     assert len(retry_threads) == 1
     retry_threads[0].join()
 
