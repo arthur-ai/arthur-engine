@@ -431,6 +431,20 @@ def test_a_check_left_at_consider_is_rated_again_in_one_short_call() -> None:
 
 
 @pytest.mark.unit_tests
+def test_the_rating_call_counts_in_what_the_run_spent() -> None:
+    engine = FakeEngine(_rows())
+    engine.recommendation = _recommendation("consider")
+
+    _run(engine)
+
+    # Two calls of 0.01 each: the answer, then the short rating call.
+    output = summary(engine.tracer)["output"]
+    assert output["llm_calls"] == 2
+    assert output["calls"] == 2
+    assert output["cost_usd"] == pytest.approx(0.02)
+
+
+@pytest.mark.unit_tests
 def test_a_rating_reply_that_does_not_fit_keeps_consider() -> None:
     engine = FakeEngine(_rows())
     engine.recommendation = _recommendation("consider")

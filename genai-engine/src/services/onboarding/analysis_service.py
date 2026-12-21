@@ -869,6 +869,8 @@ class OnboardingAnalysis:
                 ),
                 parsed[1],
             )
+            # The rating call is spent after the loop: counted with the loop's.
+            step.update(_spent(before, calls.counts()))
         step["sure"] = understanding["sure"]
         checked = checked_from(*parsed, keys=self._catalog_keys(CATALOG_KEYS))
         step["missing"] = len(checked.missing)
