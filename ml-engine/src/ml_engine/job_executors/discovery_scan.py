@@ -285,6 +285,51 @@ class ReportsDeniedScopes(Protocol):
     def denied_scopes(self) -> Sequence[DeniedScope]: ...
 
 
+# Where the catalog a scan matched with came from.
+CATALOG_FROM_CONFIG = "config"  # the source config's own
+CATALOG_FROM_CHANNEL = "channel"  # pulled from ai-detection-spec's catalog channel
+CATALOG_SHIPPED = "shipped"  # the one this engine was built with
+
+
+@dataclass(frozen=True)
+class CatalogInUse:
+    """The catalog a scan matched with, and why it was that one and not a newer one.
+
+    A scan that finds no new agent reads the same whether nothing new exists or the
+    engine could not fetch the catalog that names it. `channel` is what tells them
+    apart: how the latest pull ended, in `discovery.catalog_channel`'s words. None means
+    the channel was not asked, because the source config supplied the catalog.
+
+    IDENTIFIERS ONLY, all of them upstream's and public: a hash, a format, a commit, a
+    count and a state. Never the channel's URL, which is the operator's.
+    """
+
+    sha: str
+    origin: str
+    format: Optional[str] = None
+    # The upstream commit the catalog was exported from and that commit's place in
+    # history, when the catalog says: one released before the channel carries no sequence.
+    commit: Optional[str] = None
+    sequence: Optional[str] = None
+    channel: Optional[str] = None
+    # When that pull ended, ISO 8601. The engine pulls about hourly, not on every scan.
+    channel_checked_at: Optional[str] = None
+    # The format upstream now writes, when a pull learned it. Another one than `format`
+    # is what `frozen` means: this engine's format gets no more catalogs.
+    channel_current: Optional[str] = None
+
+
+@runtime_checkable
+class ReportsCatalog(Protocol):
+    """A connector that matches with the agent catalog, and can say which one it used.
+
+    Optional, like `ReportsDeviceCoverage`, and asked once the scan ends however it
+    ended. None if the scan failed before it loaded one.
+    """
+
+    def catalog_in_use(self) -> Optional[CatalogInUse]: ...
+
+
 @runtime_checkable
 class AcceptsStopCheck(Protocol):
     """A connector that can be told to end its scan early, between vendor calls.
@@ -607,6 +652,11 @@ class DiscoveryScanOutcome:
     # organization, an account, a region -- and continued past. Empty for a source
     # whose scope is one thing, which is refused whole and fails the run instead.
     denied_scopes: list[DeniedScope] = field(default_factory=list)
+    # Sources that match with the agent catalog: which catalog, and how the engine's
+    # latest attempt to fetch a newer one ended. Null for a source that does not match
+    # with it, and for a scan that failed before loading it. Not kept by the Platform's
+    # run store, which has no field for it yet.
+    catalog: Optional[CatalogInUse] = None
 
     def record_failure(
         self,
@@ -660,6 +710,7 @@ class DiscoveryScanOutcome:
                 asdict(self.device_coverage) if self.device_coverage else None
             ),
             "denied_scopes": [asdict(scope) for scope in self.denied_scopes],
+            "catalog": asdict(self.catalog) if self.catalog else None,
             "succeeded": self.error is None,
         }
 
@@ -804,6 +855,8 @@ def run_source_scan(
             outcome.device_coverage = connector.device_coverage()
         if isinstance(connector, ReportsDeniedScopes):
             outcome.denied_scopes = list(connector.denied_scopes())
+        if isinstance(connector, ReportsCatalog):
+            outcome.catalog = connector.catalog_in_use()
         finalize_outcome(outcome, logger, reporter)
 
     return outcome

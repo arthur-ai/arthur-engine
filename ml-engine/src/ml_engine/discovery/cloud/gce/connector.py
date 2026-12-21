@@ -68,7 +68,7 @@ from google.auth.credentials import Credentials
 from google.auth.exceptions import DefaultCredentialsError
 from google.auth.transport.requests import AuthorizedSession
 
-from discovery.catalog import Matcher
+from discovery.catalog import MatchesWithCatalog
 from discovery.cloud.gce.client import (
     API_NOT_ENABLED_REASON,
     CLOUD_PLATFORM_READONLY_SCOPE,
@@ -180,9 +180,10 @@ def authorized_session(
     return AuthorizedSession(credentials)  # type: ignore[no-untyped-call]
 
 
-class ComputeEngineConnector:
+class ComputeEngineConnector(MatchesWithCatalog):
     """Implements `job_executors.discovery_scan.DiscoverySourceConnector`,
-    `ReportsDeviceCoverage`, `ReportsDeniedScopes` and `AcceptsStopCheck`.
+    `ReportsDeviceCoverage`, `ReportsDeniedScopes`, `ReportsCatalog` and
+    `AcceptsStopCheck`.
 
     Holds one scan's coverage and stop check, which is safe only because a connector is
     built fresh for every scan -- see `DiscoveryConnectorFactory`.
@@ -241,7 +242,7 @@ class ComputeEngineConnector:
             allow_adc_env_var=ALLOW_ADC_ENV_VAR,
             scopes=settings.scopes,
         )
-        matcher = Matcher.from_source(catalog_json=config.query or None, logger=logger)
+        matcher = self.load_matcher(config.query, logger)
         client = ComputeEngineClient(
             self._session_for(google_credentials, settings.scopes),
             logger,

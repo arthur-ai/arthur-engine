@@ -42,7 +42,7 @@ from typing import Callable, ClassVar, Iterator, Mapping, Optional, Sequence
 from arthur_client.api_bindings import DiscoverySourceConfigSpec
 from arthur_common.models.agent_discovery_schemas import DiscoveryOutputRecord
 
-from discovery.catalog import Matcher
+from discovery.catalog import MatchesWithCatalog
 from discovery.cloud.vm_inventory import NOT_REPORTED_IN_WINDOW
 from discovery.endpoint.envelope import MAX_DECOMPRESSED_BYTES, read_document
 from discovery.endpoint.local.machine import read_machine
@@ -70,9 +70,9 @@ class LocalInventoryError(RuntimeError):
     """The folder held a scan this source cannot use: the collector's, not the config's."""
 
 
-class LocalConnector:
-    """Implements `job_executors.discovery_scan.DiscoverySourceConnector` and
-    `ReportsDeviceCoverage`.
+class LocalConnector(MatchesWithCatalog):
+    """Implements `job_executors.discovery_scan.DiscoverySourceConnector`,
+    `ReportsDeviceCoverage` and `ReportsCatalog`.
 
     Holds one scan's coverage, which is safe only because a connector is built fresh for
     every scan -- see `DiscoveryConnectorFactory`.
@@ -103,10 +103,7 @@ class LocalConnector:
         """A lookback of zero or less publishes the folder's scan however old it is."""
         folder = _folder_from(source_fields)
         device = read_machine(folder)
-        matcher = Matcher.from_source(
-            catalog_json=config.query or None,
-            logger=logger,
-        )
+        matcher = self.load_matcher(config.query, logger)
         logger.info(
             "Local scan reading %s for %s (%s), catalog %s, %s agent(s)",
             folder,

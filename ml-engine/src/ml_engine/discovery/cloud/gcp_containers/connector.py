@@ -84,7 +84,7 @@ from google.auth.exceptions import (
 )
 from google.auth.transport.requests import AuthorizedSession
 
-from discovery.catalog import Matcher
+from discovery.catalog import MatchesWithCatalog
 from discovery.cloud.gcp_containers.client import (
     GcpContainersClient,
     GcpContainersError,
@@ -218,7 +218,8 @@ class _Reads:
         self._log.warning("%s not listed (%s); missing from this scan", what, e)
         self.failures.append(e)
         self.deny(
-            scope, DENIED_PERMISSION if e.status_code == 403 else DENIED_UNREACHABLE
+            scope,
+            DENIED_PERMISSION if e.status_code == 403 else DENIED_UNREACHABLE,
         )
         return False
 
@@ -227,9 +228,9 @@ class _Reads:
             self.denied.append(DeniedScope(scope, reason))
 
 
-class GcpContainersConnector:
+class GcpContainersConnector(MatchesWithCatalog):
     """Implements `job_executors.discovery_scan.DiscoverySourceConnector`,
-    `ReportsDeniedScopes` and `AcceptsStopCheck`.
+    `ReportsDeniedScopes`, `ReportsCatalog` and `AcceptsStopCheck`.
 
     Built fresh for every scan -- see `DiscoveryConnectorFactory` -- so it may hold
     that scan's stop check.
@@ -279,7 +280,7 @@ class GcpContainersConnector:
             allow_adc_env_var=ALLOW_ADC_ENV_VAR,
             scopes=[CLOUD_PLATFORM_SCOPE],
         )
-        matcher = Matcher.from_source(catalog_json=config.query or None, logger=logger)
+        matcher = self.load_matcher(config.query, logger)
         client = GcpContainersClient(
             self._session_for(google_credentials),
             logger,
@@ -474,7 +475,8 @@ class GcpContainersConnector:
                         status_code=401,
                     ) from e
                 reads.deny(
-                    f"projects/{project}/vertex-ai-audit-log", DENIED_UNREACHABLE
+                    f"projects/{project}/vertex-ai-audit-log",
+                    DENIED_UNREACHABLE,
                 )
                 logger.warning(
                     "Vertex AI audit log not read for project %s (%s); its workloads "
@@ -485,7 +487,8 @@ class GcpContainersConnector:
                 continue
             except (requests.RequestException, GoogleAuthError, ValueError) as e:
                 reads.deny(
-                    f"projects/{project}/vertex-ai-audit-log", DENIED_UNREACHABLE
+                    f"projects/{project}/vertex-ai-audit-log",
+                    DENIED_UNREACHABLE,
                 )
                 logger.warning(
                     "Vertex AI audit log not read for project %s (%s); its workloads "
@@ -734,7 +737,7 @@ def record_for(
             m
             for account in selected.matched_service_accounts
             for m in (caller_models or {}).get(account.lower(), set())
-        }
+        },
     )
     return DiscoveredAgentRecord(
         external_id=workload.external_id,
