@@ -58,7 +58,12 @@ def test_thinking_always_on(provider, model_name, expected):
         ),
         (ModelProvider.BEDROCK, "amazon.nova-pro-v1:0", [], []),
         # Gemini only takes a thinking budget; "disabled" only hides thoughts there.
-        (ModelProvider.GEMINI, "gemini-2.5-flash", None, ["enabled"]),
+        (
+            ModelProvider.GEMINI,
+            "gemini-2.5-flash",
+            ["none", "minimal", "low", "medium", "high"],
+            ["enabled"],
+        ),
     ],
 )
 def test_resolve_reasoning_options(provider, model_name, efforts, thinking_types):
