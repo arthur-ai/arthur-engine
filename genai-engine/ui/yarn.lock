@@ -2296,9 +2296,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@tanstack/eslint-plugin-query@npm:5.108.8":
-  version: 5.108.8
-  resolution: "@tanstack/eslint-plugin-query@npm:5.108.8"
+"@tanstack/eslint-plugin-query@npm:5.108.9":
+  version: 5.108.9
+  resolution: "@tanstack/eslint-plugin-query@npm:5.108.9"
   dependencies:
     "@typescript-eslint/utils": "npm:^8.71.0"
   peerDependencies:
@@ -2307,7 +2307,7 @@ __metadata:
   peerDependenciesMeta:
     typescript:
       optional: true
-  checksum: 10c0/1db36f875fb9de900d1e76e3711db62fc19c616827da671d6d609b23ba21b24adc851278731f1559f9ff359e8eba9e33c2ba7271b08ca936dee644307e23a8ae
+  checksum: 10c0/31e4d4849c0d26e4a2d072063eddc6c3d2cf4164dee5b7f1a47626dda783a03c131614ffe1db8407d3809711a23d512ca2f1f470f599ecc5d68824d83dc631a3
   languageName: node
   linkType: hard
 
@@ -2364,10 +2364,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@tanstack/query-core@npm:5.108.8":
-  version: 5.108.8
-  resolution: "@tanstack/query-core@npm:5.108.8"
-  checksum: 10c0/280b4ba6909adabd6d5d6ac9028ea205e4b8fafe89f63e4b6aea9c46dfcd7da634c366c2e34e1785569e62c0573bc922703b7429ad0de244ee9eefbe3c4bbdae
+"@tanstack/query-core@npm:5.108.9":
+  version: 5.108.9
+  resolution: "@tanstack/query-core@npm:5.108.9"
+  checksum: 10c0/d6a8dd6de4fd5bc8b4cb46d738dea3788d485f7077e00627c432a32eb361bcfe82770e949e627d3a6035bc7c519252cbadef46a36c7c89a45dd39c63553dd790
   languageName: node
   linkType: hard
 
@@ -2389,21 +2389,21 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@tanstack/query-devtools@npm:5.108.8":
-  version: 5.108.8
-  resolution: "@tanstack/query-devtools@npm:5.108.8"
+"@tanstack/query-devtools@npm:5.108.9":
+  version: 5.108.9
+  resolution: "@tanstack/query-devtools@npm:5.108.9"
   dependencies:
     "@kobalte/core": "npm:^0.13.14"
     "@solid-primitives/keyed": "npm:^1.5.3"
     "@solid-primitives/resize-observer": "npm:^2.2.0"
     "@solid-primitives/storage": "npm:^1.3.11"
     "@tanstack/match-sorter-utils": "npm:^9.1.2"
-    "@tanstack/query-core": "npm:5.108.8"
+    "@tanstack/query-core": "npm:5.108.9"
     "@tanstack/solid-virtual": "npm:^3.13.52"
     solid-js: "npm:^1.9.20"
     solid-transition-group: "npm:^0.2.3"
     superjson: "npm:^2.2.6"
-  checksum: 10c0/95a7334adb954b855e08588bcc057e19a10a02c12dfd2e3a0003472061445992997c13a43bd4f04dbda55062293482d440fd523b5c36b5a2fad781a1f884fd17
+  checksum: 10c0/31c1ba0358591c888ef700aaed93a9c9592052d0ddc86050c4b92d31a2f968f0f3dc4f36c0fabd6c2c4aed4e95231c3835ab919b075ebd13e33d44305b999201
   languageName: node
   linkType: hard
 
@@ -2466,19 +2466,19 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@tanstack/react-query-devtools@npm:5.108.8":
-  version: 5.108.8
-  resolution: "@tanstack/react-query-devtools@npm:5.108.8"
+"@tanstack/react-query-devtools@npm:5.108.9":
+  version: 5.108.9
+  resolution: "@tanstack/react-query-devtools@npm:5.108.9"
   dependencies:
-    "@tanstack/query-devtools": "npm:5.108.8"
+    "@tanstack/query-devtools": "npm:5.108.9"
   peerDependencies:
-    "@tanstack/react-query": ^5.108.8
+    "@tanstack/react-query": ^5.108.9
     "@types/react": ^18 || ^19
     react: ^18 || ^19
   peerDependenciesMeta:
     "@types/react":
       optional: true
-  checksum: 10c0/ad4939832ef39071ed7af26d901e18c53bfee88cdcab45ec51310d5b3a1a631f276c27e1ec47f22cc69fc11ff669f0411a3400ad59c7cf7741150e0de118cfc9
+  checksum: 10c0/bf594b3414e6f238e4ffa13a35ea243e9868041b42594bbec436220631f22870bfd9df99a4efa040c1fbcaa78821946835d17e36afe08fe31d30e4f4a1d69292
   languageName: node
   linkType: hard
 
@@ -2497,18 +2497,18 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@tanstack/react-query@npm:5.108.8":
-  version: 5.108.8
-  resolution: "@tanstack/react-query@npm:5.108.8"
+"@tanstack/react-query@npm:5.108.9":
+  version: 5.108.9
+  resolution: "@tanstack/react-query@npm:5.108.9"
   dependencies:
-    "@tanstack/query-core": "npm:5.108.8"
+    "@tanstack/query-core": "npm:5.108.9"
   peerDependencies:
     "@types/react": ^18 || ^19
     react: ^18 || ^19
   peerDependenciesMeta:
     "@types/react":
       optional: true
-  checksum: 10c0/69704117df3265154c732a87cd8be2a97e8d1bff7617cbb3015996cca45bf8d24c4889fa05692e981d3c69db37fb16b2cf91a3fa6fd81edba99d87be5c8e92e9
+  checksum: 10c0/d47a65023fdb5f2dcd9d9581d049be1be04651ffc1a6b03e170f1a2ac30ed8b88ade8a87fe50332e95115ccb21a4fe71fd4a9038f08ec653313cb0ebcc5eb077
   languageName: node
   linkType: hard
 
@@ -8517,11 +8517,11 @@ __metadata:
     "@mui/x-date-pickers": "npm:9.20.0"
     "@rollup/rollup-linux-x64-gnu": "npm:4.71.1"
     "@tailwindcss/vite": "npm:4.3.5"
-    "@tanstack/eslint-plugin-query": "npm:5.108.8"
+    "@tanstack/eslint-plugin-query": "npm:5.108.9"
     "@tanstack/react-form": "npm:1.33.6"
     "@tanstack/react-pacer": "npm:0.24.1"
-    "@tanstack/react-query": "npm:5.108.8"
-    "@tanstack/react-query-devtools": "npm:5.108.8"
+    "@tanstack/react-query": "npm:5.108.9"
+    "@tanstack/react-query-devtools": "npm:5.108.9"
     "@tanstack/react-table": "npm:9.3.1"
     "@testing-library/dom": "npm:^10.4.1"
     "@testing-library/react": "npm:^16.3.2"
