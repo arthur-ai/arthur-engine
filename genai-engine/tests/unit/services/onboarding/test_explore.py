@@ -288,7 +288,10 @@ def test_an_answer_citing_a_trace_it_did_not_read_goes_back_once(
 
 
 @pytest.mark.unit_tests
-def test_a_trace_cited_in_a_reason_is_checked_as_well() -> None:
+def test_a_trace_cited_in_a_reason_is_checked_as_well(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _pick_none(monkeypatch)
     rows = _rows()
     unread = rows[0]["trace_id"]
     recommendation = json.loads(_recommendation())
