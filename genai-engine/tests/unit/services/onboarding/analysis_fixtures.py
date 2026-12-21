@@ -40,7 +40,7 @@ from services.onboarding.analysis_service import (
     OnboardingAnalysis,
     PromptCompletion,
 )
-from services.onboarding.answer import RatingsAnswer
+from services.onboarding.answer import ItemAnswer, RatingsAnswer, Strength
 from services.onboarding.in_process_engine import TaskEval
 from services.onboarding.report import MODEL_KEYS
 from services.trace.internal_trace_service import (
@@ -382,7 +382,7 @@ class FakeEngine:
         self.recommendation = recommendation or _recommendation()
         # How it rates the checks it is asked to rate again, and the reply it gives
         # in their place when a test sets one, as it is.
-        self.rated = "recommended"
+        self.rated: Strength = "recommended"
         self.rated_reason = "The traces show it."
         self.ratings_reply: str | None = None
         self.model = model
@@ -547,14 +547,12 @@ class FakeEngine:
         if self.ratings_reply is not None:
             return self.ratings_reply
         item = shape.model_json_schema()["$defs"]["ItemAnswer"]
-        return json.dumps(
-            {
-                "items": [
-                    {"key": key, "strength": self.rated, "reason": self.rated_reason}
-                    for key in item["properties"]["key"]["enum"]
-                ],
-            },
-        )
+        return RatingsAnswer(
+            items=[
+                ItemAnswer(key=key, strength=self.rated, reason=self.rated_reason)
+                for key in item["properties"]["key"]["enum"]
+            ],
+        ).model_dump_json()
 
     def answer_given(self, variables: Mapping[str, str]) -> dict[str, Any]:
         """The answer it replies with."""
