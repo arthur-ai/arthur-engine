@@ -116,6 +116,10 @@ Parameters:
       - 'enabled'
       - 'disabled'
     Default: 'disabled'
+  GenaiEngineContentSecurityPolicyExtraSources:
+    Type: String
+    Description: '(Optional) Sources to add to the Content-Security-Policy that GenAI Engine sends, written as policy directives separated by semicolons. Leave blank to send the default policy. Example: connect-src https://collector.example.com; script-src https://cdn.example.com/app/'
+    Default: ''
   GenaiEngineDefaultTenantTokenLimit:
     Type: String
     Description: 'Lifetime LLM-token cap stamped onto new tenant orgs at signup time. Leave empty to disable token limiting (existing tenant orgs are also backfilled to this value when the schema migration runs).'
@@ -325,6 +329,8 @@ Resources:
               Value: !Ref GenaiEnginePostgresSSLCertDownloadURL
             - Name: 'GENAI_ENGINE_DEMO_MODE'
               Value: !Ref GenaiEngineDemoMode
+            - Name: 'GENAI_ENGINE_CSP_EXTRA_SOURCES'
+              Value: !Ref GenaiEngineContentSecurityPolicyExtraSources
             - Name: 'GENAI_ENGINE_DEFAULT_TENANT_TOKEN_LIMIT'
               Value: !Ref GenaiEngineDefaultTenantTokenLimit
             - Name: 'RECAPTCHA_ENTERPRISE_PROJECT_ID'
