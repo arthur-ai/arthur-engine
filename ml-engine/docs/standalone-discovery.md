@@ -1516,7 +1516,7 @@ has none. `channel` is null when `origin` is `config`, and otherwise one of:
 | `off` | No URL is set, so nothing was asked | |
 | `ok` | A catalog was pulled and checked, and the scan matched with it | |
 | `not-newer` | A catalog was pulled and checked, and the shipped one is as new, so the shipped one ran. Usual after an upgrade | |
-| `frozen` | A catalog was pulled and checked, and it is the last one this engine's format gets: ai-detection-spec now writes the format in `channel_current` | Upgrade the engine |
+| `frozen` | A catalog was pulled and checked, and it is the last one this engine's format gets: ai-detection-spec now writes the format in `channel_current`. The scan matched with the pulled catalog or, where that one is as new, the shipped one | Upgrade to an engine that reads that format, once one is released |
 | `no-key` | The engine was built from an ai-detection-spec release older than the channel, and has no key to check a pull with | Upgrade the engine |
 | `timeout`, `unreachable`, `http:<status>` | The site did not answer, or answered with that status | Check the URL and the engine's route out |
 | `sha256` | The catalog served is not the one the signed index names. Seen for a few minutes after ai-detection-spec deploys | Alert if it lasts |

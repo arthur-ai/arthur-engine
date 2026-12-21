@@ -37,7 +37,9 @@ _VENDOR = pathlib.Path(__file__).resolve().parent / "_vendor"
 
 # What a scan's outcome says of the channel when its catalog was pulled and checked, and is
 # no newer than the one this engine ships with. Not one of `catalog_channel`'s states: the
-# pull did not fail.
+# pull did not fail. It stands in for `ok` alone. `frozen` is said whichever catalog ran,
+# because "upstream left this format" is what the operator acts on, and `not-newer` in
+# its place would read as nothing to do.
 CHANNEL_NOT_NEWER = "not-newer"
 
 # The floor: the catalog document the vendored release attaches. A Discovery Source Config
@@ -317,9 +319,8 @@ class Matcher:
         channel = pull.state if pull else None
         if (
             pull
-            and pull.catalog is not None
             and self._origin == CATALOG_SHIPPED
-            and pull.state in (catalog_channel.OK, catalog_channel.FROZEN)
+            and pull.state == catalog_channel.OK
         ):
             # The pull worked and the shipped catalog ran all the same, which is every
             # engine's state from the day it is upgraded until upstream's next catalog.

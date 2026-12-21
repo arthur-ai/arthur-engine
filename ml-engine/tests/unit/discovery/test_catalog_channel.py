@@ -529,6 +529,24 @@ def test_a_format_upstream_has_left_still_gets_its_last_catalog_and_says_frozen(
     assert used.channel_current == "9.9"
 
 
+def test_frozen_is_said_when_the_shipped_catalog_is_the_one_that_ran(
+    site: Site,
+    floor_at: Any,
+) -> None:
+    """An engine upgraded to its format's last release ships a catalog as new as the
+    channel's last. `not-newer` there would read as nothing to do, on an engine that will
+    never be sent another agent."""
+    floor_at("5000")
+    site.serve(catalog("5000"), current="9.9")
+
+    matcher = Matcher.from_source()
+
+    assert not finds_new_agent(matcher)
+    used = matcher.catalog_in_use
+    assert (used.origin, used.channel) == (CATALOG_SHIPPED, channel.FROZEN)
+    assert used.channel_current == "9.9"
+
+
 # --- Refusals: the site is right in every way but one ------------------------------------
 
 
