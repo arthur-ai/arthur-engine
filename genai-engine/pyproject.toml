@@ -11,12 +11,12 @@ dependencies = [
   # edited this pin without relocking, so uv.lock kept 2.54.0 and `uv lock` could not
   # re-resolve at all. Raise this only once litellm supports openai v3.
   "openai==2.54.0",
-  "fastapi==0.168.1",
+  "fastapi==0.168.3",
   "uvicorn==0.58.0",
   "pydantic==2.14.4",
   "sse-starlette==4.0.1",
   "alembic==1.20.1",
-  "boto3==1.45.2",
+  "boto3==1.45.3",
   "python-dotenv==1.2.4",
   "psycopg2-binary==2.9.13",
   # Held below 2.1: opentelemetry-instrumentation-sqlalchemy (every release through 0.66b2)
