@@ -1099,34 +1099,34 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@floating-ui/core@npm:^1.8.0":
-  version: 1.8.0
-  resolution: "@floating-ui/core@npm:1.8.0"
+"@floating-ui/core@npm:^1.8.1":
+  version: 1.8.1
+  resolution: "@floating-ui/core@npm:1.8.1"
   dependencies:
-    "@floating-ui/utils": "npm:^0.2.12"
-  checksum: 10c0/cece958f6fab0f8cd7740cd57988c4f8bc5356dca39dd4c093433d44c91952c3a02c7a54d93d7ed6c078b6544d531a29f66621d2839c8bfbb4467dca6aed7df0
+    "@floating-ui/utils": "npm:^0.2.13"
+  checksum: 10c0/62b7230b339a854dc66145e973d623fe31388bddb46438919fc2fed57373c0d6898ab5c112647f8e84df7a9f6356bf5593e1aca3afe2bd49f8e7f805dd30689d
   languageName: node
   linkType: hard
 
-"@floating-ui/dom@npm:^1.5.1, @floating-ui/dom@npm:^1.6.11, @floating-ui/dom@npm:^1.8.0":
-  version: 1.8.0
-  resolution: "@floating-ui/dom@npm:1.8.0"
+"@floating-ui/dom@npm:^1.5.1, @floating-ui/dom@npm:^1.6.11, @floating-ui/dom@npm:^1.8.1":
+  version: 1.8.1
+  resolution: "@floating-ui/dom@npm:1.8.1"
   dependencies:
-    "@floating-ui/core": "npm:^1.8.0"
-    "@floating-ui/utils": "npm:^0.2.12"
-  checksum: 10c0/c32b2de7a596b69cfffa909c7028825e14f6319be1b45da529f8943c89fe16b75a49c214e800c87ded3f172353d3b99163d50072f11410488e756961b7b629cc
+    "@floating-ui/core": "npm:^1.8.1"
+    "@floating-ui/utils": "npm:^0.2.13"
+  checksum: 10c0/ca5f3e74df2778b1af3153b41ef1aa6b617b721c3fb7d0ebf9449ebf904dc17877be36f5bad3f246ebb3d84a685c749d2bb8786962185338a7dd715fd94c940c
   languageName: node
   linkType: hard
 
 "@floating-ui/react-dom@npm:^2.1.9":
-  version: 2.1.9
-  resolution: "@floating-ui/react-dom@npm:2.1.9"
+  version: 2.1.10
+  resolution: "@floating-ui/react-dom@npm:2.1.10"
   dependencies:
-    "@floating-ui/dom": "npm:^1.8.0"
+    "@floating-ui/dom": "npm:^1.8.1"
   peerDependencies:
     react: ">=16.8.0"
     react-dom: ">=16.8.0"
-  checksum: 10c0/9fa9851069738cb9591a1ab2da16e257f193eae5fd2d6d48ad0b1e73f3c049929b6805c5ad43d4af3c1da63c60b215b0ee4651a1fe5caeb80e66d9d423744348
+  checksum: 10c0/284f82e496daef835228000845ae45c9a8dedb2de8d6c7ea7b905324e63fbfd8e6b16610d51f23d5d738d0cea78753f3f285a74f4b2c7bad76d463296b329ff8
   languageName: node
   linkType: hard
 
@@ -1144,10 +1144,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@floating-ui/utils@npm:^0.2.12":
-  version: 0.2.12
-  resolution: "@floating-ui/utils@npm:0.2.12"
-  checksum: 10c0/bb910b90d56991a62011afaf5f8e0c4b7fb6dab69403f4dd17fbd6eb25560b28d533dff9791f270b4f459852e9006a1077b5d73cbedb5e34d9424afc6a828314
+"@floating-ui/utils@npm:^0.2.12, @floating-ui/utils@npm:^0.2.13":
+  version: 0.2.13
+  resolution: "@floating-ui/utils@npm:0.2.13"
+  checksum: 10c0/5ffdfb0ccf34e078fb255fda8a424dd88f2e1e22fd626ea61a624056eaa669e17b62a5288c9919ba0f30a1807cd499d1648c2b3a5e0fa07c241639ff3e27836e
   languageName: node
   linkType: hard
 
@@ -1211,10 +1211,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@isaacs/nonrecursive-glob-match@npm:^1.1.0":
-  version: 1.1.0
-  resolution: "@isaacs/nonrecursive-glob-match@npm:1.1.0"
-  checksum: 10c0/89f8535f3d8147649360de992f58fba2b0e97b687e18cdc16c5b34a6c52afff4f474d05c5a0b6411708614f368cf19c41b037d3a1c6c6821e02aee967d888e98
+"@isaacs/nonrecursive-glob-match@npm:^1.1.8":
+  version: 1.1.9
+  resolution: "@isaacs/nonrecursive-glob-match@npm:1.1.9"
+  checksum: 10c0/4a1db545c06f23d07cfaf329c267cea1818f039096b869e5f85de978df7ebbc9eb59a268773586693f0b3c67330a3467e167277ccd7a178dabdcb3d4de5a54ba
   languageName: node
   linkType: hard
 
@@ -2272,9 +2272,9 @@ __metadata:
   linkType: hard
 
 "@tanstack/devtools-event-client@npm:^0.5.0, @tanstack/devtools-event-client@npm:^0.5.1":
-  version: 0.5.1
-  resolution: "@tanstack/devtools-event-client@npm:0.5.1"
-  checksum: 10c0/994036fdaf3b09ed8bfeb6fe20a0321356b62179722620e0df06f1b33562b96984eb42a36b591746769f3c6e9ca0726e8719b91bce2a41431c00528fabb4c188
+  version: 0.5.2
+  resolution: "@tanstack/devtools-event-client@npm:0.5.2"
+  checksum: 10c0/6054268befd3e1c1c7aa475e12f4d20510bd1500c08816d017f4478c8fe24cbbe0a3b9aa4819471898fde744c031ebd5a371e6212d1c664447a35fba161beb41
   languageName: node
   linkType: hard
 
@@ -3516,11 +3516,11 @@ __metadata:
   linkType: hard
 
 "baseline-browser-mapping@npm:^2.11.37":
-  version: 2.11.44
-  resolution: "baseline-browser-mapping@npm:2.11.44"
+  version: 2.11.45
+  resolution: "baseline-browser-mapping@npm:2.11.45"
   bin:
     baseline-browser-mapping: dist/cli.cjs
-  checksum: 10c0/7dbbcc320456277c27212645bad35913271d06346de6aa79ae245c900db992feb7935814d922c1ddb24dfca0756187a27ec15306b7fff58d625da1877e85937d
+  checksum: 10c0/32c4dbc87bf4bdf32cbc5d1f386439ae013869f070ec225eedeea5e8a087d1964dd3a50a0174a587b7f7ce134848c28d3c5512269a7624e7d4800531190bae57
   languageName: node
   linkType: hard
 
@@ -3555,11 +3555,11 @@ __metadata:
   linkType: hard
 
 "brace-expansion@npm:^5.0.12":
-  version: 5.1.5
-  resolution: "brace-expansion@npm:5.1.5"
+  version: 5.1.6
+  resolution: "brace-expansion@npm:5.1.6"
   dependencies:
     balanced-match: "npm:^4.0.2"
-  checksum: 10c0/7ac95d9976c45eefe314b8ccd62ccadbbe1d4ba03aaf0908e0194274357cd80f3a6d40f293af810b8dc1584c8bfda973139db4e45c2826775d7a1915a4d7380a
+  checksum: 10c0/853d067337ae8a971ef55c0883d7145b3eba1582fb673de8933ba6215868dfb1ba299081549a98e4d80a84efdb81bc5dfd4d6657c26892ffc59f3da8d6969314
   languageName: node
   linkType: hard
 
@@ -4396,9 +4396,9 @@ __metadata:
   linkType: hard
 
 "electron-to-chromium@npm:^1.5.486":
-  version: 1.5.511
-  resolution: "electron-to-chromium@npm:1.5.511"
-  checksum: 10c0/38cbe8e878058434affde53c93e083c383b70e2a9bb2cbbb052b2e2b9fbcbe8cf4ad07eac124ed4e5d5646b1cd9573d1f4ede57b0d8920dc12efdd631fd1684a
+  version: 1.5.513
+  resolution: "electron-to-chromium@npm:1.5.513"
+  checksum: 10c0/02038849e92cc6e06f20cf83def5aaa7121e9deba6f82bf7b999691adf7c93182590eb0296505102516b65b5ae8f1378a2d6fd0437e0f2f48c47d01dfa9c9d90
   languageName: node
   linkType: hard
 
@@ -5056,11 +5056,11 @@ __metadata:
   linkType: hard
 
 "get-tsconfig@npm:^4.14.3":
-  version: 4.14.7
-  resolution: "get-tsconfig@npm:4.14.7"
+  version: 4.14.8
+  resolution: "get-tsconfig@npm:4.14.8"
   dependencies:
     resolve-pkg-maps: "npm:^1.0.0"
-  checksum: 10c0/5213830b9ba3b34558144198fd4fc6e96381032ff44091fd3e817ba6ee6b3124f6752bd5b2bd155f715385238e473ee3efbbbf95e764dcd176ad50a81830c380
+  checksum: 10c0/5a1a3e4a56308e3af9566571c0362fbaee81b88724d54b4852193bee2b44d40fa8a9839b376544ecbd77a902f756158a757a23599772699a7dffdfe1ccddcb05
   languageName: node
   linkType: hard
 
@@ -6574,12 +6574,12 @@ __metadata:
   linkType: hard
 
 "minimatch@npm:^11.0.1, minimatch@npm:^11.0.5, minimatch@npm:^9.0.9 || ^10.2.6 || ^11.0.12":
-  version: 11.0.13
-  resolution: "minimatch@npm:11.0.13"
+  version: 11.0.18
+  resolution: "minimatch@npm:11.0.18"
   dependencies:
-    "@isaacs/nonrecursive-glob-match": "npm:^1.1.0"
+    "@isaacs/nonrecursive-glob-match": "npm:^1.1.8"
     brace-expansion: "npm:^5.0.12"
-  checksum: 10c0/4f6e8c5f2a0832c24827452e30006566542ee799146badf286fb15981ba2569d215c42cf975514730b93328a13a172c24d1a6362af3ae09244899efc6edfe308
+  checksum: 10c0/ecd51b736199420249ff07501e6675922ea80a99b9d7afc914d02c50eadbfe50516b0b5271c194c452446175a8aa0c3cdf67d6cececbbfd2f5d226d0c5956572
   languageName: node
   linkType: hard
 
