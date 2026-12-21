@@ -187,7 +187,7 @@ wheels = [
 
 [[package]]
 name = "arthur-genai-engine"
-version = "2.1.1230"
+version = "2.1.1231"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },
