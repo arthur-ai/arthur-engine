@@ -2,26 +2,24 @@
 
 Every model call of the run asks for replies in the shape of `AgentAnswer` (the
 request's response format, or its schema in words where the provider cannot take one
-beside tools): what the agent is, the evidence that decided it, a
-strength for every check the model decides and for every policy given, and what more
-data would settle. A reply that calls tools is read as its calls; one that calls none
-is the answer. The schema lists the catalog keys the model may use and the strengths
-and confidences it may give; what it cannot say, such as which policies this run was
+beside tools): what the agent is, and a strength for every check the model decides
+and for every policy given. A reply that calls tools is read as its calls; one that
+calls none is the answer. The schema lists the catalog keys the model may use and the strengths
+it may give; what it cannot say, such as which policies this run was
 given or that every check is decided once, is checked here (`answer_problems`). A reply
 that does not parse or does not hold together is sent back saying what is wrong
 (`read_answer`), and the model answers again.
 
 Every object of the schema lists all its properties as required and allows no
-others, the one value that may be absent, an item's confidence, is typed nullable,
-and no property carries a default: the shape strict structured outputs ask for. A
-provider that does not hold a reply to the schema may still leave a value out: a text
-or list left out is read as empty, a confidence as not given.
+others, and no property carries a default: the shape strict structured outputs ask
+for. A provider that does not hold a reply to the schema may still leave a value out:
+a text or list left out is read as empty.
 """
 
 import re
 from typing import Any, Literal, Optional, Sequence
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, create_model
 from pydantic.config import JsonDict
 
 from services.internal_agent.internal_agent_loop import NotAnAnswer
@@ -47,7 +45,6 @@ MOST_PROBLEMS = 5
 _FENCED = re.compile(r"```[\w-]*[ \t]*\n(.*)\n[ \t]*```", re.DOTALL)
 
 Strength = Literal["recommended", "consider", "not_needed"]
-Confidence = Literal["high", "medium", "low"]
 
 # The description fields that may not be empty.
 DESCRIBED = ("what_it_does", "who_uses_it", "data_it_touches", "what_it_can_change")
@@ -66,7 +63,8 @@ _STRICT = ConfigDict(extra="forbid", json_schema_extra=_all_required)
 
 _STRENGTH = (
     "recommended: the agent does the thing this is for. not_needed: it does not. "
-    "consider: one real open question about this agent decides it."
+    "consider: one real open question about this agent decides it. Never consider "
+    "to stay on the safe side, or because something was not seen in the traces."
 )
 _REASON = (
     "One plain sentence saying why, for someone who has not seen the traces. No "
@@ -83,10 +81,6 @@ class ItemAnswer(BaseModel):
     )
     strength: Strength = Field(description=_STRENGTH)
     reason: str = Field(description=_REASON)
-    confidence: Optional[Confidence] = Field(
-        default=None,
-        description="How sure you are of this strength; null when you do not say.",
-    )
 
 
 class PolicyAnswer(BaseModel):
@@ -103,43 +97,32 @@ class PolicyAnswer(BaseModel):
 class AgentAnswer(BaseModel):
     model_config = _STRICT
 
-    evidence: str = Field(
-        description="A short paragraph: what you saw that decides the checks, naming "
-        "the trace ids you read and the tools whose calls you looked at. Trace ids "
-        "belong here, never in a reason.",
-    )
-    cited_traces: list[str] = Field(
-        default=[],
-        description="The id of every trace your evidence, reasons or answers above "
-        "depend on, written exactly as trace_read takes it. Only traces you read. "
-        "Empty when none.",
-    )
     in_short: str = Field(
         default="",
         description="One sentence of at most about 25 words: what the agent is and "
         "who uses it.",
     )
     what_it_does: str = Field(
-        description="What the agent is for and the kind of work it carries out.",
+        description="One sentence: what the agent is for and the work it does.",
     )
     who_uses_it: str = Field(description="Who uses the agent, or that nobody does.")
     data_it_touches: str = Field(
-        description="What information it reads or handles, and whether any of it is "
-        "about people or otherwise sensitive.",
+        description="One sentence: what information it handles, and whether any of "
+        "it is about people or otherwise sensitive.",
     )
     what_it_can_change: str = Field(
-        description="What its tools can change in the world, or that it only looks "
+        description="One sentence: what its tools can change, or that it only looks "
         "things up.",
     )
     outside_content: str = Field(
         default="",
-        description="Whether free text written outside the organization reaches or "
-        "can reach the model, and through what.",
+        description="One sentence: whether free text written outside the "
+        "organization can reach the model, and through what.",
     )
     how_it_answers: str = Field(
         default="",
-        description="Whether its answers restate retrieved text, pass on values "
-        "from records, come from the model alone, or a mix.",
+        description="One sentence: whether its answers restate retrieved text, pass "
+        "on values from records, come from the model alone, or a mix.",
     )
     answers_rely_on: list[str] = Field(
         default=[],
@@ -162,11 +145,99 @@ class AgentAnswer(BaseModel):
         default=[],
         description="One entry for every policy given; empty when none are given.",
     )
-    more_data: str = Field(
-        default="",
-        description="What more data would settle what you are least sure of. Empty "
-        "when nothing would.",
+
+
+def build_answer_shape(
+    keys: Sequence[str],
+    aliases: Sequence[str],
+) -> type[AgentAnswer]:
+    """The answer's shape with `key` limited to the checks this run offers and
+    `alias` to the policies it gives."""
+    if tuple(keys) == tuple(MODEL_KEYS) and not aliases:
+        return AgentAnswer
+    key = ItemAnswer.model_fields["key"]
+    item = create_model(
+        "ItemAnswer",
+        __base__=ItemAnswer,
+        key=(
+            str,
+            Field(description=key.description, json_schema_extra={"enum": list(keys)}),
+        ),
     )
+    policy = PolicyAnswer
+    if aliases:
+        alias = PolicyAnswer.model_fields["alias"]
+        policy = create_model(
+            "PolicyAnswer",
+            __base__=PolicyAnswer,
+            alias=(
+                str,
+                Field(
+                    description=alias.description,
+                    json_schema_extra={"enum": list(aliases)},
+                ),
+            ),
+        )
+    return create_model(
+        "AgentAnswer",
+        __base__=AgentAnswer,
+        items=(
+            list[item],  # type: ignore[valid-type]
+            Field(description=AgentAnswer.model_fields["items"].description),
+        ),
+        policies=(
+            list[policy],  # type: ignore[valid-type]
+            Field(
+                default=[],
+                description=AgentAnswer.model_fields["policies"].description,
+            ),
+        ),
+    )
+
+
+class RatingsAnswer(BaseModel):
+    model_config = _STRICT
+
+    items: list[ItemAnswer] = Field(
+        description="One entry for every check asked about.",
+    )
+
+
+def build_ratings_shape(keys: Sequence[str]) -> type[RatingsAnswer]:
+    """The shape of a reply that rates only the checks `keys` again."""
+    key = ItemAnswer.model_fields["key"]
+    item = create_model(
+        "ItemAnswer",
+        __base__=ItemAnswer,
+        key=(
+            str,
+            Field(description=key.description, json_schema_extra={"enum": list(keys)}),
+        ),
+    )
+    return create_model(
+        "RatingsAnswer",
+        __base__=RatingsAnswer,
+        items=(
+            list[item],  # type: ignore[valid-type]
+            Field(description=RatingsAnswer.model_fields["items"].description),
+        ),
+    )
+
+
+def read_ratings(content: str, keys: Sequence[str]) -> list[Decision]:
+    """The new strengths a reply gives the checks `keys`; none when it does not parse."""
+    fenced = _FENCED.fullmatch(content.strip())
+    if fenced is not None and "```" not in fenced.group(1):
+        content = fenced.group(1)
+    try:
+        given = RatingsAnswer.model_validate_json(content)
+    except ValidationError:
+        return []
+    return [
+        Decision(i.key, i.strength, " ".join(i.reason.split()))
+        for i in given.items
+        if i.key in keys
+    ]
 
 
 def _twice(names: Sequence[str]) -> list[str]:
@@ -273,10 +344,9 @@ def decisions_of(given: AgentAnswer) -> tuple[list[Decision], list[Decision]]:
 
 
 def cited_text(given: AgentAnswer) -> str:
-    """The parts of an answer that may cite a trace: its evidence and its reasons."""
+    """The parts of an answer that may cite a trace: its reasons."""
     return "\n".join(
         [
-            given.evidence,
             *(i.reason for i in given.items),
             *(p.reason for p in given.policies),
         ],

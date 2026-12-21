@@ -40,6 +40,7 @@ from services.onboarding.analysis_service import (
     OnboardingAnalysis,
     PromptCompletion,
 )
+from services.onboarding.answer import ItemAnswer, RatingsAnswer, Strength
 from services.onboarding.in_process_engine import TaskEval
 from services.onboarding.report import MODEL_KEYS
 from services.trace.internal_trace_service import (
@@ -252,7 +253,7 @@ def _support_trace(
                 "GUARDRAIL",
                 start + timedelta(seconds=4),
                 parent=root["span_id"],
-            )
+            ),
         )
     return _trace(trace_id, spans, user_id=user, session_id=session)
 
@@ -260,7 +261,11 @@ def _support_trace(
 def _rows(n: int = 24, **kwargs: Any) -> list[dict[str, Any]]:
     return [
         _support_trace(
-            i % 20, f"user-{i % 6}", f"session-{i % 8}", failed=i % 7 == 0, **kwargs
+            i % 20,
+            f"user-{i % 6}",
+            f"session-{i % 8}",
+            failed=i % 7 == 0,
+            **kwargs,
         )
         for i in range(n)
     ]
@@ -352,7 +357,8 @@ class FakeEngine:
     reply, or its text when it calls none; when they run out, or when it is asked to answer with no tool call, it
     answers with the JSON of `answer` (SURE and `recommendation` unless given, each
     policy the first message gives decided as its first policy is) and `said` as its
-    evidence."""
+    first check's reason. Asked to rate some checks again, it rates each of them
+    `rated`, or replies `ratings_reply` when a test gives one."""
 
     def __init__(
         self,
@@ -374,6 +380,11 @@ class FakeEngine:
         # Whether the light span rows carry an input (they do unless a test says not).
         self.asked_content = asked
         self.recommendation = recommendation or _recommendation()
+        # How it rates the checks it is asked to rate again, and the reply it gives
+        # in their place when a test sets one, as it is.
+        self.rated: Strength = "recommended"
+        self.rated_reason = "The traces show it."
+        self.ratings_reply: str | None = None
         self.model = model
         self.sent: list[tuple[list[OpenAIMessage], dict[str, str], list[LLMTool]]] = []
         # The span a model call is recorded under; the fake records none.
@@ -518,17 +529,38 @@ class FakeEngine:
             if isinstance(reply, str):
                 return PromptCompletion(content=reply, cost_usd=0.01)
             return PromptCompletion(content="", cost_usd=0.01, tool_calls=reply)
+        if isinstance(response_format, type) and issubclass(
+            response_format,
+            RatingsAnswer,
+        ):
+            return PromptCompletion(
+                content=self.ratings_given(response_format),
+                cost_usd=0.01,
+            )
         return PromptCompletion(
             content=json.dumps(self.answer_given(variables)),
             cost_usd=0.01,
         )
 
+    def ratings_given(self, shape: type[RatingsAnswer]) -> str:
+        """Its reply when asked to rate again the checks the shape names."""
+        if self.ratings_reply is not None:
+            return self.ratings_reply
+        item = shape.model_json_schema()["$defs"]["ItemAnswer"]
+        return RatingsAnswer(
+            items=[
+                ItemAnswer(key=key, strength=self.rated, reason=self.rated_reason)
+                for key in item["properties"]["key"]["enum"]
+            ],
+        ).model_dump_json()
+
     def answer_given(self, variables: Mapping[str, str]) -> dict[str, Any]:
         """The answer it replies with."""
-        answer = {
-            "evidence": self.said,
-            **(self.answer or {**SURE, **json.loads(self.recommendation)}),
-        }
+        answer = dict(self.answer or {**SURE, **json.loads(self.recommendation)})
+        if self.said and answer.get("items"):
+            items = [dict(item) for item in answer["items"]]
+            items[0]["reason"] = self.said
+            answer["items"] = items
         decided = answer.get("policies")
         if isinstance(decided, list) and decided:
             # Each policy of the first message, as the first one given is decided: a
@@ -607,7 +639,9 @@ class _Run:
 
 
 def _run(
-    engine: Any, rows: list[dict[str, Any]] | None = None, **fields: Any
+    engine: Any,
+    rows: list[dict[str, Any]] | None = None,
+    **fields: Any,
 ) -> OnboardingAnalysisResult:
     run = _Run(rows if rows is not None else _rows(), engine_client=engine)
     run.analysis.logger = logging.getLogger("test-onboarding-run")
