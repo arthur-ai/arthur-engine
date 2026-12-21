@@ -158,6 +158,7 @@ PICKED_TRACES_HEADING = (
     "Traces picked to cover failures, each tool, the slowest and longest runs and "
     "a few sessions, already read:"
 )
+PROFILE_NOT_READ = "(The profile could not be read here: call agent_profile.)"
 
 # The engine's own log, apart from the job's logger, whose lines the wizard shows.
 engine_logger = logging.getLogger(__name__)
@@ -587,14 +588,31 @@ class OnboardingAnalysis:
         end: datetime,
     ) -> str:
         """The agent's profile, and the traces picked to cover it, read as trace_read
-        reads them, so the model's first reply needs no search."""
-        profile = tools.agent_profile(
-            AgentProfile(start_time=start.isoformat(), end_time=end.isoformat()),
-        )
-        picked = pick_traces(source, start, end)
-        if not picked:
+        reads them, so the model's first reply needs no search. A read that fails here
+        is left to the model's own tool calls, as a tool call that fails is: the
+        profile is kept when it was read, and no trace is counted as read."""
+        try:
+            profile = tools.agent_profile(
+                AgentProfile(start_time=start.isoformat(), end_time=end.isoformat()),
+            )
+        except Exception as e:
+            # The type, not the message: a message can quote the traces.
+            engine_logger.warning(
+                f"The agent's profile could not be read for the first message "
+                f"({type(e).__name__}); the model reads it with its tools.",
+            )
+            profile = PROFILE_NOT_READ
+        try:
+            picked = pick_traces(source, start, end)
+            if not picked:
+                return profile
+            read = tools.trace_read(TraceReadArguments(trace_ids=picked))
+        except Exception as e:
+            engine_logger.warning(
+                f"The picked traces could not be read for the first message "
+                f"({type(e).__name__}); the model reads traces with its tools.",
+            )
             return profile
-        read = tools.trace_read(TraceReadArguments(trace_ids=picked))
         return f"{profile}\n\n{PICKED_TRACES_HEADING}\n{read}"
 
     def _get_context_window_chars(self, saved: AgenticPrompt) -> int:

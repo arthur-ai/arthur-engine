@@ -232,6 +232,37 @@ def test_the_first_message_holds_the_picked_traces_already_read() -> None:
     assert summary(engine.tracer)["output"]["traces_opened"] == 20
 
 
+def _unreachable(*_: Any, **__: Any) -> Any:
+    raise ConnectionError("the source could not be reached")
+
+
+@pytest.mark.unit_tests
+@pytest.mark.parametrize("failing", ["get_trace", "list_traces", "overview"])
+def test_a_first_message_read_that_fails_leaves_the_reading_to_the_model(
+    failing: str,
+) -> None:
+    rows = _rows()
+
+    class Engine(FakeEngine):
+        def trace_source(self) -> FakeTraceSource:
+            source = super().trace_source()
+            setattr(source, failing, _unreachable)
+            return source
+
+    engine = Engine(rows)
+
+    result = _run(engine, rows)
+
+    # The run goes on to the model, which reads the traces with its tools.
+    assert result.outcome == OnboardingOutcome.COMPLETED
+    overview = engine.sent[0][1]["overview"]
+    assert "<<<data trace " not in overview
+    assert summary(engine.tracer)["output"]["traces_opened"] == 0
+    # The profile is kept when it was read; when it was not, the model is told to
+    # call agent_profile.
+    assert ("call agent_profile" in overview) == (failing == "overview")
+
+
 @pytest.mark.unit_tests
 def test_an_answer_citing_a_trace_it_did_not_read_goes_back_once(
     monkeypatch: pytest.MonkeyPatch,
