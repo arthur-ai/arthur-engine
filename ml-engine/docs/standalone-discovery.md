@@ -1307,7 +1307,8 @@ ML_ENGINE_DISCOVERY_CATALOG_URL=https://ai-detection-spec.arthur.ai
   or the shipped one, and [its outcome](#the-catalog-a-scan-matched-with) says which and
   why.
 - **A pulled catalog is held in memory.** After a restart the engine matches with the
-  shipped catalog until its first pull works.
+  shipped catalog until its first pull works, and until then a scan does not find an
+  agent only the newer catalog names.
 
 A pulled catalog adds an agent, a framework or an MCP server, or a new identifier for a
 known one, and matches it against the evidence the collector already sends. A new kind of
