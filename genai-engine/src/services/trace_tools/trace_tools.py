@@ -300,6 +300,11 @@ class TraceToolSet(InternalToolSet):
             trace = self.source.get_trace(trace_id)
             if trace is None:
                 missing = f"{identifier(trace_id)}: not found for this application."
+                # Ids not found count toward the result too, so many of them stop the
+                # reads as many traces do.
+                if used + len(missing) + 2 > budget:
+                    later = asked[at:] + later
+                    break
                 parts.append(missing)
                 used += len(missing) + 2
                 continue

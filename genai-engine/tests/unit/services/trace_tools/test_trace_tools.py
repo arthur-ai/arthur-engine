@@ -379,6 +379,27 @@ def test_trace_read_reads_as_many_traces_as_fit_its_result() -> None:
 
 
 @pytest.mark.unit_tests
+def test_trace_ids_not_found_count_toward_the_result() -> None:
+    class Counting(FakeTraceSource):
+        looked_up = 0
+
+        def get_trace(self, trace_id: str) -> Any:
+            Counting.looked_up += 1
+            return super().get_trace(trace_id)
+
+    tools = TraceToolSet(Counting(_traces()), result_chars=2_000)
+    ids = [f"missing-{n:03d}" for n in range(100)]
+
+    text, is_error = _call(tools, "trace_read", trace_ids=ids)
+
+    assert not is_error
+    # Each id not found takes about 45 characters: the rest are left for later.
+    assert 0 < text.count("not found for this application.") < 100
+    assert Counting.looked_up < 100
+    assert "(not read, to keep this result whole: missing-0" in text
+
+
+@pytest.mark.unit_tests
 def test_trace_read_with_no_ids_says_how_to_call_it(tools: TraceToolSet) -> None:
     text, is_error = _call(tools, "trace_read", trace_ids=[])
 
