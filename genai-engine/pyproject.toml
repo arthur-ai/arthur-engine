@@ -16,7 +16,7 @@ dependencies = [
   "pydantic==2.14.4",
   "sse-starlette==4.0.1",
   "alembic==1.20.1",
-  "boto3==1.45.3",
+  "boto3==1.45.4",
   "python-dotenv==1.2.4",
   "psycopg2-binary==2.9.13",
   # Held below 2.1: opentelemetry-instrumentation-sqlalchemy (every release through 0.66b2)
@@ -44,7 +44,9 @@ dependencies = [
   "presidio-analyzer==2.2.366",
   "presidio-anonymizer==2.2.366",
   "bcrypt==5.1.0",
-  "cachetools==8.0.5",
+  # Held below 8.0: litellm 1.114.1 (pinned exactly by arthur-common 2.4.129) requires
+  # cachetools>=7.1.1,<8.0. Raise once litellm widens its ceiling.
+  "cachetools==7.3.6",
   "sentence-transformers==6.3.0",
   "en-core-web-lg @ https://github.com/explosion/spacy-models/releases/download/en_core_web_lg-3.8.0/en_core_web_lg-3.8.0-py3-none-any.whl",
   "torch==2.13.0 ; sys_platform == 'darwin'",
@@ -66,15 +68,15 @@ dependencies = [
   # The [mcp] extra is required, not optional: since 1.106.0 litellm imports `mcp` on every
   # completion() that passes tools, so without it every tool-calling feature returns a 500
   # (UP-5288). Drop the extra once litellm makes that import lazy.
-  "litellm[mcp]==1.113.5",
+  "litellm[mcp]==1.114.1",
   "jinja2>=3.1.6,<4",
   "python-benedict>=0.41,<0.42",
   "weaviate-client>=4.17.0,<5",
-  "arthur-common==2.4.128",
+  "arthur-common==2.4.129",
   "google-auth>=2.48.0,<3",
   "google-cloud-aiplatform>=1.38",
   "opentelemetry-semantic-conventions>=0.65b0,<0.67",
-  "arthur-client==1.4.3229",
+  "arthur-client==1.4.3232",
 ]
 
 [project.scripts]
