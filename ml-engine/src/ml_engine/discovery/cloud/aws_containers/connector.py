@@ -78,7 +78,7 @@ from discovery.aws_credentials import (
     aws_session,
     describe_credentials,
 )
-from discovery.catalog import Matcher
+from discovery.catalog import MatchesWithCatalog
 from discovery.cloud.aws_bedrock.client import (
     BedrockClient,
     BedrockError,
@@ -146,7 +146,7 @@ _FALSE = frozenset({"false", "0", "no", ""})
 # What a region the account has not enabled answers with, as a refused credential
 # would. Raised only from the region the credential was proven in.
 _REGION_NOT_ENABLED_CODES = frozenset(
-    {"InvalidClientTokenId", "UnrecognizedClientException"}
+    {"InvalidClientTokenId", "UnrecognizedClientException"},
 )
 # A cluster EKS is still building or tearing down has no API worth asking.
 _LISTABLE_CLUSTER_STATUSES = frozenset({"ACTIVE", "UPDATING"})
@@ -194,9 +194,9 @@ def default_token_factory(session: boto3.Session) -> TokenFactory:
     return token_for
 
 
-class AwsContainersConnector:
+class AwsContainersConnector(MatchesWithCatalog):
     """Implements `job_executors.discovery_scan.DiscoverySourceConnector`,
-    `AcceptsStopCheck` and `ReportsDeniedScopes`.
+    `AcceptsStopCheck`, `ReportsCatalog` and `ReportsDeniedScopes`.
 
     Built fresh for every scan -- see `DiscoveryConnectorFactory` -- so it may hold that
     scan's stop check and refusals.
@@ -257,7 +257,7 @@ class AwsContainersConnector:
             http=self._http,
             sleep=self._sleep,
         )
-        matcher = Matcher.from_source(catalog_json=config.query or None, logger=logger)
+        matcher = self.load_matcher(config.query, logger)
 
         # Asked first: it needs no permission, so a refusal here is the credential.
         identity = bedrock.identity(settings.regions[0])
@@ -543,7 +543,9 @@ class _Scan:
                 continue
             if str(cluster.get("status") or "ACTIVE") not in _LISTABLE_CLUSTER_STATUSES:
                 self._log.info(
-                    "EKS cluster %s is %s; not listed", scope, cluster["status"]
+                    "EKS cluster %s is %s; not listed",
+                    scope,
+                    cluster["status"],
                 )
                 continue
             identity = ClusterIdentity(

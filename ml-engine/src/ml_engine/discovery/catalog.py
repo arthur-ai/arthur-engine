@@ -24,13 +24,25 @@ from typing import Any, Mapping, Optional, Sequence
 
 from arthur_common.models.agent_governance_schemas import AgentOccurrence
 
-from job_executors.discovery_scan import DiscoveryConfigurationError
+from discovery import catalog_channel
+from job_executors.discovery_scan import (
+    CATALOG_FROM_CHANNEL,
+    CATALOG_FROM_CONFIG,
+    CATALOG_SHIPPED,
+    CatalogInUse,
+    DiscoveryConfigurationError,
+)
 
 _VENDOR = pathlib.Path(__file__).resolve().parent / "_vendor"
 
+# What a scan's outcome says of the channel when its catalog was pulled and checked, and is
+# no newer than the one this engine ships with. Not one of `catalog_channel`'s states: the
+# pull did not fail.
+CHANNEL_NOT_NEWER = "not-newer"
+
 # The floor: the catalog document the vendored release attaches. A Discovery Source Config
-# carries the catalog that actually runs, so this is only what an unconfigured source falls
-# back to.
+# may carry its own, and `discovery.catalog_channel` may have pulled a newer one; this is
+# what a source with neither matches with, and nothing older than it ever runs.
 _FLOOR = _VENDOR / "catalog.json"
 # What a catalog document is validated against before it is read (SPEC.md 4).
 _CATALOG_SCHEMA = _VENDOR / "catalog.schema.json"
@@ -241,10 +253,14 @@ class Matcher:
         routes: Mapping[str, Any],
         logger: Optional[logging.Logger] = None,
         catalog_source: Optional[bytes] = None,
+        origin: str = CATALOG_FROM_CONFIG,
+        pull: Optional[catalog_channel.Pull] = None,
     ) -> None:
         self._catalog = dict(catalog)
         self._routes = dict(routes)
         self._catalog_source = catalog_source
+        self._origin = origin
+        self._pull = pull
         self._log = logger or logging.getLogger(__name__)
         self._kind_rank = _matcher.kind_rank(self._routes)
         # Which kinds say an agent is running rather than installed: declared per route, and
@@ -258,29 +274,66 @@ class Matcher:
         catalog_json: Optional[str] = None,
         logger: Optional[logging.Logger] = None,
     ) -> "Matcher":
-        """Build from a config-supplied catalog document, falling back to the vendored floor.
+        """Build from the newest catalog this scan may use: the source config's own, else
+        the newer of the channel's and the vendored floor.
 
-        Signatures ride in the source config, so adding one is a config change rather than
-        an image rebuild and works on an engine with no route to the internet. The catalog is
-        an ai-detection-spec catalog document (SPEC.md 4), such as the catalog.json a release
-        attaches, and it carries its own routes.
+        THE CONFIG'S CATALOG WINS, AND THEN THE CHANNEL IS NOT ASKED. Identifiers can ride
+        in the source config, so adding one is a config change that works on an engine with
+        no route to the internet, and an operator who pinned a catalog gets that catalog.
+        It is an ai-detection-spec catalog document (SPEC.md 4), such as the catalog.json a
+        release attaches, and it carries its own routes.
+
+        WITHOUT ONE, THE CHANNEL'S CATALOG RUNS ONLY WHEN IT IS NEWER THAN THE FLOOR, by the
+        `source.sequence` each carries. After an upgrade the floor can be the newer of the
+        two, and a pull that failed gives nothing newer at all; either way the floor runs,
+        and `catalog_in_use` says which and why.
 
         A catalog it refuses is a DiscoveryConfigurationError: the source's catalog is the
         config's to fix, and a plain ValueError reaches the Platform as the vendor's error.
+        Only the config's can be: one the channel served and this matcher refuses is the
+        pull's failure, and the floor runs.
         """
-        source = catalog_json.encode() if catalog_json else _FLOOR.read_bytes()
-        try:
-            doc = json.loads(source, object_pairs_hook=_no_duplicate_pairs)
-        except json.JSONDecodeError as exc:
-            raise DiscoveryConfigurationError(f"catalog is not JSON: {exc}") from exc
-        if not isinstance(doc, dict) or "format" not in doc:
-            raise DiscoveryConfigurationError(
-                "catalog is not a catalog document: it names no `format`. This engine reads "
-                "ai-detection-spec catalog documents, such as the catalog.json a release "
-                "attaches",
-            )
-        catalog, routes = _from_document(doc)
-        return cls(catalog, routes, logger, catalog_source=source)
+        if catalog_json:
+            source = catalog_json.encode()
+            catalog, routes = _read(source)
+            return cls(catalog, routes, logger, source, CATALOG_FROM_CONFIG)
+        floor = _FLOOR.read_bytes()
+        shipped = _source_of(floor)
+        # The format as the channel names it: "0.6" of "ai-detection-spec/0.6".
+        minor = shipped.get("format", "").rpartition("/")[2]
+        log = logger or logging.getLogger(__name__)
+        pull = catalog_channel.latest(minor, _checked_sequence, log)
+        source, origin = floor, CATALOG_SHIPPED
+        if pull.catalog is not None and pull.sequence > _count(shipped.get("sequence")):
+            source, origin = pull.catalog, CATALOG_FROM_CHANNEL
+        catalog, routes = _read(source)
+        return cls(catalog, routes, logger, source, origin, pull)
+
+    @property
+    def catalog_in_use(self) -> CatalogInUse:
+        """Which catalog this is and how it was chosen, for the scan's outcome."""
+        said = _source_of(self._catalog_source or b"")
+        pull = self._pull
+        channel = pull.state if pull else None
+        if (
+            pull
+            and pull.catalog is not None
+            and self._origin == CATALOG_SHIPPED
+            and pull.state in (catalog_channel.OK, catalog_channel.FROZEN)
+        ):
+            # The pull worked and the shipped catalog ran all the same, which is every
+            # engine's state from the day it is upgraded until upstream's next catalog.
+            channel = CHANNEL_NOT_NEWER
+        return CatalogInUse(
+            sha=self.catalog_sha,
+            origin=self._origin,
+            format=said.get("format"),
+            commit=said.get("commit"),
+            sequence=said.get("sequence"),
+            channel=channel,
+            channel_checked_at=pull.at.isoformat() if pull and pull.at else None,
+            channel_current=pull.current if pull else None,
+        )
 
     @property
     def catalog_sha(self) -> str:
@@ -434,6 +487,86 @@ class Matcher:
                 ),
             )
         return tuple(matches)
+
+
+class MatchesWithCatalog:
+    """A connector that matches with the agent catalog: the one way it loads the matcher,
+    which is what makes it a `job_executors.discovery_scan.ReportsCatalog`.
+
+    Loading it here and nowhere else is how every such scan reports the catalog it used. A
+    connector calling `Matcher.from_source` itself would match the same and report nothing,
+    and `tests/unit/discovery/test_catalog_channel.py` fails one that does.
+
+    Holds one scan's answer, which is safe only because a connector is built fresh for
+    every scan -- see `DiscoveryConnectorFactory`.
+    """
+
+    _catalog_in_use: Optional[CatalogInUse] = None
+
+    def load_matcher(
+        self,
+        catalog_json: Optional[str],
+        logger: logging.Logger,
+    ) -> Matcher:
+        """The matcher for this scan, from the source config's `query` when it has one."""
+        matcher = Matcher.from_source(catalog_json=catalog_json or None, logger=logger)
+        self._catalog_in_use = matcher.catalog_in_use
+        return matcher
+
+    def catalog_in_use(self) -> Optional[CatalogInUse]:
+        """None if the scan failed before it loaded a catalog, including on one the
+        source config supplied and this engine refuses."""
+        return self._catalog_in_use
+
+
+def _checked_sequence(source: bytes) -> int:
+    """What `catalog_channel.latest` asks of a catalog it pulled: its sequence, once this
+    engine's matcher has read it whole."""
+    _read(source)
+    return _count(_source_of(source).get("sequence"))
+
+
+def _read(source: bytes) -> tuple[dict[str, Any], dict[str, Any]]:
+    """A catalog document's bytes as the catalog and route registry, or a
+    DiscoveryConfigurationError saying why this engine does not read them."""
+    try:
+        doc = json.loads(source, object_pairs_hook=_no_duplicate_pairs)
+    except json.JSONDecodeError as exc:
+        raise DiscoveryConfigurationError(f"catalog is not JSON: {exc}") from exc
+    if not isinstance(doc, dict) or "format" not in doc:
+        raise DiscoveryConfigurationError(
+            "catalog is not a catalog document: it names no `format`. This engine reads "
+            "ai-detection-spec catalog documents, such as the catalog.json a release "
+            "attaches",
+        )
+    return _from_document(doc)
+
+
+def _source_of(source: bytes) -> dict[str, str]:
+    """A catalog document's `format`, and the `commit` and `sequence` its `source` names,
+    each only where it is a string. Empty for bytes that are not a document."""
+    try:
+        doc = json.loads(source)
+    except ValueError:
+        return {}
+    if not isinstance(doc, dict):
+        return {}
+    source_member = doc.get("source")
+    said = source_member if isinstance(source_member, dict) else {}
+    found = {
+        "format": doc.get("format"),
+        "commit": said.get("commit"),
+        "sequence": said.get("sequence"),
+    }
+    return {k: v for k, v in found.items() if isinstance(v, str)}
+
+
+def _count(sequence: Optional[str]) -> int:
+    """A catalog's `source.sequence` as a number, so two catalogs can be put in order. 0
+    for a catalog that carries none: it was released before the channel existed, and is
+    older than any that does (upstream's docs/catalog-channel.md)."""
+    said = sequence or ""
+    return int(said) if said.isascii() and said.isdigit() else 0
 
 
 def _from_document(doc: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:

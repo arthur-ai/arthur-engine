@@ -226,3 +226,7 @@ and sends the agents it finds to a SIEM (Splunk HEC, Elasticsearch), a webhook o
 destination receives, and
 [deployment/docker-compose/ml-engine-standalone-discovery](../deployment/docker-compose/ml-engine-standalone-discovery/README.md)
 to run it with Docker Compose.
+
+In either mode, setting `ML_ENGINE_DISCOVERY_CATALOG_URL` lets the engine pull a newer agent
+catalog than the one it ships with; see
+[A newer catalog without an upgrade](docs/standalone-discovery.md#a-newer-catalog-without-an-upgrade).
