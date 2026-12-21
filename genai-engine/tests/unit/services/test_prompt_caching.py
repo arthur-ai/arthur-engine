@@ -639,6 +639,29 @@ def test_claude_chatbot_iterations_read_the_previous_iterations_prefix(
 
 
 @pytest.mark.unit_tests
+@pytest.mark.parametrize("provider,model_name", CLAUDE_MODELS)
+def test_a_system_ttl_reaches_only_anthropics_own_api(provider, model_name):
+    params = {"messages": _conversation(2)}
+    apply_conversation_caching(
+        params,
+        provider=provider,
+        model_name=model_name,
+        cache_key="onboarding",
+        system_ttl="1h",
+    )
+
+    system, last = (
+        [block["cache_control"] for block in params["messages"][i]["content"]]
+        for i in (0, 3)
+    )
+    # The system message is cached longer than the 5-minute default on Anthropic
+    # only, before the last message's breakpoint, as the longer TTL must come first.
+    ttl = {"ttl": "1h"} if provider == ModelProvider.ANTHROPIC else {}
+    assert system == [{"type": "ephemeral", **ttl}]
+    assert last == [{"type": "ephemeral"}]
+
+
+@pytest.mark.unit_tests
 def test_openai_5_6_plus_chatbot_gets_explicit_breakpoints():
     params = {"messages": _conversation(2)}
     apply_conversation_caching(
