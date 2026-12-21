@@ -617,14 +617,17 @@ class OnboardingAnalysis:
 
     def _get_context_window_chars(self, saved: AgenticPrompt) -> int:
         """The context window of the model the prompt runs on, in characters, or 0
-        when litellm does not know the model."""
+        when litellm does not know the model or the default model cannot be read."""
         if saved.model_provider != EMPTY_MODEL_PROVIDER:
             model = DefaultModel(
                 provider=getattr(saved.model_provider, "value", saved.model_provider),
                 model_name=saved.model_name,
             )
         else:
-            default = self.engine.default_model()
+            try:
+                default = self.engine.default_model()
+            except Exception:
+                return 0
             if default is None:
                 return 0
             model = default
