@@ -840,6 +840,11 @@ class OnboardingAnalysis:
                     answered[-1],
                     considered,
                     parsed[0],
+                    lambda reason: unread_cited(
+                        reason,
+                        read_ids(),
+                        source.own_trace_ids(),
+                    ),
                 ),
                 parsed[1],
             )
@@ -863,9 +868,12 @@ class OnboardingAnalysis:
         answer: str,
         considered: list[Decision],
         decisions: list[Decision],
+        unread: Callable[[str], list[str]],
     ) -> list[Decision]:
         """The checks' strengths, with the ones left at consider asked about once more
-        in a short reply that rates only them. Kept as they were if that call fails."""
+        in a short reply that rates only them. Kept as they were if that call fails,
+        and each one whose new reason cites a trace no one read (`unread`) is kept as
+        it was: the reply cannot be sent back to read it."""
         keys = [d.name for d in considered]
         variables["reconsidered_answer"] = answer
         variables["reconsider"] = RECONSIDER.format(
@@ -887,7 +895,11 @@ class OnboardingAnalysis:
             )
         except CallFailed:
             return decisions
-        rated = {d.name: d for d in read_ratings(completion.content, keys)}
+        rated = {
+            d.name: d
+            for d in read_ratings(completion.content, keys)
+            if not unread(d.reason)
+        }
         self._explored["reconsidered"] = {key: d.strength for key, d in rated.items()}
         return [rated.get(d.name, d) for d in decisions]
 

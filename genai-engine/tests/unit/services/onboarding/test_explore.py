@@ -410,6 +410,38 @@ def test_a_rating_reply_that_does_not_fit_keeps_consider() -> None:
 
 
 @pytest.mark.unit_tests
+def test_a_rating_citing_a_trace_not_read_keeps_consider() -> None:
+    engine = FakeEngine(_rows())
+    engine.recommendation = _recommendation("consider")
+    engine.rated_reason = f"Trace {'0' * 31 + '1'} shows it."
+
+    result = _run(engine)
+
+    assert len(engine.sent) == 2
+    assert summary(engine.tracer)["output"]["reconsidered"] == {}
+    assert _by_kind(result)["guardrail.pii"].title.endswith(": worth considering")
+
+
+@pytest.mark.unit_tests
+def test_a_rating_citing_a_trace_read_is_taken() -> None:
+    rows = _rows()
+    engine = FakeEngine(rows)
+    engine.recommendation = _recommendation("consider")
+
+    def rated_citing_a_read_trace(shape: Any) -> str:
+        # The first trace the first message holds, read before the model was asked.
+        read = engine.sent[0][1]["overview"].split("<<<data trace ")[1].split(">>>")[0]
+        engine.rated_reason = f"Trace {read} shows it."
+        return FakeEngine.ratings_given(engine, shape)
+
+    engine.ratings_given = rated_citing_a_read_trace  # type: ignore[method-assign]
+
+    result = _run(engine, rows)
+
+    assert _by_kind(result)["guardrail.pii"].title == "PII guardrail: recommended"
+
+
+@pytest.mark.unit_tests
 def test_an_unsure_answer_goes_back_to_the_traces_once() -> None:
     engine = FakeEngine(
         _rows(),
