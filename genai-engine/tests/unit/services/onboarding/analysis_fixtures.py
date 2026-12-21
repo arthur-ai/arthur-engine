@@ -40,6 +40,7 @@ from services.onboarding.analysis_service import (
     OnboardingAnalysis,
     PromptCompletion,
 )
+from services.onboarding.answer import RatingsAnswer
 from services.onboarding.in_process_engine import TaskEval
 from services.onboarding.report import MODEL_KEYS
 from services.trace.internal_trace_service import (
@@ -356,7 +357,8 @@ class FakeEngine:
     reply, or its text when it calls none; when they run out, or when it is asked to answer with no tool call, it
     answers with the JSON of `answer` (SURE and `recommendation` unless given, each
     policy the first message gives decided as its first policy is) and `said` as its
-    first check's reason."""
+    first check's reason. Asked to rate some checks again, it rates each of them
+    `rated`, or replies `ratings_reply` when a test gives one."""
 
     def __init__(
         self,
@@ -378,6 +380,11 @@ class FakeEngine:
         # Whether the light span rows carry an input (they do unless a test says not).
         self.asked_content = asked
         self.recommendation = recommendation or _recommendation()
+        # How it rates the checks it is asked to rate again, and the reply it gives
+        # in their place when a test sets one, as it is.
+        self.rated = "recommended"
+        self.rated_reason = "The traces show it."
+        self.ratings_reply: str | None = None
         self.model = model
         self.sent: list[tuple[list[OpenAIMessage], dict[str, str], list[LLMTool]]] = []
         # The span a model call is recorded under; the fake records none.
@@ -522,9 +529,31 @@ class FakeEngine:
             if isinstance(reply, str):
                 return PromptCompletion(content=reply, cost_usd=0.01)
             return PromptCompletion(content="", cost_usd=0.01, tool_calls=reply)
+        if isinstance(response_format, type) and issubclass(
+            response_format,
+            RatingsAnswer,
+        ):
+            return PromptCompletion(
+                content=self.ratings_given(response_format),
+                cost_usd=0.01,
+            )
         return PromptCompletion(
             content=json.dumps(self.answer_given(variables)),
             cost_usd=0.01,
+        )
+
+    def ratings_given(self, shape: type[RatingsAnswer]) -> str:
+        """Its reply when asked to rate again the checks the shape names."""
+        if self.ratings_reply is not None:
+            return self.ratings_reply
+        item = shape.model_json_schema()["$defs"]["ItemAnswer"]
+        return json.dumps(
+            {
+                "items": [
+                    {"key": key, "strength": self.rated, "reason": self.rated_reason}
+                    for key in item["properties"]["key"]["enum"]
+                ],
+            },
         )
 
     def answer_given(self, variables: Mapping[str, str]) -> dict[str, Any]:

@@ -387,8 +387,26 @@ def test_a_check_left_at_consider_is_rated_again_in_one_short_call() -> None:
     result = _run(engine)
 
     assert len(engine.sent) == 2
+    assert engine.answer_only[1]
     assert engine.sent[1][1]["reconsider"].startswith(RECONSIDER.split("{open}")[0])
-    assert len(_by_kind(result)) > 1
+    # The short reply's strengths take the place of consider.
+    reconsidered = summary(engine.tracer)["output"]["reconsidered"]
+    assert reconsidered and set(reconsidered.values()) == {"recommended"}
+    findings = _by_kind(result)
+    assert findings["guardrail.pii"].title == "PII guardrail: recommended"
+
+
+@pytest.mark.unit_tests
+def test_a_rating_reply_that_does_not_fit_keeps_consider() -> None:
+    engine = FakeEngine(_rows())
+    engine.recommendation = _recommendation("consider")
+    engine.ratings_reply = '{"items": [{"key": "guardrail.pii"'
+
+    result = _run(engine)
+
+    assert len(engine.sent) == 2
+    assert summary(engine.tracer)["output"]["reconsidered"] == {}
+    assert _by_kind(result)["guardrail.pii"].title.endswith(": worth considering")
 
 
 @pytest.mark.unit_tests
