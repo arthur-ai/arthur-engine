@@ -181,6 +181,10 @@ spec:
             - name: MAX_API_KEYS
               value: {{ .Values.genaiEngineMaxApiKeys | quote }}
             {{- end }}
+            {{- if .Values.genaiEngineContentSecurityPolicyExtraSources }}
+            - name: GENAI_ENGINE_CSP_EXTRA_SOURCES
+              value: {{ .Values.genaiEngineContentSecurityPolicyExtraSources | quote }}
+            {{- end }}
             {{- if .Values.modelRepositoryURL }}
             - name: MODEL_REPOSITORY_URL
               value: {{ .Values.modelRepositoryURL | quote }}

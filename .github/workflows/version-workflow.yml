@@ -50,11 +50,13 @@ jobs:
       # Needed to re-lock after the pyproject version bumps below. Installed
       # directly rather than via the setup-uv composite, which syncs a whole
       # project environment this job has no use for. Keep the pin in step with
-      # the one in .github/workflows/composite-actions/setup-uv/action.yml.
+      # the one in .github/workflows/composite-actions/setup-uv/action.yml. It must
+      # also write the same uv.lock format as the uv Renovate runs: otherwise this job
+      # and Renovate's lock file maintenance reformat each other's output in a loop.
       - name: Install uv
         uses: astral-sh/setup-uv@v5
         with:
-          version: "0.11.7"
+          version: "0.13.13"
       - name: Sync main into dev
         run: |
           git fetch origin main
@@ -168,11 +170,10 @@ jobs:
           # invariant "uv.lock always matches pyproject.toml" holds on every commit.
           #
           # `uv lock` without --upgrade keeps every existing pin as a preference, so
-          # no dependency moves here: the only edits are the project's own version
-          # entry and the `exclude-newer` line, which records where the 3-day soak
-          # window sat at lock time and is recomputed on every run. It is deliberately
-          # allowed to fail the job: if a manifest no longer resolves, dev is already
-          # broken and cutting a release from it would only ship the breakage.
+          # no dependency moves here: the only edit is the project's own version
+          # entry. It is deliberately allowed to fail the job: if a manifest no longer
+          # resolves, dev is already broken and cutting a release from it would only
+          # ship the breakage.
           for proj in genai-engine ml-engine arthur-observability-sdk/python; do
             echo "Re-locking ${proj} at ${NEW_ARTHUR_ENGINE_VERSION}"
             uv lock --directory "$proj"
