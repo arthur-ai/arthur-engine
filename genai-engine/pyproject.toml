@@ -74,7 +74,7 @@ dependencies = [
   "google-auth>=2.48.0,<3",
   "google-cloud-aiplatform>=1.38",
   "opentelemetry-semantic-conventions>=0.65b0,<0.67",
-  "arthur-client==1.4.3224",
+  "arthur-client==1.4.3229",
 ]
 
 [project.scripts]
