@@ -406,7 +406,7 @@ const EvalCard = ({ evalItem }: { evalItem: EvalExecution }) => {
         </Stack>
 
         {hasResults && eval_results.explanation && (
-          <Paper variant="outlined" className="p-3 bg-gray-50 dark:bg-gray-800">
+          <Paper variant="outlined" className="p-3">
             <Typography
               variant="body2"
               sx={{

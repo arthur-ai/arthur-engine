@@ -296,18 +296,19 @@ const ToolsDialog = ({ open, setOpen, prompt }: ToolsDialogProps) => {
               >
                 <div className="flex items-center justify-between w-full mr-4">
                   <span className="text-sm font-mono">📋 {tool.function.name}</span>
-                  <div
+                  <Box
                     onClick={(e) => {
                       e.stopPropagation();
                       handleDeleteTool(tool.id);
                     }}
-                    className="p-1 rounded hover:bg-gray-300 dark:hover:bg-gray-600 cursor-pointer flex items-center justify-center"
+                    className="p-1 rounded cursor-pointer flex items-center justify-center"
+                    sx={{ "&:hover": { backgroundColor: "action.hover" } }}
                     style={{ width: "24px", height: "24px" }}
                   >
                     <Tooltip title="Delete Tool" placement="top-start" arrow>
                       <DeleteIcon fontSize="small" color="error" />
                     </Tooltip>
-                  </div>
+                  </Box>
                 </div>
               </AccordionSummary>
               <AccordionDetails sx={{ padding: 0 }}>

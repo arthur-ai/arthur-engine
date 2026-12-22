@@ -98,7 +98,7 @@ export const UpdateDatasetRowModal: React.FC<UpdateDatasetRowModalProps> = ({
           )}
 
           <Box>
-            <Typography variant="subtitle2" className="font-medium text-gray-700 mb-1">
+            <Typography variant="subtitle2" className="font-medium mb-1" sx={{ color: "text.secondary" }}>
               Value to insert:
             </Typography>
             <Box

@@ -142,7 +142,7 @@ export const DatasetExperimentsView: React.FC = () => {
   return (
     <>
       <Box className="w-full grid overflow-hidden" style={{ height: getContentHeight(), gridTemplateRows: "auto 1fr" }}>
-        <Box className="px-6 pt-6 pb-4 border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900">
+        <Box className="px-6 pt-6 pb-4 border-b" sx={{ borderColor: "divider", backgroundColor: "background.paper" }}>
           <Typography variant="h5" className="font-semibold mb-2">
             Experiments for {dataset?.name || "Dataset"}
           </Typography>

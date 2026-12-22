@@ -1,7 +1,7 @@
 import { withFieldGroup } from "@arthur/shared-components/traces";
 import AddIcon from "@mui/icons-material/Add";
 import DeleteIcon from "@mui/icons-material/Delete";
-import { Autocomplete, Button, Divider, IconButton, Paper, Stack, TextField, Typography } from "@mui/material";
+import { Autocomplete, Box, Button, Divider, IconButton, Paper, Stack, TextField, Typography } from "@mui/material";
 import { useStore } from "@tanstack/react-form";
 import z from "zod";
 
@@ -213,7 +213,7 @@ const DatasetRowFilters = withFieldGroup({
                   </Stack>
                 ))
               ) : (
-                <div className="flex items-center justify-center py-8 border border-dashed border-neutral-200 rounded-md">
+                <Box className="flex items-center justify-center py-8 border border-dashed rounded-md" sx={{ borderColor: "divider" }}>
                   <Typography
                     variant="body2"
                     sx={{
@@ -222,7 +222,7 @@ const DatasetRowFilters = withFieldGroup({
                   >
                     No filters added yet
                   </Typography>
-                </div>
+                </Box>
               )}
             </Stack>
           </>

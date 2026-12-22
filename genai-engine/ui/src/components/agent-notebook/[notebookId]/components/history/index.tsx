@@ -137,7 +137,7 @@ const HistoryItem = ({ item, onOpenChange }: { item: AgenticExperimentSummary; o
   const progress = item.total_rows > 0 ? Math.round((item.completed_rows / item.total_rows) * 100) : 0;
 
   return (
-    <Accordion.Item key={item.id} value={item.id} onOpenChange={onOpenChange} className="border-b border-gray-200">
+    <Accordion.Item key={item.id} value={item.id} onOpenChange={onOpenChange} className="border-b" render={<Box sx={{ borderColor: "divider" }} />}>
       <Accordion.Header>
         <Accordion.Trigger render={<ListItemButton className="px-0" />}>
           <ListItemText
@@ -165,16 +165,7 @@ const HistoryItem = ({ item, onOpenChange }: { item: AgenticExperimentSummary; o
         </Accordion.Trigger>
       </Accordion.Header>
       <Accordion.Panel
-        render={
-          <Stack
-            direction="column"
-            className="bg-gray-100 dark:bg-gray-800 border-t border-gray-200"
-            sx={{
-              gap: 1,
-              p: 2,
-            }}
-          />
-        }
+        render={<Stack direction="column" className="border-t" sx={{ backgroundColor: "action.hover", borderColor: "divider", gap: 1, p: 2 }} />}
       >
         {isRunning && (
           <Box

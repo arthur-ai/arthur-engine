@@ -44,7 +44,7 @@ export const TraceRenderer = ({ trace }: Props) => {
         </Tabs.Panel>
       </Tabs.Root>
 
-      <Box className="bg-gray-100 dark:bg-gray-800 border-l p-2" sx={{ borderColor: "divider" }}>
+      <Box className="border-l p-2" sx={{ backgroundColor: "action.hover", borderColor: "divider" }}>
         <Stack
           className="sticky top-2"
           sx={{
