@@ -20,7 +20,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ children }) => {
         <Box sx={{ maxWidth: "80rem", mx: "auto", px: { xs: 2, sm: 3, lg: 4 } }}>
           <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", py: 1.5 }}>
             <Box sx={{ display: "flex", alignItems: "center", gap: 1, cursor: "pointer" }}>
-              <ArthurLogo className="h-20 -ml-5 text-black dark:text-white" onClick={() => navigate("/")} />
+              <ArthurLogo className="h-20 -ml-5" onClick={() => navigate("/")} />
             </Box>
             <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
               <SettingsMenuButton />

@@ -1,5 +1,6 @@
 "use client";
 
+import { Box, Button } from "@mui/material";
 import React from "react";
 
 interface TaskErrorStateProps {
@@ -9,17 +10,18 @@ interface TaskErrorStateProps {
 
 export const TaskErrorState: React.FC<TaskErrorStateProps> = ({ error, onBackToDashboard }) => {
   return (
-    <div className="bg-white dark:bg-gray-900 shadow rounded-lg p-6">
+    <Box className="shadow rounded-lg p-6" sx={{ backgroundColor: "background.paper" }}>
       <div className="text-center">
-        <div className="text-red-600 dark:text-red-400 text-lg font-medium mb-2">Error Loading Task</div>
-        <p className="text-gray-600 dark:text-gray-400 mb-4">{error}</p>
-        <button
-          onClick={onBackToDashboard}
-          className="inline-flex items-center px-4 py-2 border border-gray-300 dark:border-gray-600 shadow-sm text-sm font-medium rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-colors duration-200"
-        >
+        <Box className="text-lg font-medium mb-2" sx={{ color: "error.main" }}>
+          Error Loading Task
+        </Box>
+        <Box component="p" className="mb-4" sx={{ color: "text.secondary" }}>
+          {error}
+        </Box>
+        <Button variant="outlined" onClick={onBackToDashboard}>
           Back to Dashboard
-        </button>
+        </Button>
       </div>
-    </div>
+    </Box>
   );
 };

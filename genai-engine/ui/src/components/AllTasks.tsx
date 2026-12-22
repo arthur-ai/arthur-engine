@@ -209,20 +209,20 @@ export const AllTasks: React.FC = () => {
 
   return (
     <>
-      <div className="min-h-screen bg-gray-50 dark:bg-gray-950">
+      <Box className="min-h-screen" sx={{ backgroundColor: "background.default" }}>
         {/* Header */}
-        <header className="bg-white dark:bg-gray-900 shadow">
+        <Box component="header" className="shadow" sx={{ backgroundColor: "background.paper" }}>
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="flex justify-between items-center py-3">
               <div className="flex flex-col items-start">
-                <ArthurLogo className="size-6 text-black dark:text-white" />
+                <ArthurLogo className="size-6" />
               </div>
               <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
                 <SettingsMenuButton />
               </Box>
             </div>
           </div>
-        </header>
+        </Box>
 
         {/* Main Content */}
         <main className="max-w-7xl mx-auto py-3 sm:px-6 lg:px-8">
@@ -523,7 +523,7 @@ export const AllTasks: React.FC = () => {
           }}
           onCancel={() => setShowCreateForm(false)}
         />
-      </div>
+      </Box>
     </>
   );
 };
