@@ -1,6 +1,7 @@
 import { useSnackbar } from "@arthur/shared-components";
 import Alert from "@mui/material/Alert";
 import Autocomplete from "@mui/material/Autocomplete";
+import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
 import Dialog from "@mui/material/Dialog";
@@ -78,7 +79,9 @@ export const VersionTagsDialog: React.FC<VersionTagsDialogProps> = ({ open, onCl
             />
 
             <div>
-              <div className="text-sm text-gray-600 mb-2">Suggested tags:</div>
+              <Box className="text-sm mb-2" sx={{ color: "text.secondary" }}>
+                Suggested tags:
+              </Box>
               <div className="flex flex-wrap gap-2">
                 {COMMON_TAGS.map((tag) => (
                   <Chip

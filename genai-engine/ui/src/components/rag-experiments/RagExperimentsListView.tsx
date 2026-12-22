@@ -103,7 +103,7 @@ export const RagExperimentsListView: React.FC<RagExperimentsListViewProps> = ({ 
             />
           </Box>
         ) : (
-          <Box className="px-6 pt-6 pb-4 border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900">
+          <Box className="px-6 pt-6 pb-4 border-b" sx={{ borderColor: "divider", backgroundColor: "background.paper" }}>
             <RagExperimentsViewHeader onCreateExperiment={handleCreateExperiment} searchValue={searchText} onSearchChange={handleSearchChange} />
           </Box>
         )}
@@ -111,12 +111,16 @@ export const RagExperimentsListView: React.FC<RagExperimentsListViewProps> = ({ 
         <Box className="overflow-auto min-h-0">
           {showLoading && (
             <Box className="flex items-center justify-center h-full">
-              <p className="text-gray-600">Loading experiments...</p>
+              <Box component="p" sx={{ color: "text.secondary" }}>
+                Loading experiments...
+              </Box>
             </Box>
           )}
           {showError && (
             <Box className="flex items-center justify-center h-full">
-              <p className="text-red-600">{error.message}</p>
+              <Box component="p" sx={{ color: "error.main" }}>
+                {error.message}
+              </Box>
             </Box>
           )}
           {showEmptyState && <RagExperimentsEmptyState onCreateExperiment={handleCreateExperiment} />}

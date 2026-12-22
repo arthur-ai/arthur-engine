@@ -133,7 +133,9 @@ export const ConfigurationsListView: React.FC<ConfigurationsListViewProps> = ({ 
 
       <Box>
         {isLoading ? (
-          <div className="p-8 text-center text-gray-500">Loading configurations...</div>
+          <Box className="p-8 text-center" sx={{ color: "text.secondary" }}>
+            Loading configurations...
+          </Box>
         ) : configs.length === 0 ? (
           <Box
             sx={{

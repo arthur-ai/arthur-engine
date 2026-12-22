@@ -1,5 +1,5 @@
 import { ErrorOutlineOutlined, Search, SearchOff, ExpandMore } from "@mui/icons-material";
-import { useTheme, type Theme } from "@mui/material/styles";
+import { Box, CircularProgress } from "@mui/material";
 import React, { useState } from "react";
 
 import type { SearchMethod } from "./types";
@@ -23,9 +23,9 @@ interface EmptyStateContainerProps {
 
 const EmptyStateContainer: React.FC<EmptyStateContainerProps> = ({ children, centered = true }) => {
   return (
-    <div className={`bg-white dark:bg-gray-900 rounded-lg shadow dark:shadow-gray-900/50 ${centered ? "flex items-center justify-center" : ""} p-6`}>
+    <Box className={`rounded-lg shadow ${centered ? "flex items-center justify-center" : ""} p-6`} sx={{ backgroundColor: "background.paper" }}>
       {children}
-    </div>
+    </Box>
   );
 };
 
@@ -41,23 +41,24 @@ const VectorEmbeddingDisplay: React.FC<VectorEmbeddingDisplayProps> = ({ vector 
 
   return (
     <div>
-      <h4 className="text-sm font-medium text-gray-900 dark:text-gray-100 mb-2">Vector Embedding ({vectorArray.length} dimensions)</h4>
-      <div className="bg-white dark:bg-gray-900 rounded border dark:border-gray-700 p-3">
-        <div className="text-xs text-gray-600 dark:text-gray-400">
+      <Box component="h4" className="text-sm font-medium mb-2" sx={{ color: "text.primary" }}>
+        Vector Embedding ({vectorArray.length} dimensions)
+      </Box>
+      <Box className="rounded border p-3" sx={{ backgroundColor: "background.paper", borderColor: "divider" }}>
+        <Box className="text-xs" sx={{ color: "text.secondary" }}>
           <div className="mb-2">First 10 dimensions: {formatVectorPreview(vectorArray, 10)}</div>
           {stats && (
-            <div className="text-gray-500">
+            <Box sx={{ color: "text.secondary" }}>
               Min: {stats.min.toFixed(4)}, Max: {stats.max.toFixed(4)}, Mean: {stats.mean.toFixed(4)}
-            </div>
+            </Box>
           )}
-        </div>
-      </div>
+        </Box>
+      </Box>
     </div>
   );
 };
 
 export const ResultsDisplay: React.FC<ResultsDisplayProps> = React.memo(({ results, isLoading, error, query, searchMethod }) => {
-  const theme = useTheme();
   const [expandedResults, setExpandedResults] = useState<Set<string>>(new Set());
 
   const toggleExpanded = (resultId: string) => {
@@ -87,19 +88,19 @@ export const ResultsDisplay: React.FC<ResultsDisplayProps> = React.memo(({ resul
     }
   };
 
-  const getScoreColor = (theme: Theme, score: number | null | undefined, searchMethod: SearchMethod): string => {
-    if (score === undefined || score === null) return theme.palette.text.secondary;
+  const getScoreColor = (score: number | null | undefined, searchMethod: SearchMethod): string => {
+    if (score === undefined || score === null) return "text.secondary";
 
     if (searchMethod === "nearText") {
       // For distance: lower is better
-      if (score < SCORE_THRESHOLDS.nearText.good) return theme.palette.success.main;
-      if (score < SCORE_THRESHOLDS.nearText.medium) return theme.palette.warning.main;
-      return theme.palette.error.main;
+      if (score < SCORE_THRESHOLDS.nearText.good) return "success.main";
+      if (score < SCORE_THRESHOLDS.nearText.medium) return "warning.main";
+      return "error.main";
     } else {
       // For BM25/hybrid: higher is better
-      if (score > SCORE_THRESHOLDS.bm25.good) return theme.palette.success.main;
-      if (score > SCORE_THRESHOLDS.bm25.medium) return theme.palette.warning.main;
-      return theme.palette.error.main;
+      if (score > SCORE_THRESHOLDS.bm25.good) return "success.main";
+      if (score > SCORE_THRESHOLDS.bm25.medium) return "warning.main";
+      return "error.main";
     }
   };
 
@@ -117,7 +118,7 @@ export const ResultsDisplay: React.FC<ResultsDisplayProps> = React.memo(({ resul
   if (isLoading) {
     return (
       <EmptyStateContainer>
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+        <CircularProgress size={32} />
       </EmptyStateContainer>
     );
   }
@@ -125,17 +126,19 @@ export const ResultsDisplay: React.FC<ResultsDisplayProps> = React.memo(({ resul
   if (error) {
     return (
       <EmptyStateContainer>
-        <div className="bg-red-50 dark:bg-red-950 border border-red-200 dark:border-red-800 rounded-md p-4 max-w-md w-full">
+        <Box className="border rounded-md p-4 max-w-md w-full" sx={{ backgroundColor: "error.50", borderColor: "error.200" }}>
           <div className="flex">
             <ErrorOutlineOutlined fontSize="small" sx={{ fontSize: 20, color: "error.light" }} />
             <div className="ml-3">
-              <h3 className="text-sm font-medium text-red-800 dark:text-red-300">Search Error</h3>
-              <div className="mt-2 text-sm text-red-700 dark:text-red-400">
+              <Box component="h3" className="text-sm font-medium" sx={{ color: "error.main" }}>
+                Search Error
+              </Box>
+              <Box className="mt-2 text-sm" sx={{ color: "error.main" }}>
                 <p>{error}</p>
-              </div>
+              </Box>
             </div>
           </div>
-        </div>
+        </Box>
       </EmptyStateContainer>
     );
   }
@@ -145,38 +148,58 @@ export const ResultsDisplay: React.FC<ResultsDisplayProps> = React.memo(({ resul
       <EmptyStateContainer>
         <div className="text-center">
           <Search sx={{ fontSize: 48, color: "text.secondary", mx: "auto" }} />
-          <h3 className="mt-2 text-sm font-medium text-gray-900 dark:text-gray-100">No results yet</h3>
-          <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">Execute a search query to see results here.</p>
+          <Box component="h3" className="mt-2 text-sm font-medium" sx={{ color: "text.primary" }}>
+            No results yet
+          </Box>
+          <Box component="p" className="mt-1 text-sm" sx={{ color: "text.secondary" }}>
+            Execute a search query to see results here.
+          </Box>
         </div>
       </EmptyStateContainer>
     );
   }
 
   return (
-    <div className="bg-white dark:bg-gray-900 rounded-lg shadow dark:shadow-gray-900/50 p-6">
+    <Box className="rounded-lg shadow p-6" sx={{ backgroundColor: "background.paper" }}>
       {query && (
-        <div className="mb-4 p-3 bg-gray-50 dark:bg-gray-800 rounded-md">
+        <Box className="mb-4 p-3 rounded-md" sx={{ backgroundColor: "action.hover" }}>
           <div className="text-sm">
-            <span className="font-medium text-gray-900 dark:text-gray-100">Query:</span>
-            <span className="ml-2 text-gray-600 dark:text-gray-400">&quot;{query}&quot;</span>
+            <Box component="span" className="font-medium" sx={{ color: "text.primary" }}>
+              Query:
+            </Box>
+            <Box component="span" className="ml-2" sx={{ color: "text.secondary" }}>
+              &quot;{query}&quot;
+            </Box>
           </div>
           <div className="text-sm mt-1">
-            <span className="font-medium text-gray-900 dark:text-gray-100">Method:</span>
-            <span className="ml-2 text-gray-600 dark:text-gray-400 capitalize">{searchMethod}</span>
+            <Box component="span" className="font-medium" sx={{ color: "text.primary" }}>
+              Method:
+            </Box>
+            <Box component="span" className="ml-2 capitalize" sx={{ color: "text.secondary" }}>
+              {searchMethod}
+            </Box>
           </div>
           <div className="text-sm mt-1">
-            <span className="font-medium text-gray-900 dark:text-gray-100">Results:</span>
-            <span className="ml-2 text-gray-600 dark:text-gray-400">{results.objects.length} results</span>
+            <Box component="span" className="font-medium" sx={{ color: "text.primary" }}>
+              Results:
+            </Box>
+            <Box component="span" className="ml-2" sx={{ color: "text.secondary" }}>
+              {results.objects.length} results
+            </Box>
           </div>
-        </div>
+        </Box>
       )}
 
       {results.objects.length === 0 ? (
         <div className="flex items-center justify-center py-8">
           <div className="text-center">
             <SearchOff sx={{ fontSize: 48, color: "text.secondary", mx: "auto" }} />
-            <h3 className="mt-2 text-sm font-medium text-gray-900 dark:text-gray-100">No results found</h3>
-            <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">Try adjusting your search query or settings.</p>
+            <Box component="h3" className="mt-2 text-sm font-medium" sx={{ color: "text.primary" }}>
+              No results found
+            </Box>
+            <Box component="p" className="mt-1 text-sm" sx={{ color: "text.secondary" }}>
+              Try adjusting your search query or settings.
+            </Box>
           </div>
         </div>
       ) : (
@@ -192,18 +215,25 @@ export const ResultsDisplay: React.FC<ResultsDisplayProps> = React.memo(({ resul
             const { _additional, ...properties } = result.properties || {};
 
             return (
-              <div key={resultId} className="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
-                <div
-                  className="p-4 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors duration-200"
+              <Box key={resultId} className="border rounded-lg overflow-hidden" sx={{ borderColor: "divider" }}>
+                <Box
+                  className="p-4 cursor-pointer transition-colors duration-200"
+                  sx={{ "&:hover": { backgroundColor: "action.hover" } }}
                   onClick={() => toggleExpanded(result.uuid)}
                 >
                   <div className="flex items-start justify-between">
                     <div className="flex-1">
                       <div className="flex items-center space-x-2 mb-2">
-                        <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-300">
+                        <Box
+                          component="span"
+                          className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium"
+                          sx={{ backgroundColor: "primary.50", color: "primary.dark" }}
+                        >
                           #{index + 1}
-                        </span>
-                        <span className="text-sm text-gray-500 dark:text-gray-400">ID: {result.uuid}</span>
+                        </Box>
+                        <Box component="span" className="text-sm" sx={{ color: "text.secondary" }}>
+                          ID: {result.uuid}
+                        </Box>
                       </div>
 
                       {/* Show first few properties as preview */}
@@ -213,12 +243,18 @@ export const ResultsDisplay: React.FC<ResultsDisplayProps> = React.memo(({ resul
                             .slice(0, 3)
                             .map(([key, value]) => (
                               <div key={key} className="text-sm">
-                                <span className="font-medium text-gray-900 dark:text-gray-100">{key}:</span>
-                                <span className="ml-2 text-gray-600 dark:text-gray-400">{formatValue(value)}</span>
+                                <Box component="span" className="font-medium" sx={{ color: "text.primary" }}>
+                                  {key}:
+                                </Box>
+                                <Box component="span" className="ml-2" sx={{ color: "text.secondary" }}>
+                                  {formatValue(value)}
+                                </Box>
                               </div>
                             ))}
                         {properties && Object.keys(properties).length > 3 && (
-                          <div className="text-sm text-gray-500 dark:text-gray-400">+{Object.keys(properties).length - 3} more properties</div>
+                          <Box className="text-sm" sx={{ color: "text.secondary" }}>
+                            +{Object.keys(properties).length - 3} more properties
+                          </Box>
                         )}
                       </div>
                     </div>
@@ -226,12 +262,13 @@ export const ResultsDisplay: React.FC<ResultsDisplayProps> = React.memo(({ resul
                     <div className="flex items-center space-x-3">
                       {result.metadata && (result.metadata.distance !== undefined || result.metadata.score !== undefined) && (
                         <div className="text-right">
-                          <div className="text-xs text-gray-500 dark:text-gray-400">{getScoreLabel(searchMethod)}</div>
-                          <div
+                          <Box className="text-xs" sx={{ color: "text.secondary" }}>
+                            {getScoreLabel(searchMethod)}
+                          </Box>
+                          <Box
                             className="text-sm font-medium"
-                            style={{
+                            sx={{
                               color: getScoreColor(
-                                theme,
                                 searchMethod === "nearText" ? result.metadata.distance : result.metadata.score,
                                 searchMethod === "nearText" ? "nearText" : "bm25"
                               ),
@@ -251,7 +288,7 @@ export const ResultsDisplay: React.FC<ResultsDisplayProps> = React.memo(({ resul
                                 }
                               }
                             })()}
-                          </div>
+                          </Box>
                         </div>
                       )}
 
@@ -262,50 +299,63 @@ export const ResultsDisplay: React.FC<ResultsDisplayProps> = React.memo(({ resul
                       />
                     </div>
                   </div>
-                </div>
+                </Box>
 
                 {isExpanded && (
-                  <div className="border-t border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 p-4">
+                  <Box className="border-t p-4" sx={{ borderColor: "divider", backgroundColor: "action.hover" }}>
                     <div className="space-y-4">
                       {properties && Object.keys(properties).length > 0 && (
                         <div>
-                          <h4 className="text-sm font-medium text-gray-900 dark:text-gray-100 mb-2">Properties</h4>
-                          <div className="bg-white dark:bg-gray-900 rounded border dark:border-gray-700 p-3">
-                            <pre className="text-xs text-gray-600 dark:text-gray-400 overflow-x-auto">{JSON.stringify(properties, null, 2)}</pre>
-                          </div>
+                          <Box component="h4" className="text-sm font-medium mb-2" sx={{ color: "text.primary" }}>
+                            Properties
+                          </Box>
+                          <Box className="rounded border p-3" sx={{ backgroundColor: "background.paper", borderColor: "divider" }}>
+                            <Box component="pre" className="text-xs overflow-x-auto" sx={{ color: "text.secondary" }}>
+                              {JSON.stringify(properties, null, 2)}
+                            </Box>
+                          </Box>
                         </div>
                       )}
 
                       {result.metadata && (
                         <div>
-                          <h4 className="text-sm font-medium text-gray-900 dark:text-gray-100 mb-2">Metadata</h4>
-                          <div className="bg-white dark:bg-gray-900 rounded border dark:border-gray-700 p-3">
+                          <Box component="h4" className="text-sm font-medium mb-2" sx={{ color: "text.primary" }}>
+                            Metadata
+                          </Box>
+                          <Box className="rounded border p-3" sx={{ backgroundColor: "background.paper", borderColor: "divider" }}>
                             <div className="space-y-2 text-sm">
                               {result.metadata.distance !== undefined && (
                                 <div className="flex justify-between">
-                                  <span className="text-gray-600 dark:text-gray-400">Distance:</span>
-                                  <span className="font-medium" style={{ color: getScoreColor(theme, result.metadata.distance, "nearText") }}>
+                                  <Box component="span" sx={{ color: "text.secondary" }}>
+                                    Distance:
+                                  </Box>
+                                  <Box component="span" className="font-medium" sx={{ color: getScoreColor(result.metadata.distance, "nearText") }}>
                                     {typeof result.metadata.distance === "number"
                                       ? result.metadata.distance.toFixed(6)
                                       : (result.metadata.distance ?? "N/A")}
-                                  </span>
+                                  </Box>
                                 </div>
                               )}
                               {result.metadata.certainty !== undefined && result.metadata.certainty !== null && (
                                 <div className="flex justify-between">
-                                  <span className="text-gray-600 dark:text-gray-400">Certainty:</span>
-                                  <span
+                                  <Box component="span" sx={{ color: "text.secondary" }}>
+                                    Certainty:
+                                  </Box>
+                                  <Box
+                                    component="span"
                                     className="font-medium"
-                                    style={{ color: getScoreColor(theme, 1 - (result.metadata.certainty || 0), "nearText") }}
+                                    sx={{ color: getScoreColor(1 - (result.metadata.certainty || 0), "nearText") }}
                                   >
                                     {typeof result.metadata.certainty === "number" ? result.metadata.certainty.toFixed(6) : "N/A"}
-                                  </span>
+                                  </Box>
                                 </div>
                               )}
                               {result.metadata.score !== undefined && result.metadata.score !== null && result.metadata.score !== 0 && (
                                 <div className="flex justify-between">
-                                  <span className="text-gray-600 dark:text-gray-400">Score:</span>
-                                  <span className="font-medium" style={{ color: getScoreColor(theme, result.metadata.score, "bm25") }}>
+                                  <Box component="span" sx={{ color: "text.secondary" }}>
+                                    Score:
+                                  </Box>
+                                  <Box component="span" className="font-medium" sx={{ color: getScoreColor(result.metadata.score, "bm25") }}>
                                     {(() => {
                                       const score = result.metadata.score;
                                       if (typeof score === "number") {
@@ -316,31 +366,33 @@ export const ResultsDisplay: React.FC<ResultsDisplayProps> = React.memo(({ resul
                                         return "N/A";
                                       }
                                     })()}
-                                  </span>
+                                  </Box>
                                 </div>
                               )}
                               {result.metadata.explain_score && (
                                 <div>
-                                  <span className="text-gray-600 dark:text-gray-400">Explain Score:</span>
-                                  <div className="mt-1 text-xs text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 p-2 rounded">
+                                  <Box component="span" sx={{ color: "text.secondary" }}>
+                                    Explain Score:
+                                  </Box>
+                                  <Box className="mt-1 text-xs p-2 rounded" sx={{ color: "text.secondary", backgroundColor: "action.hover" }}>
                                     {result.metadata.explain_score}
-                                  </div>
+                                  </Box>
                                 </div>
                               )}
                             </div>
-                          </div>
+                          </Box>
                         </div>
                       )}
 
                       <VectorEmbeddingDisplay vector={result.vector} />
                     </div>
-                  </div>
+                  </Box>
                 )}
-              </div>
+              </Box>
             );
           })}
         </div>
       )}
-    </div>
+    </Box>
   );
 });

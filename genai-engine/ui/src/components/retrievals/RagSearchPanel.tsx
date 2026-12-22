@@ -4,6 +4,7 @@ import CircularProgress from "@mui/material/CircularProgress";
 import Collapse from "@mui/material/Collapse";
 import IconButton from "@mui/material/IconButton";
 import Paper from "@mui/material/Paper";
+import type { SxProps, Theme } from "@mui/material/styles";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import React, { useCallback, useEffect, useState } from "react";
@@ -23,6 +24,13 @@ import type {
   RagProviderConfigurationResponse,
   RagSearchSettingConfigurationResponse,
 } from "@/lib/api-client/api-client";
+
+const nativeSelectSx: SxProps<Theme> = {
+  color: "text.primary",
+  backgroundColor: "background.paper",
+  borderColor: "divider",
+  "&:focus": { boxShadow: (theme) => `0 0 0 1px ${theme.palette.primary.main}` },
+};
 
 interface RagSearchPanelProps {
   panel: RagPanel;
@@ -195,19 +203,21 @@ export const RagSearchPanel: React.FC<RagSearchPanelProps> = ({
 
               <Box sx={{ display: "flex", gap: 1 }}>
                 <Box sx={{ flex: 1 }}>
-                  <label htmlFor={`provider-${panel.id}`} className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  <Box component="label" htmlFor={`provider-${panel.id}`} className="block text-xs font-medium mb-1" sx={{ color: "text.secondary" }}>
                     Provider
-                  </label>
+                  </Box>
                   {isLoadingProviders ? (
                     <Box sx={{ px: 1, py: 0.75, border: 1, borderColor: "divider", borderRadius: 1, fontSize: "0.875rem", color: "text.secondary" }}>
                       Loading...
                     </Box>
                   ) : (
-                    <select
+                    <Box
+                      component="select"
                       id={`provider-${panel.id}`}
                       value={panel.providerId}
                       onChange={handleProviderChange}
-                      className="w-full px-2 py-1.5 border border-gray-300 dark:border-gray-600 rounded text-sm text-gray-900 dark:text-gray-100 dark:bg-gray-800 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      className="w-full px-2 py-1.5 border rounded text-sm focus:outline-none"
+                      sx={nativeSelectSx}
                       disabled={isExecuting || providers.length === 0}
                     >
                       <option value="">{providers.length === 0 ? "No providers" : "Select provider"}</option>
@@ -216,21 +226,28 @@ export const RagSearchPanel: React.FC<RagSearchPanelProps> = ({
                           {provider.name}
                         </option>
                       ))}
-                    </select>
+                    </Box>
                   )}
                 </Box>
 
                 {panel.providerId && (
                   <Box sx={{ flex: 1 }}>
-                    <label htmlFor={`collection-${panel.id}`} className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                    <Box
+                      component="label"
+                      htmlFor={`collection-${panel.id}`}
+                      className="block text-xs font-medium mb-1"
+                      sx={{ color: "text.secondary" }}
+                    >
                       Collection
-                    </label>
+                    </Box>
                     <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                      <select
+                      <Box
+                        component="select"
                         id={`collection-${panel.id}`}
                         value={panel.collection?.identifier || ""}
                         onChange={handleCollectionChange}
-                        className="flex-1 px-2 py-1.5 border border-gray-300 dark:border-gray-600 rounded text-sm text-gray-900 dark:text-gray-100 dark:bg-gray-800 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                        className="flex-1 px-2 py-1.5 border rounded text-sm focus:outline-none"
+                        sx={nativeSelectSx}
                         disabled={isExecuting || isLoadingCollections}
                       >
                         {isLoadingCollections ? (
@@ -244,7 +261,7 @@ export const RagSearchPanel: React.FC<RagSearchPanelProps> = ({
                             </option>
                           ))
                         )}
-                      </select>
+                      </Box>
                       {isLoadingCollections && <CircularProgress size={16} />}
                     </Box>
                   </Box>
@@ -253,20 +270,22 @@ export const RagSearchPanel: React.FC<RagSearchPanelProps> = ({
 
               {panel.providerId && (
                 <Box>
-                  <label htmlFor={`method-${panel.id}`} className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  <Box component="label" htmlFor={`method-${panel.id}`} className="block text-xs font-medium mb-1" sx={{ color: "text.secondary" }}>
                     Search Method
-                  </label>
-                  <select
+                  </Box>
+                  <Box
+                    component="select"
                     id={`method-${panel.id}`}
                     value={panel.method}
                     onChange={handleMethodChange}
-                    className="w-full px-2 py-1.5 border border-gray-300 dark:border-gray-600 rounded text-sm text-gray-900 dark:text-gray-100 dark:bg-gray-800 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    className="w-full px-2 py-1.5 border rounded text-sm focus:outline-none"
+                    sx={nativeSelectSx}
                     disabled={isExecuting}
                   >
                     <option value="nearText">Near Text (Vector)</option>
                     <option value="bm25">BM25 (Keyword)</option>
                     <option value="hybrid">Hybrid</option>
-                  </select>
+                  </Box>
                 </Box>
               )}
 

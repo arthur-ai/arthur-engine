@@ -105,7 +105,9 @@ export const RagExperimentsTable: React.FC<RagExperimentsTableProps> = ({
                   <Box className="font-medium">{experiment.name}</Box>
                 </TableCell>
                 <TableCell>
-                  <Box className="text-sm text-gray-600">{experiment.description || "-"}</Box>
+                  <Box className="text-sm" sx={{ color: "text.secondary" }}>
+                    {experiment.description || "-"}
+                  </Box>
                 </TableCell>
                 <TableCell>
                   <Box className="flex flex-wrap gap-1">

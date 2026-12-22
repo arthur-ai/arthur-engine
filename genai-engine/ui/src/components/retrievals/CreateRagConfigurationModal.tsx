@@ -298,10 +298,10 @@ export const CreateRagConfigurationModal: React.FC<CreateRagConfigurationModalPr
                 {/* Search Settings */}
                 {hasRequiredSelections && (
                   <Box>
-                    <Typography variant="subtitle2" className="text-gray-700 dark:text-gray-300 mb-2">
+                    <Typography variant="subtitle2" className="mb-2" sx={{ color: "text.secondary" }}>
                       Search Settings
                     </Typography>
-                    <Box className="bg-gray-50 dark:bg-gray-800 p-3 rounded-md">
+                    <Box className="p-3 rounded-md" sx={{ backgroundColor: "action.hover" }}>
                       <SearchSettings
                         searchMethod={searchMethod}
                         settings={searchSettings}
