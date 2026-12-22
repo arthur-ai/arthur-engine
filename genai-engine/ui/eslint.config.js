@@ -8,6 +8,32 @@ import pluginQuery from "@tanstack/eslint-plugin-query";
 import { defineConfig, globalIgnores } from "eslint/config";
 import prettier from "eslint-config-prettier";
 
+const NAMED_COLORS = "white|black|gray|grey|red|orange|yellow|green|teal|blue|purple|pink";
+const TAILWIND_COLORS =
+  "slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose";
+const TAILWIND_COLOR_UTILITIES =
+  "bg|text|border(-[trblxyse])?|outline|ring|shadow|divide|fill|stroke|from|via|to|accent|caret|decoration|placeholder";
+
+const restrictStrings = (pattern, message) =>
+  [`Literal[value=/${pattern}/]`, `TemplateElement[value.raw=/${pattern}/]`].map((selector) => ({ selector, message }));
+
+// Colors and fonts come from src/theme/mui-theme.ts, so light and dark mode stay in one place.
+const HARDCODED_STYLES = [
+  ...restrictStrings(
+    "#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\\b|\\b(rgb|hsl)a?\\(|var\\(--color-",
+    'Use a theme color instead, e.g. "text.secondary", "primary.50" or alpha(theme.palette.primary.main, 0.1).'
+  ),
+  {
+    selector: `:matches(Property[key.name=/color|background|fill|stroke/i], JSXAttribute[name.name=/color|fill|stroke/i]) Literal[value=/^(${NAMED_COLORS})$/]`,
+    message: 'Use a theme color instead of a named one, e.g. "common.white" or "primary.contrastText".',
+  },
+  ...restrictStrings(
+    `(^|[\\s:])(${TAILWIND_COLOR_UTILITIES})-((${TAILWIND_COLORS})-[0-9]|(white|black)\\b)`,
+    "Tailwind is for layout only. Set colors through `sx` with theme keys."
+  ),
+  ...restrictStrings("\\bmonospace\\b", 'Use fontFamily: "fontFamilyMonospace" from the theme.'),
+];
+
 export default defineConfig([
   globalIgnores(["dist", ".pnp.*", ".yarn"]),
   ...pluginQuery.configs["flat/recommended"],
@@ -58,6 +84,22 @@ export default defineConfig([
           },
         },
       ],
+    },
+  },
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: [
+      "**/*.test.{ts,tsx}",
+      "src/lib/api-client/**",
+      // Where the values are defined.
+      "src/theme/mui-theme.ts",
+      // Artwork with fixed colors, the same in light and dark mode.
+      "src/components/common/ArthurLogo.tsx",
+      "src/features/task-tour/components/arthur-seal/**",
+      "src/features/task-tour/components/CertificateDialog.tsx",
+    ],
+    rules: {
+      "no-restricted-syntax": ["error", ...HARDCODED_STYLES],
     },
   },
 ]);
