@@ -156,7 +156,7 @@ export const TryItOutFormWizardDiscoveryStep = withForm({
                       disabled={isSubmitting || !isValid}
                       disableElevation
                       endIcon={<ArrowForwardIcon sx={{ fontSize: 16 }} />}
-                      sx={{ textTransform: "none", fontSize: 15, fontWeight: 600, borderRadius: "8px", px: 3 }}
+                      sx={{ textTransform: "none", fontSize: 15, fontWeight: 600, borderRadius: 2, px: 3 }}
                     >
                       Start the demo
                     </Button>

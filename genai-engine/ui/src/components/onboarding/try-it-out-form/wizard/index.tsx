@@ -137,7 +137,7 @@ export const TryItOutFormWizard: React.FC<TryItOutFormProps> = ({ onBack, onSubm
         sx={{
           border: "1px solid",
           borderColor: "divider",
-          borderRadius: "12px",
+          borderRadius: 3,
           p: 3.5,
           mt: 1,
           display: "flex",

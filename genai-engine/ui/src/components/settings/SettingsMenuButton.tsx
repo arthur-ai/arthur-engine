@@ -148,7 +148,7 @@ export const SettingsMenuButton: React.FC = () => {
           bgcolor: "background.paper",
           border: 1,
           borderColor: "divider",
-          borderRadius: "4px",
+          borderRadius: 1,
           padding: "8px",
           width: "40px",
           height: "40px",

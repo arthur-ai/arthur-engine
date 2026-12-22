@@ -142,11 +142,12 @@ export const EvaluatorAccordionList = ({ evals, taskId, onExpandToFullScreen, on
               expanded={expanded === evalMeta.name}
               onChange={handleAccordionChange(evalMeta.name)}
               disableGutters
+              square
               elevation={0}
               sx={{
                 border: "1px solid",
                 borderColor: "divider",
-                borderRadius: "8px !important",
+                borderRadius: 2,
                 "&:before": { display: "none" },
                 overflow: "hidden",
               }}

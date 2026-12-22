@@ -116,7 +116,7 @@ export const TryItOutFormLinear: React.FC<TryItOutFormProps> = ({ onBack, onSubm
         sx={{
           border: "1px solid",
           borderColor: "divider",
-          borderRadius: "12px",
+          borderRadius: 3,
           p: 3.5,
           mt: 1,
           display: "flex",
@@ -428,7 +428,7 @@ export const TryItOutFormLinear: React.FC<TryItOutFormProps> = ({ onBack, onSubm
               disableElevation
               endIcon={<ArrowForwardIcon sx={{ fontSize: 16 }} />}
               fullWidth
-              sx={{ textTransform: "none", fontSize: 15, fontWeight: 600, borderRadius: "8px", mt: 0.5 }}
+              sx={{ textTransform: "none", fontSize: 15, fontWeight: 600, borderRadius: 2, mt: 0.5 }}
             >
               Start the demo
             </Button>

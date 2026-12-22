@@ -117,7 +117,7 @@ export const LoginPage: React.FC = () => {
               backgroundColor: "background.paper",
               border: "1px solid",
               borderColor: "divider",
-              borderRadius: "12px",
+              borderRadius: 3,
               p: 3.5,
               textAlign: "left",
               display: "flex",
@@ -144,7 +144,7 @@ export const LoginPage: React.FC = () => {
                       <VpnKeyOutlinedIcon sx={{ fontSize: 16, color: "text.disabled" }} />
                     </InputAdornment>
                   ),
-                  sx: { fontSize: 14, borderRadius: "8px", backgroundColor: "background.paper" },
+                  sx: { fontSize: 14, borderRadius: 2, backgroundColor: "background.paper" },
                 },
               }}
             />
@@ -167,7 +167,7 @@ export const LoginPage: React.FC = () => {
               size="large"
               disableElevation
               disabled={isSubmitting || !token.trim()}
-              sx={{ textTransform: "none", fontSize: 15, fontWeight: 600, borderRadius: "8px", py: 1.25 }}
+              sx={{ textTransform: "none", fontSize: 15, fontWeight: 600, borderRadius: 2, py: 1.25 }}
             >
               {isSubmitting ? (
                 <Stack

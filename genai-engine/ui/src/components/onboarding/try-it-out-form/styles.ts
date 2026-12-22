@@ -5,7 +5,7 @@ export const labelSx = { fontSize: 13, fontWeight: 500, color: "text.primary" };
 export const sectionLabelSx = { fontSize: 13, fontWeight: 600, color: "text.primary" };
 
 export const textFieldSx = {
-  "& .MuiOutlinedInput-root": { borderRadius: "8px", fontSize: 14 },
+  "& .MuiOutlinedInput-root": { borderRadius: 2, fontSize: 14 },
   "& .MuiOutlinedInput-input": { py: "10px" },
 };
 
@@ -15,7 +15,7 @@ export const radioCardSx = (selected: boolean) => (theme: Theme) => ({
   py: 1.25,
   width: "100%",
   border: "1px solid",
-  borderRadius: "8px",
+  borderRadius: 2,
   borderColor: selected ? theme.palette.primary.main : theme.palette.divider,
   backgroundColor: selected ? alpha(theme.palette.primary.main, 0.08) : theme.palette.background.paper,
   cursor: "pointer",
