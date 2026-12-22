@@ -54,6 +54,17 @@ export const outputFormatError = (format: OutputFormat): string | null => {
   return null;
 };
 
+/** One line saying what the judge decides and when it passes. */
+export const outputFormatSummary = (format: OutputFormat): string => {
+  if (format.type === "choice") {
+    return `Choice of ${format.options.map((option) => `${option.name} (${option.passes ? "passes" : "fails"})`).join(", ")}`;
+  }
+  if (format.type === "score") {
+    return `Score from 0 (${format.levels[0]}) to ${format.levels.length - 1} (${format.levels[format.levels.length - 1]}), passes at ${format.pass_threshold} or above`;
+  }
+  return `Yes / no, passes at ${format.pass_threshold ?? DEFAULT_PASS_THRESHOLD} or above`;
+};
+
 /** The output format to send: trimmed, and only for models that take one. */
 export const outputFormatForRequest = (provider: ModelProvider | "", format: OutputFormat): CreateEvalRequest["output_format"] => {
   if (!takesOutputFormat(provider)) return undefined;

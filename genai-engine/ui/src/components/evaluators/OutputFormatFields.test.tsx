@@ -37,6 +37,19 @@ describe("OutputFormatFields", () => {
     expect((screen.getByRole("button", { name: "Remove level 0" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it("treats a cleared score threshold as missing, not 0", () => {
+    const onChange = vi.fn();
+    const score = { type: "score" as const, levels: ["low", "high"], pass_threshold: 1 };
+    const { rerender } = render(<OutputFormatFields value={score} onChange={onChange} />);
+
+    fireEvent.change(screen.getByLabelText("Pass threshold"), { target: { value: "" } });
+    const cleared = onChange.mock.calls[0][0];
+    rerender(<OutputFormatFields value={cleared} onChange={onChange} />);
+
+    expect((screen.getByLabelText("Pass threshold") as HTMLInputElement).value).toBe("");
+    expect(screen.getByText("The pass threshold must be between 0 and 1.")).toBeTruthy();
+  });
+
   it("says what is missing", () => {
     render(<OutputFormatFields value={defaultOutputFormat("score")} onChange={vi.fn()} />);
 

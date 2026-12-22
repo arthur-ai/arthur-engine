@@ -327,7 +327,6 @@ const EvalFormModal = ({ open, onClose, onSubmit, isLoading = false }: EvalFormM
         setModelName("");
         setReasoning(EMPTY_REASONING_SETTINGS);
         setOutputFormat(defaultOutputFormat("binary"));
-        setOutputFormat(defaultOutputFormat("binary"));
         setBaseConfig(null);
         prevEvalNameRef.current = "";
         return;

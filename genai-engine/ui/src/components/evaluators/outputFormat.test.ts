@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { defaultOutputFormat, outputFormatError, outputFormatForRequest, takesOutputFormat, type OutputFormat } from "./outputFormat";
+import {
+  defaultOutputFormat,
+  outputFormatError,
+  outputFormatForRequest,
+  outputFormatSummary,
+  takesOutputFormat,
+  type OutputFormat,
+} from "./outputFormat";
 
 const choice = (options: { name: string; description: string; passes: boolean }[]): OutputFormat => ({ type: "choice", options });
 
@@ -78,6 +85,23 @@ describe("outputFormatForRequest", () => {
         { name: "on_topic", description: "Stays on topic", passes: true },
         { name: "off_topic", description: "Drifts", passes: false },
       ])
+    );
+  });
+});
+
+describe("outputFormatSummary", () => {
+  it("says what passes", () => {
+    expect(outputFormatSummary({ type: "binary" })).toBe("Yes / no, passes at 0.5 or above");
+    expect(
+      outputFormatSummary(
+        choice([
+          { name: "polite", description: "Kind", passes: true },
+          { name: "rude", description: "Hostile", passes: false },
+        ])
+      )
+    ).toBe("Choice of polite (passes), rude (fails)");
+    expect(outputFormatSummary({ type: "score", levels: ["Rude", "Neutral", "Polite"], pass_threshold: 1.5 })).toBe(
+      "Score from 0 (Rude) to 2 (Polite), passes at 1.5 or above"
     );
   });
 });

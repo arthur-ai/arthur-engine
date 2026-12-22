@@ -169,11 +169,12 @@ const OutputFormatFields = ({ value, onChange, disabled = false }: OutputFormatF
                 size="small"
                 type="number"
                 label="Pass threshold"
-                value={value.pass_threshold}
-                onChange={(e) => onChange({ ...value, pass_threshold: Number(e.target.value) })}
+                // NaN while the field is empty: outputFormatError rejects it, where 0 would pass everything.
+                value={Number.isNaN(value.pass_threshold) ? "" : value.pass_threshold}
+                onChange={(e) => onChange({ ...value, pass_threshold: e.target.value === "" ? NaN : Number(e.target.value) })}
                 disabled={disabled}
                 slotProps={{ htmlInput: { min: 0, max: value.levels.length - 1, step: 0.5 } }}
-                sx={{ backgroundColor: "background.paper", maxWidth: 200 }}
+                sx={{ backgroundColor: "background.paper", width: 200 }}
               />
             </Box>
           </>
