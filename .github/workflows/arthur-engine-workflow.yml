@@ -1,7 +1,10 @@
 name: Arthur Engine CI
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # A push that is not a version bump skips every job, so it gets a group of its own.
+  # In the shared group it would cancel the version bump build in progress, and a
+  # Renovate "Update dependency" merge gets no version bump to build it again.
+  group: ${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'push' && !contains(github.event.head_commit.message, 'Increment arthur-engine version') && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 on:
