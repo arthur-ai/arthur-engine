@@ -49,7 +49,7 @@ export const OutOfCreditsDialog: React.FC = () => {
               bgcolor: "action.hover",
               borderRadius: 1,
               p: 2,
-              fontFamily: "monospace",
+              fontFamily: "fontFamilyMonospace",
             }}
           >
             <Typography

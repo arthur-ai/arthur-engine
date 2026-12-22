@@ -159,7 +159,7 @@ export default function ExperimentConfigDrawer({
                         <Box
                           key={idx}
                           sx={{
-                            backgroundColor: (theme) => (theme.palette.mode === "dark" ? alpha(theme.palette.primary.main, 0.12) : "primary.50"),
+                            backgroundColor: "primary.50",
                             borderLeft: "3px solid",
                             borderLeftColor: "primary.main",
                             px: 1.5,
@@ -180,7 +180,7 @@ export default function ExperimentConfigDrawer({
                               {mapping.variable_name}
                             </Box>
                             {" → Dataset column: "}
-                            <Box component="span" sx={{ fontFamily: "monospace", fontWeight: 600, color: "primary.dark" }}>
+                            <Box component="span" sx={{ fontFamily: "fontFamilyMonospace", fontWeight: 600, color: "primary.dark" }}>
                               {mapping.source?.dataset_column?.name}
                             </Box>
                           </Typography>
@@ -230,14 +230,7 @@ export default function ExperimentConfigDrawer({
                                 <Box
                                   key={mapIdx}
                                   sx={{
-                                    backgroundColor: (theme) =>
-                                      theme.palette.mode === "dark"
-                                        ? isDatasetColumn
-                                          ? alpha(theme.palette.primary.main, 0.12)
-                                          : alpha(theme.palette.warning.main, 0.12)
-                                        : isDatasetColumn
-                                          ? "primary.50"
-                                          : "warning.50",
+                                    backgroundColor: isDatasetColumn ? "primary.50" : "warning.50",
                                     borderLeft: "3px solid",
                                     borderLeftColor: isDatasetColumn ? "primary.main" : "warning.main",
                                     px: 1.5,
@@ -261,7 +254,7 @@ export default function ExperimentConfigDrawer({
                                     {isDatasetColumn && mapping.source?.type === "dataset_column" ? (
                                       <>
                                         Dataset column:{" "}
-                                        <Box component="span" sx={{ fontFamily: "monospace", fontWeight: 600, color: "primary.dark" }}>
+                                        <Box component="span" sx={{ fontFamily: "fontFamilyMonospace", fontWeight: 600, color: "primary.dark" }}>
                                           {mapping.source.dataset_column?.name}
                                         </Box>
                                       </>
@@ -272,7 +265,7 @@ export default function ExperimentConfigDrawer({
                                           <>
                                             {" "}
                                             (path:{" "}
-                                            <Box component="span" sx={{ fontFamily: "monospace", fontWeight: 600, color: "warning.dark" }}>
+                                            <Box component="span" sx={{ fontFamily: "fontFamilyMonospace", fontWeight: 600, color: "warning.dark" }}>
                                               {mapping.source.experiment_output.json_path}
                                             </Box>
                                             )

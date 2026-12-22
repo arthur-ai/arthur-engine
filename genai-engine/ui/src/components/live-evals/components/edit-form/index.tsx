@@ -161,7 +161,7 @@ const EditForm = ({ data, onClose }: { data: ContinuousEvalResponse; onClose: ()
         >
           Edit {data.name}
         </Typography>
-        <CopyableChip label={data.id} sx={{ fontFamily: "monospace" }} />
+        <CopyableChip label={data.id} sx={{ fontFamily: "fontFamilyMonospace" }} />
       </DialogTitle>
       <DialogContent>
         <Stack

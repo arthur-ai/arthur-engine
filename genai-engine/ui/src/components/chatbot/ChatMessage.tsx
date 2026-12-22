@@ -36,7 +36,7 @@ function ApiToolCallChip({ payload }: { payload: ApiToolCallPayload }) {
           variant="outlined"
           color={success ? "success" : "error"}
           sx={{
-            fontFamily: "monospace",
+            fontFamily: "fontFamilyMonospace",
             fontSize: "0.7rem",
             maxWidth: "100%",
             "& .MuiChip-label": { overflow: "hidden", textOverflow: "ellipsis" },
@@ -60,7 +60,7 @@ function WikiToolCallChip({ payload }: { payload: WikiToolCallPayload }) {
           variant="outlined"
           color="success"
           sx={{
-            fontFamily: "monospace",
+            fontFamily: "fontFamilyMonospace",
             fontSize: "0.7rem",
             maxWidth: "100%",
             "& .MuiChip-label": { overflow: "hidden", textOverflow: "ellipsis" },
@@ -155,7 +155,7 @@ export function ToolCallIndicator({ toolCall }: ToolCallIndicatorProps) {
   return (
     <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1.5, pl: 0.5 }}>
       <CircularProgress size={14} />
-      <Chip label={label} size="small" variant="outlined" sx={{ fontFamily: "monospace", fontSize: "0.7rem" }} />
+      <Chip label={label} size="small" variant="outlined" sx={{ fontFamily: "fontFamilyMonospace", fontSize: "0.7rem" }} />
     </Box>
   );
 }

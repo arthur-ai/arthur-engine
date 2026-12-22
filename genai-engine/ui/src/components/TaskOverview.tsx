@@ -222,7 +222,7 @@ export const TaskOverview: React.FC = () => {
                   sx={{
                     color: "text.primary",
                     mt: 0.5,
-                    fontFamily: "monospace",
+                    fontFamily: "fontFamilyMonospace",
                     wordBreak: "break-all",
                   }}
                 >

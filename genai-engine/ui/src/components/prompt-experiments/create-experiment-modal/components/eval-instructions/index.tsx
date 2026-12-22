@@ -34,7 +34,7 @@ export const EvalInstructions = ({ name, version, open, onClose }: Props) => {
             <Typography
               variant="body2"
               component="pre"
-              sx={{ whiteSpace: "pre-wrap", wordBreak: "break-word", fontFamily: "monospace", fontSize: "0.875rem" }}
+              sx={{ whiteSpace: "pre-wrap", wordBreak: "break-word", fontFamily: "fontFamilyMonospace", fontSize: "0.875rem" }}
             >
               {evalQuery.eval?.instructions}
             </Typography>

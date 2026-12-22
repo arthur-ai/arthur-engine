@@ -84,7 +84,7 @@ export const ExperimentHttpTemplate = ({ experimentId }: Props) => {
                   variant="body2"
                   sx={{
                     color: "text.secondary",
-                    fontFamily: "monospace",
+                    fontFamily: "fontFamilyMonospace",
                   }}
                 >
                   {header.name}: {header.value}

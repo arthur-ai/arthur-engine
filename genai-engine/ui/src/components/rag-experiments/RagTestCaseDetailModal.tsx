@@ -172,7 +172,7 @@ const EvalInputsDialog: React.FC<EvalInputsDialogProps> = ({ open, onClose, eval
                   color: "text.primary",
                   whiteSpace: "pre-wrap",
                   wordBreak: "break-word",
-                  fontFamily: "monospace",
+                  fontFamily: "fontFamilyMonospace",
                   fontSize: "0.875rem",
                 }}
               >

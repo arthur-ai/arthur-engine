@@ -207,7 +207,7 @@ export const LiveEvalDetail = () => {
                 alignItems: "center",
               }}
             >
-              <CopyableChip label={evalId ?? liveEval.id} sx={{ fontFamily: "monospace", fontSize: "0.75rem" }} />
+              <CopyableChip label={evalId ?? liveEval.id} sx={{ fontFamily: "fontFamilyMonospace", fontSize: "0.75rem" }} />
               <Typography
                 variant="body2"
                 sx={{
@@ -345,13 +345,13 @@ export const LiveEvalDetail = () => {
                       {liveEval.transform_variable_mapping?.map((mapping) => (
                         <TableRow key={mapping.eval_variable}>
                           <TableCell>
-                            <Chip label={mapping.eval_variable} size="small" variant="outlined" sx={{ fontFamily: "monospace" }} />
+                            <Chip label={mapping.eval_variable} size="small" variant="outlined" sx={{ fontFamily: "fontFamilyMonospace" }} />
                           </TableCell>
                           <TableCell sx={{ textAlign: "center" }}>
                             <ArrowForwardIcon fontSize="small" color="action" />
                           </TableCell>
                           <TableCell>
-                            <Chip label={mapping.transform_variable} size="small" variant="outlined" sx={{ fontFamily: "monospace" }} />
+                            <Chip label={mapping.transform_variable} size="small" variant="outlined" sx={{ fontFamily: "fontFamilyMonospace" }} />
                           </TableCell>
                         </TableRow>
                       ))}

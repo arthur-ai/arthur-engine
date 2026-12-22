@@ -61,7 +61,7 @@ export const TransformDetailsModal: React.FC<TransformDetailsModalProps> = ({ op
               <Typography
                 variant="body2"
                 sx={{
-                  fontFamily: "monospace",
+                  fontFamily: "fontFamilyMonospace",
                   fontSize: 13,
                   flex: 1,
                   wordBreak: "break-all",

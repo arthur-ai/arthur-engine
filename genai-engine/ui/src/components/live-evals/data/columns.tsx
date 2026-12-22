@@ -94,7 +94,7 @@ export const createColumns = ({ onEdit, timezone, use24Hour }: { onEdit: (id: st
       header: "ID",
       cell: ({ getValue }) => {
         const id = getValue();
-        return <CopyableChip label={id} sx={{ fontFamily: "monospace" }} />;
+        return <CopyableChip label={id} sx={{ fontFamily: "fontFamilyMonospace" }} />;
       },
     }),
     columnHelper.display({

@@ -300,7 +300,7 @@ const NotebookDetailModal: React.FC<NotebookDetailModalProps> = ({ open, noteboo
                       <Stack spacing={0.5}>
                         {notebook.state.prompt_variable_mapping.map((mapping: PromptVariableMappingOutput, idx: number) => (
                           <Typography key={idx} variant="body2" sx={{ fontSize: "0.813rem" }}>
-                            <Box component="span" sx={{ fontWeight: 600, fontFamily: "monospace" }}>
+                            <Box component="span" sx={{ fontWeight: 600, fontFamily: "fontFamilyMonospace" }}>
                               {mapping.variable_name}
                             </Box>
                             {" → "}

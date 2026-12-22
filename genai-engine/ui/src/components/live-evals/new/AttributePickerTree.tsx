@@ -55,7 +55,7 @@ export const AttributePickerTree = ({ rawData, variableName, selectedPath, onSel
           overflow: "auto",
           px: 2,
           py: 1,
-          fontFamily: "monospace",
+          fontFamily: "fontFamilyMonospace",
           fontSize: "0.8rem",
         }}
       >
@@ -360,7 +360,7 @@ const JsonValue = ({ value, type }: { value: string; type?: string }) => {
   else if (value === "null") color = "text.secondary";
 
   return (
-    <Typography component="span" sx={{ color, fontFamily: "monospace", fontSize: "0.8rem", wordBreak: "break-all" }}>
+    <Typography component="span" sx={{ color, fontFamily: "fontFamilyMonospace", fontSize: "0.8rem", wordBreak: "break-all" }}>
       {truncated}
     </Typography>
   );

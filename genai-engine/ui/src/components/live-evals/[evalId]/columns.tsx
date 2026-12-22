@@ -24,7 +24,7 @@ export const createColumns = ({
 }) => [
   columnHelper.accessor("trace_id", {
     header: "Trace ID",
-    Cell: ({ cell }) => <CopyableChip label={cell.getValue()} sx={{ fontFamily: "monospace", fontSize: "0.75rem" }} />,
+    Cell: ({ cell }) => <CopyableChip label={cell.getValue()} sx={{ fontFamily: "fontFamilyMonospace", fontSize: "0.75rem" }} />,
   }),
   columnHelper.accessor("annotation_score", {
     header: "Score",

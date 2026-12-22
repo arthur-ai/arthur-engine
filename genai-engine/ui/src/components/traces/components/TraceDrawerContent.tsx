@@ -201,7 +201,7 @@ export const TraceContentSkeleton = () => {
           <Skeleton variant="text" width={200} height={32} />
         </Stack>
 
-        <Skeleton variant="rounded" width={200} height={32} sx={{ borderRadius: 16 }} />
+        <Skeleton variant="rounded" width={200} height={32} sx={{ borderRadius: 4 }} />
       </Stack>
 
       <Box sx={{ flexGrow: 1, p: 4 }}>

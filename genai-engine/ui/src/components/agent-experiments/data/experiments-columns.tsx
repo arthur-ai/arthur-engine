@@ -37,14 +37,14 @@ export const createColumns = (currency: DisplayCurrency) => [
     header: "ID",
     Cell: ({ cell }) => {
       const value = cell.getValue() as string;
-      return <CopyableChip label={value} sx={{ fontFamily: "monospace" }} />;
+      return <CopyableChip label={value} sx={{ fontFamily: "fontFamilyMonospace" }} />;
     },
   }),
   columnHelper.accessor("dataset_id", {
     header: "Dataset ID",
     Cell: ({ cell }) => {
       const value = cell.getValue() as string;
-      return <CopyableChip label={value} sx={{ fontFamily: "monospace" }} />;
+      return <CopyableChip label={value} sx={{ fontFamily: "fontFamilyMonospace" }} />;
     },
   }),
 ];

@@ -151,7 +151,7 @@ const PreviewPromptModal = ({ open, setOpen, prompt }: PreviewPromptModalProps) 
                         sx={{
                           whiteSpace: "pre-wrap",
                           wordBreak: "break-word",
-                          fontFamily: "monospace",
+                          fontFamily: "fontFamilyMonospace",
                           fontSize: "0.875rem",
                           backgroundColor: "action.hover",
                           padding: 1,

@@ -116,7 +116,7 @@ export const UpdateDatasetRowModal: React.FC<UpdateDatasetRowModalProps> = ({
                 variant="body2"
                 component="pre"
                 sx={{
-                  fontFamily: "monospace",
+                  fontFamily: "fontFamilyMonospace",
                   whiteSpace: "pre-wrap",
                   wordBreak: "break-word",
                   m: 0,

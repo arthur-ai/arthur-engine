@@ -93,7 +93,7 @@ function buildComponents(variant: MarkdownVariant): Components {
       <Box
         component="code"
         sx={{
-          fontFamily: "monospace",
+          fontFamily: "fontFamilyMonospace",
           fontSize: "0.9em",
           px: 0.5,
           py: 0.1,

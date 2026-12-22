@@ -287,7 +287,7 @@ export const Details = ({ annotationId, onClose, rerunOnMount = false, onRerunCo
                           border: "1px solid",
                           borderColor: "divider",
                           fontSize: 12,
-                          fontFamily: "monospace",
+                          fontFamily: "fontFamilyMonospace",
                           overflow: "auto",
                           maxHeight: 200,
                           whiteSpace: "pre-wrap",
@@ -426,7 +426,7 @@ export const Details = ({ annotationId, onClose, rerunOnMount = false, onRerunCo
                   >
                     Annotation ID
                   </Typography>
-                  <CopyableChip label={data.id} sx={{ fontFamily: "monospace", fontSize: 12 }} />
+                  <CopyableChip label={data.id} sx={{ fontFamily: "fontFamilyMonospace", fontSize: 12 }} />
                 </Paper>
 
                 <Paper variant="outlined" sx={{ p: 2 }}>
@@ -440,7 +440,7 @@ export const Details = ({ annotationId, onClose, rerunOnMount = false, onRerunCo
                   >
                     Trace ID
                   </Typography>
-                  <CopyableChip label={data.trace_id} sx={{ fontFamily: "monospace", fontSize: 12 }} />
+                  <CopyableChip label={data.trace_id} sx={{ fontFamily: "fontFamilyMonospace", fontSize: 12 }} />
                 </Paper>
 
                 {data.continuous_eval_id && (
@@ -455,7 +455,7 @@ export const Details = ({ annotationId, onClose, rerunOnMount = false, onRerunCo
                     >
                       Continuous Eval ID
                     </Typography>
-                    <CopyableChip label={data.continuous_eval_id} sx={{ fontFamily: "monospace", fontSize: 12 }} />
+                    <CopyableChip label={data.continuous_eval_id} sx={{ fontFamily: "fontFamilyMonospace", fontSize: 12 }} />
                   </Paper>
                 )}
               </Box>

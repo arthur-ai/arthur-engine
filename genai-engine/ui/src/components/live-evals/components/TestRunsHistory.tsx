@@ -142,7 +142,7 @@ function TestRunResultsModal({
     () => [
       resultColumnHelper.accessor("trace_id", {
         header: "Trace ID",
-        Cell: ({ cell }) => <CopyableChip label={cell.getValue()} sx={{ fontFamily: "monospace", fontSize: "0.75rem" }} />,
+        Cell: ({ cell }) => <CopyableChip label={cell.getValue()} sx={{ fontFamily: "fontFamilyMonospace", fontSize: "0.75rem" }} />,
       }),
       resultColumnHelper.accessor("run_status", {
         header: "Status",

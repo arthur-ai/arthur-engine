@@ -1,4 +1,5 @@
-import { createTheme } from "@mui/material/styles";
+import { blue, green, lightBlue, orange, purple, red } from "@mui/material/colors";
+import { alpha, createTheme } from "@mui/material/styles";
 
 /**
  * Layout tokens for the onboarding tour's docked side panel (the shared
@@ -14,6 +15,16 @@ declare module "@mui/material/styles" {
   interface ThemeOptions {
     tour?: { railWidth: number; contentWidth: number; hintColor: string };
   }
+  // Tinted surface (`50`) and its border (`200`), e.g. `bgcolor: "primary.50"`.
+  // MUI's palette colors only have main/light/dark/contrastText.
+  interface PaletteColor {
+    50: string;
+    200: string;
+  }
+  interface SimplePaletteColorOptions {
+    50?: string;
+    200?: string;
+  }
   // Read by @arthur/shared-components for trace ids and code.
   interface TypographyVariants {
     fontFamilyMonospace?: string;
@@ -28,10 +39,31 @@ const commonTypography = {
   fontFamilyMonospace: '"Geist Mono", monospace',
 };
 
+const LIGHT_TINTS = { primary: blue, secondary: purple, error: red, warning: orange, info: lightBlue, success: green };
+
+/** MUI's default color plus the `50`/`200` tints: its own color scale in light mode, a translucent `main` in dark mode. */
+const createPaletteColor = (mode: "light" | "dark", name: keyof typeof LIGHT_TINTS) => {
+  const color = createTheme({ palette: { mode } }).palette[name];
+  const tints = LIGHT_TINTS[name];
+
+  return {
+    ...color,
+    50: mode === "light" ? tints[50] : alpha(color.main, 0.12),
+    200: mode === "light" ? tints[200] : alpha(color.main, 0.4),
+  };
+};
+
 const createAppTheme = (mode: "light" | "dark") =>
   createTheme({
     palette: {
       mode,
+      primary: createPaletteColor(mode, "primary"),
+      secondary: createPaletteColor(mode, "secondary"),
+      error: createPaletteColor(mode, "error"),
+      warning: createPaletteColor(mode, "warning"),
+      info: createPaletteColor(mode, "info"),
+      success: createPaletteColor(mode, "success"),
+      // Also in index.css, which paints the page before React mounts.
       background: mode === "light" ? { default: "#f9fafb", paper: "#ffffff" } : { default: "#0a0a0a", paper: "#111827" },
     },
     typography: commonTypography,

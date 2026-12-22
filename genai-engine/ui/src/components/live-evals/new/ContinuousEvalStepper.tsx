@@ -712,7 +712,7 @@ const InlineTransformCreator = ({
                     >
                       Preview
                     </Typography>
-                    <Typography variant="body2" sx={{ fontFamily: "monospace", fontSize: "0.75rem", wordBreak: "break-all" }}>
+                    <Typography variant="body2" sx={{ fontFamily: "fontFamilyMonospace", fontSize: "0.75rem", wordBreak: "break-all" }}>
                       {variable.previewValue.length > 200 ? variable.previewValue.slice(0, 200) + "..." : variable.previewValue}
                     </Typography>
                   </Paper>

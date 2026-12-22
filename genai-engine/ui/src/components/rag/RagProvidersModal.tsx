@@ -131,7 +131,7 @@ export const RagProvidersModal: React.FC<RagProvidersModalProps> = ({ open, onCl
           <Typography
             variant="body2"
             sx={{
-              fontFamily: "monospace",
+              fontFamily: "fontFamilyMonospace",
               fontSize: "0.75rem",
             }}
           >

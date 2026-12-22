@@ -123,7 +123,7 @@ const TransformDetailView = ({ transform, versionData, isVersionLoading, version
                 Transform ID
               </Typography>
               <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, mt: 0.25 }}>
-                <Typography variant="body2" sx={{ fontFamily: "monospace", fontSize: 12 }}>
+                <Typography variant="body2" sx={{ fontFamily: "fontFamilyMonospace", fontSize: 12 }}>
                   {transform.id}
                 </Typography>
                 <Tooltip title={copied ? "Copied!" : "Copy ID"}>

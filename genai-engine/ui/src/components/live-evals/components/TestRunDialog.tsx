@@ -88,7 +88,7 @@ export const TestRunDialog = ({ open, onClose, evalId, evalName, taskId, testRun
     () => [
       columnHelper.accessor("trace_id", {
         header: "Trace ID",
-        Cell: ({ cell }) => <CopyableChip label={cell.getValue()} sx={{ fontFamily: "monospace", fontSize: "0.75rem" }} />,
+        Cell: ({ cell }) => <CopyableChip label={cell.getValue()} sx={{ fontFamily: "fontFamilyMonospace", fontSize: "0.75rem" }} />,
       }),
       columnHelper.accessor("run_status", {
         header: "Status",

@@ -309,7 +309,7 @@ const ResponseSection = ({ output, taskId }: { output: AgenticTestCase["agentic_
                     rel="noopener noreferrer"
                     sx={{ display: "flex", alignItems: "center", gap: 0.5, textDecoration: "none", "&:hover": { textDecoration: "underline" } }}
                   >
-                    <Typography variant="body2" sx={{ fontFamily: "monospace" }}>
+                    <Typography variant="body2" sx={{ fontFamily: "fontFamilyMonospace" }}>
                       {output.trace_id}
                     </Typography>
                     <OpenInNewIcon sx={{ fontSize: 14 }} />

@@ -489,7 +489,7 @@ export const TracesWelcomePage: React.FC = () => {
                           py: 0.05,
                           backgroundColor: "action.selected",
                           borderRadius: 0.5,
-                          fontFamily: "monospace",
+                          fontFamily: "fontFamilyMonospace",
                           fontSize: "0.625rem",
                         }}
                       >
@@ -518,7 +518,7 @@ export const TracesWelcomePage: React.FC = () => {
                         variant="body2"
                         sx={{
                           flex: 1,
-                          fontFamily: "monospace",
+                          fontFamily: "fontFamilyMonospace",
                           fontSize: "0.625rem",
                           wordBreak: "break-all",
                           color: "text.primary",

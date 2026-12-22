@@ -54,7 +54,7 @@ export const SourceTraceLink: React.FC<SourceTraceLinkProps> = ({ taskId, traceI
         sx={{ borderRadius: 999, textTransform: "none", whiteSpace: "nowrap" }}
       >
         View originating trace ·&nbsp;
-        <Typography component="span" variant="body2" sx={{ fontFamily: "monospace" }}>
+        <Typography component="span" variant="body2" sx={{ fontFamily: "fontFamilyMonospace" }}>
           {truncateTraceId(traceId)}
         </Typography>
       </Button>
@@ -70,7 +70,7 @@ export const SourceTraceLink: React.FC<SourceTraceLinkProps> = ({ taskId, traceI
         onClick={handleClick}
         sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, textDecoration: "none", "&:hover": { textDecoration: "underline" } }}
       >
-        <Typography variant="body2" sx={{ fontFamily: "monospace" }}>
+        <Typography variant="body2" sx={{ fontFamily: "fontFamilyMonospace" }}>
           {traceId}
         </Typography>
         <ArrowOutwardIcon sx={{ fontSize: 14 }} />

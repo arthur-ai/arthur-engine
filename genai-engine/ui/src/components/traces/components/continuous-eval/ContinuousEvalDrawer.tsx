@@ -161,7 +161,7 @@ const ContinuousEvalDrawerContent = ({ traceId, onClose }: { traceId: string; on
             variant="caption"
             sx={{
               color: "text.secondary",
-              fontFamily: "monospace",
+              fontFamily: "fontFamilyMonospace",
             }}
           >
             {traceId}

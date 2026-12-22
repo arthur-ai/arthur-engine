@@ -481,7 +481,7 @@ export const ApiKeysManagement: React.FC = () => {
                 p: 2.5,
                 border: "1px solid",
                 borderColor: "divider",
-                fontFamily: "monospace",
+                fontFamily: "fontFamilyMonospace",
                 fontSize: "0.875rem",
                 wordBreak: "break-all",
                 textAlign: "left",

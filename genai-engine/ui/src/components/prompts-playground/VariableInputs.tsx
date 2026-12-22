@@ -68,7 +68,7 @@ const VariableInputs = () => {
     <Box>
       <Typography variant="body2" sx={{ mb: 1 }}>
         Variables allow you to create reusable templates by using double curly braces like{" "}
-        <Box component="span" sx={{ fontFamily: "monospace", fontWeight: 600 }}>
+        <Box component="span" sx={{ fontFamily: "fontFamilyMonospace", fontWeight: 600 }}>
           {"{{variable}}"}
         </Box>
         .
@@ -146,7 +146,7 @@ const VariableInputs = () => {
             }}
           >
             There are no variables present in any of your prompts. Add a variable like{" "}
-            <Box component="span" sx={{ fontFamily: "monospace", fontWeight: 600 }}>
+            <Box component="span" sx={{ fontFamily: "fontFamilyMonospace", fontWeight: 600 }}>
               {"{{variable_name}}"}
             </Box>{" "}
             in one of your prompts to manage it here.

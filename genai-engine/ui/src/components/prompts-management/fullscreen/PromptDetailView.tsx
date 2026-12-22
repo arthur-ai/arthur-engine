@@ -546,7 +546,7 @@ const PromptDetailView = ({
               borderRadius: 1,
               overflow: "auto",
               fontSize: "0.875rem",
-              fontFamily: "monospace",
+              fontFamily: "fontFamilyMonospace",
               maxHeight: 500,
               m: 0,
             }}

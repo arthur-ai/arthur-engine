@@ -18,8 +18,9 @@
 }
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Page background before React mounts; must match `background.default` in
+     theme/mui-theme.ts, which CssBaseline applies from then on. */
+  --background: #f9fafb;
   --font-geist-sans: "Geist", sans-serif;
   --font-geist-mono: "Geist Mono", monospace;
   /* Width currently reserved on the right by the onboarding tour side panel.
@@ -45,21 +46,15 @@
 
 .dark {
   --background: #0a0a0a;
-  --foreground: #ededed;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
-  margin: 0;
+  background-color: var(--background);
   min-height: 100vh;
 }
 

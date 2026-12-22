@@ -348,7 +348,10 @@ const Message: React.FC<MessageComponentProps> = ({ id, parentId, role, defaultC
                     variant="outlined"
                     size="small"
                     fullWidth
-                    sx={{ backgroundColor: "background.paper", "& .MuiInputBase-input": { fontSize: "0.8125rem", fontFamily: "monospace" } }}
+                    sx={{
+                      backgroundColor: "background.paper",
+                      "& .MuiInputBase-input": { fontSize: "0.8125rem", fontFamily: "fontFamilyMonospace" },
+                    }}
                   />
                   <TextField
                     label="Function name"
@@ -358,7 +361,10 @@ const Message: React.FC<MessageComponentProps> = ({ id, parentId, role, defaultC
                     variant="outlined"
                     size="small"
                     fullWidth
-                    sx={{ backgroundColor: "background.paper", "& .MuiInputBase-input": { fontSize: "0.8125rem", fontFamily: "monospace" } }}
+                    sx={{
+                      backgroundColor: "background.paper",
+                      "& .MuiInputBase-input": { fontSize: "0.8125rem", fontFamily: "fontFamilyMonospace" },
+                    }}
                   />
                   <HighlightedInputComponent
                     value={draft.arguments}

@@ -121,7 +121,7 @@ export const ContinuousEvalWithTracePage = ({ traceId }: Props) => {
           variant="caption"
           sx={{
             color: "text.secondary",
-            fontFamily: "monospace",
+            fontFamily: "fontFamilyMonospace",
           }}
         >
           {traceId}

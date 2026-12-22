@@ -102,7 +102,7 @@ const SourceTraceDrawerHeader = ({ traceId, taskId, onClose }: { traceId: string
       >
         Source trace
       </Typography>
-      <CopyableChip label={traceId} size="small" sx={{ fontFamily: "monospace" }} />
+      <CopyableChip label={traceId} size="small" sx={{ fontFamily: "fontFamilyMonospace" }} />
     </Stack>
     <Stack
       direction="row"

@@ -492,7 +492,7 @@ const EvalDetailView = ({ evalData, isLoading, error, evalName, version, latestV
                 borderRadius: 1,
                 overflow: "auto",
                 fontSize: "0.875rem",
-                fontFamily: "monospace",
+                fontFamily: "fontFamilyMonospace",
                 maxHeight: 500,
                 mt: 1,
               }}

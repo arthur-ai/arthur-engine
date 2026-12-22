@@ -182,7 +182,7 @@ export const DatasetsTable: React.FC<DatasetsTableProps> = ({ datasets, sortOrde
           <DialogContentText id="delete-dialog-description">
             Are you sure you want to delete <strong>{datasetToDelete?.name}</strong>?
           </DialogContentText>
-          <Box sx={{ mt: 2, p: 2, bgcolor: "warning.lighter", borderRadius: 1 }}>
+          <Box sx={{ mt: 2, p: 2, bgcolor: "warning.50", borderRadius: 1 }}>
             <strong>Warning:</strong> This will permanently delete the dataset and its entire version history. This action cannot be undone.
           </Box>
         </DialogContent>
