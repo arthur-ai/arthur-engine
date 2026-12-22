@@ -92,6 +92,11 @@ reads readable only by the engine. The image runs as UID `65532`.
 
 ### Sources
 
+The Google Cloud and AWS connectors' grants can be made in one step with the scripts, the
+CloudFormation template and the Terraform module in
+[cloud discovery setup](../../integrations/cloud-discovery-setup/README.md), which grant
+what each connector's section below lists.
+
 A source is written in the same shape the Arthur Platform uses for one: a
 `PostDiscoverySource` (`name`, `vendor`, and `fields` as key/value pairs) with a list of
 `configs`, each a `DiscoverySourceConfigSpec` (`name`, `query`, `query_language`,
@@ -120,6 +125,7 @@ Lists the Agent Engines in each of the source's projects, in each region.
 | `folder_ids` | no | one of three | Comma-separated folder numbers: every active project under each |
 | `exclude_project_ids` | no | no | Comma-separated project IDs (not numbers) to leave out, named or listed; exclude wins |
 | `exclude_folder_ids` | no | no | Comma-separated folder numbers to leave out, with everything under them, named subfolders included. A project the source names is still read |
+| `read_audit_logs` | no | no | `true` to also find workloads that call Vertex AI models, from Data Access audit logs, which must be on for `aiplatform.googleapis.com`. Needs `roles/logging.privateLogViewer`: Logs Viewer cannot read them |
 | `location` | no | no | Comma-separated region names, to list every project in exactly those. Blank: the regions Cloud Asset Inventory finds Agent Engines in (below). A value that is not a region name is refused |
 | `service_account_key` | yes | no | A service account JSON key. Without one, the engine uses Application Default Credentials only if `ARTHUR_ENGINE_GCP_VERTEX_ALLOW_ADC=true` is set |
 
@@ -128,7 +134,7 @@ The service account needs permission to list Agent Engines
 `query: ""` and `query_language: none`.
 
 Under an organization or a folder it also needs `roles/browser` there, to list the
-projects, with `roles/aiplatform.viewer` granted there rather than per project. A listed
+projects, with `roles/aiplatform.viewer` granted there rather than per project. The projects are listed through Resource Manager, which charges the call to the service account's own project, so `cloudresourcemanager.googleapis.com` must be enabled there; without it every listing answers 403 and the scan fails. A listed
 project where the Vertex AI API is not enabled is counted in the scan log and passed
 over. A listed project and region the scan is refused is a denied scope in the scan's
 outcome and the scan reads the rest; refused every listing, the scan fails. A project
@@ -220,7 +226,7 @@ workloads are selected by catalog image (or `report_all_workloads`) only. `query
 catalog, as for Jamf; `query_language: none`.
 
 Under an organization or a folder the service account also needs `roles/browser` there,
-to list the projects, with the roles above granted there rather than per project. A
+to list the projects, with the roles above granted there rather than per project. The projects are listed through Resource Manager, which charges the call to the service account's own project, so `cloudresourcemanager.googleapis.com` must be enabled there; without it every listing answers 403 and the scan fails. A
 listed project where the Cloud Run or GKE API is not enabled is counted in the scan log
 and passed over, since nothing can run there; in a project the source names, an API that
 is off is a denied scope. Cloud Run jobs are listed one region at a time in every
@@ -696,6 +702,7 @@ The service account needs `compute.instances.list`, `compute.instances.getGuestA
 and `compute.projects.get`, all in `roles/compute.viewer`. Under an organization or a
 folder it also needs `resourcemanager.projects.list` and `resourcemanager.folders.list`
 there (`roles/browser`), with `roles/compute.viewer` granted there rather than per project.
+The projects are listed through Resource Manager, which charges the call to the service account's own project, so `cloudresourcemanager.googleapis.com` must be enabled there; without it every listing answers 403 and the scan fails.
 A project it is refused is a denied scope in the scan's outcome and the scan reads the rest;
 refused every project, the scan fails. `query` and `query_language` are as for Jamf, and so
 is stopping on shutdown.

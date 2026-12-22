@@ -162,6 +162,9 @@ journalctl -u arthur-ai-discovery.service -n 50        # the collector's stderr,
 
 ## 07 · Access for the Arthur collector
 
+To grant this access with Vertex AI's and Cloud Run and GKE's together, for one Google Cloud
+discovery connection, use [cloud discovery setup](../../../cloud-discovery-setup/README.md#google-cloud).
+
 In Arthur, add a **Compute Engine** discovery source (`gcp_compute_engine`). Set
 `project_ids`, or `organization_id` or `folder_ids` to scan every active project under them
 (below), optionally `include_labels` or `exclude_labels`, and `service_account_key`. The two
