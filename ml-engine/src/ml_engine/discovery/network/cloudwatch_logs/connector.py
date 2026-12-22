@@ -22,7 +22,6 @@ import logging
 import os
 import re
 import time
-from datetime import datetime, timezone
 from typing import Callable, ClassVar, Iterator, Mapping, Optional, Sequence
 
 from arthur_client.api_bindings import DiscoverySourceConfigSpec
@@ -40,6 +39,7 @@ from discovery.network.hosts import (
 )
 from discovery.network.records import TrafficSources
 from job_executors.discovery_scan import DiscoveryConfigurationError, RecordClass
+from tools.time_utils import convert_from_epoch_ms
 
 VENDOR = "aws_network"
 
@@ -70,7 +70,7 @@ _REGION = re.compile(r"^[a-z]{2}(?:-[a-z]+)+-\d{1,2}$")
 _ROLE_ARN = re.compile(r"^arn:aws[a-z-]*:iam::\d{12}:role/[\w+=,.@/-]+$")
 _LOG_GROUP_NAME = re.compile(r"^[\w#./-]{1,512}$")
 _LOG_GROUP_ARN = re.compile(
-    r"^arn:aws[a-z-]*:logs:[a-z0-9-]+:\d{12}:log-group:[\w#./-]{1,512}$"
+    r"^arn:aws[a-z-]*:logs:[a-z0-9-]+:\d{12}:log-group:[\w#./-]{1,512}$",
 )
 
 ClientFactory = Callable[[CloudWatchLogsSettings, logging.Logger], CloudWatchLogsClient]
@@ -152,9 +152,7 @@ class CloudWatchLogsConnector:
                     if destination is None:
                         continue
                     matched += 1
-                    seen_at = datetime.fromtimestamp(
-                        event.timestamp_ms / 1000, tz=timezone.utc
-                    )
+                    seen_at = convert_from_epoch_ms(event.timestamp_ms)
                     sources.add(line, destination, seen_at)
                 if read >= self._max_events:
                     capped = True

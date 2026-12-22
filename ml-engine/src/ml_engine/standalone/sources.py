@@ -59,8 +59,9 @@ SECRET_DESTINATION_FIELDS: dict[str, frozenset[str]] = {
     "azure_ai_foundry": frozenset({"project_endpoint", "tenant_id"}),
     # The token is acquired from the tenant's authority; Resource Manager is fixed.
     "azure_api_management": frozenset({"tenant_id"}),
+    "cloudflare": frozenset(),
     "elastic_security": frozenset(
-        {"elasticsearch_url", "ca_certificate", "tls_verification"}
+        {"elasticsearch_url", "ca_certificate", "tls_verification"},
     ),
     "gcp_agent_registry": frozenset(),
     "gcp_compute_engine": frozenset(),
@@ -185,7 +186,8 @@ def _keep(
         now = {f["key"]: f.get("value") for f in fields if f["key"] not in secret_keys}
         before = kept.source_fields
         deciding = SECRET_DESTINATION_FIELDS.get(
-            str(vendor), now.keys() | before.keys()
+            str(vendor),
+            now.keys() | before.keys(),
         )
         changed = sorted(
             k for k in deciding if _text(now.get(k)) != _text(before.get(k))
