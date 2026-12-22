@@ -175,7 +175,7 @@ export const PromptExperimentsView: React.FC<PromptExperimentsViewProps> = ({ on
             />
           </Box>
         ) : (
-          <Box className="px-6 pt-6 pb-4 border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900">
+          <Box className="px-6 pt-6 pb-4 border-b" sx={{ borderColor: "divider", backgroundColor: "background.paper" }}>
             <PromptExperimentsViewHeader
               onCreateExperiment={handleCreateExperiment}
               onCreateFromExisting={handleCreateFromExisting}

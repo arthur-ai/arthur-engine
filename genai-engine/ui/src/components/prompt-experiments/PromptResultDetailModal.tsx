@@ -107,25 +107,26 @@ export const PromptResultDetailModal: React.FC<PromptResultDetailModalProps> = (
 
   return (
     <Modal open={open} onClose={onClose} aria-labelledby="prompt-result-detail-modal">
-      <Box className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[90vw] max-w-6xl max-h-[90vh] bg-white dark:bg-gray-900 rounded-lg shadow-xl overflow-auto">
+      <Box
+        className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[90vw] max-w-6xl max-h-[90vh] rounded-lg shadow-xl overflow-auto"
+        sx={{ backgroundColor: "background.paper" }}
+      >
         {/* Modal Header */}
-        <Box className="sticky top-0 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-700 px-6 py-4 flex justify-between items-center z-10">
+        <Box
+          className="sticky top-0 border-b px-6 py-4 flex justify-between items-center z-10"
+          sx={{ backgroundColor: "background.paper", borderColor: "divider" }}
+        >
           <Box className="flex items-center gap-3">
             {onPrevious && (
-              <IconButton onClick={onPrevious} size="small" disabled={currentIndex <= 0} className="hover:bg-gray-100 dark:hover:bg-gray-800">
+              <IconButton onClick={onPrevious} size="small" disabled={currentIndex <= 0}>
                 <ArrowBackIcon />
               </IconButton>
             )}
-            <Typography variant="h6" className="font-semibold text-gray-900 dark:text-gray-100">
+            <Typography variant="h6" className="font-semibold" sx={{ color: "text.primary" }}>
               Result {currentIndex + 1} of {totalCount} - {promptName} (v{promptVersion})
             </Typography>
             {onNext && (
-              <IconButton
-                onClick={onNext}
-                size="small"
-                disabled={currentIndex >= totalCount - 1}
-                className="hover:bg-gray-100 dark:hover:bg-gray-800"
-              >
+              <IconButton onClick={onNext} size="small" disabled={currentIndex >= totalCount - 1}>
                 <ArrowForwardIcon />
               </IconButton>
             )}
@@ -209,8 +210,8 @@ export const PromptResultDetailModal: React.FC<PromptResultDetailModalProps> = (
                     <>
                       {output.content && <MessageDisplay message={{ role: "assistant", content: output.content }} />}
                       {output.tool_calls && output.tool_calls.length > 0 && (
-                        <Box className="mt-2 p-2 bg-purple-50 dark:bg-purple-900/20 border border-purple-200 dark:border-purple-800 rounded">
-                          <Typography variant="caption" className="font-medium text-purple-700 dark:text-purple-400">
+                        <Box className="mt-2 p-2 border rounded" sx={{ backgroundColor: "secondary.50", borderColor: "secondary.200" }}>
+                          <Typography variant="caption" className="font-medium" sx={{ color: "secondary.main" }}>
                             Tool Calls: {output.tool_calls.length}
                           </Typography>
                         </Box>
@@ -244,10 +245,10 @@ export const PromptResultDetailModal: React.FC<PromptResultDetailModalProps> = (
               </Typography>
               <Box className="space-y-2">
                 {evals.map((evalItem, evalIndex) => (
-                  <Box key={evalIndex} className="p-3 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded">
+                  <Box key={evalIndex} className="p-3 border rounded" sx={{ backgroundColor: "primary.50", borderColor: "primary.200" }}>
                     <Box className="flex items-center justify-between mb-2">
                       <Box className="flex items-center gap-2">
-                        <Typography variant="body2" className="font-medium text-gray-900 dark:text-gray-100">
+                        <Typography variant="body2" className="font-medium" sx={{ color: "text.primary" }}>
                           {evalItem.eval_name} v{evalItem.eval_version}
                         </Typography>
                         {evalItem.eval_results ? (
@@ -274,7 +275,7 @@ export const PromptResultDetailModal: React.FC<PromptResultDetailModalProps> = (
                       )}
                     </Box>
                     {evalItem.eval_results?.explanation && (
-                      <Typography variant="body2" className="text-gray-700 dark:text-gray-300 mt-1">
+                      <Typography variant="body2" className="mt-1" sx={{ color: "text.secondary" }}>
                         {evalItem.eval_results.explanation}
                       </Typography>
                     )}
@@ -333,7 +334,7 @@ export const EvalInputsDialog: React.FC<EvalInputsDialogProps> = ({ open, onClos
             ))}
           </Box>
         ) : (
-          <Typography variant="body2" className="text-gray-600 dark:text-gray-400 italic">
+          <Typography variant="body2" className="italic" sx={{ color: "text.secondary" }}>
             No input variables for this evaluation.
           </Typography>
         )}

@@ -845,7 +845,7 @@ export const NotebookExperimentModal: React.FC<NotebookExperimentModalProps> = (
 
         {selectedPromptName && (
           <Box className="mb-3">
-            <Typography variant="body2" className="text-gray-600 dark:text-gray-400 mb-2">
+            <Typography variant="body2" className="mb-2" sx={{ color: "text.secondary" }}>
               Select versions to include (click to toggle):
             </Typography>
             {loadingPromptVersions ? (
@@ -910,7 +910,7 @@ export const NotebookExperimentModal: React.FC<NotebookExperimentModalProps> = (
         )}
 
         {errors.promptVersions && (
-          <Typography variant="caption" className="text-red-600 mt-2">
+          <Typography variant="caption" className="mt-2" sx={{ color: "error.main" }}>
             {errors.promptVersions}
           </Typography>
         )}
@@ -961,7 +961,7 @@ export const NotebookExperimentModal: React.FC<NotebookExperimentModalProps> = (
                 <Box>
                   <Typography variant="body2">{option.name}</Typography>
                   {option.description && (
-                    <Typography variant="caption" className="text-gray-600 dark:text-gray-400">
+                    <Typography variant="caption" sx={{ color: "text.secondary" }}>
                       {option.description}
                     </Typography>
                   )}
@@ -1001,7 +1001,7 @@ export const NotebookExperimentModal: React.FC<NotebookExperimentModalProps> = (
         </Box>
 
         {(errors.datasetId || errors.datasetVersion) && (
-          <Typography variant="caption" className="text-red-600">
+          <Typography variant="caption" sx={{ color: "error.main" }}>
             {errors.datasetId || errors.datasetVersion}
           </Typography>
         )}
@@ -1103,7 +1103,7 @@ export const NotebookExperimentModal: React.FC<NotebookExperimentModalProps> = (
               {currentEvaluatorName &&
                 currentEvaluatorVersion &&
                 formData.evaluators.some((e) => e.name === currentEvaluatorName && e.version === currentEvaluatorVersion) && (
-                  <Typography variant="caption" className="text-red-600 ml-3 mt-1">
+                  <Typography variant="caption" className="ml-3 mt-1" sx={{ color: "error.main" }}>
                     This version has already been added
                   </Typography>
                 )}
@@ -1126,14 +1126,14 @@ export const NotebookExperimentModal: React.FC<NotebookExperimentModalProps> = (
         </Box>
 
         {errors.evaluators && (
-          <Typography variant="caption" className="text-red-600 mt-2">
+          <Typography variant="caption" className="mt-2" sx={{ color: "error.main" }}>
             {errors.evaluators}
           </Typography>
         )}
       </Box>
 
       {errors.general && (
-        <Typography variant="body2" className="text-red-600">
+        <Typography variant="body2" sx={{ color: "error.main" }}>
           {errors.general}
         </Typography>
       )}
@@ -1142,7 +1142,7 @@ export const NotebookExperimentModal: React.FC<NotebookExperimentModalProps> = (
 
   const renderPromptVariableMappingStep = () => (
     <Box className="flex flex-col gap-4 mt-2">
-      <Typography variant="body1" className="text-gray-700 dark:text-gray-300">
+      <Typography variant="body1" sx={{ color: "text.secondary" }}>
         Map each prompt variable to a dataset column. Variables that match column names exactly have been auto-filled.
       </Typography>
 
@@ -1151,7 +1151,7 @@ export const NotebookExperimentModal: React.FC<NotebookExperimentModalProps> = (
           <CircularProgress />
         </Box>
       ) : promptVariables.length === 0 ? (
-        <Typography variant="body2" className="text-gray-600 dark:text-gray-400 italic">
+        <Typography variant="body2" className="italic" sx={{ color: "text.secondary" }}>
           No variables found for this prompt.
         </Typography>
       ) : (
@@ -1199,10 +1199,10 @@ export const NotebookExperimentModal: React.FC<NotebookExperimentModalProps> = (
     return (
       <Box className="flex flex-col gap-4 mt-2">
         <Box>
-          <Typography variant="body2" className="text-gray-500 dark:text-gray-400 mb-1">
+          <Typography variant="body2" className="mb-1" sx={{ color: "text.secondary" }}>
             Evaluator {evalIndex + 1} of {formData.evaluators.length}
           </Typography>
-          <Typography variant="body1" className="text-gray-700 dark:text-gray-300 mb-2">
+          <Typography variant="body1" className="mb-2" sx={{ color: "text.secondary" }}>
             Map each variable for{" "}
             <strong
               onClick={() => loadEvaluatorInstructions(evaluator.name, evaluator.version)}
@@ -1240,7 +1240,7 @@ export const NotebookExperimentModal: React.FC<NotebookExperimentModalProps> = (
             <CircularProgress />
           </Box>
         ) : evalVars.length === 0 ? (
-          <Typography variant="body2" className="text-gray-600 dark:text-gray-400 italic">
+          <Typography variant="body2" className="italic" sx={{ color: "text.secondary" }}>
             No variables found for this evaluator.
           </Typography>
         ) : (
@@ -1348,8 +1348,8 @@ export const NotebookExperimentModal: React.FC<NotebookExperimentModalProps> = (
                       </FormControl>
                     </Box>
                   ) : (
-                    <Box className="p-3 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded">
-                      <Typography variant="body2" className="text-gray-600 dark:text-gray-400 italic">
+                    <Box className="p-3 border rounded" sx={{ backgroundColor: "action.hover", borderColor: "divider" }}>
+                      <Typography variant="body2" className="italic" sx={{ color: "text.secondary" }}>
                         This variable will receive the full output from the prompt execution.
                       </Typography>
                     </Box>
@@ -1442,12 +1442,8 @@ export const NotebookExperimentModal: React.FC<NotebookExperimentModalProps> = (
             </Box>
           ) : selectedEvalInstructions ? (
             <Box
-              className="whitespace-pre-wrap font-mono text-sm p-4 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded"
-              sx={{
-                maxHeight: "70vh",
-                overflowY: "auto",
-                overflowX: "auto",
-              }}
+              className="whitespace-pre-wrap font-mono text-sm p-4 border rounded"
+              sx={{ backgroundColor: "action.hover", borderColor: "divider", maxHeight: "70vh", overflowY: "auto", overflowX: "auto" }}
             >
               {selectedEvalInstructions.instructions || "No instructions available for this evaluator."}
             </Box>

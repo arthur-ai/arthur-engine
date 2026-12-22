@@ -160,17 +160,23 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
 
   return (
     <Modal open={open} onClose={onClose} aria-labelledby="test-case-detail-modal">
-      <Box className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[90vw] max-w-6xl max-h-[90vh] bg-white dark:bg-gray-900 rounded-lg shadow-xl overflow-auto">
+      <Box
+        className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[90vw] max-w-6xl max-h-[90vh] rounded-lg shadow-xl overflow-auto"
+        sx={{ backgroundColor: "background.paper" }}
+      >
         {/* Modal Header */}
-        <Box className="sticky top-0 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-700 px-6 py-4 flex justify-between items-center z-10">
+        <Box
+          className="sticky top-0 border-b px-6 py-4 flex justify-between items-center z-10"
+          sx={{ backgroundColor: "background.paper", borderColor: "divider" }}
+        >
           <Box className="flex items-center gap-3">
-            <IconButton onClick={onPrevious} size="small" disabled={currentIndex <= 0} className="hover:bg-gray-100 dark:hover:bg-gray-800">
+            <IconButton onClick={onPrevious} size="small" disabled={currentIndex <= 0}>
               <ArrowBackIcon />
             </IconButton>
-            <Typography variant="h6" className="font-semibold text-gray-900 dark:text-gray-100">
+            <Typography variant="h6" className="font-semibold" sx={{ color: "text.primary" }}>
               Test Case {currentIndex + 1} of {totalCount}
             </Typography>
-            <IconButton onClick={onNext} size="small" disabled={currentIndex >= totalCount - 1} className="hover:bg-gray-100 dark:hover:bg-gray-800">
+            <IconButton onClick={onNext} size="small" disabled={currentIndex >= totalCount - 1}>
               <ArrowForwardIcon />
             </IconButton>
           </Box>
@@ -216,16 +222,15 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
                 return (
                   <Card key={index} elevation={2}>
                     {/* Prompt Header */}
-                    <Box className="bg-indigo-100 border-b border-indigo-200 px-4 py-3 flex items-center justify-between">
-                      <Typography variant="h6" className="font-semibold text-indigo-900">
+                    <Box
+                      className="border-b px-4 py-3 flex items-center justify-between"
+                      sx={{ backgroundColor: "secondary.50", borderColor: "secondary.200" }}
+                    >
+                      <Typography variant="h6" className="font-semibold" sx={{ color: "secondary.main" }}>
                         {promptDisplayName}
                       </Typography>
                       {promptResult.output && (
-                        <Chip
-                          label={`Cost: ${formatCost(parseFloat(String(promptResult.output.cost)), currency)}`}
-                          size="small"
-                          className="bg-white dark:bg-gray-900"
-                        />
+                        <Chip label={`Cost: ${formatCost(parseFloat(String(promptResult.output.cost)), currency)}`} size="small" />
                       )}
                     </Box>
 
@@ -234,7 +239,7 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
                       <Box className="grid grid-cols-2 gap-4 mb-4">
                         {/* Rendered Prompt Messages */}
                         <Box>
-                          <Typography variant="subtitle2" className="font-medium text-gray-700 dark:text-gray-300 mb-2">
+                          <Typography variant="subtitle2" className="font-medium mb-2" sx={{ color: "text.secondary" }}>
                             Input Messages:
                           </Typography>
                           <Box className="max-h-96 overflow-auto">
@@ -267,7 +272,7 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
                         {/* Output */}
                         <Box>
                           <Box className="flex items-center justify-between mb-2">
-                            <Typography variant="subtitle2" className="font-medium text-gray-700 dark:text-gray-300">
+                            <Typography variant="subtitle2" className="font-medium" sx={{ color: "text.secondary" }}>
                               Output Message:
                             </Typography>
                             {canUpdateDataset && promptResult.output?.content && (
@@ -324,7 +329,7 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
                       {/* Evals */}
                       {promptResult.evals.length > 0 && (
                         <Box>
-                          <Typography variant="subtitle2" className="font-medium text-gray-700 dark:text-gray-300 mb-2">
+                          <Typography variant="subtitle2" className="font-medium mb-2" sx={{ color: "text.secondary" }}>
                             Evaluations:
                           </Typography>
                           <Box className="space-y-2">
@@ -340,7 +345,7 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
                               >
                                 <Box className="flex items-center justify-between mb-2">
                                   <Box className="flex items-center gap-2">
-                                    <Typography variant="body2" className="font-medium text-gray-900 dark:text-gray-100">
+                                    <Typography variant="body2" className="font-medium" sx={{ color: "text.primary" }}>
                                       {evalItem.eval_name} v{evalItem.eval_version}
                                     </Typography>
                                     {evalItem.eval_results ? (
@@ -374,7 +379,7 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
                                   )}
                                 </Box>
                                 {evalItem.eval_results?.explanation && (
-                                  <Typography variant="body2" className="text-gray-700 dark:text-gray-300 mt-1">
+                                  <Typography variant="body2" className="mt-1" sx={{ color: "text.secondary" }}>
                                     {evalItem.eval_results.explanation}
                                   </Typography>
                                 )}
@@ -913,7 +918,7 @@ export const ExperimentResultsTable: React.FC<ExperimentResultsTableProps> = ({
             ) : testCases.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={3 + promptEvalColumns.length + evalGroups.length} align="center">
-                  <Typography className="text-gray-600 dark:text-gray-400">No test cases found</Typography>
+                  <Typography sx={{ color: "text.secondary" }}>No test cases found</Typography>
                 </TableCell>
               </TableRow>
             ) : (
