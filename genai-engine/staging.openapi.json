@@ -2,7 +2,7 @@
     "openapi": "3.1.0",
     "info": {
         "title": "Arthur GenAI Engine",
-        "version": "2.1.1236"
+        "version": "2.1.1237"
     },
     "paths": {
         "/api/v2/engine-config": {
