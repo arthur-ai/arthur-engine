@@ -21,9 +21,11 @@ import logging
 import os
 import threading
 import time
+from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Any, Callable, Mapping, Optional, Protocol, Sequence, cast
 
+import litellm
 from arthur_common.models.llm_model_providers import (
     LLMTool,
     MessageRole,
@@ -52,6 +54,7 @@ from services.internal_agent.internal_agent_loop import (
     LoopOutcome,
     SendBack,
 )
+from services.internal_agent.internal_tools import RESULT_CHARS
 from services.internal_agent.sub_agent_tool import DELEGATE, SubAgents
 from services.onboarding.analysis_explore import (
     AGENT_PROMPT_NAME,
@@ -70,21 +73,22 @@ from services.onboarding.analysis_explore import (
     READER_PROMPT_NAME,
     READER_SYSTEM_PROMPT,
     READER_USER_MESSAGE,
-    STILL_OPEN,
+    RECONSIDER,
     STILL_UNSURE,
     UNREAD_CITED,
     agent_definitions,
     first_message,
     reader_definitions,
     unread_cited,
-    unread_listed,
     unusable,
 )
 from services.onboarding.answer import (
-    AgentAnswer,
+    build_answer_shape,
+    build_ratings_shape,
     cited_text,
     decisions_of,
     read_answer,
+    read_ratings,
     understanding_of,
 )
 from services.onboarding.in_process_engine import (
@@ -129,11 +133,14 @@ from services.onboarding.result import (
     enabled_rule_keys,
     policies_text,
 )
+from services.onboarding.trace_picks import pick_traces
 from services.trace.internal_trace_service import (
     InternalTraceService,
     TraceSpanBuilder,
 )
 from services.trace_tools.catalog_tools import trace_and_catalog_tool_set
+from services.trace_tools.trace_tools import AgentProfile
+from services.trace_tools.trace_tools import TraceRead as TraceReadArguments
 from services.trace_tools.trace_tools import TraceToolSet
 from utils.constants import (
     ARTHUR_SYSTEM_TASK_ID,
@@ -141,6 +148,17 @@ from utils.constants import (
 )
 
 ANALYSIS_NAME = "onboarding_analysis"
+
+# How much of the model's context one tool result may fill, and how full the
+# conversation may get before its oldest tool results are cleared.
+READ_SHARE = 0.25
+CLEAR_SHARE = 0.6
+CHARS_PER_TOKEN = 4
+PICKED_TRACES_HEADING = (
+    "Traces picked to cover failures, each tool, the slowest and longest runs and "
+    "a few sessions, already read:"
+)
+PROFILE_NOT_READ = "(The profile could not be read here: call agent_profile.)"
 
 # The engine's own log, apart from the job's logger, whose lines the wizard shows.
 engine_logger = logging.getLogger(__name__)
@@ -562,6 +580,66 @@ class OnboardingAnalysis:
             *findings,
         ]
 
+    @staticmethod
+    def _describe_traces(
+        tools: TraceToolSet,
+        source: TraceSource,
+        start: datetime,
+        end: datetime,
+    ) -> str:
+        """The agent's profile, and the traces picked to cover it, read as trace_read
+        reads them, so the model's first reply needs no search. A read that fails here
+        is left to the model's own tool calls, as a tool call that fails is: the
+        profile is kept when it was read, and no trace is counted as read."""
+        try:
+            profile = tools.agent_profile(
+                AgentProfile(start_time=start.isoformat(), end_time=end.isoformat()),
+            )
+        except Exception as e:
+            # The type, not the message: a message can quote the traces.
+            engine_logger.warning(
+                f"The agent's profile could not be read for the first message "
+                f"({type(e).__name__}); the model reads it with its tools.",
+            )
+            profile = PROFILE_NOT_READ
+        try:
+            picked = pick_traces(source, start, end)
+            if not picked:
+                return profile
+            read = tools.trace_read(TraceReadArguments(trace_ids=picked))
+        except Exception as e:
+            engine_logger.warning(
+                f"The picked traces could not be read for the first message "
+                f"({type(e).__name__}); the model reads traces with its tools.",
+            )
+            return profile
+        return f"{profile}\n\n{PICKED_TRACES_HEADING}\n{read}"
+
+    def _get_context_window_chars(self, saved: AgenticPrompt) -> int:
+        """The context window of the model the prompt runs on, in characters, or 0
+        when litellm does not know the model or the default model cannot be read."""
+        if saved.model_provider != EMPTY_MODEL_PROVIDER:
+            model = DefaultModel(
+                provider=getattr(saved.model_provider, "value", saved.model_provider),
+                model_name=saved.model_name,
+            )
+        else:
+            try:
+                default = self.engine.default_model()
+            except Exception:
+                return 0
+            if default is None:
+                return 0
+            model = default
+        try:
+            info = litellm.get_model_info(
+                model=model.model_name,
+                custom_llm_provider=model.provider,
+            )
+        except Exception:
+            return 0
+        return (info.get("max_input_tokens") or 0) * CHARS_PER_TOKEN
+
     def _catalog_keys(self, keys: Sequence[str]) -> tuple[str, ...]:
         """The catalog items this run decides: no evals for traces sent from another
         tool, since Create can't set evals on them."""
@@ -628,9 +706,18 @@ class OnboardingAnalysis:
         sub_agents: Optional[SubAgents] = None
         if sub_agents_on:
             sub_agents = self._sub_agents(source, calls)
+        context_chars = self._get_context_window_chars(saved)
         tools = trace_and_catalog_tool_set(
             source,
+            result_chars=max(RESULT_CHARS, int(context_chars * READ_SHARE)),
             more=[sub_agents.tool()] if sub_agents is not None else [],
+        )
+        limits = replace(
+            EXPLORE_LIMITS,
+            clear_at_chars=max(
+                EXPLORE_LIMITS.clear_at_chars or 0,
+                int(context_chars * CLEAR_SHARE),
+            ),
         )
 
         def read_ids() -> frozenset[str]:
@@ -657,9 +744,12 @@ class OnboardingAnalysis:
             ),
             catalog=catalog_text(include_evals=self.task_id is not None),
             policies=_policies_text(policies) or "(none)",
+            overview=self._describe_traces(tools, source, window.start, window.end),
             sub_agents=sub_agents_on,
             external=self.task_id is None,
         )
+
+        answered: list[str] = []
 
         def accept(
             content: str,
@@ -669,25 +759,13 @@ class OnboardingAnalysis:
             understanding = understanding_of(given)
             parsed = decisions_of(given)
             answer = understanding, parsed
-            step["confidence"] = {
-                i.key: i.confidence for i in given.items if i.confidence is not None
-            }
-            step["more_data_given"] = bool(given.more_data.strip())
             # The loop sends an answer back only while rounds of tool calls remain,
-            # and only once: evidence first, then doubt, then open questions.
+            # and only once: unread traces first, then doubt.
             read_so_far = read_ids()
-            # The answer's list of the traces it cites, then any id its text names.
-            unread = list(
-                dict.fromkeys(
-                    [
-                        *unread_listed(given.cited_traces, read_so_far),
-                        *unread_cited(
-                            cited_text(given),
-                            read_so_far,
-                            source.own_trace_ids(),
-                        ),
-                    ],
-                ),
+            unread = unread_cited(
+                cited_text(given),
+                read_so_far,
+                source.own_trace_ids(),
             )
             if unread:
                 raise SendBack(
@@ -704,15 +782,7 @@ class OnboardingAnalysis:
                     ),
                     answer,
                 )
-            # A check left at consider is an open question the traces may answer.
-            still_open = [d for d in parsed[0] if d.strength == "consider"]
-            if still_open:
-                raise SendBack(
-                    STILL_OPEN.format(
-                        open="\n".join(f"- {d.name}: {d.reason}" for d in still_open),
-                    ),
-                    answer,
-                )
+            answered.append(content)
             return answer
 
         def looking(round_number: int) -> None:
@@ -736,7 +806,7 @@ class OnboardingAnalysis:
                 response_format=shape,
             ),
             accept=accept,
-            limits=EXPLORE_LIMITS,
+            limits=limits,
             tracer=self.tracer,
             parent=self._root,
             on_round=looking,
@@ -754,7 +824,10 @@ class OnboardingAnalysis:
             parallel_tools=EXPLORE_PARALLEL_TOOLS,
             # Every model call asks for replies in the answer's shape: one that calls
             # no tool is the answer.
-            response_format=AgentAnswer,
+            response_format=build_answer_shape(
+                self._catalog_keys(MODEL_KEYS),
+                aliases,
+            ),
         )
         before = calls.counts()
         outcome = loop.run(messages, variables)
@@ -777,6 +850,27 @@ class OnboardingAnalysis:
                 f"{EXPLORE_NAME} gave no answer in {outcome.model_calls} model calls",
             )
         understanding, parsed = outcome.answer
+        considered = [d for d in parsed[0] if d.strength == "consider"]
+        if considered and answered:
+            parsed = (
+                self._reconsider(
+                    calls,
+                    messages,
+                    variables,
+                    sent,
+                    answered[-1],
+                    considered,
+                    parsed[0],
+                    lambda reason: unread_cited(
+                        reason,
+                        read_ids(),
+                        source.own_trace_ids(),
+                    ),
+                ),
+                parsed[1],
+            )
+            # The rating call is spent after the loop: counted with the loop's.
+            step.update(_spent(before, calls.counts()))
         step["sure"] = understanding["sure"]
         checked = checked_from(*parsed, keys=self._catalog_keys(CATALOG_KEYS))
         step["missing"] = len(checked.missing)
@@ -787,6 +881,50 @@ class OnboardingAnalysis:
         read.add_model_calls(whole)
         read.add_read_lookups(whole)
         return understanding, checked, rules, read_declared(whole), outcome
+
+    def _reconsider(
+        self,
+        calls: Calls,
+        messages: list[OpenAIMessage],
+        variables: dict[str, str],
+        sent: list[LLMTool],
+        answer: str,
+        considered: list[Decision],
+        decisions: list[Decision],
+        unread: Callable[[str], list[str]],
+    ) -> list[Decision]:
+        """The checks' strengths, with the ones left at consider asked about once more
+        in a short reply that rates only them. Kept as they were if that call fails,
+        and each one whose new reason cites a trace no one read (`unread`) is kept as
+        it was: the reply cannot be sent back to read it."""
+        keys = [d.name for d in considered]
+        variables["reconsidered_answer"] = answer
+        variables["reconsider"] = RECONSIDER.format(
+            open="\n".join(f"- {d.name}: {d.reason}" for d in considered),
+        )
+        asked = [
+            *messages,
+            OpenAIMessage(role=MessageRole.AI, content="{{ reconsidered_answer }}"),
+            OpenAIMessage(role=MessageRole.USER, content="{{ reconsider }}"),
+        ]
+        try:
+            completion = calls.run(
+                EXPLORE_NAME,
+                variables,
+                asked,
+                sent,
+                answer_only=True,
+                response_format=build_ratings_shape(keys),
+            )
+        except CallFailed:
+            return decisions
+        rated = {
+            d.name: d
+            for d in read_ratings(completion.content, keys)
+            if not unread(d.reason)
+        }
+        self._explored["reconsidered"] = {key: d.strength for key, d in rated.items()}
+        return [rated.get(d.name, d) for d in decisions]
 
     def _sub_agents(self, source: TraceSource, calls: Calls) -> SubAgents:
         """The run's sub-agents: each reads one slice of the traces with the trace tools
