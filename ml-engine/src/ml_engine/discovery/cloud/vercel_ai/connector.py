@@ -113,6 +113,7 @@ from discovery.cloud.vercel_ai.client import (
 )
 from discovery.endpoint.scope import parse_group_names
 from job_executors.discovery_scan import DiscoveryConfigurationError, RecordClass
+from tools.time_utils import convert_from_epoch_ms
 
 # The wire value. Identical to arthur-client's DiscoverySourceVendor member.
 VENDOR = "vercel_ai"
@@ -1039,7 +1040,7 @@ def last_seen_of(project: Project) -> Optional[datetime]:
     """The latest sign of life Vercel reported, as an aware UTC datetime."""
     if not project.activity_ms:
         return None
-    return datetime.fromtimestamp(max(project.activity_ms) / 1000, tz=timezone.utc)
+    return convert_from_epoch_ms(max(project.activity_ms))
 
 
 def record_for(

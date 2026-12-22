@@ -22,7 +22,7 @@
           "is_sensitive": false,
           "is_optional": true,
           "d_type": "enum",
-          "description": "List Bedrock agents and AgentCore runtimes. Needs bedrock:ListAgents and bedrock-agentcore:ListAgentRuntimes. Defaults to true.",
+          "description": "List Bedrock agents, AgentCore runtimes, and AgentCore gateways with their MCP server targets. Needs bedrock:ListAgents, bedrock-agentcore:ListAgentRuntimes, bedrock-agentcore:ListGateways and bedrock-agentcore:ListGatewayTargets. Defaults to true.",
           "allowed_values": [
             "true",
             "false"
@@ -431,6 +431,33 @@
         }
       ]
     },
+    "cloudflare": {
+      "vendor": "cloudflare",
+      "display_name": "Cloudflare",
+      "source_class": "cloud",
+      "availability": "preview",
+      "query_language": "none",
+      "fields": [
+        {
+          "name": "account_id",
+          "is_sensitive": false,
+          "is_optional": false,
+          "d_type": "string",
+          "description": "ID of the Cloudflare account whose agent traces are read for agents.",
+          "allowed_values": null,
+          "priority": 10
+        },
+        {
+          "name": "api_token",
+          "is_sensitive": true,
+          "is_optional": false,
+          "d_type": "string",
+          "description": "A Cloudflare API token for the account with the Observability Read permission.",
+          "allowed_values": null,
+          "priority": 20
+        }
+      ]
+    },
     "elastic_security": {
       "vendor": "elastic_security",
       "display_name": "Elastic Security",
@@ -783,7 +810,7 @@
           "is_sensitive": true,
           "is_optional": true,
           "d_type": "string",
-          "description": "JSON key of the service account the engine reads with. roles/aiplatform.viewer lists Agent Engines; with read_audit_logs on, it also needs roles/logging.privateLogViewer. Scoped by organization or folders, grant them there, with roles/browser. Paste the whole key file. Leave empty only when the engine is configured to use its own workload credentials, which then need the same roles.",
+          "description": "JSON key of the service account the engine reads with. roles/aiplatform.viewer lists Agent Engines. With location blank, it also needs roles/cloudasset.viewer to find their regions, and the Cloud Asset API enabled in its own project; without them each project is listed in us-central1 only. With read_audit_logs on, it needs roles/logging.privateLogViewer. Scoped by organization or folders, grant them there, with roles/browser. Paste the whole key file. Leave empty only when the engine is configured to use its own workload credentials, which then need the same roles.",
           "allowed_values": null,
           "priority": 30
         },

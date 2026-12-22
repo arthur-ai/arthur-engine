@@ -12,7 +12,7 @@ from arthur_client.api_bindings import (
     DatasetLocatorField,
 )
 from arthur_common.models.connectors import (
-    GOOGLE_CLOUD_TRACE_AGENT_NAME_FIELD,
+    TRACE_PROVIDER_AGENT_NAME_FIELD,
     ConnectorPaginationOptions,
 )
 from google.api_core.exceptions import Forbidden, PermissionDenied, ResourceExhausted
@@ -109,7 +109,7 @@ def make_dataset(locator: str = AGENT_NAME) -> Mock:
     dataset.dataset_locator = DatasetLocator(
         fields=[
             DatasetLocatorField(
-                key=GOOGLE_CLOUD_TRACE_AGENT_NAME_FIELD,
+                key=TRACE_PROVIDER_AGENT_NAME_FIELD,
                 value=locator,
             ),
         ],
@@ -146,7 +146,7 @@ def llm_span(row: dict) -> dict:
 
 def llm_messages(row: dict, direction: str) -> str:
     return json.dumps(
-        llm_span(row)["raw_data"]["attributes"]["llm"][f"{direction}_messages"]
+        llm_span(row)["raw_data"]["attributes"]["llm"][f"{direction}_messages"],
     )
 
 
@@ -215,7 +215,8 @@ def test_read_returns_trace_rows_for_the_agent(connector, trace_client):
 
 
 def test_read_finds_traces_naming_the_agent_the_openinference_way(
-    connector, trace_client
+    connector,
+    trace_client,
 ):
     openinference = make_trace("trace-2", offset_seconds=10)
     for span in openinference.spans:
@@ -223,7 +224,7 @@ def test_read_finds_traces_naming_the_agent_the_openinference_way(
     both = make_trace("trace-1")
     both.spans[0].labels["agent.name"] = AGENT_NAME
     trace_client.list_traces.side_effect = lambda request: iter(
-        [both] if "gen_ai" in request.filter else [openinference, both]
+        [both] if "gen_ai" in request.filter else [openinference, both],
     )
 
     rows = connector.read(make_dataset(), START, START + timedelta(hours=1))
@@ -242,7 +243,7 @@ def test_read_merges_the_listings_by_root_span_start(connector, trace_client):
     for span in openinference.spans:
         span.labels["agent.name"] = span.labels.pop("gen_ai.agent.name")
     trace_client.list_traces.side_effect = lambda request: iter(
-        [skewed] if "gen_ai" in request.filter else [openinference]
+        [skewed] if "gen_ai" in request.filter else [openinference],
     )
 
     rows = connector.read(
@@ -256,12 +257,15 @@ def test_read_merges_the_listings_by_root_span_start(connector, trace_client):
 
 
 def test_read_finds_an_agent_runtime_agent_by_its_agent_engine_key(
-    connector, trace_client
+    connector,
+    trace_client,
 ):
     trace_client.list_traces.side_effect = lambda request: iter(
-        [on_agent_runtime(make_trace("trace-1"), "123")]
-        if "cloud.resource_id" in request.filter
-        else []
+        (
+            [on_agent_runtime(make_trace("trace-1"), "123")]
+            if "cloud.resource_id" in request.filter
+            else []
+        ),
     )
 
     rows = connector.read(
@@ -348,7 +352,9 @@ def test_read_takes_content_from_cloud_storage(connector, trace_client, storage_
 
 
 def test_read_takes_content_from_cloud_logging(
-    connector, trace_client, logging_session
+    connector,
+    trace_client,
+    logging_session,
 ):
     trace_client.list_traces.side_effect = gen_ai_traces([make_trace("trace-1")])
     logging_session.post.return_value = log_response(
@@ -382,7 +388,8 @@ def test_read_takes_content_from_earlier_cloud_logging_events(
     logging_session.post.return_value = log_response(
         [
             log_entry(
-                "gen_ai.system.message", payload={"content": "You help shoppers."}
+                "gen_ai.system.message",
+                payload={"content": "You help shoppers."},
             ),
             log_entry(
                 "gen_ai.user.message",
@@ -390,7 +397,7 @@ def test_read_takes_content_from_earlier_cloud_logging_events(
                     "content": {
                         "role": "user",
                         "parts": [
-                            {"text": "Where is order 1042?", "function_call": None}
+                            {"text": "Where is order 1042?", "function_call": None},
                         ],
                     },
                 },
@@ -402,7 +409,7 @@ def test_read_takes_content_from_earlier_cloud_logging_events(
                     "content": {
                         "role": "model",
                         "parts": [
-                            {"text": "It shipped with UPS.", "function_call": None}
+                            {"text": "It shipped with UPS.", "function_call": None},
                         ],
                     },
                 },
@@ -418,7 +425,10 @@ def test_read_takes_content_from_earlier_cloud_logging_events(
 
 
 def test_read_takes_system_instructions_from_storage_beside_inline_messages(
-    connector, trace_client, storage_client, logging_session
+    connector,
+    trace_client,
+    storage_client,
+    logging_session,
 ):
     trace_client.list_traces.side_effect = gen_ai_traces(
         [
@@ -449,7 +459,9 @@ def test_read_takes_system_instructions_from_storage_beside_inline_messages(
 
 
 def test_read_keys_logged_content_by_trace_and_span(
-    connector, trace_client, logging_session
+    connector,
+    trace_client,
+    logging_session,
 ):
     # Both traces' model calls have span id 1002: unique only within a trace.
     trace_client.list_traces.side_effect = gen_ai_traces(
@@ -479,7 +491,10 @@ def test_read_keys_logged_content_by_trace_and_span(
 
 
 def test_a_logging_error_that_is_not_a_lack_of_access_skips_one_batch_only(
-    connector, trace_client, logging_session, caplog
+    connector,
+    trace_client,
+    logging_session,
+    caplog,
 ):
     traces = [make_trace(f"trace-{n:02d}", offset_seconds=n) for n in range(51)]
     trace_client.list_traces.side_effect = gen_ai_traces(traces)
@@ -503,7 +518,11 @@ def test_a_logging_error_that_is_not_a_lack_of_access_skips_one_batch_only(
     ],
 )
 def test_a_logging_request_that_raises_keeps_the_trace_rows_and_later_batches(
-    connector, trace_client, logging_session, caplog, error
+    connector,
+    trace_client,
+    logging_session,
+    caplog,
+    error,
 ):
     traces = [make_trace(f"trace-{n:02d}", offset_seconds=n) for n in range(51)]
     trace_client.list_traces.side_effect = gen_ai_traces(traces)
@@ -528,39 +547,42 @@ def test_read_leaves_out_content_the_credentials_cannot_read(
             with_content(
                 make_trace("trace-1"),
                 **{
-                    "gen_ai.input.messages_ref": f"gs://{BUCKET}/completions/1_inputs.jsonl"
+                    "gen_ai.input.messages_ref": f"gs://{BUCKET}/completions/1_inputs.jsonl",
                 },
             ),
         ],
     )
     storage_client.bucket.return_value.blob.return_value.download_as_text.side_effect = Forbidden(
-        "denied"
+        "denied",
     )
 
     [row] = connector.read(make_dataset(), START, START + timedelta(hours=1))
 
     assert "input_messages" not in llm_span(row)["raw_data"]["attributes"].get(
-        "llm", {}
+        "llm",
+        {},
     )
     assert f"Cloud Storage bucket {BUCKET}" in caplog.text
     assert "roles/storage.objectViewer" in caplog.text
 
 
 def test_test_connection_names_the_storage_role(
-    connector, trace_client, storage_client
+    connector,
+    trace_client,
+    storage_client,
 ):
     trace_client.list_traces.side_effect = lambda request: iter(
         [
             with_content(
                 make_trace("trace-1"),
                 **{
-                    "gen_ai.input.messages_ref": f"gs://{BUCKET}/completions/1_inputs.jsonl"
+                    "gen_ai.input.messages_ref": f"gs://{BUCKET}/completions/1_inputs.jsonl",
                 },
             ),
         ],
     )
     storage_client.bucket.return_value.blob.return_value.download_as_text.side_effect = Forbidden(
-        "denied"
+        "denied",
     )
 
     result = connector.test_connection()
@@ -571,7 +593,9 @@ def test_test_connection_names_the_storage_role(
 
 
 def test_test_connection_names_the_logging_role(
-    connector, trace_client, logging_session
+    connector,
+    trace_client,
+    logging_session,
 ):
     trace_client.list_traces.side_effect = lambda request: iter([make_trace("trace-1")])
     logging_session.post.return_value = log_response(status_code=403)
@@ -639,10 +663,13 @@ def test_an_agent_name_with_a_space_or_a_quote_is_one_filter_value(trace_client)
 
 @pytest.mark.parametrize("initial_reads", [0, 1])
 def test_test_connection_names_missing_role(
-    connector, trace_client, caplog, initial_reads
+    connector,
+    trace_client,
+    caplog,
+    initial_reads,
 ):
     trace_client.list_traces.side_effect = [iter([])] * initial_reads + [
-        PermissionDenied("denied")
+        PermissionDenied("denied"),
     ]
 
     result = connector.test_connection()
@@ -658,9 +685,11 @@ def test_list_datasets_returns_one_dataset_per_agent(connector, trace_client):
         del span.labels["gen_ai.agent.name"]
         span.labels["agent.name"] = "checkout_assistant"
     trace_client.list_traces.side_effect = lambda request: iter(
-        [make_trace("trace-1"), make_trace("trace-2")]
-        if "gen_ai" in request.filter
-        else [other_agent]
+        (
+            [make_trace("trace-1"), make_trace("trace-2")]
+            if "gen_ai" in request.filter
+            else [other_agent]
+        ),
     )
 
     datasets = connector.list_datasets().available_datasets
@@ -756,7 +785,10 @@ def test_an_agent_name_starting_with_a_hyphen_is_quoted(trace_client):
 
 @pytest.mark.parametrize("failure", [log_response(status_code=503), "raise"])
 def test_a_later_logging_page_that_fails_keeps_the_entries_already_read(
-    connector, trace_client, logging_session, failure
+    connector,
+    trace_client,
+    logging_session,
+    failure,
 ):
     trace_client.list_traces.side_effect = gen_ai_traces([make_trace("trace-1")])
     first_page = log_response(
@@ -787,20 +819,23 @@ def test_a_later_logging_page_that_fails_keeps_the_entries_already_read(
 
 
 def test_a_storage_token_refresh_failure_leaves_out_that_content_only(
-    connector, trace_client, storage_client, caplog
+    connector,
+    trace_client,
+    storage_client,
+    caplog,
 ):
     trace_client.list_traces.side_effect = gen_ai_traces(
         [
             with_content(
                 make_trace("trace-1"),
                 **{
-                    "gen_ai.input.messages_ref": f"gs://{BUCKET}/completions/1_inputs.jsonl"
+                    "gen_ai.input.messages_ref": f"gs://{BUCKET}/completions/1_inputs.jsonl",
                 },
             ),
         ],
     )
     storage_client.bucket.return_value.blob.return_value.download_as_text.side_effect = google.auth.exceptions.RefreshError(
-        "token refresh failed"
+        "token refresh failed",
     )
 
     [row] = connector.read(make_dataset(), START, START + timedelta(hours=1))
@@ -820,7 +855,7 @@ def test_tool_parts_in_both_google_encodings(connector, call, response):
                 {"thought": True, call: {"name": "private"}},
                 {call: {"id": "1", "name": "lookup", "args": {"order": 7}}},
                 {response: {"id": "1", "response": {"found": True}}},
-            ]
+            ],
         },
         "model",
     )

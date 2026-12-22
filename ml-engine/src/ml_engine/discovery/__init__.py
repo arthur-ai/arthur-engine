@@ -39,7 +39,11 @@ from discovery.cloud.azure_ai_foundry.connector import AzureAIFoundryConnector
 from discovery.cloud.azure_api_management.connector import (
     VENDOR as AZURE_API_MANAGEMENT_VENDOR,
 )
-from discovery.cloud.azure_api_management.connector import AzureApiManagementConnector
+from discovery.cloud.azure_api_management.connector import (
+    AzureApiManagementConnector,
+)
+from discovery.cloud.cloudflare.connector import VENDOR as CLOUDFLARE_VENDOR
+from discovery.cloud.cloudflare.connector import CloudflareDiscoveryConnector
 from discovery.cloud.ec2.connector import VENDOR as AWS_EC2_VENDOR
 from discovery.cloud.ec2.connector import Ec2Connector
 from discovery.cloud.gce.connector import VENDOR as GCP_COMPUTE_ENGINE_VENDOR
@@ -47,7 +51,9 @@ from discovery.cloud.gce.connector import ComputeEngineConnector
 from discovery.cloud.gcp_agent_registry.connector import (
     VENDOR as GCP_AGENT_REGISTRY_VENDOR,
 )
-from discovery.cloud.gcp_agent_registry.connector import GcpAgentRegistryConnector
+from discovery.cloud.gcp_agent_registry.connector import (
+    GcpAgentRegistryConnector,
+)
 from discovery.cloud.gcp_containers.connector import VENDOR as GCP_CONTAINERS_VENDOR
 from discovery.cloud.gcp_containers.connector import GcpContainersConnector
 from discovery.cloud.gcp_vertex.connector import VENDOR as GCP_VERTEX_VENDOR
@@ -95,6 +101,7 @@ def source_connectors() -> dict[str, DiscoveryConnectorFactory]:
         AWS_CONTAINERS_VENDOR: AwsContainersConnector,
         GCP_VERTEX_VENDOR: VertexAgentEngineConnector,
         GOOGLE_CLOUD_TRACE_VENDOR: GoogleCloudTraceDiscoveryConnector,
+        CLOUDFLARE_VENDOR: CloudflareDiscoveryConnector,
         GCP_CONTAINERS_VENDOR: GcpContainersConnector,
         AZURE_AI_FOUNDRY_VENDOR: AzureAIFoundryConnector,
         WIZ_VENDOR: WizConnector,

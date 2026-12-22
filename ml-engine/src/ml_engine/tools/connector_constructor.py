@@ -5,6 +5,7 @@ from arthur_client.api_bindings import ConnectorSpec, ConnectorsV1Api, Connector
 
 from connectors.azure_blob_connector import AzureBlobConnector
 from connectors.big_query_connector import BigQueryConnector
+from connectors.cloudflare_agents_connector import CloudflareAgentsConnector
 from connectors.connector import Connector
 from connectors.databricks_connector import DatabricksConnector
 from connectors.gcs_connector import GCSConnector
@@ -55,13 +56,17 @@ class ConnectorConstructor:
                 return AzureBlobConnector(connector_config, self.scope_logger)
             case ConnectorType.GOOGLE_CLOUD_TRACE:
                 return GoogleCloudTraceConnector(connector_config, self.scope_logger)
+            case ConnectorType.CLOUDFLARE_AGENTS:
+                return CloudflareAgentsConnector(connector_config, self.scope_logger)
             case _:
                 raise NotImplementedError(
                     f"Connector not available for type {connector_config.connector_type}",
                 )
 
     def get_connectors_for_type(
-        self, project_id: str, connector_type: ConnectorType
+        self,
+        project_id: str,
+        connector_type: ConnectorType,
     ) -> list[ConnectorSpec]:
         records: list[ConnectorSpec] = self.connectors_client.get_connectors(
             project_id=project_id,
