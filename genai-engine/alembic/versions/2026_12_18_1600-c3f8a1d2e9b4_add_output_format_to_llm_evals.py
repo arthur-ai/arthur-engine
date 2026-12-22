@@ -1,7 +1,7 @@
 """add output format to llm evals
 
 Revision ID: c3f8a1d2e9b4
-Revises: b9e24bf5f57f
+Revises: e071c4d089ae
 Create Date: 2026-12-18 16:00:00.000000
 
 """
@@ -13,7 +13,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision = "c3f8a1d2e9b4"
-down_revision = "b9e24bf5f57f"
+down_revision = "e071c4d089ae"
 branch_labels = None
 depends_on = None
 

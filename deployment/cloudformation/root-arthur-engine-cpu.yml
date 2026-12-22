@@ -299,6 +299,10 @@ Parameters:
       - 'disabled'
     Default: 'disabled'
     Description: 'Enable GenAI Engine demo mode'
+  GenaiEngineContentSecurityPolicyExtraSources:
+    Type: String
+    Default: ''
+    Description: '(Optional) Sources to add to the Content-Security-Policy that GenAI Engine sends, written as policy directives separated by semicolons. Leave blank to send the default policy. Example: connect-src https://collector.example.com; script-src https://cdn.example.com/app/'
   GenaiEngineDefaultTenantTokenLimit:
     Type: String
     Default: ''
@@ -502,6 +506,7 @@ Metadata:
           - GenaiEngineCacheTaskRulesCacheEnabled
           - GenaiEngineCacheTaskRulesCacheTTL
           - GenaiEngineDemoMode
+          - GenaiEngineContentSecurityPolicyExtraSources
           - RecaptchaEnterpriseApiKey
       - Label:
           default: 'Advanced GenAI Engine (IAM)'
@@ -687,6 +692,8 @@ Metadata:
         default: 'GenAI Engine Skip Model Loading'
       GenaiEngineDemoMode:
         default: 'GenAI Engine Demo Mode'
+      GenaiEngineContentSecurityPolicyExtraSources:
+        default: 'GenAI Engine Content Security Policy Extra Sources'
       GenaiEngineDefaultTenantTokenLimit:
         default: 'GenAI Engine Default Tenant Token Limit'
       GenaiEngineOpenAIProvider:
@@ -947,6 +954,7 @@ Resources:
         GenaiEngineUsePIIModelV2: !Ref GenaiEngineUsePIIModelV2
         GenaiEngineSkipModelLoading: !Ref GenaiEngineSkipModelLoading
         GenaiEngineDemoMode: !Ref GenaiEngineDemoMode
+        GenaiEngineContentSecurityPolicyExtraSources: !Ref GenaiEngineContentSecurityPolicyExtraSources
         GenaiEngineDefaultTenantTokenLimit: !Ref GenaiEngineDefaultTenantTokenLimit
         RecaptchaEnterpriseProjectId: !Ref RecaptchaEnterpriseProjectId
         RecaptchaEnterpriseSiteKey: !Ref RecaptchaEnterpriseSiteKey

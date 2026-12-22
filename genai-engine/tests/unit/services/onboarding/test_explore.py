@@ -26,17 +26,17 @@ from services.internal_agent.internal_tools import (
     InternalToolFailed,
     InternalToolSet,
 )
+from services.onboarding import analysis_service
 from services.onboarding import report as onboarding_report
 from services.onboarding.analysis_explore import (
     EXPLORE_LIMITS,
     EXPLORE_SYSTEM_PROMPT,
     EXPLORE_USER_MESSAGE,
     MIN_SOURCE_ID_LENGTH,
-    STILL_OPEN,
+    RECONSIDER,
     STILL_UNSURE,
     UNREAD_CITED,
     unread_cited,
-    unread_listed,
 )
 from services.onboarding.analysis_service import STILL_WORKING
 from services.onboarding.answer import AgentAnswer
@@ -82,6 +82,12 @@ def _results(variables: Mapping[str, str]) -> list[str]:
     return [v for k, v in variables.items() if k.startswith("result_")]
 
 
+def _pick_none(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The first message holds no picked traces, so nothing is read before the model
+    asks."""
+    monkeypatch.setattr(analysis_service, "pick_traces", lambda *_, **__: [])
+
+
 def _sent_back(messages: list[OpenAIMessage], variables: Mapping[str, str]) -> str:
     """What the last answer was sent back with: a user message after the reply."""
     assert _roles(messages[-2:]) == ["assistant", "user"]
@@ -90,7 +96,10 @@ def _sent_back(messages: list[OpenAIMessage], variables: Mapping[str, str]) -> s
 
 
 @pytest.mark.unit_tests
-def test_the_first_message_holds_no_trace_content() -> None:
+def test_the_first_message_holds_no_trace_content(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _pick_none(monkeypatch)
     rows = _rows()
     engine = FakeEngine(rows)
 
@@ -116,6 +125,7 @@ def test_the_first_message_holds_no_trace_content() -> None:
     assert set(variables) == {
         "source",
         "window",
+        "overview",
         "already_in_place",
         "catalog",
         "policies",
@@ -128,7 +138,8 @@ def test_the_first_message_holds_no_trace_content() -> None:
     sent = "\n".join(variables.values())
     for row in rows:
         assert row["trace_id"] not in sent
-    for recorded in ("Refund order", "support agent", "lookup_order"):
+    # The profile names the tools, but nothing a trace recorded.
+    for recorded in ("Refund order", "support agent"):
         assert recorded not in sent
     assert result.outcome == OnboardingOutcome.COMPLETED
     assert _by_kind(result)["profile"].detail == SURE["in_short"]
@@ -210,7 +221,53 @@ def test_each_round_of_tool_calls_tells_the_job_the_run_is_still_working(
 
 
 @pytest.mark.unit_tests
-def test_an_answer_citing_a_trace_it_did_not_read_goes_back_once() -> None:
+def test_the_first_message_holds_the_picked_traces_already_read() -> None:
+    rows = _rows()
+    engine = FakeEngine(rows)
+
+    _run(engine, rows)
+
+    # Up to 20 traces are read into it, and each counts as read.
+    assert engine.sent[0][1]["overview"].count("<<<data trace ") == 20
+    assert summary(engine.tracer)["output"]["traces_opened"] == 20
+
+
+def _unreachable(*_: Any, **__: Any) -> Any:
+    raise ConnectionError("the source could not be reached")
+
+
+@pytest.mark.unit_tests
+@pytest.mark.parametrize("failing", ["get_trace", "list_traces", "overview"])
+def test_a_first_message_read_that_fails_leaves_the_reading_to_the_model(
+    failing: str,
+) -> None:
+    rows = _rows()
+
+    class Engine(FakeEngine):
+        def trace_source(self) -> FakeTraceSource:
+            source = super().trace_source()
+            setattr(source, failing, _unreachable)
+            return source
+
+    engine = Engine(rows)
+
+    result = _run(engine, rows)
+
+    # The run goes on to the model, which reads the traces with its tools.
+    assert result.outcome == OnboardingOutcome.COMPLETED
+    overview = engine.sent[0][1]["overview"]
+    assert "<<<data trace " not in overview
+    assert summary(engine.tracer)["output"]["traces_opened"] == 0
+    # The profile is kept when it was read; when it was not, the model is told to
+    # call agent_profile.
+    assert ("call agent_profile" in overview) == (failing == "overview")
+
+
+@pytest.mark.unit_tests
+def test_an_answer_citing_a_trace_it_did_not_read_goes_back_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _pick_none(monkeypatch)
     rows = _rows()
     unread = rows[0]["trace_id"]
     engine = FakeEngine(rows, said=f"Trace {unread} shows a refund.")
@@ -231,7 +288,10 @@ def test_an_answer_citing_a_trace_it_did_not_read_goes_back_once() -> None:
 
 
 @pytest.mark.unit_tests
-def test_a_trace_cited_in_a_reason_is_checked_as_well() -> None:
+def test_a_trace_cited_in_a_reason_is_checked_as_well(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _pick_none(monkeypatch)
     rows = _rows()
     unread = rows[0]["trace_id"]
     recommendation = json.loads(_recommendation())
@@ -246,49 +306,10 @@ def test_a_trace_cited_in_a_reason_is_checked_as_well() -> None:
 
 
 @pytest.mark.unit_tests
-def test_a_trace_the_answer_lists_as_cited_and_did_not_read_goes_back() -> None:
-    rows = _rows()
-    unread = rows[0]["trace_id"]
-    recommendation = json.loads(_recommendation())
-    # Its text names no trace: the list alone says what it cites.
-    recommendation["cited_traces"] = [unread]
-    engine = FakeEngine(
-        rows,
-        said="One trace shows a refund.",
-        recommendation=json.dumps(recommendation),
-    )
-
-    _run(engine, rows)
-
-    assert len(engine.sent) == 2
-    messages, variables, _ = engine.sent[1]
-    assert _sent_back(messages, variables) == UNREAD_CITED.format(
-        unread=unread,
-        read="(none)",
-    )
-
-
-@pytest.mark.unit_tests
-def test_a_trace_the_answer_lists_as_cited_and_read_is_taken() -> None:
-    rows = _rows()
-    read = rows[0]["trace_id"]
-    recommendation = json.loads(_recommendation())
-    recommendation["cited_traces"] = [read.upper()]
-    engine = FakeEngine(
-        rows,
-        [[_call("trace_read", trace_ids=[read], detail="full")]],
-        said="One trace shows a refund.",
-        recommendation=json.dumps(recommendation),
-    )
-
-    _run(engine, rows)
-
-    assert len(engine.sent) == 2
-    assert _notes(engine.sent[1][1]) == []
-
-
-@pytest.mark.unit_tests
-def test_an_answer_citing_a_trace_it_read_is_taken() -> None:
+def test_an_answer_citing_a_trace_it_read_is_taken(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _pick_none(monkeypatch)
     rows = _rows()
     read = rows[0]["trace_id"]
     engine = FakeEngine(
@@ -309,7 +330,10 @@ def test_an_answer_citing_a_trace_it_read_is_taken() -> None:
 
 
 @pytest.mark.unit_tests
-def test_model_calls_of_other_kinds_are_found_in_the_traces_the_model_read() -> None:
+def test_model_calls_of_other_kinds_are_found_in_the_traces_the_model_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _pick_none(monkeypatch)
     rows = _rows()
     for row in rows:
         for span in row["spans"]:
@@ -338,7 +362,10 @@ def _with_knowledge_base(row: Mapping[str, Any]) -> dict[str, Any]:
         parent=root["span_id"],
     )
     return _trace(
-        row["trace_id"], [*row["spans"], kb], row["user_id"], row["session_id"]
+        row["trace_id"],
+        [*row["spans"], kb],
+        row["user_id"],
+        row["session_id"],
     )
 
 
@@ -346,6 +373,7 @@ def _with_knowledge_base(row: Mapping[str, Any]) -> dict[str, Any]:
 def test_a_look_up_only_old_traces_hold_is_found_in_the_traces_the_model_read(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    _pick_none(monkeypatch)
     monkeypatch.setattr(onboarding_report, "READ_TRACES", 4)
     newest = [
         _support_trace(day, "user-1", "session-1", tools=False) for day in range(4)
@@ -377,7 +405,8 @@ def test_a_look_up_only_old_traces_hold_is_found_in_the_traces_the_model_read(
     # hold it, the checks are worth considering and the look-up is listed to tick.
     read = [_call("trace_read", trace_ids=[old[0]["trace_id"]])]
     assert grounding(newest + old, [read]) == grounding(
-        [_with_knowledge_base(r) for r in newest] + old, []
+        [_with_knowledge_base(r) for r in newest] + old,
+        [],
     )
     titles, lookups = grounding(newest + old, [read])
     assert all("worth considering" in title for title in titles)
@@ -385,17 +414,79 @@ def test_a_look_up_only_old_traces_hold_is_found_in_the_traces_the_model_read(
 
 
 @pytest.mark.unit_tests
-def test_a_check_left_at_consider_goes_back_to_the_traces_once() -> None:
+def test_a_check_left_at_consider_is_rated_again_in_one_short_call() -> None:
     engine = FakeEngine(_rows())
     engine.recommendation = _recommendation("consider")
 
     result = _run(engine)
 
     assert len(engine.sent) == 2
-    note = _sent_back(engine.sent[1][0], engine.sent[1][1])
-    assert note.startswith(STILL_OPEN.split("{open}")[0])
-    assert "catalog_read" in note
-    assert len(_by_kind(result)) > 1
+    assert engine.answer_only[1]
+    assert engine.sent[1][1]["reconsider"].startswith(RECONSIDER.split("{open}")[0])
+    # The short reply's strengths take the place of consider.
+    reconsidered = summary(engine.tracer)["output"]["reconsidered"]
+    assert reconsidered and set(reconsidered.values()) == {"recommended"}
+    findings = _by_kind(result)
+    assert findings["guardrail.pii"].title == "PII guardrail: recommended"
+
+
+@pytest.mark.unit_tests
+def test_the_rating_call_counts_in_what_the_run_spent() -> None:
+    engine = FakeEngine(_rows())
+    engine.recommendation = _recommendation("consider")
+
+    _run(engine)
+
+    # Two calls of 0.01 each: the answer, then the short rating call.
+    output = summary(engine.tracer)["output"]
+    assert output["llm_calls"] == 2
+    assert output["calls"] == 2
+    assert output["cost_usd"] == pytest.approx(0.02)
+
+
+@pytest.mark.unit_tests
+def test_a_rating_reply_that_does_not_fit_keeps_consider() -> None:
+    engine = FakeEngine(_rows())
+    engine.recommendation = _recommendation("consider")
+    engine.ratings_reply = '{"items": [{"key": "guardrail.pii"'
+
+    result = _run(engine)
+
+    assert len(engine.sent) == 2
+    assert summary(engine.tracer)["output"]["reconsidered"] == {}
+    assert _by_kind(result)["guardrail.pii"].title.endswith(": worth considering")
+
+
+@pytest.mark.unit_tests
+def test_a_rating_citing_a_trace_not_read_keeps_consider() -> None:
+    engine = FakeEngine(_rows())
+    engine.recommendation = _recommendation("consider")
+    engine.rated_reason = f"Trace {'0' * 31 + '1'} shows it."
+
+    result = _run(engine)
+
+    assert len(engine.sent) == 2
+    assert summary(engine.tracer)["output"]["reconsidered"] == {}
+    assert _by_kind(result)["guardrail.pii"].title.endswith(": worth considering")
+
+
+@pytest.mark.unit_tests
+def test_a_rating_citing_a_trace_read_is_taken() -> None:
+    rows = _rows()
+    engine = FakeEngine(rows)
+    engine.recommendation = _recommendation("consider")
+
+    def rated_citing_a_read_trace(shape: Any) -> str:
+        # The first trace the first message holds, read before the model was asked.
+        read = engine.sent[0][1]["overview"].split("<<<data trace ")[1].split(">>>")[0]
+        engine.rated_reason = f"Trace {read} shows it."
+        return FakeEngine.ratings_given(engine, shape)
+
+    engine.ratings_given = rated_citing_a_read_trace  # type: ignore[method-assign]
+
+    result = _run(engine, rows)
+
+    assert _by_kind(result)["guardrail.pii"].title == "PII guardrail: recommended"
 
 
 @pytest.mark.unit_tests
@@ -424,7 +515,7 @@ def test_an_unsure_answer_goes_back_to_the_traces_once() -> None:
 
 def _broken(change: Any) -> dict[str, Any]:
     """The fixture's answer, for a run given P1, with `change` made to it."""
-    answer = {"evidence": "", **SURE, **json.loads(_recommendation())}
+    answer = {**SURE, **json.loads(_recommendation())}
     change(answer)
     return answer
 
@@ -439,7 +530,7 @@ def _broken(change: Any) -> dict[str, Any]:
                     "key": "guardrail.sensitive_data",
                     "strength": "consider",
                     "reason": "",
-                }
+                },
             ),
             "items names what is not offered: guardrail.sensitive_data",
         ),
@@ -455,7 +546,7 @@ def _broken(change: Any) -> dict[str, Any]:
         ),
         (lambda a: a.update(what_it_does=" "), "what_it_does is empty"),
         # A reply cut short, and a refusal with no text.
-        ('{"evidence": "Read two', "Invalid JSON: EOF while parsing"),
+        ('{"in_short": "Read two', "Invalid JSON: EOF while parsing"),
         ("", "Invalid JSON: EOF while parsing"),
     ],
 )
@@ -584,25 +675,6 @@ def test_a_partial_run_whose_answer_does_not_fit_could_not_run() -> None:
 
 
 @pytest.mark.unit_tests
-def test_confidence_and_more_data_are_read_and_recorded_but_not_reported() -> None:
-    answer = {**SURE, **json.loads(_recommendation())}
-    answer["items"][0]["confidence"] = "low"
-    answer["items"][1]["confidence"] = None
-    answer["more_data"] = "Traces where a refund fails."
-    engine = FakeEngine(_rows(), answer=answer)
-
-    result = _run(engine)
-
-    output = summary(engine.tracer)["output"]
-    # Only the confidences given are kept; the text stays out of the run's root span.
-    assert output["confidence"] == {answer["items"][0]["key"]: "low"}
-    assert output["more_data_given"] is True
-    assert "Traces where a refund fails" not in json.dumps(output)
-    finding = _by_kind(result)[answer["items"][0]["key"]]
-    assert finding.title.endswith(": recommended")
-
-
-@pytest.mark.unit_tests
 def test_cited_trace_ids_are_compared_with_those_read() -> None:
     hex_id = "4bf92f3577b34da6a3ce929d0e0e4736"
     uuid_id = "0f8fad5b-d9cb-469f-a165-70867728950e"
@@ -611,16 +683,6 @@ def test_cited_trace_ids_are_compared_with_those_read() -> None:
     assert unread_cited(said, []) == [hex_id, uuid_id]
     assert unread_cited(said, [hex_id]) == [uuid_id]
     assert unread_cited(said, [hex_id, uuid_id.upper()]) == []
-
-
-@pytest.mark.unit_tests
-def test_the_traces_an_answer_lists_are_compared_with_those_read() -> None:
-    # Any shape of id, any length: nothing is searched for.
-    listed = ["t1", " T2 ", "trace-new", "t1", ""]
-
-    assert unread_listed(listed, ["t2"]) == ["t1", "trace-new"]
-    assert unread_listed(listed, ["T1", "t2", "TRACE-NEW"]) == []
-    assert unread_listed([], ["t1"]) == []
 
 
 def test_a_cited_id_of_the_sources_own_is_compared_with_those_read() -> None:
@@ -657,7 +719,9 @@ def test_a_short_id_listed_after_a_longer_one_is_a_citation() -> None:
     own = ["trace-new", "t1", "t2", engine_id]
 
     assert unread_cited(
-        "Traces trace-new and t1 show refunds.", ["trace-new"], own
+        "Traces trace-new and t1 show refunds.",
+        ["trace-new"],
+        own,
     ) == [
         "t1",
     ]
@@ -689,7 +753,10 @@ def _renamed(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 @pytest.mark.unit_tests
-def test_an_answer_citing_an_unread_trace_of_the_sources_own_goes_back() -> None:
+def test_an_answer_citing_an_unread_trace_of_the_sources_own_goes_back(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _pick_none(monkeypatch)
     rows = _renamed(_rows())
     unread = rows[0]["trace_id"]
     engine = _OwnIdsEngine(rows, said=f"Trace {unread} shows a refund.")
@@ -737,7 +804,8 @@ def _echo(given: _Echo) -> str:
 @pytest.mark.unit_tests
 def test_a_tool_call_never_raises() -> None:
     tools = InternalToolSet(
-        [InternalTool("notes_echo", "Echo.", _Echo, _echo)], result_chars=300
+        [InternalTool("notes_echo", "Echo.", _Echo, _echo)],
+        result_chars=300,
     )
 
     assert tools.call("notes_echo", '{"text": "ab", "times": 2}').content == "abab"
@@ -911,14 +979,14 @@ def _numbers(result: OnboardingAnalysisResult) -> dict[str, Any]:
 # The totals, span names and span profile of `_rows(n=30)` and one trace with a
 # guardrail span, as counted over every trace's spans.
 EXPECTED_NUMBERS = json.loads(
-    (Path(__file__).parent / "fixtures" / "onboarding_read_numbers.json").read_text()
+    (Path(__file__).parent / "fixtures" / "onboarding_read_numbers.json").read_text(),
 )
 
 
 @pytest.mark.unit_tests
 def test_the_job_reads_once_through_the_engines_trace_addresses() -> None:
     rows = _rows(n=30) + [
-        _support_trace(3, "user-9", "session-9", guardrail="input_guard")
+        _support_trace(3, "user-9", "session-9", guardrail="input_guard"),
     ]
     engine = FakeEngine(rows)
 
@@ -991,7 +1059,7 @@ def test_an_agent_that_went_quiet_is_read_from_a_wider_window() -> None:
 @pytest.mark.unit_tests
 def test_the_checks_already_in_place_are_told_to_the_model() -> None:
     rows = _rows(n=12) + [
-        _support_trace(2, "user-1", "session-1", guardrail="input_guard")
+        _support_trace(2, "user-1", "session-1", guardrail="input_guard"),
     ]
 
     class WithRules(FakeEngine):
@@ -1008,7 +1076,7 @@ def test_the_checks_already_in_place_are_told_to_the_model() -> None:
     [(_, variables, _)] = engine.sent
     assert variables["already_in_place"].endswith(
         "\nguardrail and evaluator steps it already runs: input_guard (guardrail)\n"
-        "rules already set on it in Arthur: PIIDataRule (PIIDataRule, guardrail.pii)"
+        "rules already set on it in Arthur: PIIDataRule (PIIDataRule, guardrail.pii)",
     )
     # The rule stays in place in the findings, whatever the model said.
     assert _by_kind(result)["guardrail.pii"].title == "PII guardrail: already in place"

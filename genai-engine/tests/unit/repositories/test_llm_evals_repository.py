@@ -2042,7 +2042,7 @@ def test_run_scaledown_decisions_eval(
     assert request["questions"] == {
         "verdict": {
             "type": "choice",
-            "instructions": "Does the response to 'What is 2+2?' answer it?",
+            "instructions": "Does the response to 'question' answer it?",
             "criteria": {
                 "on_topic": "Answers the question",
                 "off_topic": "Talks about something else",

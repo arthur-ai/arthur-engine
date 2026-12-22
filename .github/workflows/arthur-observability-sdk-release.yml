@@ -207,7 +207,7 @@ jobs:
       # putting it out of sync with uv.lock). uv build doesn't need a synced env.
       - uses: astral-sh/setup-uv@v5
         with:
-          version: "0.11.7"
+          version: "0.13.13"
       - name: Verify pyproject is at .post form
         run: |
           PYPI_VER=$(python3 -c "import tomllib; d=tomllib.load(open('arthur-observability-sdk/python/pyproject.toml','rb')); print(d['project']['version'])")

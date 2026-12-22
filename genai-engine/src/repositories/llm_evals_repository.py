@@ -308,10 +308,16 @@ class LLMEvalsRepository(
         """Run a judge through ScaleDown's decisions API. It takes no system prompt
         and no response_format, so the eval's instructions become the question and
         its variables the text being judged. The eval's LLM config does not apply.
+
+        The question refers to variables by name: with their values pasted in, the
+        judge gets the same text twice and its yes/no answers become unreliable.
         """
         output_format = llm_eval.output_format or BinaryOutputFormat()
         instructions = self.chat_completion_service.replace_variables(
-            {variable.name: variable.value for variable in variables},
+            {
+                variable.name: variable.name if variable.value else ""
+                for variable in variables
+            },
             [OpenAIMessage(role=MessageRole.USER, content=llm_eval.instructions)],
         )[0].content
         if not isinstance(instructions, str):

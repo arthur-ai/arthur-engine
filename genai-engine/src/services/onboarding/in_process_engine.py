@@ -112,6 +112,9 @@ class PromptRejected(Exception):
         self.status_code = status_code
 
 
+# How long the analysis's instructions stay cached between runs, on Anthropic.
+SYSTEM_PROMPT_CACHE_TTL = "1h"
+
 TRACES_PATH = "/api/v1/traces"
 SPANS_PATH = "/api/v1/traces/spans"
 _QUERY_PARAMS = {
@@ -176,7 +179,7 @@ class TaskTraceReader:
             raise ValueError(f"The analysis does not filter on {sorted(unknown)}.")
         if str(params.get("task_ids")) != self.task.id:
             raise PermissionError(
-                "The analysis reads only the task it was started for."
+                "The analysis reads only the task it was started for.",
             )
         filters = TraceQueryRequest.model_validate(
             {
@@ -477,6 +480,7 @@ class InProcessEngine:
                 provider=provider,
                 model_name=prompt.model_name,
                 cache_key=system_prompt_cache_key(name),
+                system_ttl=SYSTEM_PROMPT_CACHE_TTL,
             ),
             variables,
             parent or self.parent,

@@ -7,7 +7,9 @@ each tool puts it between DATA_BEGIN and DATA_END lines, so a prompt can say so 
 """
 
 import json
+from bisect import bisect_right
 from datetime import datetime, timezone
+from itertools import accumulate
 from typing import Any, Callable, Literal, Mapping, Optional, Sequence, TypeVar
 
 from pydantic import BaseModel, Field, field_validator
@@ -39,12 +41,10 @@ from services.trace_tools.rendering import (
 DATA_BEGIN = "<<<data {label}>>>"
 DATA_END = "<<<end data>>>"
 
-MAX_TRACES_PAGE = 50
+MAX_TRACES_PAGE = 500
 DEFAULT_TRACES_PAGE = 10
 MAX_CALLS_PAGE = 20
 DEFAULT_CALLS_PAGE = 6
-# The most traces one trace_read call reads.
-MAX_READ = 8
 # What one tool call was given, and what it returned, in tool_calls_search.
 CALL_CHARS = 600
 # Names of tools and models as the profile shows them.
@@ -53,6 +53,13 @@ NAME_CHARS = 80
 IDENTIFIER_CHARS = 120
 # Room kept in a trace_read result for the notes after the traces.
 NOTES_CHARS = 600
+# The note naming the traces trace_read left for another call, and what ends its list
+# of ids when not every one fits in the result.
+NOT_READ = (
+    "(not read, to keep this result whole: {ids}. Ask for them in a separate "
+    "trace_read call.)"
+)
+NOT_READ_REST = "the {more} other ids from number {number} on in the trace_ids you gave"
 
 # The argument that sets each filter, as the tools name it.
 FILTER_ARGUMENTS = {
@@ -165,8 +172,8 @@ class TracesSearch(_Window):
 
 class TraceRead(BaseModel):
     trace_ids: list[str] = Field(
-        description=f"The ids of the traces to read, 1 to {MAX_READ}, as "
-        "traces_search or tool_calls_search gives them.",
+        description="The ids of the traces to read, as traces_search or "
+        "tool_calls_search gives them.",
     )
     detail: Literal["outline", "full"] = Field(
         default="outline",
@@ -238,16 +245,22 @@ class TraceToolSet(InternalToolSet):
                 if query.start_time or query.end_time
                 else "This application has recorded no traces yet."
             )
-        return "\n".join(
-            [
-                *_profile_lines(overview),
-                "This source can filter traces by: "
-                + _arguments(capabilities.trace_filters)
-                + "; tool calls by: "
-                + _arguments(capabilities.tool_call_filters)
-                + ".",
-            ],
+        filters = (
+            "This source can filter traces by: "
+            + _arguments(capabilities.trace_filters)
+            + "; tool calls by: "
+            + _arguments(capabilities.tool_call_filters)
+            + "."
         )
+        shown = len(overview.tool_stats)
+        text = "\n".join([*_profile_lines(overview, shown), filters])
+        while len(text) > self.result_chars and shown:
+            # Drop roughly what is over, the least called tools first. A tool's line
+            # is shorter than 2 * NAME_CHARS, so no more are dropped than must be.
+            over = len(text) - self.result_chars
+            shown = max(0, shown - max(1, over // (2 * NAME_CHARS)))
+            text = "\n".join([*_profile_lines(overview, shown), filters])
+        return text
 
     def traces_search(self, given: TracesSearch) -> str:
         query = TraceQuery(
@@ -262,14 +275,17 @@ class TraceToolSet(InternalToolSet):
             max_duration_ms=given.max_duration_ms or None,
         )
         size, capped = _size(given.page_size, MAX_TRACES_PAGE)
+        # The source's page, and how many of its rows earlier results already listed.
+        marker, skip = self._ask(lambda: _read_page_marker(given.page), given.page)
         result = self._ask(
             lambda: self.source.list_traces(
                 query,
-                PageRequest(size=size, marker=given.page or None),
+                PageRequest(size=size, marker=marker),
             ),
             given.page,
         )
-        if not result.items:
+        rows = result.items[skip:]
+        if not rows:
             return _nothing_found("traces", query, given.page)
         lines = [
             f"{identifier(row.trace_id)}  started {row.start_time.isoformat()}  "
@@ -277,11 +293,18 @@ class TraceToolSet(InternalToolSet):
             + {True: "FAILED", False: "ok", None: "status unknown"}[row.failed]
             + (f"  session {identifier(row.session_id)}" if row.session_id else "")
             + (f"  user {identifier(row.user_id)}" if row.user_id else "")
-            for row in result.items
+            for row in rows
         ]
-        if capped:
-            lines.insert(0, f"(page_size is at most {MAX_TRACES_PAGE})")
-        return "\n".join([*lines, self._footer("traces", given, result, size)])
+        return self._page(
+            "traces",
+            given,
+            result,
+            size,
+            (marker, skip),
+            lines,
+            "\n",
+            [f"(page_size is at most {MAX_TRACES_PAGE})"] if capped else [],
+        )
 
     def trace_read(self, given: TraceRead) -> str:
         trace_ids = list(dict.fromkeys(i.strip() for i in given.trace_ids if i.strip()))
@@ -290,7 +313,8 @@ class TraceToolSet(InternalToolSet):
                 'trace_read needs at least one trace id, for example {"trace_ids": '
                 '["<id from traces_search>"]}.',
             )
-        asked, later = trace_ids[:MAX_READ], trace_ids[MAX_READ:]
+        asked = trace_ids
+        later: list[str] = []
         budget = self.result_chars - NOTES_CHARS
         parts: list[str] = []
         notes: list[str] = []
@@ -301,6 +325,11 @@ class TraceToolSet(InternalToolSet):
             trace = self.source.get_trace(trace_id)
             if trace is None:
                 missing = f"{identifier(trace_id)}: not found for this application."
+                # Ids not found count toward the result too, so many of them stop the
+                # reads as many traces do.
+                if used + len(missing) + 2 > budget:
+                    later = asked[at:] + later
+                    break
                 parts.append(missing)
                 used += len(missing) + 2
                 continue
@@ -318,7 +347,9 @@ class TraceToolSet(InternalToolSet):
                     "as an outline. tool_calls_search shows its tool calls at more "
                     "length.)",
                 )
-            if read and used + len(block) + 2 > budget:
+            # Only the first thing shown is shown whatever its length, so ids not found
+            # before a trace cannot push the result past its length.
+            if parts and used + len(block) + 2 > budget:
                 later = asked[at:] + later
                 break
             parts.append(block)
@@ -326,11 +357,8 @@ class TraceToolSet(InternalToolSet):
             read[trace_id] = spans
         self._read.update(read)
         if later:
-            notes.append(
-                "(not read, to keep this result whole: "
-                + ", ".join(identifier(i) for i in later)
-                + ". Ask for them in a separate trace_read call.)",
-            )
+            room = self.result_chars - len("\n\n".join(parts + notes)) - 2
+            notes.append(_not_read(given.trace_ids, later, room))
         return "\n\n".join(parts + notes)
 
     def tool_calls_search(self, given: ToolCallsSearch) -> str:
@@ -347,22 +375,24 @@ class TraceToolSet(InternalToolSet):
             user_id=given.user_id or None,
         )
         size, capped = _size(given.page_size, MAX_CALLS_PAGE)
+        marker, skip = self._ask(lambda: _read_page_marker(given.page), given.page)
         result = self._ask(
             lambda: self.source.list_tool_calls(
                 tool_name,
                 query,
-                PageRequest(size=size, marker=given.page or None),
+                PageRequest(size=size, marker=marker),
             ),
             given.page,
         )
-        if not result.items:
+        calls = result.items[skip:]
+        if not calls:
             return _nothing_found(
                 f"calls of {identifier(tool_name, NAME_CHARS)}",
                 query,
                 given.page,
             )
-        parts = [f"(page_size is at most {MAX_CALLS_PAGE})"] if capped else []
-        for call in result.items:
+        parts: list[str] = []
+        for call in calls:
             failed = "error" in call.status_code.lower()
             body = [
                 f"input:  {one_line(call.input_content, CALL_CHARS)}",
@@ -375,12 +405,18 @@ class TraceToolSet(InternalToolSet):
                 f"{call.start_time.isoformat()}, {'FAILED' if failed else 'ok'}\n"
                 + data_block(f"call {call.span_id}", "\n".join(body)),
             )
-        parts.append(
+        return self._page(
+            "calls",
+            given,
+            result,
+            size,
+            (marker, skip),
+            parts,
+            "\n\n",
+            [f"(page_size is at most {MAX_CALLS_PAGE})"] if capped else [],
             f"(input and output are cut to {CALL_CHARS} characters; trace_read with "
-            "detail full shows a whole trace)\n"
-            + self._footer("calls", given, result, size),
+            "detail full shows a whole trace)\n",
         )
-        return "\n\n".join(parts)
 
     # ------------------------------------------------------------ shared
 
@@ -399,26 +435,76 @@ class TraceToolSet(InternalToolSet):
                 "previous result, page_size included.",
             ) from e
 
-    def _footer(
+    def _page(
         self,
         kind: str,
         given: "TracesSearch | ToolCallsSearch",
         result: PageResult[T],
         size: int,
+        page: tuple[Optional[str], int],
+        items: list[str],
+        separator: str,
+        notes: list[str],
+        tail: str = "",
     ) -> str:
+        """`items`, the source's page at `page` after the rows earlier results listed,
+        as many as fit in the result with `notes` before them and `tail` and the
+        footer after: the result is never cut, so the next page's marker is always
+        there."""
+        marker, skip = page
+
+        def render(shown: int) -> tuple[str, Optional[str]]:
+            # The items of the source's page not shown here come first on the next
+            # page, so none is skipped or shown twice.
+            next_page = (
+                _page_marker(marker, skip + shown)
+                if skip + shown < len(result.items)
+                else result.next_marker
+            )
+            left_out = (
+                [
+                    f"(only {shown} of these {len(items)} {kind} fit in one result; "
+                    "the next page goes on from there)",
+                ]
+                if shown < len(items)
+                else []
+            )
+            footer = self._footer(kind, given, result.total, shown, next_page, size)
+            text = separator.join([*notes, *left_out, *items[:shown], tail + footer])
+            return text, next_page
+
+        ends = list(accumulate(len(item) + len(separator) for item in items))
+        shown = len(items)
+        text, next_page = render(shown)
+        while len(text) > self.result_chars and shown > 1:
+            over = len(text) - self.result_chars
+            fits = bisect_right(ends, ends[shown - 1] - over)
+            shown = max(1, min(shown - 1, fits))
+            text, next_page = render(shown)
+        self._remember_offset(kind, given.page, shown, next_page)
+        return text
+
+    def _footer(
+        self,
+        kind: str,
+        given: "TracesSearch | ToolCallsSearch",
+        total: Optional[int],
+        shown: int,
+        next_page: Optional[str],
+        size: int,
+    ) -> str:
+        """Where these `shown` items are in all the matches, and the whole call for
+        the page after them."""
         page = given.page
         start = self._offsets.get((kind, page), 0 if not page else None)
-        shown = len(result.items)
-        total = f"{result.total}" if result.total is not None else "an unknown number"
+        count = f"{total}" if total is not None else "an unknown number"
         span = (
-            f"Showing {start + 1}–{start + shown} of {total}."
+            f"Showing {start + 1}–{start + shown} of {count}."
             if start is not None
-            else f"Showing {shown} more of {total}."
+            else f"Showing {shown} more of {count}."
         )
-        if result.next_marker is None:
+        if next_page is None:
             return f"{span} End of results."
-        if start is not None:
-            self._offsets[(kind, result.next_marker)] = start + shown
         # The whole next call: the search as it was asked, so no filter is lost, and
         # the size with the marker, as a marker of one size is refused at another.
         args = json.dumps(
@@ -427,11 +513,23 @@ class TraceToolSet(InternalToolSet):
                     exclude_defaults=True,
                     exclude={"page", "page_size"},
                 ),
-                "page": result.next_marker,
+                "page": next_page,
                 "page_size": size,
             },
         )
         return f"{span} Next page: {args}"
+
+    def _remember_offset(
+        self,
+        kind: str,
+        page: str,
+        shown: int,
+        next_page: Optional[str],
+    ) -> None:
+        """Where `next_page` starts, when this page's start is known."""
+        start = self._offsets.get((kind, page), 0 if not page else None)
+        if next_page is not None and start is not None:
+            self._offsets[(kind, next_page)] = start + shown
 
     def _tools(self) -> list[InternalTool]:
         return [
@@ -467,10 +565,9 @@ class TraceToolSet(InternalToolSet):
             InternalTool(
                 name="trace_read",
                 description=(
-                    f"Read up to {MAX_READ} traces by id: each one's ask, answer, "
-                    "errors and steps, with tool inputs and outputs. Use it on ids "
-                    "from traces_search or tool_calls_search; ask for several in one "
-                    "call. To compare many calls of one tool, tool_calls_search is "
+                    "Read traces by id: each one's ask, answer, errors and steps, "
+                    "with tool inputs and outputs. Use it on ids from traces_search "
+                    "or tool_calls_search; ask for every trace you want in one call. To compare many calls of one tool, tool_calls_search is "
                     "cheaper. Traces that did not fit are named at the end: ask for "
                     "them in another call; an id not found is said so and skipped."
                 ),
@@ -498,11 +595,62 @@ def _size(asked: int, most: int) -> tuple[int, bool]:
     return max(1, min(asked, most)), asked > most
 
 
+# A traces_search or tool_calls_search page marker for the rows of a source's page
+# after the first `skip`: a page too long for one result shows its first rows and
+# names the rest this way.
+SKIP_MARKER = "skip:{skip}:{marker}"
+
+
+def _page_marker(marker: Optional[str], skip: int) -> str:
+    """The marker of the rows after the first `skip` of the source page at `marker`
+    (None for the first page). A source marker is opaque, so it is kept whole."""
+    if not skip and marker is not None and not marker.startswith("skip:"):
+        return marker
+    return SKIP_MARKER.format(skip=skip, marker=marker or "")
+
+
+def _read_page_marker(page: str) -> tuple[Optional[str], int]:
+    """The source's marker and the rows of its page to skip, from a page marker a
+    search gave. ValueError when it is not one."""
+    if not page.startswith("skip:"):
+        return page or None, 0
+    skip, separator, marker = page.removeprefix("skip:").partition(":")
+    if not separator or not skip.isdigit():
+        raise ValueError(f"Not a page marker: {page!r}.")
+    return marker or None, int(skip)
+
+
+def _not_read(given: list[str], later: list[str], chars: int) -> str:
+    """The note naming the ids `later` that trace_read left for another call, in at
+    most `chars` when it can be: the ids that fit, then where the rest start in
+    `given`, the trace_ids as the model wrote them."""
+    names = [identifier(i) for i in later]
+    ends = [0, *accumulate(len(name) + 2 for name in names)]
+    listed = len(names)
+    while True:
+        shown = names[:listed]
+        if listed < len(later):
+            number = next(
+                n for n, i in enumerate(given, 1) if i.strip() == later[listed]
+            )
+            shown.append(
+                ("and " if listed else "")
+                + NOT_READ_REST.format(more=len(later) - listed, number=number),
+            )
+        note = NOT_READ.format(ids=", ".join(shown))
+        if listed == 0 or len(note) <= chars:
+            return note
+        # Drop roughly what is over, at least one id.
+        fits = bisect_right(ends, ends[listed] - (len(note) - chars)) - 1
+        listed = max(0, min(listed - 1, fits))
+
+
 def _arguments(filters: set[TraceFilter]) -> str:
     return ", ".join(FILTER_ARGUMENTS[f] for f in TraceFilter if f in filters) or "none"
 
 
-def _profile_lines(overview: SourceOverview) -> list[str]:
+def _profile_lines(overview: SourceOverview, shown: int) -> list[str]:
+    """The profile, with the `shown` most called tools; the rest are counted."""
     lines = [
         f"traces: {overview.trace_count}"
         + (
@@ -517,11 +665,16 @@ def _profile_lines(overview: SourceOverview) -> list[str]:
         ),
         "tools (calls, errors):" if overview.tool_stats else "tools: none seen",
     ]
-    for stat in overview.tool_stats:
+    for stat in overview.tool_stats[:shown]:
         approximate = "" if stat.exact else "  (approximate: recent traces only)"
         lines.append(
             f"  {identifier(stat.tool_name, NAME_CHARS)}: {stat.calls} calls, "
             f"{stat.errors} errors{approximate}",
+        )
+    if shown < len(overview.tool_stats):
+        lines.append(
+            f"  and {len(overview.tool_stats) - shown} more tools with fewer calls, "
+            "not listed to keep this result whole",
         )
     lines.append(
         "span kinds: "
@@ -565,8 +718,10 @@ def _nothing_found(what: str, query: TraceQuery, page: str) -> str:
     if query.min_duration_ms is not None or query.max_duration_ms is not None:
         tries.append("without the duration limits")
     tries.append(
-        "with a wider time window"
-        if query.start_time or query.end_time
-        else "after checking agent_profile that this application has traces"
+        (
+            "with a wider time window"
+            if query.start_time or query.end_time
+            else "after checking agent_profile that this application has traces"
+        ),
     )
     return f"No {what} matched. Try " + ", or ".join(tries) + "."

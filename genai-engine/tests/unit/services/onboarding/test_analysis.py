@@ -243,6 +243,21 @@ def test_a_saved_prompt_that_names_its_model_runs_when_the_default_cannot_be_rea
     assert engine.sent
 
 
+def test_a_default_model_that_cannot_be_read_again_keeps_the_usual_sizes() -> None:
+    rows = _rows()
+    engine = FakeEngine(rows)
+    # Read once to see the analysis can run, then not again for the context window.
+    engine.default_model = MagicMock(  # type: ignore[method-assign]
+        side_effect=[engine.model, ConnectionError()],
+    )
+
+    report = _report(_Run(rows, engine_client=engine)())
+
+    assert engine.default_model.call_count == 2
+    assert report.findings
+    assert "analysis_could_not_run" not in [s.kind for s in report.skipped]
+
+
 def test_a_failing_model_call_is_retried_then_the_analysis_could_not_run() -> None:
     rows = _rows()
     engine = FakeEngine(rows)
