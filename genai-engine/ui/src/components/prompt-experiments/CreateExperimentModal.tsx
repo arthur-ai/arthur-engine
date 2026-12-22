@@ -1326,16 +1326,17 @@ export const CreateExperimentModal: React.FC<CreateExperimentModalProps> = ({
           </Typography>
           <Typography variant="body1" className="mb-2" sx={{ color: "text.secondary" }}>
             Map each variable for{" "}
-            <strong
+            <Box
+              component="strong"
               onClick={() => loadEvaluatorInstructions(evaluator.name, evaluator.version)}
-              style={{
+              sx={{
                 cursor: "pointer",
                 textDecoration: "underline",
-                color: "#2563eb",
+                color: "primary.main",
               }}
             >
               {evaluator.name} (v{evaluator.version})
-            </strong>{" "}
+            </Box>{" "}
             to either a dataset column or the experiment output.
           </Typography>
           <Box

@@ -198,17 +198,10 @@ export const RagExperimentsHeader: React.FC<RagExperimentsHeaderProps> = ({
                 <Button
                   size="small"
                   variant={isDirty ? "contained" : "outlined"}
+                  color={isDirty ? "warning" : "primary"}
                   onClick={handleSave}
                   disabled={isSaving || !isDirty}
                   startIcon={isSaving ? <CircularProgress size={14} color="inherit" /> : <Save />}
-                  sx={{
-                    ...(isDirty && {
-                      backgroundColor: "#f97316",
-                      "&:hover": {
-                        backgroundColor: "#ea580c",
-                      },
-                    }),
-                  }}
                 >
                   {isSaving ? "Saving" : isDirty ? "Save" : "Saved"}
                 </Button>

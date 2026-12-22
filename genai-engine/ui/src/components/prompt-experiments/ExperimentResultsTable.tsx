@@ -496,7 +496,7 @@ const TestCaseRow: React.FC<RowProps> = ({ testCase, promptEvalColumns, evalGrou
                   justifyContent: "center",
                   width: "20px",
                   height: "20px",
-                  color: "#6b7280",
+                  color: "text.secondary",
                   fontWeight: 600,
                   fontSize: "0.8rem",
                 }}
@@ -511,7 +511,7 @@ const TestCaseRow: React.FC<RowProps> = ({ testCase, promptEvalColumns, evalGrou
                   justifyContent: "center",
                   width: "20px",
                   height: "20px",
-                  color: "#ef4444",
+                  color: "error.main",
                   fontWeight: 600,
                   fontSize: "0.8rem",
                 }}
@@ -556,7 +556,7 @@ const TestCaseRow: React.FC<RowProps> = ({ testCase, promptEvalColumns, evalGrou
               sx={{
                 fontSize: "0.8rem",
                 fontWeight: 500,
-                color: passCount === 0 && totalCount > 0 ? "#ef4444" : "#6b7280",
+                color: passCount === 0 && totalCount > 0 ? "error.main" : "text.secondary",
               }}
             >
               {passCount}/{totalCount}

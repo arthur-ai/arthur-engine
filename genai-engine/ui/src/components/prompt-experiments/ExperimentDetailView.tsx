@@ -411,11 +411,11 @@ export const ExperimentDetailView: React.FC = () => {
                             <Chip
                               label="Unsaved"
                               size="small"
-                              sx={(theme) => ({
-                                backgroundColor: theme.palette.mode === "dark" ? "rgba(255,152,0,0.12)" : "#fff3e0",
-                                color: theme.palette.mode === "dark" ? "#ffb74d" : "#f57c00",
+                              sx={{
+                                backgroundColor: "warning.50",
+                                color: "warning.main",
                                 fontWeight: 600,
-                              })}
+                              }}
                               className="shrink-0"
                             />
                           )}
@@ -441,9 +441,9 @@ export const ExperimentDetailView: React.FC = () => {
                                   value={percentage}
                                   className="h-2 rounded"
                                   sx={{
-                                    backgroundColor: "#ef4444",
+                                    backgroundColor: "error.main",
                                     "& .MuiLinearProgress-bar": {
-                                      backgroundColor: "#10b981",
+                                      backgroundColor: "success.main",
                                     },
                                   }}
                                 />

@@ -30,6 +30,14 @@ describe.each(themes)("%s theme", (_mode, theme) => {
     expect(renderBox({ backgroundColor: `${color}.200` }).backgroundColor).not.toBe(unset);
   });
 
+  it.each(["traces", "tokens", "cost", "evals", "successRate"] as const)("resolves the %s metric colors", (metric) => {
+    const unset = renderBox({}).backgroundColor;
+
+    for (const shade of ["main", "50", "200"]) {
+      expect(renderBox({ backgroundColor: `metrics.${metric}.${shade}` }).backgroundColor).not.toBe(unset);
+    }
+  });
+
   it("resolves the monospace font path", () => {
     expect(renderBox({ fontFamily: "fontFamilyMonospace" }).fontFamily).toBe(theme.typography.fontFamilyMonospace);
   });

@@ -84,7 +84,7 @@ export const TracesWelcomePage: React.FC = () => {
           borderRadius: 3,
           p: { xs: 2.5, sm: 3, md: 3.5 },
           backgroundColor: "background.paper",
-          boxShadow: (theme) => (theme.palette.mode === "dark" ? "0 4px 24px rgba(0, 0, 0, 0.3)" : "0 4px 24px rgba(0, 0, 0, 0.06)"),
+          boxShadow: (theme) => `0 4px 24px ${alpha(theme.palette.common.black, theme.palette.mode === "dark" ? 0.3 : 0.06)}`,
           border: "1px solid",
           borderColor: "divider",
         }}
@@ -215,7 +215,7 @@ export const TracesWelcomePage: React.FC = () => {
                       boxShadow: (theme) => `0 2px 8px ${alpha(theme.palette.success.main, 0.3)}`,
                     }}
                   >
-                    <CheckCircleIcon sx={{ color: "white", fontSize: 18 }} />
+                    <CheckCircleIcon sx={{ color: "success.contrastText", fontSize: 18 }} />
                   </Box>
                   <Box sx={{ flex: 1 }}>
                     <Stack
@@ -235,7 +235,7 @@ export const TracesWelcomePage: React.FC = () => {
                           py: 0.25,
                           borderRadius: 1,
                           backgroundColor: "success.main",
-                          color: "white",
+                          color: "success.contrastText",
                           display: "flex",
                           alignItems: "center",
                         }}
@@ -304,9 +304,9 @@ export const TracesWelcomePage: React.FC = () => {
                     }}
                   >
                     {stepStatus.apiKeyClicked ? (
-                      <CheckCircleIcon sx={{ color: "white", fontSize: 18 }} />
+                      <CheckCircleIcon sx={{ color: "success.contrastText", fontSize: 18 }} />
                     ) : (
-                      <KeyIcon sx={{ color: "white", fontSize: 14 }} />
+                      <KeyIcon sx={{ color: "primary.contrastText", fontSize: 14 }} />
                     )}
                   </Box>
                   <Box sx={{ flex: 1 }}>
@@ -344,7 +344,7 @@ export const TracesWelcomePage: React.FC = () => {
                             py: 0.25,
                             borderRadius: 1,
                             backgroundColor: "success.main",
-                            color: "white",
+                            color: "success.contrastText",
                             display: "flex",
                             alignItems: "center",
                           }}
@@ -421,9 +421,9 @@ export const TracesWelcomePage: React.FC = () => {
                     }}
                   >
                     {stepStatus.taskIdCopied ? (
-                      <CheckCircleIcon sx={{ color: "white", fontSize: 18 }} />
+                      <CheckCircleIcon sx={{ color: "success.contrastText", fontSize: 18 }} />
                     ) : (
-                      <BoltIcon sx={{ color: "white", fontSize: 14 }} />
+                      <BoltIcon sx={{ color: "secondary.contrastText", fontSize: 14 }} />
                     )}
                   </Box>
                   <Box sx={{ flex: 1 }}>
@@ -461,7 +461,7 @@ export const TracesWelcomePage: React.FC = () => {
                             py: 0.25,
                             borderRadius: 1,
                             backgroundColor: "success.main",
-                            color: "white",
+                            color: "success.contrastText",
                             display: "flex",
                             alignItems: "center",
                           }}
@@ -606,9 +606,9 @@ export const TracesWelcomePage: React.FC = () => {
                     }}
                   >
                     {stepStatus.taskIdCopied ? (
-                      <CheckCircleIcon sx={{ color: "white", fontSize: 18 }} />
+                      <CheckCircleIcon sx={{ color: "success.contrastText", fontSize: 18 }} />
                     ) : (
-                      <ShowChartIcon sx={{ color: "white", fontSize: 14 }} />
+                      <ShowChartIcon sx={{ color: "warning.contrastText", fontSize: 14 }} />
                     )}
                   </Box>
                   <Box sx={{ flex: 1 }}>
@@ -646,7 +646,7 @@ export const TracesWelcomePage: React.FC = () => {
                             py: 0.25,
                             borderRadius: 1,
                             backgroundColor: "success.main",
-                            color: "white",
+                            color: "success.contrastText",
                             display: "flex",
                             alignItems: "center",
                           }}

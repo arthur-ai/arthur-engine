@@ -4,6 +4,7 @@ import Divider from "@mui/material/Divider";
 import IconButton from "@mui/material/IconButton";
 import Paper from "@mui/material/Paper";
 import Stack from "@mui/material/Stack";
+import { alpha } from "@mui/material/styles";
 import TextField from "@mui/material/TextField";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
@@ -210,9 +211,7 @@ const VariableInputs = () => {
             right: 0,
             height: "40px",
             background: (theme) =>
-              theme.palette.mode === "dark"
-                ? "linear-gradient(to top, rgba(18,18,18,0.95) 0%, rgba(18,18,18,0) 100%)"
-                : "linear-gradient(to top, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0) 100%)",
+              `linear-gradient(to top, ${alpha(theme.palette.background.paper, 0.95)} 0%, ${alpha(theme.palette.background.paper, 0)} 100%)`,
             pointerEvents: "none",
             display: "flex",
             alignItems: "flex-end",

@@ -37,7 +37,7 @@ export const PickCard: React.FC<PickCardProps> = ({ variant, icon, badge, title,
       animate="rest"
       whileHover={reduceMotion ? undefined : "hover"}
       variants={{
-        rest: { y: 0, boxShadow: "0 0 0 0 rgba(0,0,0,0)" },
+        rest: { y: 0, boxShadow: `0 0 0 0 ${alpha(theme.palette.common.black, 0)}` },
         hover: { y: -1, boxShadow: liftShadow },
       }}
       transition={transition}
@@ -65,7 +65,7 @@ export const PickCard: React.FC<PickCardProps> = ({ variant, icon, badge, title,
           borderRadius: "inherit",
           padding: "1px",
           background: `radial-gradient(260px circle at var(--mouse-x, 50%) var(--mouse-y, 50%), ${borderGlow}, transparent 75%)`,
-          WebkitMask: "linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)",
+          WebkitMask: `linear-gradient(${theme.palette.common.black} 0 0) content-box, linear-gradient(${theme.palette.common.black} 0 0)`,
           WebkitMaskComposite: "xor",
           maskComposite: "exclude",
           pointerEvents: "none",

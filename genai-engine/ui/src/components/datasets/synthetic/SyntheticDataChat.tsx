@@ -173,7 +173,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message }) => {
           alignItems: "center",
           justifyContent: "center",
           bgcolor: isAssistant ? "primary.main" : "grey.500",
-          color: isAssistant ? "white" : "grey.700",
+          color: isAssistant ? "primary.contrastText" : "grey.700",
           flexShrink: 0,
         }}
       >

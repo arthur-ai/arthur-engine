@@ -23,6 +23,7 @@ import {
 import React, { useState } from "react";
 
 import { DatasetTableRow } from "./DatasetTableRow";
+import { stickyColumnShadow } from "./stickyColumnShadow";
 
 import { TOUR_IDS } from "@/features/task-tour/selectors";
 import { DatasetVersionRowResponse } from "@/lib/api-client/api-client";
@@ -147,7 +148,7 @@ export const DatasetTable: React.FC<DatasetTableProps> = ({
                 position: "sticky",
                 left: 0,
                 zIndex: 3,
-                boxShadow: (theme) => (theme.palette.mode === "dark" ? "2px 0 4px rgba(0, 0, 0, 0.3)" : "2px 0 4px rgba(0, 0, 0, 0.1)"),
+                boxShadow: stickyColumnShadow("left"),
               }}
             >
               Row ID
@@ -188,7 +189,7 @@ export const DatasetTable: React.FC<DatasetTableProps> = ({
                 position: "sticky",
                 right: 0,
                 zIndex: 3,
-                boxShadow: (theme) => (theme.palette.mode === "dark" ? "-2px 0 4px rgba(0, 0, 0, 0.3)" : "-2px 0 4px rgba(0, 0, 0, 0.1)"),
+                boxShadow: stickyColumnShadow("right"),
               }}
             >
               Actions

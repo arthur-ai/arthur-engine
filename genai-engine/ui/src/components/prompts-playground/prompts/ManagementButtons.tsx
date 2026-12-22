@@ -207,7 +207,7 @@ const ManagementButtons = ({ prompt, setSavePromptOpen }: ManagementButtonsProps
             }),
           }}
         >
-          <SaveIcon sx={{ color: needsSave ? "white" : undefined }} color={needsSave ? undefined : "primary"} />
+          <SaveIcon sx={{ color: needsSave ? "warning.contrastText" : undefined }} color={needsSave ? undefined : "primary"} />
         </IconButton>
       </Tooltip>
       <Tooltip title="Delete Prompt" placement="top-start" arrow>

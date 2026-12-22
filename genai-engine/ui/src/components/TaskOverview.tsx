@@ -20,12 +20,13 @@ import {
   ToggleButtonGroup,
   Typography,
 } from "@mui/material";
+import { useTheme } from "@mui/material/styles";
 import { BarChart } from "@mui/x-charts/BarChart";
 import { LineChart, lineClasses } from "@mui/x-charts/LineChart";
 import React, { useState } from "react";
 
 import { ChartCard } from "./task-overview/ChartCard";
-import { METRIC_COLORS, formatCostAxisValue, formatNumber, formatPercentValue, formatXLabel } from "./task-overview/constants";
+import { formatCostAxisValue, formatNumber, formatPercentValue, formatXLabel } from "./task-overview/constants";
 import { MetricCard } from "./task-overview/MetricCard";
 
 import { useDisplaySettings } from "@/contexts/DisplaySettingsContext";
@@ -56,6 +57,7 @@ const getTimeRangeLabel = (button: TimeRangeButton): string => {
 };
 
 export const TaskOverview: React.FC = () => {
+  const theme = useTheme();
   const { task } = useTask();
   const { currency, timezone, use24Hour, scopeUrl } = useDisplaySettings();
   const [selectedTimeRangeButton, setSelectedTimeRangeButton] = useState<TimeRangeButton>("Last 7 Days");
@@ -308,11 +310,7 @@ export const TaskOverview: React.FC = () => {
             label="Traces"
             value={formatNumber(metrics?.tracesCount || 0)}
             subLabel={`${displayLabel} total`}
-            color={METRIC_COLORS.traces.main}
-            bgColor={METRIC_COLORS.traces.light}
-            darkBgColor={METRIC_COLORS.traces.dark}
-            borderColor={METRIC_COLORS.traces.border}
-            darkBorderColor={METRIC_COLORS.traces.darkBorder}
+            metric="traces"
             isLoading={isLoading}
           />
           <MetricCard
@@ -320,11 +318,7 @@ export const TaskOverview: React.FC = () => {
             label="Tokens"
             value={formatNumber(metrics?.totalTokens || 0)}
             subLabel={`${displayLabel} total`}
-            color={METRIC_COLORS.tokens.main}
-            bgColor={METRIC_COLORS.tokens.light}
-            darkBgColor={METRIC_COLORS.tokens.dark}
-            borderColor={METRIC_COLORS.tokens.border}
-            darkBorderColor={METRIC_COLORS.tokens.darkBorder}
+            metric="tokens"
             isLoading={isLoading}
           />
           <MetricCard
@@ -332,11 +326,7 @@ export const TaskOverview: React.FC = () => {
             label="Cost"
             value={formatCost(metrics?.totalCost ?? 0, currency)}
             subLabel="est. spend"
-            color={METRIC_COLORS.cost.main}
-            bgColor={METRIC_COLORS.cost.light}
-            darkBgColor={METRIC_COLORS.cost.dark}
-            borderColor={METRIC_COLORS.cost.border}
-            darkBorderColor={METRIC_COLORS.cost.darkBorder}
+            metric="cost"
             isLoading={isLoading}
           />
           <MetricCard
@@ -344,11 +334,7 @@ export const TaskOverview: React.FC = () => {
             label="Evals"
             value={formatNumber(metrics?.evalsCount || 0)}
             subLabel={`${displayLabel} total`}
-            color={METRIC_COLORS.evals.main}
-            bgColor={METRIC_COLORS.evals.light}
-            darkBgColor={METRIC_COLORS.evals.dark}
-            borderColor={METRIC_COLORS.evals.border}
-            darkBorderColor={METRIC_COLORS.evals.darkBorder}
+            metric="evals"
             isLoading={isLoading}
           />
           <MetricCard
@@ -356,18 +342,14 @@ export const TaskOverview: React.FC = () => {
             label="Success Rate"
             value={`${metrics?.successRate.toFixed(1) || 0}%`}
             subLabel="avg. rate"
-            color={METRIC_COLORS.successRate.main}
-            bgColor={METRIC_COLORS.successRate.light}
-            darkBgColor={METRIC_COLORS.successRate.dark}
-            borderColor={METRIC_COLORS.successRate.border}
-            darkBorderColor={METRIC_COLORS.successRate.darkBorder}
+            metric="successRate"
             isLoading={isLoading}
           />
         </Box>
 
         {/* Charts */}
         <Box sx={{ display: "grid", gap: 3, gridTemplateColumns: { xs: "1fr", lg: "1fr 1fr" } }}>
-          <ChartCard icon={<TrendingUpOutlined fontSize="inherit" />} title="Traces" iconColor={METRIC_COLORS.traces.main} isLoading={isLoading}>
+          <ChartCard icon={<TrendingUpOutlined fontSize="inherit" />} title="Traces" metric="traces" isLoading={isLoading}>
             {timeSeriesData.length > 0 ? (
               <LineChart
                 height={256}
@@ -376,7 +358,7 @@ export const TaskOverview: React.FC = () => {
                 series={[
                   {
                     data: tracesValues,
-                    color: METRIC_COLORS.traces.main,
+                    color: theme.palette.metrics.traces.main,
                     area: true,
                     showMark: true,
                     label: "Traces",
@@ -402,12 +384,7 @@ export const TaskOverview: React.FC = () => {
             )}
           </ChartCard>
 
-          <ChartCard
-            icon={<GeneratingTokensOutlinedIcon fontSize="inherit" />}
-            title="Tokens"
-            iconColor={METRIC_COLORS.tokens.main}
-            isLoading={isLoading}
-          >
+          <ChartCard icon={<GeneratingTokensOutlinedIcon fontSize="inherit" />} title="Tokens" metric="tokens" isLoading={isLoading}>
             {timeSeriesData.length > 0 ? (
               <BarChart
                 height={256}
@@ -416,7 +393,7 @@ export const TaskOverview: React.FC = () => {
                 series={[
                   {
                     data: tokensValues,
-                    color: METRIC_COLORS.tokens.main,
+                    color: theme.palette.metrics.tokens.main,
                     label: "Tokens",
                     valueFormatter: (v: number | null) => (v != null ? formatNumber(v) : ""),
                   },
@@ -440,7 +417,7 @@ export const TaskOverview: React.FC = () => {
             )}
           </ChartCard>
 
-          <ChartCard icon={<TollOutlinedIcon fontSize="inherit" />} title="Estimated Cost" iconColor={METRIC_COLORS.cost.main} isLoading={isLoading}>
+          <ChartCard icon={<TollOutlinedIcon fontSize="inherit" />} title="Estimated Cost" metric="cost" isLoading={isLoading}>
             {timeSeriesData.length > 0 ? (
               <LineChart
                 height={256}
@@ -449,7 +426,7 @@ export const TaskOverview: React.FC = () => {
                 series={[
                   {
                     data: costValues,
-                    color: METRIC_COLORS.cost.main,
+                    color: theme.palette.metrics.cost.main,
                     area: true,
                     showMark: true,
                     label: "Cost",
@@ -475,12 +452,7 @@ export const TaskOverview: React.FC = () => {
             )}
           </ChartCard>
 
-          <ChartCard
-            icon={<CheckCircleIcon fontSize="inherit" />}
-            title="Success Rate"
-            iconColor={METRIC_COLORS.successRate.main}
-            isLoading={isLoading}
-          >
+          <ChartCard icon={<CheckCircleIcon fontSize="inherit" />} title="Success Rate" metric="successRate" isLoading={isLoading}>
             {timeSeriesData.length > 0 ? (
               <LineChart
                 height={256}
@@ -489,7 +461,7 @@ export const TaskOverview: React.FC = () => {
                 series={[
                   {
                     data: successRateValues,
-                    color: METRIC_COLORS.successRate.main,
+                    color: theme.palette.metrics.successRate.main,
                     area: true,
                     showMark: true,
                     label: "Success Rate",

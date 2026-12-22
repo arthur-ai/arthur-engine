@@ -67,7 +67,7 @@ export const EvaluatorMapper = withFieldGroup({
                     sx={{
                       p: 2,
                       gap: 2,
-                      backgroundColor: "var(--color-gray-50)",
+                      backgroundColor: "action.hover",
                     }}
                   >
                     <Typography

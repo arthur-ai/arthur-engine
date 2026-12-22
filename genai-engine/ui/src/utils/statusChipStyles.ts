@@ -21,7 +21,7 @@ const STATUS_COLOR_MAP: Record<string, StatusColors> = {
   pending: { color: "text.secondary", borderColor: "text.secondary" },
   passed: { color: "success.main", borderColor: "success.main" },
   error: { color: "error.main", borderColor: "error.main" },
-  skipped: { color: "var(--color-neutral-500)", borderColor: "var(--color-neutral-500)" },
+  skipped: { color: "text.secondary", borderColor: "text.secondary" },
 
   // Generic statuses
   default: { color: "text.secondary", borderColor: "text.secondary" },

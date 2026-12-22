@@ -114,7 +114,7 @@ const MessageBubble = ({ label, content, align }: { label: string; content: stri
         gap: 1,
         p: 1,
         maxWidth: "75%",
-        backgroundColor: align === "left" ? (theme) => (theme.palette.mode === "dark" ? "action.hover" : "#E8F5E9") : undefined,
+        backgroundColor: align === "left" ? (theme) => (theme.palette.mode === "dark" ? "action.hover" : "success.50") : undefined,
       }}
     >
       <Typography

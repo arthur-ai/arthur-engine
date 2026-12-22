@@ -1,37 +1,24 @@
 import { Box, Paper, Skeleton, Stack, Typography } from "@mui/material";
 
+import type { MetricName } from "@/theme/mui-theme";
+
 export interface MetricCardProps {
   icon: React.ReactNode;
   label: string;
   value: string;
   subLabel: string;
-  color: string;
-  bgColor: string;
-  darkBgColor?: string;
-  borderColor: string;
-  darkBorderColor?: string;
+  metric: MetricName;
   isLoading: boolean;
 }
 
-export const MetricCard = ({
-  icon,
-  label,
-  value,
-  subLabel,
-  color,
-  bgColor,
-  darkBgColor,
-  borderColor,
-  darkBorderColor,
-  isLoading,
-}: MetricCardProps) => {
+export const MetricCard = ({ icon, label, value, subLabel, metric, isLoading }: MetricCardProps) => {
   return (
     <Paper
       variant="outlined"
       sx={{
         p: 2.5,
-        bgcolor: (theme) => (theme.palette.mode === "dark" && darkBgColor ? darkBgColor : bgColor),
-        borderColor: (theme) => (theme.palette.mode === "dark" && darkBorderColor ? darkBorderColor : borderColor),
+        bgcolor: `metrics.${metric}.50`,
+        borderColor: `metrics.${metric}.200`,
       }}
     >
       <Stack spacing={1}>
@@ -42,12 +29,12 @@ export const MetricCard = ({
             alignItems: "center",
           }}
         >
-          <Box sx={{ color, display: "flex", alignItems: "center", fontSize: 18 }}>{icon}</Box>
+          <Box sx={{ color: `metrics.${metric}.main`, display: "flex", alignItems: "center", fontSize: 18 }}>{icon}</Box>
           <Typography
             variant="body2"
             sx={{
               fontWeight: 500,
-              color,
+              color: `metrics.${metric}.main`,
             }}
           >
             {label}

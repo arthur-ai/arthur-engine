@@ -46,10 +46,8 @@ const renderToolChoiceOption = (value: string, toolName?: string) => {
         label={isSpecificTool ? "tool" : value}
         size="small"
         sx={{
-          backgroundColor: (theme) =>
-            isSpecificTool ? (theme.palette.mode === "dark" ? "#1e3a5f" : "#dbeafe") : theme.palette.mode === "dark" ? "#374151" : "#e5e7eb",
-          color: (theme) =>
-            isSpecificTool ? (theme.palette.mode === "dark" ? "#93c5fd" : "#1e40af") : theme.palette.mode === "dark" ? "#d1d5db" : "#374151",
+          backgroundColor: isSpecificTool ? "primary.50" : "action.selected",
+          color: isSpecificTool ? "primary.dark" : "text.secondary",
           height: "20px",
           fontSize: "0.75rem",
         }}
@@ -282,7 +280,7 @@ const ToolsDialog = ({ open, setOpen, prompt }: ToolsDialogProps) => {
               <AccordionSummary
                 expandIcon={<ExpandMoreIcon />}
                 sx={{
-                  backgroundColor: (theme) => (theme.palette.mode === "dark" ? "grey.800" : "#d1d5db"),
+                  backgroundColor: (theme) => (theme.palette.mode === "dark" ? "grey.800" : "grey.300"),
                   color: "text.primary",
                   minHeight: "32px",
                   flexDirection: "row-reverse",

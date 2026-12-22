@@ -57,7 +57,7 @@ export const BodyMapper = withFieldGroup({
                     sx={{
                       p: 2,
                       gap: 2,
-                      backgroundColor: "var(--color-gray-50)",
+                      backgroundColor: "action.hover",
                     }}
                   >
                     <group.Subscribe selector={(state) => state.values.templateVariableMapping[index].variable_name}>

@@ -124,7 +124,7 @@ export const TaskCard: React.FC<TaskCardProps> = React.memo(({ task, overview, l
               "&:hover": {
                 borderColor: "primary.main",
                 boxShadow: 3,
-                background: "linear-gradient(to bottom right, rgba(59, 130, 246, 0.03), transparent)",
+                background: (theme) => `linear-gradient(to bottom right, ${alpha(theme.palette.primary.main, 0.03)}, transparent)`,
                 "& .view-traces-text": {
                   opacity: 1,
                 },
@@ -179,7 +179,7 @@ export const TaskCard: React.FC<TaskCardProps> = React.memo(({ task, overview, l
                         size="small"
                         sx={{
                           height: 24,
-                          bgcolor: (theme) => (theme.palette.mode === "dark" ? "rgba(99, 102, 241, 0.15)" : "primary.50"),
+                          bgcolor: "primary.50",
                           color: (theme) => (theme.palette.mode === "dark" ? "primary.light" : "primary.dark"),
                           "& .MuiChip-icon": {
                             fontSize: 16,
@@ -226,7 +226,7 @@ export const TaskCard: React.FC<TaskCardProps> = React.memo(({ task, overview, l
                 </Tooltip>
                 <Tooltip title="Total tokens consumed in the last 7 days" arrow placement="top">
                   <Box sx={{ flex: 1, p: 1.5, textAlign: "center", borderRight: 1, borderColor: "divider" }}>
-                    <GeneratingTokensOutlinedIcon sx={{ fontSize: 20, color: "#A855F7", mb: 0.5 }} />
+                    <GeneratingTokensOutlinedIcon sx={{ fontSize: 20, color: "secondary.main", mb: 0.5 }} />
                     <Typography variant="h6" sx={{ fontWeight: 600 }}>
                       {formatNumber(metrics.totalTokens)}
                     </Typography>
@@ -358,7 +358,7 @@ export const TaskCard: React.FC<TaskCardProps> = React.memo(({ task, overview, l
                     {copiedTaskId === task.id ? (
                       <Box
                         sx={{
-                          bgcolor: (theme) => (theme.palette.mode === "dark" ? "rgba(34, 197, 94, 0.1)" : "success.50"),
+                          bgcolor: "success.50",
                           border: 1,
                           borderColor: "success.light",
                           borderRadius: 1,

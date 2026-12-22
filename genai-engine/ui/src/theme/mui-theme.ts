@@ -25,6 +25,12 @@ declare module "@mui/material/styles" {
     50?: string;
     200?: string;
   }
+  interface Palette {
+    metrics: MetricPalette;
+  }
+  interface PaletteOptions {
+    metrics?: MetricPalette;
+  }
   // Read by @arthur/shared-components for trace ids and code.
   interface TypographyVariants {
     fontFamilyMonospace?: string;
@@ -33,6 +39,31 @@ declare module "@mui/material/styles" {
     fontFamilyMonospace?: string;
   }
 }
+
+const METRIC_COLORS = {
+  traces: { main: "#3B82F6", 50: "#EFF6FF", 200: "#BFDBFE" },
+  tokens: { main: "#9333EA", 50: "#FAF5FF", 200: "#E9D5FF" },
+  cost: { main: "#D97706", 50: "#FFFBEB", 200: "#FDE68A" },
+  evals: { main: "#0D9488", 50: "#F0FDFA", 200: "#99F6E4" },
+  successRate: { main: "#059669", 50: "#ECFDF5", 200: "#A7F3D0" },
+};
+
+export type MetricName = keyof typeof METRIC_COLORS;
+type MetricPalette = Record<MetricName, { main: string; 50: string; 200: string }>;
+
+/** Accents that tell the task overview metrics apart, with the same tint keys as the palette colors. */
+const createMetricPalette = (mode: "light" | "dark"): MetricPalette => {
+  if (mode === "light") return METRIC_COLORS;
+
+  const toDark = ({ main }: { main: string }) => ({ main, 50: alpha(main, 0.12), 200: alpha(main, 0.3) });
+  return {
+    traces: toDark(METRIC_COLORS.traces),
+    tokens: toDark(METRIC_COLORS.tokens),
+    cost: toDark(METRIC_COLORS.cost),
+    evals: toDark(METRIC_COLORS.evals),
+    successRate: toDark(METRIC_COLORS.successRate),
+  };
+};
 
 const commonTypography = {
   fontFamily: '"Geist", sans-serif',
@@ -63,6 +94,7 @@ const createAppTheme = (mode: "light" | "dark") =>
       warning: createPaletteColor(mode, "warning"),
       info: createPaletteColor(mode, "info"),
       success: createPaletteColor(mode, "success"),
+      metrics: createMetricPalette(mode),
       // Also in index.css, which paints the page before React mounts.
       background: mode === "light" ? { default: "#f9fafb", paper: "#ffffff" } : { default: "#0a0a0a", paper: "#111827" },
     },

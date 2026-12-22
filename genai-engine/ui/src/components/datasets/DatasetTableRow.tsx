@@ -6,6 +6,7 @@ import { alpha, Box, IconButton, keyframes, TableCell, TableRow } from "@mui/mat
 import React, { useEffect, useRef } from "react";
 
 import { DatasetTableCell } from "./DatasetTableCell";
+import { stickyColumnShadow } from "./stickyColumnShadow";
 
 import { SourceTraceLink } from "@/components/common/SourceTraceLink";
 import { DatasetVersionRowResponse } from "@/lib/api-client/api-client";
@@ -63,7 +64,7 @@ export const DatasetTableRow: React.FC<DatasetTableRowProps> = React.memo(
             left: 0,
             backgroundColor: "background.paper",
             zIndex: 1,
-            boxShadow: (theme) => (theme.palette.mode === "dark" ? "2px 0 4px rgba(0, 0, 0, 0.3)" : "2px 0 4px rgba(0, 0, 0, 0.1)"),
+            boxShadow: stickyColumnShadow("left"),
           }}
         >
           <Box sx={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 0.25 }}>
@@ -91,7 +92,7 @@ export const DatasetTableRow: React.FC<DatasetTableRowProps> = React.memo(
             right: 0,
             backgroundColor: "background.paper",
             zIndex: 1,
-            boxShadow: (theme) => (theme.palette.mode === "dark" ? "-2px 0 4px rgba(0, 0, 0, 0.3)" : "-2px 0 4px rgba(0, 0, 0, 0.1)"),
+            boxShadow: stickyColumnShadow("right"),
           }}
         >
           <Box

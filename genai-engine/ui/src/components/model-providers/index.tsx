@@ -430,7 +430,7 @@ const getStatusBadge = (enabled: boolean) => {
         variant="filled"
         sx={{
           backgroundColor: "primary.main",
-          color: "white",
+          color: "primary.contrastText",
           "& .MuiChip-label": { fontWeight: "medium" },
         }}
       />

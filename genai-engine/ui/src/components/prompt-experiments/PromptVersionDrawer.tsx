@@ -253,11 +253,11 @@ export const PromptVersionDrawer: React.FC<PromptVersionDrawerProps> = ({
                   <Chip
                     label="Unsaved"
                     size="small"
-                    sx={(theme) => ({
-                      backgroundColor: theme.palette.mode === "dark" ? "rgba(255,152,0,0.12)" : "#fff3e0",
-                      color: theme.palette.mode === "dark" ? "#ffb74d" : "#f57c00",
+                    sx={{
+                      backgroundColor: "warning.50",
+                      color: "warning.main",
                       fontWeight: 600,
-                    })}
+                    }}
                   />
                 )}
                 {promptDetails &&
@@ -393,9 +393,9 @@ export const PromptVersionDrawer: React.FC<PromptVersionDrawerProps> = ({
                     value={percentage}
                     className="h-2 rounded mb-2"
                     sx={{
-                      backgroundColor: "#ef4444",
+                      backgroundColor: "error.main",
                       "& .MuiLinearProgress-bar": {
-                        backgroundColor: "#10b981",
+                        backgroundColor: "success.main",
                       },
                     }}
                   />
