@@ -21,7 +21,7 @@ from clients.llm.llm_client import LLMClient, LLMModelResponse
 from db_models.llm_eval_models import DatabaseLLMEval, DatabaseLLMEvalVersionTag
 from repositories.llm_evals_repository import LLMEvalsRepository
 from schemas.enums import LLMMetadataSortField
-from schemas.llm_eval_schemas import Eval
+from schemas.llm_eval_schemas import ChoiceOutputFormat, Eval
 from schemas.request_schemas import (
     BaseCompletionRequest,
     CreateEvalRequest,
@@ -1862,3 +1862,192 @@ def test_create_eval_passes_reasoning_settings_for_unknown_models():
         instructions="Is {{answer}} correct?",
         config={"reasoning_effort": "none"},
     )
+
+
+SCALEDOWN_CHOICE_FORMAT = {
+    "type": "choice",
+    "options": [
+        {"name": "on_topic", "description": "Answers the question", "passes": True},
+        {
+            "name": "off_topic",
+            "description": "Talks about something else",
+            "passes": False,
+        },
+    ],
+}
+
+
+@pytest.mark.unit_tests
+@pytest.mark.parametrize(
+    "provider,model_name,output_format,error",
+    [
+        (ModelProvider.SCALEDOWN, "extract", None, "can't be an LLM judge"),
+        (ModelProvider.SCALEDOWN, "classify", None, "can't be an LLM judge"),
+        (
+            ModelProvider.OPENAI,
+            "gpt-4o",
+            SCALEDOWN_CHOICE_FORMAT,
+            "only supported for ScaleDown",
+        ),
+        (
+            ModelProvider.OPENAI,
+            "gpt-4o",
+            {"type": "binary", "pass_threshold": 0.7},
+            "only supported for ScaleDown",
+        ),
+    ],
+)
+def test_create_eval_request_rejects_unsupported_judges(
+    provider,
+    model_name,
+    output_format,
+    error,
+):
+    with pytest.raises(ValidationError, match=error):
+        CreateEvalRequest(
+            model_name=model_name,
+            model_provider=provider,
+            instructions="Judge {{response}}",
+            output_format=output_format,
+        )
+
+
+@pytest.mark.unit_tests
+@pytest.mark.parametrize(
+    "provider,model_name,output_format",
+    [
+        (ModelProvider.OPENAI, "gpt-4o", None),
+        (ModelProvider.OPENAI, "gpt-4o", {"type": "binary"}),
+        (ModelProvider.SCALEDOWN, "decisions", None),
+        (
+            ModelProvider.SCALEDOWN,
+            "decisions",
+            {"type": "binary", "pass_threshold": 0.7},
+        ),
+        (ModelProvider.SCALEDOWN, "decisions", SCALEDOWN_CHOICE_FORMAT),
+        (
+            ModelProvider.SCALEDOWN,
+            "decisions",
+            {"type": "score", "levels": ["bad", "ok", "good"], "pass_threshold": 1},
+        ),
+    ],
+)
+def test_create_eval_request_accepts_supported_judges(
+    provider,
+    model_name,
+    output_format,
+):
+    CreateEvalRequest(
+        model_name=model_name,
+        model_provider=provider,
+        instructions="Judge {{response}}",
+        output_format=output_format,
+    )
+
+
+@pytest.mark.unit_tests
+def test_output_format_round_trips(llm_evals_repo):
+    task_id = str(uuid4())
+    eval_name = "scaledown_judge"
+    llm_evals_repo.save_llm_item(
+        task_id,
+        eval_name,
+        CreateEvalRequest(
+            model_name="decisions",
+            model_provider=ModelProvider.SCALEDOWN,
+            instructions="Does the response answer the question?",
+            output_format=SCALEDOWN_CHOICE_FORMAT,
+        ),
+    )
+
+    saved = llm_evals_repo.get_llm_item(task_id, eval_name)
+
+    assert isinstance(saved.output_format, ChoiceOutputFormat)
+    assert [option.name for option in saved.output_format.options] == [
+        "on_topic",
+        "off_topic",
+    ]
+    llm_evals_repo.delete_llm_item(task_id, eval_name)
+
+
+@pytest.mark.unit_tests
+def test_output_format_is_none_for_binary_evals(
+    llm_evals_repo,
+    sample_create_eval_request,
+):
+    task_id = str(uuid4())
+    llm_evals_repo.save_llm_item(task_id, "binary_judge", sample_create_eval_request)
+
+    assert llm_evals_repo.get_llm_item(task_id, "binary_judge").output_format is None
+    llm_evals_repo.delete_llm_item(task_id, "binary_judge")
+
+
+@pytest.mark.unit_tests
+@patch("clients.llm.llm_client.completion_cost")
+@patch("clients.llm.llm_client.litellm.completion")
+def test_run_scaledown_decisions_eval(
+    mock_completion,
+    mock_completion_cost,
+    llm_evals_repo,
+):
+    task_id = str(uuid4())
+    eval_name = "scaledown_judge"
+    llm_evals_repo.save_llm_item(
+        task_id,
+        eval_name,
+        CreateEvalRequest(
+            model_name="decisions",
+            model_provider=ModelProvider.SCALEDOWN,
+            instructions="Does the response to '{{question}}' answer it?",
+            output_format=SCALEDOWN_CHOICE_FORMAT,
+        ),
+    )
+    mock_response = MagicMock(spec=ModelResponse)
+    mock_response.choices = [MagicMock()]
+    mock_response.choices[0].message = {
+        "content": (
+            '{"verdict":{"type":"choice","choice":"off_topic",'
+            '"probabilities":{"on_topic":0.07,"off_topic":0.93},"confidence":0.93}}'
+        ),
+    }
+    mock_completion.return_value = mock_response
+    mock_completion_cost.return_value = 0.0000031
+    llm_evals_repo.model_provider_repo.get_model_provider_client = MagicMock(
+        return_value=LLMClient(provider=ModelProvider.SCALEDOWN, api_key="api_key"),
+    )
+
+    result = llm_evals_repo.run_llm_eval(
+        task_id,
+        eval_name,
+        org_id=DEFAULT_ORG_ID,
+        completion_request=BaseCompletionRequest(
+            variables=[
+                VariableTemplateValue(name="question", value="What is 2+2?"),
+                VariableTemplateValue(name="response", value="Cats are great."),
+            ],
+        ),
+    )
+
+    assert result.score == 0
+    assert result.reason == "Chose 'off_topic' (0.93). Other options: on_topic 0.07."
+    assert result.cost == "0.000003"
+    request = mock_completion.call_args.kwargs
+    assert request["model"] == "scaledown/decisions"
+    assert request["messages"] == [
+        {
+            "role": "user",
+            "content": "question: What is 2+2?\nresponse: Cats are great.",
+        },
+    ]
+    assert request["questions"] == {
+        "verdict": {
+            "type": "choice",
+            "instructions": "Does the response to 'question' answer it?",
+            "criteria": {
+                "on_topic": "Answers the question",
+                "off_topic": "Talks about something else",
+            },
+        },
+    }
+    assert "response_format" not in request
+    llm_evals_repo.delete_llm_item(task_id, eval_name)

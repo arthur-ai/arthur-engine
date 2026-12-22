@@ -32,6 +32,7 @@ from schemas.response_schemas import (
     ModelReasoningOptions,
     ModelThinkingOptions,
 )
+from utils.judge_mode import judge_mode
 from utils.reasoning_capabilities import resolve_reasoning_options
 from utils.users import permission_checker
 
@@ -163,6 +164,10 @@ def get_model_providers(
 @permission_checker(permissions=PermissionLevelsEnum.MODEL_PROVIDER_READ.value)
 def get_model_providers_available_models(
     provider: ModelProvider,
+    judge_capable: bool = Query(
+        default=False,
+        description="Only return models that can run as an LLM judge.",
+    ),
     db_session: Session = Depends(get_db_session),
     current_user: User | None = Depends(multi_validator.validate_api_multi_auth),
 ) -> ModelProviderModelList:
@@ -170,6 +175,12 @@ def get_model_providers_available_models(
     try:
         repo = ModelProviderRepository(db_session)
         available_models = repo.list_models_for_provider(provider=provider)
+        if judge_capable:
+            available_models = [
+                model
+                for model in available_models
+                if judge_mode(provider, model) is not None
+            ]
         # UP-4461: tenant callers (org-scoped) see only whitelisted models.
         if current_user is not None and current_user.org_scope is not None:
             whitelist = set(Config.tenant_model_whitelist())

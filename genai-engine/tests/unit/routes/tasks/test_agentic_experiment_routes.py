@@ -214,7 +214,7 @@ def create_mock_trace_with_session_id(
 @pytest.mark.unit_tests
 @patch("services.experiment_executor.BaseExperimentExecutor.execute_experiment_async")
 @patch("services.experiment_executor.db_session_context")
-@patch("repositories.llm_evals_repository.supports_response_schema")
+@patch("utils.judge_mode.supports_response_schema")
 @patch("services.agentic_experiment_executor.requests.post")
 @patch("clients.llm.llm_client.completion_cost")
 @patch("clients.llm.llm_client.litellm.completion")
@@ -1097,7 +1097,7 @@ def test_agentic_experiment_routes_happy_path(
 @pytest.mark.unit_tests
 @patch("services.experiment_executor.BaseExperimentExecutor.execute_experiment_async")
 @patch("services.experiment_executor.db_session_context")
-@patch("repositories.llm_evals_repository.supports_response_schema")
+@patch("utils.judge_mode.supports_response_schema")
 @patch("services.agentic_experiment_executor.requests.post")
 @patch("clients.llm.llm_client.completion_cost")
 @patch("clients.llm.llm_client.litellm.completion")
@@ -2005,7 +2005,7 @@ def test_agentic_experiment_session_id_generator(
 @pytest.mark.unit_tests
 @patch("services.experiment_executor.BaseExperimentExecutor.execute_experiment_async")
 @patch("services.experiment_executor.db_session_context")
-@patch("repositories.llm_evals_repository.supports_response_schema")
+@patch("utils.judge_mode.supports_response_schema")
 @patch("services.agentic_experiment_executor.requests.post")
 @patch("clients.llm.llm_client.completion_cost")
 @patch("clients.llm.llm_client.litellm.completion")

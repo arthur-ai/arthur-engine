@@ -9306,6 +9306,18 @@
                         "schema": {
                             "$ref": "#/components/schemas/ModelProvider"
                         }
+                    },
+                    {
+                        "name": "judge_capable",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "description": "Only return models that can run as an LLM judge.",
+                            "default": false,
+                            "title": "Judge Capable"
+                        },
+                        "description": "Only return models that can run as an LLM judge."
                     }
                 ],
                 "responses": {
@@ -19893,6 +19905,33 @@
                 "type": "object",
                 "title": "BaseModel"
             },
+            "BinaryOutputFormat": {
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "const": "binary",
+                        "title": "Type",
+                        "default": "binary"
+                    },
+                    "pass_threshold": {
+                        "anyOf": [
+                            {
+                                "type": "number",
+                                "maximum": 1.0,
+                                "minimum": 0.0
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Pass Threshold",
+                        "description": "Pass when the probability of 'yes' is at least this value. Only for models that return a probability (ScaleDown decisions); defaults to 0.5 there."
+                    }
+                },
+                "type": "object",
+                "title": "BinaryOutputFormat",
+                "description": "The judge answers yes or no. Yes passes."
+            },
             "Body_add_tag_to_agentic_prompt_version_api_v1_tasks__task_id__prompts__prompt_name__versions__prompt_version__tags_put": {
                 "properties": {
                     "tag": {
@@ -20244,6 +20283,59 @@
                     "history"
                 ],
                 "title": "ChatbotRequest"
+            },
+            "ChoiceOption": {
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "title": "Name",
+                        "description": "Key the judge returns for this option."
+                    },
+                    "description": {
+                        "type": "string",
+                        "minLength": 1,
+                        "title": "Description",
+                        "description": "When the judge should pick this option."
+                    },
+                    "passes": {
+                        "type": "boolean",
+                        "title": "Passes",
+                        "description": "Whether picking this option passes the eval."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "name",
+                    "description",
+                    "passes"
+                ],
+                "title": "ChoiceOption"
+            },
+            "ChoiceOutputFormat": {
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "const": "choice",
+                        "title": "Type",
+                        "default": "choice"
+                    },
+                    "options": {
+                        "items": {
+                            "$ref": "#/components/schemas/ChoiceOption"
+                        },
+                        "type": "array",
+                        "minItems": 2,
+                        "title": "Options",
+                        "description": "Options the judge picks from."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "options"
+                ],
+                "title": "ChoiceOutputFormat",
+                "description": "The judge picks one of several options. Each option passes or fails."
             },
             "CloudAgentCreationSource": {
                 "properties": {
@@ -21114,6 +21206,36 @@
                             }
                         ],
                         "description": "LLM configurations for this eval (e.g. temperature, max_tokens, etc.)"
+                    },
+                    "output_format": {
+                        "anyOf": [
+                            {
+                                "oneOf": [
+                                    {
+                                        "$ref": "#/components/schemas/BinaryOutputFormat"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/ChoiceOutputFormat"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/ScoreOutputFormat"
+                                    }
+                                ],
+                                "discriminator": {
+                                    "propertyName": "type",
+                                    "mapping": {
+                                        "binary": "#/components/schemas/BinaryOutputFormat",
+                                        "choice": "#/components/schemas/ChoiceOutputFormat",
+                                        "score": "#/components/schemas/ScoreOutputFormat"
+                                    }
+                                }
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "EvalOutputFormat",
+                        "description": "What the judge decides and how that maps to pass/fail. Omit for binary. Choice and score formats, and pass_threshold, need a ScaleDown decisions model."
                     }
                 },
                 "type": "object",
@@ -22477,6 +22599,36 @@
                         "title": "Version",
                         "description": "Version of the llm eval",
                         "default": 1
+                    },
+                    "output_format": {
+                        "anyOf": [
+                            {
+                                "oneOf": [
+                                    {
+                                        "$ref": "#/components/schemas/BinaryOutputFormat"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/ChoiceOutputFormat"
+                                    },
+                                    {
+                                        "$ref": "#/components/schemas/ScoreOutputFormat"
+                                    }
+                                ],
+                                "discriminator": {
+                                    "propertyName": "type",
+                                    "mapping": {
+                                        "binary": "#/components/schemas/BinaryOutputFormat",
+                                        "choice": "#/components/schemas/ChoiceOutputFormat",
+                                        "score": "#/components/schemas/ScoreOutputFormat"
+                                    }
+                                }
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "EvalOutputFormat",
+                        "description": "What the judge decides and how that maps to pass/fail. None means binary. None for ML evals."
                     }
                 },
                 "type": "object",
@@ -31536,6 +31688,39 @@
                 ],
                 "title": "SavedRagConfig",
                 "description": "Configuration for a saved RAG setting configuration version"
+            },
+            "ScoreOutputFormat": {
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "const": "score",
+                        "title": "Type",
+                        "default": "score"
+                    },
+                    "levels": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "maxItems": 10,
+                        "minItems": 2,
+                        "title": "Levels",
+                        "description": "Level descriptions, lowest first. Level i scores i."
+                    },
+                    "pass_threshold": {
+                        "type": "number",
+                        "minimum": 0.0,
+                        "title": "Pass Threshold",
+                        "description": "Pass when the score is at least this value."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "levels",
+                    "pass_threshold"
+                ],
+                "title": "ScoreOutputFormat",
+                "description": "The judge places the answer on an ordered scale of levels."
             },
             "SearchDatasetsResponse": {
                 "properties": {

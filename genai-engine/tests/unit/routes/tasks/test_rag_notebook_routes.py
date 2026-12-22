@@ -66,7 +66,7 @@ from tests.unit.routes.conftest import setup_db_session_context_mock
 @pytest.mark.unit_tests
 @patch("services.experiment_executor.BaseExperimentExecutor.execute_experiment_async")
 @patch("services.experiment_executor.db_session_context")
-@patch("repositories.llm_evals_repository.supports_response_schema")
+@patch("utils.judge_mode.supports_response_schema")
 @patch("services.rag_experiment_executor.RagClientConstructor")
 @patch("clients.llm.llm_client.completion_cost")
 @patch("clients.llm.llm_client.litellm.completion")

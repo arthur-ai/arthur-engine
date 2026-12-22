@@ -25,6 +25,7 @@ import { useAddTagToEvalVersionMutation } from "../hooks/useAddTagToEvalVersionM
 import { useCreateEvalMutation } from "../hooks/useCreateEvalMutation";
 import { useDeleteTagFromEvalVersionMutation } from "../hooks/useDeleteTagFromEvalVersionMutation";
 import { useImpactedContinuousEvals } from "../hooks/useImpactedContinuousEvals";
+import { defaultOutputFormat, outputFormatSummary, takesOutputFormat } from "../outputFormat";
 import type { EvalDetailViewProps } from "../types";
 
 import ImpactedCEsDialog from "./ImpactedCEsDialog";
@@ -221,6 +222,9 @@ const EvalDetailView = ({ evalData, isLoading, error, evalName, version, latestV
     );
   }
 
+  // An eval saved without an output format is judged as a default yes / no.
+  const outputFormat = takesOutputFormat(evalData.model_provider ?? "") ? (evalData.output_format ?? defaultOutputFormat("binary")) : null;
+
   // Built-in Arthur evaluators (the built-in ML eval kinds) have no user-editable instructions;
   // only user-authored LLM evaluators ("llm_as_a_judge") do. Use a positive allow-list so an
   // unknown or missing eval_kind is never mislabeled as built-in.
@@ -272,6 +276,21 @@ const EvalDetailView = ({ evalData, isLoading, error, evalName, version, latestV
                 </Typography>
                 <Typography variant="body2" sx={{ fontWeight: 500 }}>
                   {evalData.model_provider} / {evalData.model_name}
+                </Typography>
+              </Box>
+            )}
+            {outputFormat && (
+              <Box sx={{ display: "flex", gap: 0.5, alignItems: "baseline" }}>
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: "text.secondary",
+                  }}
+                >
+                  Verdict:
+                </Typography>
+                <Typography variant="body2" sx={{ fontWeight: 500 }}>
+                  {outputFormatSummary(outputFormat)}
                 </Typography>
               </Box>
             )}
@@ -518,6 +537,7 @@ const EvalDetailView = ({ evalData, isLoading, error, evalName, version, latestV
           initialModelProvider={evalData.model_provider ?? ("" as ModelProvider)}
           initialModelName={evalData.model_name ?? ""}
           initialConfig={evalData.config}
+          initialOutputFormat={evalData.output_format}
         />
       )}
 
