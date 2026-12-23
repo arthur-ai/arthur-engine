@@ -19,7 +19,7 @@ const TAILWIND_COLOR_UTILITIES =
 const restrictStrings = (pattern, message) =>
   [`Literal[value=/${pattern}/]`, `TemplateElement[value.raw=/${pattern}/]`].map((selector) => ({ selector, message }));
 
-// Colors and fonts come from src/theme/mui-theme.ts, so light and dark mode stay in one place.
+// Colors and fonts come from src/theme/tokens.ts through the theme, so light and dark mode stay in one place.
 const HARDCODED_STYLES = [
   ...restrictStrings(
     "#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\\b|\\b(rgb|hsl)a?\\(|var\\(--color-",
@@ -95,7 +95,7 @@ export default defineConfig([
       "**/*.test.{ts,tsx}",
       "src/lib/api-client/**",
       // Where the values are defined.
-      "src/theme/mui-theme.ts",
+      "src/theme/tokens.ts",
       // Artwork with fixed colors, the same in light and dark mode.
       "src/components/common/ArthurLogo.tsx",
       "src/features/task-tour/components/arthur-seal/**",

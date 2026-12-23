@@ -8,6 +8,8 @@ import { defineConfig, loadEnv } from "vite";
 import type { PluginOption } from "vite";
 import { nodePolyfills } from "vite-plugin-node-polyfills";
 
+import { cssVariables } from "./src/theme/tokens";
+
 const injectMeticulousRecordingScript = (mode: string, recordingToken: string | undefined): PluginOption => ({
   name: "inject-meticulous-script",
   transformIndexHtml(html) {
@@ -31,6 +33,12 @@ const injectMeticulousRecordingScript = (mode: string, recordingToken: string | 
 
     return html.replace(/<script\s+id="meticulous"><\/script>/, meticulousScript);
   },
+});
+
+// Inline, so the page's first paint already has them
+const injectThemeVariables = (): PluginOption => ({
+  name: "inject-theme-variables",
+  transformIndexHtml: () => [{ tag: "style", children: cssVariables, injectTo: "head" }],
 });
 
 // Chains @arthur/shared-components' shipped .js.map files into our build output
@@ -62,6 +70,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       injectMeticulousRecordingScript(mode, recordingToken),
       ...(generateSourcemaps ? [chainSharedComponentsSourcemaps()] : []),
+      injectThemeVariables(),
       react(),
       tailwindcss(),
       nodePolyfills(),

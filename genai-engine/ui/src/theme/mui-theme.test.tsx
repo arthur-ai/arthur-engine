@@ -4,6 +4,7 @@ import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { darkTheme, lightTheme } from "./mui-theme";
+import { cssVariables } from "./tokens";
 
 const COLORS = ["primary", "secondary", "error", "warning", "info", "success"] as const;
 
@@ -38,7 +39,20 @@ describe.each(themes)("%s theme", (_mode, theme) => {
     }
   });
 
+  it("reads a named corner as a length and keeps shape.borderRadius equal to the control corner", () => {
+    expect(renderBox({ borderRadius: theme.radius.card }).borderRadius).toBe("8px");
+    expect(renderBox({ borderRadius: 1 }).borderRadius).toBe(theme.radius.control);
+  });
+
   it("resolves the monospace font path", () => {
     expect(renderBox({ fontFamily: "fontFamilyMonospace" }).fontFamily).toBe(theme.typography.fontFamilyMonospace);
   });
+});
+
+// index.css paints the body with this variable before React mounts, CssBaseline with the theme from then on.
+it("paints the first frame in each theme's page background", () => {
+  const [light, dark] = cssVariables.split(".dark");
+
+  expect(light).toContain(`--background: ${lightTheme.palette.background.default};`);
+  expect(dark).toContain(`--background: ${darkTheme.palette.background.default};`);
 });

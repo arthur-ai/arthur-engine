@@ -1,18 +1,19 @@
-import { blue, green, lightBlue, orange, purple, red } from "@mui/material/colors";
 import { alpha, createTheme } from "@mui/material/styles";
 
-/**
- * Layout tokens for the onboarding tour's docked side panel (the shared
- * `TourSidePanel` from `@arthur/shared-components/tour`, fed these via
- * `useTaskTourChromeConfig`). Centralized here so the collapsed-rail and
- * expanded-content widths live with the rest of the design system rather than
- * as loose component constants.
- */
+import { background, createShadow, darkMetricTint, darkTint, font, metrics, type Mode, radius, tintScale, tour } from "./tokens";
+
+type Radius = typeof radius;
+type Shadow = ReturnType<typeof createShadow>;
+
 declare module "@mui/material/styles" {
   interface Theme {
+    radius: Radius;
+    shadow: Shadow;
     tour: { railWidth: number; contentWidth: number; hintColor: string };
   }
   interface ThemeOptions {
+    radius?: Radius;
+    shadow?: Shadow;
     tour?: { railWidth: number; contentWidth: number; hintColor: string };
   }
   // Tinted surface (`50`) and its border (`200`), e.g. `bgcolor: "primary.50"`.
@@ -40,73 +41,54 @@ declare module "@mui/material/styles" {
   }
 }
 
-const METRIC_COLORS = {
-  traces: { main: "#3B82F6", 50: "#EFF6FF", 200: "#BFDBFE" },
-  tokens: { main: "#9333EA", 50: "#FAF5FF", 200: "#E9D5FF" },
-  cost: { main: "#D97706", 50: "#FFFBEB", 200: "#FDE68A" },
-  evals: { main: "#0D9488", 50: "#F0FDFA", 200: "#99F6E4" },
-  successRate: { main: "#059669", 50: "#ECFDF5", 200: "#A7F3D0" },
-};
-
-export type MetricName = keyof typeof METRIC_COLORS;
+export type MetricName = keyof typeof metrics;
 type MetricPalette = Record<MetricName, { main: string; 50: string; 200: string }>;
 
-/** Accents that tell the task overview metrics apart, with the same tint keys as the palette colors. */
-const createMetricPalette = (mode: "light" | "dark"): MetricPalette => {
-  if (mode === "light") return METRIC_COLORS;
+const createMetricPalette = (mode: Mode): MetricPalette => {
+  if (mode === "light") return metrics;
 
-  const toDark = ({ main }: { main: string }) => ({ main, 50: alpha(main, 0.12), 200: alpha(main, 0.3) });
+  const toDark = ({ main }: { main: string }) => ({ main, 50: alpha(main, darkMetricTint[50]), 200: alpha(main, darkMetricTint[200]) });
   return {
-    traces: toDark(METRIC_COLORS.traces),
-    tokens: toDark(METRIC_COLORS.tokens),
-    cost: toDark(METRIC_COLORS.cost),
-    evals: toDark(METRIC_COLORS.evals),
-    successRate: toDark(METRIC_COLORS.successRate),
+    traces: toDark(metrics.traces),
+    tokens: toDark(metrics.tokens),
+    cost: toDark(metrics.cost),
+    evals: toDark(metrics.evals),
+    successRate: toDark(metrics.successRate),
   };
 };
 
-const commonTypography = {
-  fontFamily: '"Geist", sans-serif',
-  fontFamilyMonospace: '"Geist Mono", monospace',
-};
-
-const LIGHT_TINTS = { primary: blue, secondary: purple, error: red, warning: orange, info: lightBlue, success: green };
-
 /** MUI's default color plus the `50`/`200` tints: its own color scale in light mode, a translucent `main` in dark mode. */
-const createPaletteColor = (mode: "light" | "dark", name: keyof typeof LIGHT_TINTS) => {
+const createPaletteColor = (mode: Mode, name: keyof typeof tintScale) => {
   const color = createTheme({ palette: { mode } }).palette[name];
-  const tints = LIGHT_TINTS[name];
+  const tints = tintScale[name];
 
   return {
     ...color,
-    50: mode === "light" ? tints[50] : alpha(color.main, 0.12),
-    200: mode === "light" ? tints[200] : alpha(color.main, 0.4),
+    50: mode === "light" ? tints[50] : alpha(color.main, darkTint[50]),
+    200: mode === "light" ? tints[200] : alpha(color.main, darkTint[200]),
   };
 };
 
-const createAppTheme = (mode: "light" | "dark") =>
-  createTheme({
+const createAppTheme = (mode: Mode) => {
+  const primary = createPaletteColor(mode, "primary");
+
+  return createTheme({
+    radius,
+    shadow: createShadow(mode, primary.main),
+    shape: { borderRadius: parseInt(radius.control) },
     palette: {
       mode,
-      primary: createPaletteColor(mode, "primary"),
+      primary,
       secondary: createPaletteColor(mode, "secondary"),
       error: createPaletteColor(mode, "error"),
       warning: createPaletteColor(mode, "warning"),
       info: createPaletteColor(mode, "info"),
       success: createPaletteColor(mode, "success"),
       metrics: createMetricPalette(mode),
-      // Also in index.css, which paints the page before React mounts.
-      background: mode === "light" ? { default: "#f9fafb", paper: "#ffffff" } : { default: "#0a0a0a", paper: "#111827" },
+      background: background[mode],
     },
-    typography: commonTypography,
-    // `hintColor` is the active checklist step's "target lost" hint text, which
-    // sits on the `secondary.light` card background. That background resolves to a
-    // saturated mid-purple in light mode (#ba68c8) but a near-white lavender in
-    // dark mode (#f3e5f5), so a single color cannot stay legible across both. We
-    // pick per mode for WCAG AA (~4.5:1): a dark warm tone on the purple, a burnt
-    // orange on the lavender. (Orange/red can't pass on saturated purple — purple
-    // is red+blue — so light mode necessarily trades the orange hue for contrast.)
-    tour: { railWidth: 44, contentWidth: 312, hintColor: mode === "light" ? "#3d1200" : "#b34700" },
+    typography: { fontFamily: font.sans, fontFamilyMonospace: font.mono },
+    tour: { ...tour, hintColor: tour.hintColor[mode] },
     components: {
       // Overlays escape document flow (portaled to body / position:fixed) and
       // anchor to the viewport, so they ignore the in-flow `TourSidePanel` that
@@ -182,6 +164,7 @@ const createAppTheme = (mode: "light" | "dark") =>
       },
     },
   });
+};
 
 export const lightTheme = createAppTheme("light");
 export const darkTheme = createAppTheme("dark");
