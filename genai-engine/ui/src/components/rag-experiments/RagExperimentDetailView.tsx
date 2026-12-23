@@ -154,7 +154,10 @@ export const RagExperimentDetailView: React.FC = () => {
           </Box>
 
           {experiment.dataset_row_filter && experiment.dataset_row_filter.length > 0 && (
-            <Box className="mt-4 p-3 border rounded" sx={{ backgroundColor: "primary.50", borderColor: "primary.200" }}>
+            <Box
+              className="mt-4 p-3 border"
+              sx={(theme) => ({ backgroundColor: "primary.50", borderColor: "primary.200", borderRadius: theme.radius.control })}
+            >
               <Box className="flex items-center gap-2 mb-2">
                 <Typography variant="body2" className="font-medium" sx={{ color: "text.primary" }}>
                   Dataset Row Filter Applied
@@ -239,7 +242,10 @@ export const RagExperimentDetailView: React.FC = () => {
           </Box>
 
           {experiment.summary_results.rag_eval_summaries.length === 0 ? (
-            <Box className="p-6 border rounded" sx={{ backgroundColor: "action.hover", borderColor: "divider" }}>
+            <Box
+              className="p-6 border"
+              sx={(theme) => ({ backgroundColor: "action.hover", borderColor: "divider", borderRadius: theme.radius.control })}
+            >
               <Typography variant="body1" className="italic" sx={{ color: "text.secondary" }}>
                 Overall performance will be shown when the experiment finishes executing test cases.
               </Typography>
@@ -307,13 +313,14 @@ export const RagExperimentDetailView: React.FC = () => {
                                 <LinearProgress
                                   variant="determinate"
                                   value={percentage}
-                                  className="h-2 rounded"
-                                  sx={{
+                                  className="h-2"
+                                  sx={(theme) => ({
                                     backgroundColor: "error.main",
                                     "& .MuiLinearProgress-bar": {
                                       backgroundColor: "success.main",
                                     },
-                                  }}
+                                    borderRadius: theme.radius.control,
+                                  })}
                                 />
                                 <Typography variant="caption" className="text-xs" sx={{ color: "text.secondary" }}>
                                   {evalResult.pass_count} / {evalResult.total_count} test cases passed

@@ -252,7 +252,7 @@ const PromptsTable = ({ prompts, sortColumn, sortDirection, onSort, onExpandToFu
           <DialogContentText id="delete-dialog-description">
             Are you sure you want to delete <strong>{promptToDelete}</strong>?
           </DialogContentText>
-          <Box sx={{ mt: 2, p: 2, bgcolor: "warning.50", borderRadius: 1 }}>
+          <Box sx={(theme) => ({ mt: 2, p: 2, bgcolor: "warning.50", borderRadius: theme.radius.control })}>
             <strong>Warning:</strong> This will permanently delete the prompt and its entire version history. This action cannot be undone.
           </Box>
         </DialogContent>

@@ -90,7 +90,10 @@ export const EndpointSetup = withFieldGroup({
                     }}
                   >
                     Add custom HTTP headers. Use{" "}
-                    <Box component="code" sx={{ color: "primary.main", bgcolor: "action.hover", px: 0.5, borderRadius: 0.5 }}>{`{{ variable }}`}</Box>{" "}
+                    <Box
+                      component="code"
+                      sx={(theme) => ({ color: "primary.main", bgcolor: "action.hover", px: 0.5, borderRadius: theme.radius.mark })}
+                    >{`{{ variable }}`}</Box>{" "}
                     for dynamic values.
                   </Typography>
                 </Stack>
@@ -174,15 +177,15 @@ export const EndpointSetup = withFieldGroup({
                   ))
                 ) : (
                   <Box
-                    sx={{
+                    sx={(theme) => ({
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
                       py: 4,
                       border: "1px dashed",
                       borderColor: "divider",
-                      borderRadius: 1,
-                    }}
+                      borderRadius: theme.radius.control,
+                    })}
                   >
                     <Typography
                       variant="body2"
@@ -233,7 +236,10 @@ export const EndpointSetup = withFieldGroup({
                     }}
                   >
                     Define the request body as a string. Use{" "}
-                    <Box component="code" sx={{ color: "primary.main", bgcolor: "action.hover", px: 0.5, borderRadius: 0.5 }}>{`{{ variable }}`}</Box>{" "}
+                    <Box
+                      component="code"
+                      sx={(theme) => ({ color: "primary.main", bgcolor: "action.hover", px: 0.5, borderRadius: theme.radius.mark })}
+                    >{`{{ variable }}`}</Box>{" "}
                     placeholders for dataset values. The body will be sent as-is after variable substitution.
                   </Typography>
                 </Stack>

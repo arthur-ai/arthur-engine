@@ -181,13 +181,13 @@ const PromptSelector = withForm({
 
     return (
       <Stack
-        sx={{
+        sx={(theme) => ({
           gap: 2,
           border: 1,
           borderColor: "divider",
-          borderRadius: 1,
+          borderRadius: theme.radius.control,
           p: 2,
-        }}
+        })}
       >
         <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
           Prompt Versions
@@ -283,13 +283,13 @@ const DatasetSelector = withForm({
 
     return (
       <Stack
-        sx={{
+        sx={(theme) => ({
           gap: 2,
           border: 1,
           borderColor: "divider",
-          borderRadius: 1,
+          borderRadius: theme.radius.control,
           p: 2,
-        }}
+        })}
       >
         <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
           Dataset
@@ -371,13 +371,13 @@ const DatasetRowFilterSection = withForm({
 
     return (
       <Stack
-        sx={{
+        sx={(theme) => ({
           gap: 2,
           border: 1,
           borderColor: "divider",
-          borderRadius: 1,
+          borderRadius: theme.radius.control,
           p: 2,
-        }}
+        })}
       >
         <Stack
           direction="row"
@@ -514,13 +514,13 @@ const EvaluatorsSelector = ({
   return (
     <>
       <Stack
-        sx={{
+        sx={(theme) => ({
           gap: 2,
           border: 1,
           borderColor: "divider",
-          borderRadius: 1,
+          borderRadius: theme.radius.control,
           p: 2,
-        }}
+        })}
       >
         <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
           Evaluators

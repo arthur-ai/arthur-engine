@@ -79,16 +79,16 @@ export const MessageAttachments: React.FC<MessageAttachmentsProps> = ({ attachme
         return (
           <Box
             key={draft.id}
-            sx={{
+            sx={(theme) => ({
               position: "relative",
               width: 72,
               height: 72,
-              borderRadius: 1,
+              borderRadius: theme.radius.control,
               overflow: "hidden",
               border: 1,
               borderColor: "divider",
               backgroundColor: "background.paper",
-            }}
+            })}
           >
             <Box
               component="img"

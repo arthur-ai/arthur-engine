@@ -137,7 +137,7 @@ export const ExperimentInfoStep: React.FC<ExperimentInfoStepProps> = ({
       {/* RAG Configuration Selection */}
       <form.Field name="ragConfigs">
         {(field) => (
-          <Box className="border rounded p-4" sx={{ borderColor: "divider" }}>
+          <Box className="border p-4" sx={(theme) => ({ borderColor: "divider", borderRadius: theme.radius.control })}>
             <Box className="flex items-center gap-2 mb-2">
               <Typography variant="subtitle1" className="font-semibold">
                 RAG Configurations *
@@ -256,7 +256,7 @@ export const ExperimentInfoStep: React.FC<ExperimentInfoStepProps> = ({
       </form.Field>
 
       {/* Dataset Selection */}
-      <Box className="border rounded p-4" sx={{ borderColor: "divider" }}>
+      <Box className="border p-4" sx={(theme) => ({ borderColor: "divider", borderRadius: theme.radius.control })}>
         <Box className="flex items-center gap-2 mb-2">
           <Typography variant="subtitle1" className="font-semibold">
             Dataset *
@@ -329,7 +329,7 @@ export const ExperimentInfoStep: React.FC<ExperimentInfoStepProps> = ({
       {datasetColumns.length > 0 && (
         <form.Field name="queryColumn">
           {(field) => (
-            <Box className="border rounded p-4" sx={{ borderColor: "divider" }}>
+            <Box className="border p-4" sx={(theme) => ({ borderColor: "divider", borderRadius: theme.radius.control })}>
               <Box className="flex items-center gap-2 mb-2">
                 <Typography variant="subtitle1" className="font-semibold">
                   Query Column *
@@ -367,7 +367,7 @@ export const ExperimentInfoStep: React.FC<ExperimentInfoStepProps> = ({
       {datasetColumns.length > 0 && (
         <form.Field name="datasetRowFilter">
           {(field) => (
-            <Box className="border rounded p-4" sx={{ borderColor: "divider" }}>
+            <Box className="border p-4" sx={(theme) => ({ borderColor: "divider", borderRadius: theme.radius.control })}>
               <Box className="flex items-center gap-2 mb-2">
                 <Typography variant="subtitle1" className="font-semibold">
                   Dataset Row Filter (Optional)
@@ -450,7 +450,7 @@ export const ExperimentInfoStep: React.FC<ExperimentInfoStepProps> = ({
       {/* Evaluator Selection */}
       <form.Field name="evaluators">
         {(field) => (
-          <Box className="border rounded p-4" sx={{ borderColor: "divider" }}>
+          <Box className="border p-4" sx={(theme) => ({ borderColor: "divider", borderRadius: theme.radius.control })}>
             <Box className="flex items-center gap-2 mb-2">
               <Typography variant="subtitle1" className="font-semibold">
                 Evaluators *

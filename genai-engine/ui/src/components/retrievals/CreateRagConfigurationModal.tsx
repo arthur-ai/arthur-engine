@@ -301,7 +301,7 @@ export const CreateRagConfigurationModal: React.FC<CreateRagConfigurationModalPr
                     <Typography variant="subtitle2" className="mb-2" sx={{ color: "text.secondary" }}>
                       Search Settings
                     </Typography>
-                    <Box className="p-3 rounded-md" sx={{ backgroundColor: "action.hover" }}>
+                    <Box className="p-3" sx={(theme) => ({ backgroundColor: "action.hover", borderRadius: theme.radius.callout })}>
                       <SearchSettings
                         searchMethod={searchMethod}
                         settings={searchSettings}

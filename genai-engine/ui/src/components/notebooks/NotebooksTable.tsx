@@ -223,7 +223,7 @@ const NotebooksTable: React.FC<NotebooksTableProps> = ({
           <DialogContentText id="delete-notebook-dialog-description">
             Are you sure you want to delete <strong>{notebookToDelete?.name}</strong>?
           </DialogContentText>
-          <Box sx={{ mt: 2, p: 2, bgcolor: "info.50", borderRadius: 1 }}>
+          <Box sx={(theme) => ({ mt: 2, p: 2, bgcolor: "info.50", borderRadius: theme.radius.control })}>
             <strong>Note:</strong> Experiments created from this notebook will be preserved but will no longer be linked to the notebook.
           </Box>
         </DialogContent>

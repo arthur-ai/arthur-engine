@@ -24,8 +24,8 @@ interface EmptyStateContainerProps {
 const EmptyStateContainer: React.FC<EmptyStateContainerProps> = ({ children, centered = true }) => {
   return (
     <Box
-      className={`rounded-lg ${centered ? "flex items-center justify-center" : ""} p-6`}
-      sx={(theme) => ({ backgroundColor: "background.paper", boxShadow: theme.shadow.subtle })}
+      className={`${centered ? "flex items-center justify-center" : ""} p-6`}
+      sx={(theme) => ({ backgroundColor: "background.paper", boxShadow: theme.shadow.subtle, borderRadius: theme.radius.card })}
     >
       {children}
     </Box>
@@ -47,7 +47,10 @@ const VectorEmbeddingDisplay: React.FC<VectorEmbeddingDisplayProps> = ({ vector 
       <Box component="h4" className="text-sm font-medium mb-2" sx={{ color: "text.primary" }}>
         Vector Embedding ({vectorArray.length} dimensions)
       </Box>
-      <Box className="rounded border p-3" sx={{ backgroundColor: "background.paper", borderColor: "divider" }}>
+      <Box
+        className="border p-3"
+        sx={(theme) => ({ backgroundColor: "background.paper", borderColor: "divider", borderRadius: theme.radius.control })}
+      >
         <Box className="text-xs" sx={{ color: "text.secondary" }}>
           <div className="mb-2">First 10 dimensions: {formatVectorPreview(vectorArray, 10)}</div>
           {stats && (
@@ -129,7 +132,10 @@ export const ResultsDisplay: React.FC<ResultsDisplayProps> = React.memo(({ resul
   if (error) {
     return (
       <EmptyStateContainer>
-        <Box className="border rounded-md p-4 max-w-md w-full" sx={{ backgroundColor: "error.50", borderColor: "error.200" }}>
+        <Box
+          className="border p-4 max-w-md w-full"
+          sx={(theme) => ({ backgroundColor: "error.50", borderColor: "error.200", borderRadius: theme.radius.callout })}
+        >
           <div className="flex">
             <ErrorOutlineOutlined fontSize="small" sx={{ fontSize: 20, color: "error.light" }} />
             <div className="ml-3">
@@ -163,9 +169,9 @@ export const ResultsDisplay: React.FC<ResultsDisplayProps> = React.memo(({ resul
   }
 
   return (
-    <Box className="rounded-lg p-6" sx={(theme) => ({ backgroundColor: "background.paper", boxShadow: theme.shadow.subtle })}>
+    <Box className="p-6" sx={(theme) => ({ backgroundColor: "background.paper", boxShadow: theme.shadow.subtle, borderRadius: theme.radius.card })}>
       {query && (
-        <Box className="mb-4 p-3 rounded-md" sx={{ backgroundColor: "action.hover" }}>
+        <Box className="mb-4 p-3" sx={(theme) => ({ backgroundColor: "action.hover", borderRadius: theme.radius.callout })}>
           <div className="text-sm">
             <Box component="span" className="font-medium" sx={{ color: "text.primary" }}>
               Query:
@@ -218,7 +224,7 @@ export const ResultsDisplay: React.FC<ResultsDisplayProps> = React.memo(({ resul
             const { _additional, ...properties } = result.properties || {};
 
             return (
-              <Box key={resultId} className="border rounded-lg overflow-hidden" sx={{ borderColor: "divider" }}>
+              <Box key={resultId} className="border overflow-hidden" sx={(theme) => ({ borderColor: "divider", borderRadius: theme.radius.card })}>
                 <Box
                   className="p-4 cursor-pointer transition-colors duration-200"
                   sx={{ "&:hover": { backgroundColor: "action.hover" } }}
@@ -229,8 +235,8 @@ export const ResultsDisplay: React.FC<ResultsDisplayProps> = React.memo(({ resul
                       <div className="flex items-center space-x-2 mb-2">
                         <Box
                           component="span"
-                          className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium"
-                          sx={{ backgroundColor: "primary.50", color: "primary.dark" }}
+                          className="inline-flex items-center px-2 py-1 text-xs font-medium"
+                          sx={(theme) => ({ backgroundColor: "primary.50", color: "primary.dark", borderRadius: theme.radius.pill })}
                         >
                           #{index + 1}
                         </Box>
@@ -312,7 +318,10 @@ export const ResultsDisplay: React.FC<ResultsDisplayProps> = React.memo(({ resul
                           <Box component="h4" className="text-sm font-medium mb-2" sx={{ color: "text.primary" }}>
                             Properties
                           </Box>
-                          <Box className="rounded border p-3" sx={{ backgroundColor: "background.paper", borderColor: "divider" }}>
+                          <Box
+                            className="border p-3"
+                            sx={(theme) => ({ backgroundColor: "background.paper", borderColor: "divider", borderRadius: theme.radius.control })}
+                          >
                             <Box component="pre" className="text-xs overflow-x-auto" sx={{ color: "text.secondary" }}>
                               {JSON.stringify(properties, null, 2)}
                             </Box>
@@ -325,7 +334,10 @@ export const ResultsDisplay: React.FC<ResultsDisplayProps> = React.memo(({ resul
                           <Box component="h4" className="text-sm font-medium mb-2" sx={{ color: "text.primary" }}>
                             Metadata
                           </Box>
-                          <Box className="rounded border p-3" sx={{ backgroundColor: "background.paper", borderColor: "divider" }}>
+                          <Box
+                            className="border p-3"
+                            sx={(theme) => ({ backgroundColor: "background.paper", borderColor: "divider", borderRadius: theme.radius.control })}
+                          >
                             <div className="space-y-2 text-sm">
                               {result.metadata.distance !== undefined && (
                                 <div className="flex justify-between">
@@ -377,7 +389,10 @@ export const ResultsDisplay: React.FC<ResultsDisplayProps> = React.memo(({ resul
                                   <Box component="span" sx={{ color: "text.secondary" }}>
                                     Explain Score:
                                   </Box>
-                                  <Box className="mt-1 text-xs p-2 rounded" sx={{ color: "text.secondary", backgroundColor: "action.hover" }}>
+                                  <Box
+                                    className="mt-1 text-xs p-2"
+                                    sx={(theme) => ({ color: "text.secondary", backgroundColor: "action.hover", borderRadius: theme.radius.control })}
+                                  >
                                     {result.metadata.explain_score}
                                   </Box>
                                 </div>

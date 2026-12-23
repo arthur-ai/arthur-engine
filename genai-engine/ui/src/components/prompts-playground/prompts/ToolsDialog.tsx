@@ -299,8 +299,8 @@ const ToolsDialog = ({ open, setOpen, prompt }: ToolsDialogProps) => {
                       e.stopPropagation();
                       handleDeleteTool(tool.id);
                     }}
-                    className="p-1 rounded cursor-pointer flex items-center justify-center"
-                    sx={{ "&:hover": { backgroundColor: "action.hover" } }}
+                    className="p-1 cursor-pointer flex items-center justify-center"
+                    sx={(theme) => ({ "&:hover": { backgroundColor: "action.hover" }, borderRadius: theme.radius.control })}
                     style={{ width: "24px", height: "24px" }}
                   >
                     <Tooltip title="Delete Tool" placement="top-start" arrow>

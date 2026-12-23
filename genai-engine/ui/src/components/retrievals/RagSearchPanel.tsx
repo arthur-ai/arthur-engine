@@ -25,12 +25,13 @@ import type {
   RagSearchSettingConfigurationResponse,
 } from "@/lib/api-client/api-client";
 
-const nativeSelectSx: SxProps<Theme> = {
+const nativeSelectSx: SxProps<Theme> = (theme) => ({
   color: "text.primary",
   backgroundColor: "background.paper",
   borderColor: "divider",
-  "&:focus": { boxShadow: (theme) => theme.shadow.focusRing },
-};
+  borderRadius: theme.radius.control,
+  "&:focus": { boxShadow: theme.shadow.focusRing },
+});
 
 interface RagSearchPanelProps {
   panel: RagPanel;
@@ -120,10 +121,10 @@ export const RagSearchPanel: React.FC<RagSearchPanelProps> = ({
     <Paper
       elevation={2}
       className="h-full flex flex-col overflow-hidden"
-      sx={{
+      sx={(theme) => ({
         backgroundColor: "background.default",
-        borderRadius: 2,
-      }}
+        borderRadius: theme.radius.card,
+      })}
     >
       <Box
         sx={{
@@ -207,7 +208,17 @@ export const RagSearchPanel: React.FC<RagSearchPanelProps> = ({
                     Provider
                   </Box>
                   {isLoadingProviders ? (
-                    <Box sx={{ px: 1, py: 0.75, border: 1, borderColor: "divider", borderRadius: 1, fontSize: "0.875rem", color: "text.secondary" }}>
+                    <Box
+                      sx={(theme) => ({
+                        px: 1,
+                        py: 0.75,
+                        border: 1,
+                        borderColor: "divider",
+                        borderRadius: theme.radius.control,
+                        fontSize: "0.875rem",
+                        color: "text.secondary",
+                      })}
+                    >
                       Loading...
                     </Box>
                   ) : (
@@ -216,7 +227,7 @@ export const RagSearchPanel: React.FC<RagSearchPanelProps> = ({
                       id={`provider-${panel.id}`}
                       value={panel.providerId}
                       onChange={handleProviderChange}
-                      className="w-full px-2 py-1.5 border rounded text-sm focus:outline-none"
+                      className="w-full px-2 py-1.5 border text-sm focus:outline-none"
                       sx={nativeSelectSx}
                       disabled={isExecuting || providers.length === 0}
                     >
@@ -246,7 +257,7 @@ export const RagSearchPanel: React.FC<RagSearchPanelProps> = ({
                         id={`collection-${panel.id}`}
                         value={panel.collection?.identifier || ""}
                         onChange={handleCollectionChange}
-                        className="flex-1 px-2 py-1.5 border rounded text-sm focus:outline-none"
+                        className="flex-1 px-2 py-1.5 border text-sm focus:outline-none"
                         sx={nativeSelectSx}
                         disabled={isExecuting || isLoadingCollections}
                       >
@@ -278,7 +289,7 @@ export const RagSearchPanel: React.FC<RagSearchPanelProps> = ({
                     id={`method-${panel.id}`}
                     value={panel.method}
                     onChange={handleMethodChange}
-                    className="w-full px-2 py-1.5 border rounded text-sm focus:outline-none"
+                    className="w-full px-2 py-1.5 border text-sm focus:outline-none"
                     sx={nativeSelectSx}
                     disabled={isExecuting}
                   >

@@ -49,7 +49,10 @@ export const MessageDisplay: React.FC<MessageDisplayProps> = ({ message }) => {
   const styles = getRoleStyles(message.role);
 
   return (
-    <Box className="p-3 border rounded mb-2" sx={{ backgroundColor: styles.backgroundColor, borderColor: styles.borderColor }}>
+    <Box
+      className="p-3 border mb-2"
+      sx={(theme) => ({ backgroundColor: styles.backgroundColor, borderColor: styles.borderColor, borderRadius: theme.radius.control })}
+    >
       <Typography variant="caption" className="font-semibold block mb-1" sx={{ color: styles.labelColor }}>
         {styles.label}
       </Typography>
@@ -79,9 +82,16 @@ export const VariableTile: React.FC<VariableTileProps> = ({ variableName, value 
   return (
     <>
       <Box
-        className="p-3 border rounded relative"
+        className="p-3 border relative"
         onClick={isTruncated ? () => setIsModalOpen(true) : undefined}
-        sx={{ backgroundColor: "action.hover", borderColor: "divider", cursor: isTruncated ? "pointer" : "default", minWidth: 0, overflow: "hidden" }}
+        sx={(theme) => ({
+          backgroundColor: "action.hover",
+          borderColor: "divider",
+          cursor: isTruncated ? "pointer" : "default",
+          minWidth: 0,
+          overflow: "hidden",
+          borderRadius: theme.radius.control,
+        })}
       >
         <Typography variant="caption" className="font-medium" sx={{ color: "text.secondary" }}>
           {variableName}:
@@ -143,10 +153,10 @@ export const VariableTile: React.FC<VariableTileProps> = ({ variableName, value 
 
         <DialogContent dividers>
           <Box
-            sx={{
+            sx={(theme) => ({
               p: 2,
               bgcolor: "background.default",
-              borderRadius: 1,
+              borderRadius: theme.radius.control,
               fontSize: "0.875rem",
               whiteSpace: "pre-wrap",
               wordBreak: "break-word",
@@ -156,7 +166,7 @@ export const VariableTile: React.FC<VariableTileProps> = ({ variableName, value 
               border: 1,
               borderColor: "divider",
               lineHeight: 1.6,
-            }}
+            })}
           >
             {value}
           </Box>

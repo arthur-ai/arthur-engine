@@ -144,7 +144,7 @@ const ExperimentItem: React.FC<ExperimentItemProps> = ({ experiment, isExpanded,
                   {experiment.completed_rows} / {experiment.total_rows} rows
                 </Typography>
               </Box>
-              <LinearProgress variant="determinate" value={progress} sx={{ height: 6, borderRadius: 3 }} />
+              <LinearProgress variant="determinate" value={progress} sx={(theme) => ({ height: 6, borderRadius: theme.radius.panel })} />
             </Box>
           )}
 

@@ -301,7 +301,7 @@ export const PromptExperimentsView: React.FC<PromptExperimentsViewProps> = ({ on
             }
 
             return (
-              <List sx={{ py: 0, border: 1, borderColor: "divider", borderRadius: 1 }}>
+              <List sx={(theme) => ({ py: 0, border: 1, borderColor: "divider", borderRadius: theme.radius.control })}>
                 {filteredExperiments.map((experiment, index) => (
                   <React.Fragment key={experiment.id}>
                     {index > 0 && <Divider />}

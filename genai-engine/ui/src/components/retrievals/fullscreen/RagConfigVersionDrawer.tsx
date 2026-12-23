@@ -291,7 +291,7 @@ const RagConfigVersionDrawer = ({
           <DialogContentText id="delete-rag-version-dialog-description">
             Are you sure you want to delete <strong>Version {versionToDelete}</strong> of <strong>{configName}</strong>?
           </DialogContentText>
-          <Box sx={{ mt: 2, p: 2, bgcolor: "warning.50", borderRadius: 1 }}>
+          <Box sx={(theme) => ({ mt: 2, p: 2, bgcolor: "warning.50", borderRadius: theme.radius.control })}>
             <strong>Warning:</strong> This version will be soft-deleted. This action cannot be undone.
           </Box>
         </DialogContent>

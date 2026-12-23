@@ -73,7 +73,7 @@ const DatasetRowSection: React.FC<DatasetRowSectionProps> = ({ datasetId, versio
           p: 2,
           backgroundColor: alpha(theme.palette.error.main, 0.08),
           border: `1px solid ${alpha(theme.palette.error.main, 0.3)}`,
-          borderRadius: 1,
+          borderRadius: theme.radius.control,
         })}
       >
         <Typography color="error" variant="body2">
@@ -90,13 +90,13 @@ const DatasetRowSection: React.FC<DatasetRowSectionProps> = ({ datasetId, versio
       {rowData.data.map((item, index) => (
         <Box
           key={index}
-          sx={{
+          sx={(theme) => ({
             p: 1.5,
             backgroundColor: "action.hover",
-            borderRadius: 1,
+            borderRadius: theme.radius.control,
             border: "1px solid",
             borderColor: "divider",
-          }}
+          })}
         >
           <Typography
             variant="subtitle2"
@@ -148,13 +148,13 @@ const EvalInputsDialog: React.FC<EvalInputsDialogProps> = ({ open, onClose, eval
           {evalExecution.eval_input_variables.map((variable, index) => (
             <Box
               key={index}
-              sx={{
+              sx={(theme) => ({
                 p: 1.5,
                 backgroundColor: "action.hover",
-                borderRadius: 1,
+                borderRadius: theme.radius.control,
                 border: "1px solid",
                 borderColor: "divider",
-              }}
+              })}
             >
               <Typography
                 variant="subtitle2"
@@ -277,7 +277,7 @@ export const RagTestCaseDetailModal: React.FC<RagTestCaseDetailModalProps> = ({
       <Modal open={open} onClose={onClose} aria-labelledby="rag-test-case-detail-modal">
         <Box
           className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[95vw] max-w-7xl max-h-[90vh] overflow-auto"
-          sx={{ backgroundColor: "background.paper", borderRadius: 2, boxShadow: 24 }}
+          sx={(theme) => ({ backgroundColor: "background.paper", borderRadius: theme.radius.card, boxShadow: 24 })}
         >
           {/* Modal Header */}
           <Box
@@ -416,7 +416,15 @@ export const RagTestCaseDetailModal: React.FC<RagTestCaseDetailModalProps> = ({
                           >
                             Query Text:
                           </Typography>
-                          <Box sx={{ p: 1.5, backgroundColor: "action.hover", border: "1px solid", borderColor: "divider", borderRadius: 1 }}>
+                          <Box
+                            sx={(theme) => ({
+                              p: 1.5,
+                              backgroundColor: "action.hover",
+                              border: "1px solid",
+                              borderColor: "divider",
+                              borderRadius: theme.radius.control,
+                            })}
+                          >
                             <Typography
                               variant="body2"
                               sx={{
@@ -450,7 +458,15 @@ export const RagTestCaseDetailModal: React.FC<RagTestCaseDetailModalProps> = ({
                               searchMethod={searchMethod}
                             />
                           ) : (
-                            <Box sx={{ p: 1.5, backgroundColor: "action.hover", border: "1px solid", borderColor: "divider", borderRadius: 1 }}>
+                            <Box
+                              sx={(theme) => ({
+                                p: 1.5,
+                                backgroundColor: "action.hover",
+                                border: "1px solid",
+                                borderColor: "divider",
+                                borderRadius: theme.radius.control,
+                              })}
+                            >
                               <Typography
                                 variant="body2"
                                 sx={{
@@ -485,7 +501,7 @@ export const RagTestCaseDetailModal: React.FC<RagTestCaseDetailModalProps> = ({
                                     p: 1.5,
                                     backgroundColor: alpha(theme.palette.info.main, 0.08),
                                     border: `1px solid ${alpha(theme.palette.info.main, 0.3)}`,
-                                    borderRadius: 1,
+                                    borderRadius: theme.radius.control,
                                   })}
                                 >
                                   <Box className="flex items-center justify-between mb-2">

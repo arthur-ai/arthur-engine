@@ -316,13 +316,13 @@ const Message: React.FC<MessageComponentProps> = ({ id, parentId, role, defaultC
             {toolCallDrafts.map((draft, index) => (
               <Box
                 key={index}
-                sx={{
+                sx={(theme) => ({
                   border: 1,
                   borderColor: "divider",
-                  borderRadius: 1,
+                  borderRadius: theme.radius.control,
                   p: 1.5,
                   backgroundColor: "background.paper",
-                }}
+                })}
               >
                 <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 1 }}>
                   <Typography

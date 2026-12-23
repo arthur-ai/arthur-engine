@@ -213,7 +213,10 @@ const DatasetRowFilters = withFieldGroup({
                   </Stack>
                 ))
               ) : (
-                <Box className="flex items-center justify-center py-8 border border-dashed rounded-md" sx={{ borderColor: "divider" }}>
+                <Box
+                  className="flex items-center justify-center py-8 border border-dashed"
+                  sx={(theme) => ({ borderColor: "divider", borderRadius: theme.radius.callout })}
+                >
                   <Typography
                     variant="body2"
                     sx={{

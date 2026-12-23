@@ -807,7 +807,7 @@ export const NotebookExperimentModal: React.FC<NotebookExperimentModalProps> = (
       />
 
       {/* Prompt Selection */}
-      <Box sx={{ border: 1, borderColor: "divider", borderRadius: 1, p: 2 }}>
+      <Box sx={(theme) => ({ border: 1, borderColor: "divider", borderRadius: theme.radius.control, p: 2 })}>
         <Box className="flex items-center gap-2 mb-2">
           <Typography variant="subtitle1" className="font-semibold">
             Prompt Versions *
@@ -917,7 +917,7 @@ export const NotebookExperimentModal: React.FC<NotebookExperimentModalProps> = (
       </Box>
 
       {/* Dataset Selection */}
-      <Box sx={{ border: 1, borderColor: "divider", borderRadius: 1, p: 2 }}>
+      <Box sx={(theme) => ({ border: 1, borderColor: "divider", borderRadius: theme.radius.control, p: 2 })}>
         <Box className="flex items-center gap-2 mb-2">
           <Typography variant="subtitle1" className="font-semibold">
             Dataset *
@@ -1008,7 +1008,7 @@ export const NotebookExperimentModal: React.FC<NotebookExperimentModalProps> = (
       </Box>
 
       {/* Evaluator Selection */}
-      <Box sx={{ border: 1, borderColor: "divider", borderRadius: 1, p: 2 }}>
+      <Box sx={(theme) => ({ border: 1, borderColor: "divider", borderRadius: theme.radius.control, p: 2 })}>
         <Box className="flex items-center gap-2 mb-2">
           <Typography variant="subtitle1" className="font-semibold">
             Evaluators *
@@ -1222,7 +1222,7 @@ export const NotebookExperimentModal: React.FC<NotebookExperimentModalProps> = (
               p: 1.5,
               bgcolor: alpha(theme.palette.info.main, 0.08),
               border: `1px solid ${alpha(theme.palette.info.main, 0.3)}`,
-              borderRadius: 1,
+              borderRadius: theme.radius.control,
             })}
           >
             <Typography variant="body2" sx={{ color: "text.primary" }}>
@@ -1251,7 +1251,7 @@ export const NotebookExperimentModal: React.FC<NotebookExperimentModalProps> = (
               const sourceType = mapping?.sourceType || "dataset_column";
 
               return (
-                <Box key={varName} sx={{ border: 1, borderColor: "divider", borderRadius: 1, p: 1.5 }}>
+                <Box key={varName} sx={(theme) => ({ border: 1, borderColor: "divider", borderRadius: theme.radius.control, p: 1.5 })}>
                   <Box className="flex items-center justify-between mb-3">
                     <Typography variant="subtitle2" sx={{ fontWeight: 500 }}>
                       {varName} *
@@ -1349,7 +1349,10 @@ export const NotebookExperimentModal: React.FC<NotebookExperimentModalProps> = (
                       </FormControl>
                     </Box>
                   ) : (
-                    <Box className="p-3 border rounded" sx={{ backgroundColor: "action.hover", borderColor: "divider" }}>
+                    <Box
+                      className="p-3 border"
+                      sx={(theme) => ({ backgroundColor: "action.hover", borderColor: "divider", borderRadius: theme.radius.control })}
+                    >
                       <Typography variant="body2" className="italic" sx={{ color: "text.secondary" }}>
                         This variable will receive the full output from the prompt execution.
                       </Typography>
@@ -1443,8 +1446,15 @@ export const NotebookExperimentModal: React.FC<NotebookExperimentModalProps> = (
             </Box>
           ) : selectedEvalInstructions ? (
             <Box
-              className="whitespace-pre-wrap font-mono text-sm p-4 border rounded"
-              sx={{ backgroundColor: "action.hover", borderColor: "divider", maxHeight: "70vh", overflowY: "auto", overflowX: "auto" }}
+              className="whitespace-pre-wrap font-mono text-sm p-4 border"
+              sx={(theme) => ({
+                backgroundColor: "action.hover",
+                borderColor: "divider",
+                maxHeight: "70vh",
+                overflowY: "auto",
+                overflowX: "auto",
+                borderRadius: theme.radius.control,
+              })}
             >
               {selectedEvalInstructions.instructions || "No instructions available for this evaluator."}
             </Box>

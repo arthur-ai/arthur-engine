@@ -540,16 +540,16 @@ const PromptDetailView = ({
         <DialogContent>
           <Box
             component="pre"
-            sx={{
+            sx={(theme) => ({
               backgroundColor: "action.hover",
               p: 2,
-              borderRadius: 1,
+              borderRadius: theme.radius.control,
               overflow: "auto",
               fontSize: "0.875rem",
               fontFamily: "fontFamilyMonospace",
               maxHeight: 500,
               m: 0,
-            }}
+            })}
           >
             {promptData?.config ? JSON.stringify(promptData.config, null, 2) : "No configuration available"}
           </Box>

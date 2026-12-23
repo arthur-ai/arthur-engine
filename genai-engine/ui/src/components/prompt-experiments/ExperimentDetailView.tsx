@@ -299,7 +299,7 @@ export const ExperimentDetailView: React.FC = () => {
                 p: 1.5,
                 bgcolor: alpha(theme.palette.info.main, 0.08),
                 border: `1px solid ${alpha(theme.palette.info.main, 0.3)}`,
-                borderRadius: 1,
+                borderRadius: theme.radius.control,
               })}
             >
               <Box className="flex items-center gap-2 mb-2">
@@ -357,7 +357,10 @@ export const ExperimentDetailView: React.FC = () => {
           </Box>
 
           {experiment.summary_results.prompt_eval_summaries.length === 0 ? (
-            <Box className="p-6 border rounded" sx={{ backgroundColor: "action.hover", borderColor: "divider" }}>
+            <Box
+              className="p-6 border"
+              sx={(theme) => ({ backgroundColor: "action.hover", borderColor: "divider", borderRadius: theme.radius.control })}
+            >
               <Typography variant="body1" className="italic" sx={{ color: "text.secondary" }}>
                 Overall performance will be shown when the experiment finishes executing test cases.
               </Typography>
@@ -439,13 +442,14 @@ export const ExperimentDetailView: React.FC = () => {
                                 <LinearProgress
                                   variant="determinate"
                                   value={percentage}
-                                  className="h-2 rounded"
-                                  sx={{
+                                  className="h-2"
+                                  sx={(theme) => ({
                                     backgroundColor: "error.main",
                                     "& .MuiLinearProgress-bar": {
                                       backgroundColor: "success.main",
                                     },
-                                  }}
+                                    borderRadius: theme.radius.control,
+                                  })}
                                 />
                                 <Typography variant="caption" className="text-xs" sx={{ color: "text.secondary" }}>
                                   {evalResult.pass_count} / {evalResult.total_count} test cases passed

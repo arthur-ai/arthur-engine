@@ -51,7 +51,7 @@ const EvalSummaryCard = ({ summary }: { summary: AgenticEvalResultSummaries }) =
         <LinearProgress
           variant="determinate"
           value={percentage}
-          sx={{ height: 8, borderRadius: 1, "& .MuiLinearProgress-bar": { backgroundColor: barColor } }}
+          sx={(theme) => ({ height: 8, borderRadius: theme.radius.control, "& .MuiLinearProgress-bar": { backgroundColor: barColor } })}
         />
 
         <Typography

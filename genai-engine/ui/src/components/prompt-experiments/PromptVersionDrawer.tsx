@@ -373,7 +373,11 @@ export const PromptVersionDrawer: React.FC<PromptVersionDrawerProps> = ({
               const percentage = (evalResult.pass_count / evalResult.total_count) * 100;
 
               return (
-                <Box key={`${evalResult.eval_name}-${evalResult.eval_version}`} className="p-4 border rounded" sx={{ borderColor: "divider" }}>
+                <Box
+                  key={`${evalResult.eval_name}-${evalResult.eval_version}`}
+                  className="p-4 border"
+                  sx={(theme) => ({ borderColor: "divider", borderRadius: theme.radius.control })}
+                >
                   <Box className="flex justify-between items-center mb-2">
                     <Link
                       component={RouterLink}
@@ -391,13 +395,14 @@ export const PromptVersionDrawer: React.FC<PromptVersionDrawerProps> = ({
                   <LinearProgress
                     variant="determinate"
                     value={percentage}
-                    className="h-2 rounded mb-2"
-                    sx={{
+                    className="h-2 mb-2"
+                    sx={(theme) => ({
                       backgroundColor: "error.main",
                       "& .MuiLinearProgress-bar": {
                         backgroundColor: "success.main",
                       },
-                    }}
+                      borderRadius: theme.radius.control,
+                    })}
                   />
                   <Typography variant="caption" sx={{ color: "text.secondary" }}>
                     {evalResult.pass_count} / {evalResult.total_count} test cases passed
@@ -597,7 +602,10 @@ export const PromptVersionDrawer: React.FC<PromptVersionDrawerProps> = ({
                 <Typography variant="subtitle1" className="font-semibold mb-3" sx={{ color: "text.primary" }}>
                   Model Configuration
                 </Typography>
-                <Box className="grid grid-cols-2 md:grid-cols-3 gap-4 p-4 rounded" sx={{ backgroundColor: "action.hover" }}>
+                <Box
+                  className="grid grid-cols-2 md:grid-cols-3 gap-4 p-4"
+                  sx={(theme) => ({ backgroundColor: "action.hover", borderRadius: theme.radius.control })}
+                >
                   <Box>
                     <Typography
                       variant="caption"

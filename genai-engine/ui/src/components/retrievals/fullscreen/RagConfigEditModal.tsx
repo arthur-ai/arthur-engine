@@ -126,14 +126,14 @@ export const RagConfigEditModal: React.FC<RagConfigEditModalProps> = ({
                   value={effectiveCollection?.identifier ?? ""}
                   onChange={handleCollectionChange}
                   disabled={isLoadingCollections}
-                  sx={{
+                  sx={(theme) => ({
                     width: "100%",
                     padding: "8px 12px",
-                    borderRadius: 1,
+                    borderRadius: theme.radius.control,
                     border: 1,
                     borderColor: "divider",
                     fontSize: "0.875rem",
-                  }}
+                  })}
                 >
                   {isLoadingCollections ? (
                     <option value="">Loading collections...</option>
@@ -169,14 +169,14 @@ export const RagConfigEditModal: React.FC<RagConfigEditModalProps> = ({
                 component="select"
                 value={searchMethod}
                 onChange={handleMethodChange}
-                sx={{
+                sx={(theme) => ({
                   width: "100%",
                   padding: "8px 12px",
-                  borderRadius: 1,
+                  borderRadius: theme.radius.control,
                   border: 1,
                   borderColor: "divider",
                   fontSize: "0.875rem",
-                }}
+                })}
               >
                 <option value="nearText">Near Text (Vector)</option>
                 <option value="bm25">BM25 (Keyword)</option>
@@ -195,7 +195,7 @@ export const RagConfigEditModal: React.FC<RagConfigEditModalProps> = ({
               >
                 Search Settings
               </Typography>
-              <Box sx={{ p: 2, bgcolor: "action.hover", borderRadius: 1 }}>
+              <Box sx={(theme) => ({ p: 2, bgcolor: "action.hover", borderRadius: theme.radius.control })}>
                 <SearchSettings searchMethod={searchMethod} settings={searchSettings} onSettingsChange={setSearchSettings} isExecuting={false} />
               </Box>
             </Box>

@@ -76,7 +76,7 @@ const MessageDisplay: React.FC<{ message: Message }> = ({ message }) => {
         p: 1.5,
         border: 1,
         borderColor: styles.borderColor,
-        borderRadius: 1,
+        borderRadius: theme.radius.control,
         mb: 1,
         backgroundColor: styles.bgColor,
       }}
@@ -156,17 +156,17 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
       }}
     >
       <Box
-        sx={{
+        sx={(theme) => ({
           width: "90%",
           maxWidth: "1200px",
           maxHeight: "90vh",
           bgcolor: "background.paper",
-          borderRadius: 1,
+          borderRadius: theme.radius.control,
           boxShadow: 24,
           overflow: "hidden",
           display: "flex",
           flexDirection: "column",
-        }}
+        })}
       >
         {/* Modal Header */}
         <Box className="flex items-center justify-between p-4 border-b" sx={{ backgroundColor: "background.default" }}>
@@ -199,13 +199,13 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
                           } catch {
                             return (
                               <Box
-                                sx={{
+                                sx={(theme) => ({
                                   p: 1.5,
                                   backgroundColor: "action.hover",
                                   border: 1,
                                   borderColor: "divider",
-                                  borderRadius: 1,
-                                }}
+                                  borderRadius: theme.radius.control,
+                                })}
                               >
                                 <Typography variant="body2" sx={{ whiteSpace: "pre-wrap", color: "text.primary" }}>
                                   {promptResult.rendered_prompt}
@@ -216,13 +216,13 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
                         })()
                       ) : (
                         <Box
-                          sx={{
+                          sx={(theme) => ({
                             p: 1.5,
                             backgroundColor: "action.hover",
                             border: 1,
                             borderColor: "divider",
-                            borderRadius: 1,
-                          }}
+                            borderRadius: theme.radius.control,
+                          })}
                         >
                           <Typography variant="body2" sx={{ color: "text.secondary", fontStyle: "italic" }}>
                             No input messages available
@@ -255,13 +255,13 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
                         <MessageDisplay message={{ role: "assistant", content: promptResult.output.content }} />
                       ) : (
                         <Box
-                          sx={{
+                          sx={(theme) => ({
                             p: 1.5,
                             backgroundColor: "action.hover",
                             border: 1,
                             borderColor: "divider",
-                            borderRadius: 1,
-                          }}
+                            borderRadius: theme.radius.control,
+                          })}
                         >
                           <Typography variant="body2" sx={{ color: "text.secondary", fontStyle: "italic" }}>
                             No output available
@@ -282,7 +282,11 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
                       {promptResult.evals.map((evalData: EvalExecution, evalIndex: number) => {
                         const evalResult = evalData.eval_results;
                         return (
-                          <Box key={evalIndex} className="p-3 border rounded" sx={{ backgroundColor: "primary.50", borderColor: "primary.200" }}>
+                          <Box
+                            key={evalIndex}
+                            className="p-3 border"
+                            sx={(theme) => ({ backgroundColor: "primary.50", borderColor: "primary.200", borderRadius: theme.radius.control })}
+                          >
                             <Box className="flex items-center justify-between mb-2">
                               <Box className="flex items-center gap-2">
                                 <Typography variant="body2" className="font-medium" sx={{ color: "text.primary" }}>
@@ -404,31 +408,31 @@ const ResultsTable: React.FC<ResultsTableProps> = ({ promptId }) => {
       </Typography>
       {isLoading ? (
         <Box
-          sx={{
+          sx={(theme) => ({
             flex: 1,
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
             backgroundColor: "background.default",
-            borderRadius: 1,
+            borderRadius: theme.radius.control,
             border: "1px solid",
             borderColor: "divider",
-          }}
+          })}
         >
           <CircularProgress size={40} />
         </Box>
       ) : testCases.length === 0 ? (
         <Box
-          sx={{
+          sx={(theme) => ({
             flex: 1,
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
             backgroundColor: "background.default",
-            borderRadius: 1,
+            borderRadius: theme.radius.control,
             border: "1px solid",
             borderColor: "divider",
-          }}
+          })}
         >
           <Typography
             variant="body2"

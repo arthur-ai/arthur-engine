@@ -105,8 +105,8 @@ const Prompt = ({ prompt, useIconOnlyMode: useIconOnlyModeProp, highlightCost = 
   return (
     <Box
       ref={outerRef}
-      className="h-full rounded-lg p-1 flex flex-col"
-      sx={(theme) => ({ backgroundColor: "action.selected", boxShadow: theme.shadow.raised })}
+      className="h-full p-1 flex flex-col"
+      sx={(theme) => ({ backgroundColor: "action.selected", boxShadow: theme.shadow.raised, borderRadius: theme.radius.card })}
     >
       <Container component="div" ref={containerRef} className="p-1 mt-1 flex flex-col h-full" maxWidth="lg" disableGutters>
         <div className="flex justify-between items-center gap-1 mb-2 shrink-0">

@@ -446,7 +446,7 @@ export const RagExperimentTestCasesTable: React.FC<RagExperimentTestCasesTablePr
   // If no summaries yet, show placeholder
   if (ragEvalSummaries.length === 0) {
     return (
-      <Box className="p-6 border rounded" sx={{ backgroundColor: "action.hover", borderColor: "divider" }}>
+      <Box className="p-6 border" sx={(theme) => ({ backgroundColor: "action.hover", borderColor: "divider", borderRadius: theme.radius.control })}>
         <Typography variant="body1" className="italic" sx={{ color: "text.secondary" }}>
           Test case results will be shown when the experiment finishes executing.
         </Typography>

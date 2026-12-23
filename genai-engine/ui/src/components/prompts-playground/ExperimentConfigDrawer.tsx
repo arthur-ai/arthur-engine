@@ -158,14 +158,14 @@ export default function ExperimentConfigDrawer({
                       {experimentConfig.prompt_variable_mapping.map((mapping: PromptVariableMappingOutput, idx: number) => (
                         <Box
                           key={idx}
-                          sx={{
+                          sx={(theme) => ({
                             backgroundColor: "primary.50",
                             borderLeft: "3px solid",
                             borderLeftColor: "primary.main",
                             px: 1.5,
                             py: 1,
-                            borderRadius: 0.5,
-                          }}
+                            borderRadius: theme.radius.mark,
+                          })}
                         >
                           <Typography
                             variant="body2"
@@ -229,14 +229,14 @@ export default function ExperimentConfigDrawer({
                               return (
                                 <Box
                                   key={mapIdx}
-                                  sx={{
+                                  sx={(theme) => ({
                                     backgroundColor: isDatasetColumn ? "primary.50" : "warning.50",
                                     borderLeft: "3px solid",
                                     borderLeftColor: isDatasetColumn ? "primary.main" : "warning.main",
                                     px: 1.5,
                                     py: 1,
-                                    borderRadius: 0.5,
-                                  }}
+                                    borderRadius: theme.radius.mark,
+                                  })}
                                 >
                                   <Typography
                                     variant="body2"
@@ -303,12 +303,12 @@ export default function ExperimentConfigDrawer({
                       return (
                         <Box
                           key={idx}
-                          sx={{
+                          sx={(theme) => ({
                             border: "1px solid",
                             borderColor: "divider",
-                            borderRadius: 1,
+                            borderRadius: theme.radius.control,
                             overflow: "hidden",
-                            backgroundColor: (theme) =>
+                            backgroundColor:
                               theme.palette.mode === "dark"
                                 ? isCompleted
                                   ? alpha(theme.palette.success.main, 0.08)
@@ -320,7 +320,7 @@ export default function ExperimentConfigDrawer({
                                   : isFailed
                                     ? "error.50"
                                     : "background.paper",
-                          }}
+                          })}
                         >
                           <Box
                             onClick={() => onExpandRun(run.id)}
@@ -346,11 +346,11 @@ export default function ExperimentConfigDrawer({
                               </Box>
                               <Box
                                 component="span"
-                                sx={{
+                                sx={(theme) => ({
                                   fontSize: "0.688rem",
                                   px: 0.75,
                                   py: 0.25,
-                                  borderRadius: 0.5,
+                                  borderRadius: theme.radius.mark,
                                   backgroundColor: isCompleted
                                     ? "success.main"
                                     : isFailed
@@ -361,7 +361,7 @@ export default function ExperimentConfigDrawer({
                                   color: "common.white",
                                   fontWeight: 600,
                                   textTransform: "uppercase",
-                                }}
+                                })}
                               >
                                 {run.status}
                               </Box>

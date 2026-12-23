@@ -161,8 +161,8 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
   return (
     <Modal open={open} onClose={onClose} aria-labelledby="test-case-detail-modal">
       <Box
-        className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[90vw] max-w-6xl max-h-[90vh] rounded-lg overflow-auto"
-        sx={(theme) => ({ backgroundColor: "background.paper", boxShadow: theme.shadow.modal })}
+        className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[90vw] max-w-6xl max-h-[90vh] overflow-auto"
+        sx={(theme) => ({ backgroundColor: "background.paper", boxShadow: theme.shadow.modal, borderRadius: theme.radius.card })}
       >
         {/* Modal Header */}
         <Box
@@ -251,13 +251,13 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
                                 // If not JSON, display as plain text
                                 return (
                                   <Box
-                                    sx={{
+                                    sx={(theme) => ({
                                       p: 1.5,
                                       backgroundColor: "action.hover",
                                       border: 1,
                                       borderColor: "divider",
-                                      borderRadius: 1,
-                                    }}
+                                      borderRadius: theme.radius.control,
+                                    })}
                                   >
                                     <Typography variant="body2" sx={{ whiteSpace: "pre-wrap", color: "text.primary" }}>
                                       {promptResult.rendered_prompt}
@@ -298,7 +298,7 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
                                       p: 1,
                                       bgcolor: alpha(theme.palette.secondary.main, 0.08),
                                       border: `1px solid ${alpha(theme.palette.secondary.main, 0.3)}`,
-                                      borderRadius: 1,
+                                      borderRadius: theme.radius.control,
                                     })}
                                   >
                                     <Typography variant="caption" sx={{ fontWeight: 500, color: "secondary.main" }}>
@@ -309,13 +309,13 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
                               </>
                             ) : (
                               <Box
-                                sx={{
+                                sx={(theme) => ({
                                   p: 1.5,
                                   backgroundColor: "action.hover",
                                   border: 1,
                                   borderColor: "divider",
-                                  borderRadius: 1,
-                                }}
+                                  borderRadius: theme.radius.control,
+                                })}
                               >
                                 <Typography variant="body2" sx={{ color: "text.secondary", fontStyle: "italic" }}>
                                   No output available
@@ -340,7 +340,7 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
                                   p: 1.5,
                                   backgroundColor: alpha(theme.palette.info.main, 0.08),
                                   border: `1px solid ${alpha(theme.palette.info.main, 0.3)}`,
-                                  borderRadius: 1,
+                                  borderRadius: theme.radius.control,
                                 })}
                               >
                                 <Box className="flex items-center justify-between mb-2">

@@ -195,7 +195,7 @@ const HistoryItem = ({ item, onOpenChange }: { item: AgenticExperimentSummary; o
                 {item.completed_rows} / {item.total_rows} rows
               </Typography>
             </Stack>
-            <LinearProgress variant="determinate" value={progress} sx={{ height: 6, borderRadius: 3 }} />
+            <LinearProgress variant="determinate" value={progress} sx={(theme) => ({ height: 6, borderRadius: theme.radius.panel })} />
           </Box>
         )}
         <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 1, mb: 2 }}>

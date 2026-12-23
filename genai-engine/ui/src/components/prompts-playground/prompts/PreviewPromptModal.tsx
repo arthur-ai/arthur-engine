@@ -148,16 +148,16 @@ const PreviewPromptModal = ({ open, setOpen, prompt }: PreviewPromptModalProps) 
                       <Typography
                         variant="body2"
                         component="pre"
-                        sx={{
+                        sx={(theme) => ({
                           whiteSpace: "pre-wrap",
                           wordBreak: "break-word",
                           fontFamily: "fontFamilyMonospace",
                           fontSize: "0.875rem",
                           backgroundColor: "action.hover",
                           padding: 1,
-                          borderRadius: 1,
+                          borderRadius: theme.radius.control,
                           margin: 0,
-                        }}
+                        })}
                       >
                         {JSON.stringify(message.tool_calls, null, 2)}
                       </Typography>

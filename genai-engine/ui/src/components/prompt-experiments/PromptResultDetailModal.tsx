@@ -108,8 +108,8 @@ export const PromptResultDetailModal: React.FC<PromptResultDetailModalProps> = (
   return (
     <Modal open={open} onClose={onClose} aria-labelledby="prompt-result-detail-modal">
       <Box
-        className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[90vw] max-w-6xl max-h-[90vh] rounded-lg overflow-auto"
-        sx={(theme) => ({ backgroundColor: "background.paper", boxShadow: theme.shadow.modal })}
+        className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[90vw] max-w-6xl max-h-[90vh] overflow-auto"
+        sx={(theme) => ({ backgroundColor: "background.paper", boxShadow: theme.shadow.modal, borderRadius: theme.radius.card })}
       >
         {/* Modal Header */}
         <Box
@@ -169,13 +169,13 @@ export const PromptResultDetailModal: React.FC<PromptResultDetailModalProps> = (
                     } catch {
                       return (
                         <Box
-                          sx={{
+                          sx={(theme) => ({
                             p: 1.5,
                             backgroundColor: "action.hover",
                             border: 1,
                             borderColor: "divider",
-                            borderRadius: 1,
-                          }}
+                            borderRadius: theme.radius.control,
+                          })}
                         >
                           <Typography variant="body2" sx={{ whiteSpace: "pre-wrap", color: "text.primary" }}>
                             {renderedPrompt}
@@ -210,7 +210,10 @@ export const PromptResultDetailModal: React.FC<PromptResultDetailModalProps> = (
                     <>
                       {output.content && <MessageDisplay message={{ role: "assistant", content: output.content }} />}
                       {output.tool_calls && output.tool_calls.length > 0 && (
-                        <Box className="mt-2 p-2 border rounded" sx={{ backgroundColor: "secondary.50", borderColor: "secondary.200" }}>
+                        <Box
+                          className="mt-2 p-2 border"
+                          sx={(theme) => ({ backgroundColor: "secondary.50", borderColor: "secondary.200", borderRadius: theme.radius.control })}
+                        >
                           <Typography variant="caption" className="font-medium" sx={{ color: "secondary.main" }}>
                             Tool Calls: {output.tool_calls.length}
                           </Typography>
@@ -219,13 +222,13 @@ export const PromptResultDetailModal: React.FC<PromptResultDetailModalProps> = (
                     </>
                   ) : (
                     <Box
-                      sx={{
+                      sx={(theme) => ({
                         p: 1.5,
                         backgroundColor: "action.hover",
                         border: 1,
                         borderColor: "divider",
-                        borderRadius: 1,
-                      }}
+                        borderRadius: theme.radius.control,
+                      })}
                     >
                       <Typography variant="body2" sx={{ color: "text.secondary", fontStyle: "italic" }}>
                         No output available
@@ -245,7 +248,11 @@ export const PromptResultDetailModal: React.FC<PromptResultDetailModalProps> = (
               </Typography>
               <Box className="space-y-2">
                 {evals.map((evalItem, evalIndex) => (
-                  <Box key={evalIndex} className="p-3 border rounded" sx={{ backgroundColor: "primary.50", borderColor: "primary.200" }}>
+                  <Box
+                    key={evalIndex}
+                    className="p-3 border"
+                    sx={(theme) => ({ backgroundColor: "primary.50", borderColor: "primary.200", borderRadius: theme.radius.control })}
+                  >
                     <Box className="flex items-center justify-between mb-2">
                       <Box className="flex items-center gap-2">
                         <Typography variant="body2" className="font-medium" sx={{ color: "text.primary" }}>
