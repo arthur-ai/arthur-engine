@@ -29,7 +29,7 @@ const nativeSelectSx: SxProps<Theme> = {
   color: "text.primary",
   backgroundColor: "background.paper",
   borderColor: "divider",
-  "&:focus": { boxShadow: (theme) => `0 0 0 1px ${theme.palette.primary.main}` },
+  "&:focus": { boxShadow: (theme) => theme.shadow.focusRing },
 };
 
 interface RagSearchPanelProps {

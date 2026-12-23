@@ -108,8 +108,8 @@ export const PromptResultDetailModal: React.FC<PromptResultDetailModalProps> = (
   return (
     <Modal open={open} onClose={onClose} aria-labelledby="prompt-result-detail-modal">
       <Box
-        className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[90vw] max-w-6xl max-h-[90vh] rounded-lg shadow-xl overflow-auto"
-        sx={{ backgroundColor: "background.paper" }}
+        className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[90vw] max-w-6xl max-h-[90vh] rounded-lg overflow-auto"
+        sx={(theme) => ({ backgroundColor: "background.paper", boxShadow: theme.shadow.modal })}
       >
         {/* Modal Header */}
         <Box

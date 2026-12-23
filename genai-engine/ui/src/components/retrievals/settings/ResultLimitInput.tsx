@@ -33,8 +33,14 @@ export const ResultLimitInput: React.FC<ResultLimitInputProps> = React.memo(({ l
         max="100"
         value={limit}
         onChange={handleLimitChange}
-        className="w-full px-3 py-2 border rounded-md shadow-sm focus:outline-none"
-        sx={{ color: "text.primary", backgroundColor: "background.paper", borderColor: "divider", "&:focus": { borderColor: "primary.main" } }}
+        className="w-full px-3 py-2 border rounded-md focus:outline-none"
+        sx={(theme) => ({
+          color: "text.primary",
+          backgroundColor: "background.paper",
+          borderColor: "divider",
+          "&:focus": { borderColor: "primary.main" },
+          boxShadow: theme.shadow.subtle,
+        })}
         disabled={isExecuting}
       />
       <Box component="p" className="mt-1 text-xs" sx={{ color: "text.secondary" }}>

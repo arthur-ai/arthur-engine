@@ -21,9 +21,6 @@ export const PickCard: React.FC<PickCardProps> = ({ variant, icon, badge, title,
   const rotateXSpring = useSpring(rotateX, springConfig);
   const rotateYSpring = useSpring(rotateY, springConfig);
 
-  const liftShadow = isPrimary
-    ? `0 8px 24px -10px ${alpha(theme.palette.primary.main, 0.35)}`
-    : `0 8px 24px -12px ${alpha(theme.palette.common.black, 0.2)}`;
   const borderGlow = isPrimary ? alpha(theme.palette.primary.main, 0.9) : alpha(theme.palette.text.primary, 0.45);
   const transition = { duration: 0.2, ease: "easeOut" as const };
 
@@ -38,7 +35,7 @@ export const PickCard: React.FC<PickCardProps> = ({ variant, icon, badge, title,
       whileHover={reduceMotion ? undefined : "hover"}
       variants={{
         rest: { y: 0, boxShadow: `0 0 0 0 ${alpha(theme.palette.common.black, 0)}` },
-        hover: { y: -1, boxShadow: liftShadow },
+        hover: { y: -1, boxShadow: isPrimary ? theme.shadow.liftPrimary : theme.shadow.lift },
       }}
       transition={transition}
       style={{

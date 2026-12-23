@@ -211,7 +211,7 @@ export const AllTasks: React.FC = () => {
     <>
       <Box className="min-h-screen" sx={{ backgroundColor: "background.default" }}>
         {/* Header */}
-        <Box component="header" className="shadow" sx={{ backgroundColor: "background.paper" }}>
+        <Box component="header" sx={(theme) => ({ backgroundColor: "background.paper", boxShadow: theme.shadow.subtle })}>
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="flex justify-between items-center py-3">
               <div className="flex flex-col items-start">

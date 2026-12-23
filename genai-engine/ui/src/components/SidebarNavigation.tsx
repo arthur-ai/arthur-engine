@@ -136,8 +136,8 @@ export const SidebarNavigation: React.FC<SidebarNavigationProps> = ({
   return (
     <Box
       component="nav"
-      className="shadow-sm border-r flex flex-col h-full"
-      sx={{ width: SIDEBAR_WIDTH_PX, backgroundColor: "background.paper", borderColor: "divider" }}
+      className="border-r flex flex-col h-full"
+      sx={(theme) => ({ width: SIDEBAR_WIDTH_PX, backgroundColor: "background.paper", borderColor: "divider", boxShadow: theme.shadow.subtle })}
     >
       <div className="p-4 overflow-y-auto flex-1 min-h-0">
         <div className="mb-4">

@@ -84,7 +84,7 @@ export const TracesWelcomePage: React.FC = () => {
           borderRadius: 3,
           p: { xs: 2.5, sm: 3, md: 3.5 },
           backgroundColor: "background.paper",
-          boxShadow: (theme) => `0 4px 24px ${alpha(theme.palette.common.black, theme.palette.mode === "dark" ? 0.3 : 0.06)}`,
+          boxShadow: (theme) => theme.shadow.panel,
           border: "1px solid",
           borderColor: "divider",
         }}
@@ -120,7 +120,7 @@ export const TracesWelcomePage: React.FC = () => {
                 alignItems: "center",
                 justifyContent: "center",
                 mb: 0.75,
-                boxShadow: (theme) => `0 4px 12px ${alpha(theme.palette.primary.main, 0.25)}`,
+                boxShadow: (theme) => theme.shadow.glow.medium(alpha(theme.palette.primary.main, 0.25)),
                 transition: "transform 0.3s ease-in-out",
                 "&:hover": {
                   transform: "scale(1.05)",
@@ -190,7 +190,7 @@ export const TracesWelcomePage: React.FC = () => {
                   borderRadius: 2,
                   transition: "all 0.3s ease-in-out",
                   "&:hover": {
-                    boxShadow: (theme) => `0 6px 16px ${alpha(theme.palette.success.main, 0.2)}`,
+                    boxShadow: (theme) => theme.shadow.glow.large(alpha(theme.palette.success.main, 0.2)),
                     transform: "translateY(-1px)",
                   },
                 }}
@@ -212,7 +212,7 @@ export const TracesWelcomePage: React.FC = () => {
                       alignItems: "center",
                       justifyContent: "center",
                       flexShrink: 0,
-                      boxShadow: (theme) => `0 2px 8px ${alpha(theme.palette.success.main, 0.3)}`,
+                      boxShadow: (theme) => theme.shadow.glow.small(alpha(theme.palette.success.main, 0.3)),
                     }}
                   >
                     <CheckCircleIcon sx={{ color: "success.contrastText", fontSize: 18 }} />
@@ -272,8 +272,8 @@ export const TracesWelcomePage: React.FC = () => {
                   "&:hover": {
                     boxShadow: (theme) =>
                       stepStatus.apiKeyClicked
-                        ? `0 6px 16px ${alpha(theme.palette.success.main, 0.2)}`
-                        : `0 6px 16px ${alpha(theme.palette.primary.main, 0.15)}`,
+                        ? theme.shadow.glow.large(alpha(theme.palette.success.main, 0.2))
+                        : theme.shadow.glow.large(alpha(theme.palette.primary.main, 0.15)),
                     borderColor: stepStatus.apiKeyClicked ? "success.main" : "primary.main",
                     transform: "translateY(-1px)",
                   },
@@ -299,8 +299,8 @@ export const TracesWelcomePage: React.FC = () => {
                       flexShrink: 0,
                       boxShadow: (theme) =>
                         stepStatus.apiKeyClicked
-                          ? `0 2px 8px ${alpha(theme.palette.success.main, 0.25)}`
-                          : `0 2px 8px ${alpha(theme.palette.primary.main, 0.25)}`,
+                          ? theme.shadow.glow.small(alpha(theme.palette.success.main, 0.25))
+                          : theme.shadow.glow.small(alpha(theme.palette.primary.main, 0.25)),
                     }}
                   >
                     {stepStatus.apiKeyClicked ? (
@@ -391,8 +391,8 @@ export const TracesWelcomePage: React.FC = () => {
                   "&:hover": {
                     boxShadow: (theme) =>
                       stepStatus.taskIdCopied
-                        ? `0 6px 16px ${alpha(theme.palette.success.main, 0.2)}`
-                        : `0 6px 16px ${alpha(theme.palette.secondary.main, 0.15)}`,
+                        ? theme.shadow.glow.large(alpha(theme.palette.success.main, 0.2))
+                        : theme.shadow.glow.large(alpha(theme.palette.secondary.main, 0.15)),
                     transform: "translateY(-1px)",
                   },
                 }}
@@ -416,8 +416,8 @@ export const TracesWelcomePage: React.FC = () => {
                       flexShrink: 0,
                       boxShadow: (theme) =>
                         stepStatus.taskIdCopied
-                          ? `0 2px 8px ${alpha(theme.palette.success.main, 0.25)}`
-                          : `0 2px 8px ${alpha(theme.palette.secondary.main, 0.25)}`,
+                          ? theme.shadow.glow.small(alpha(theme.palette.success.main, 0.25))
+                          : theme.shadow.glow.small(alpha(theme.palette.secondary.main, 0.25)),
                     }}
                   >
                     {stepStatus.taskIdCopied ? (
@@ -576,8 +576,8 @@ export const TracesWelcomePage: React.FC = () => {
                   "&:hover": {
                     boxShadow: (theme) =>
                       stepStatus.taskIdCopied
-                        ? `0 6px 16px ${alpha(theme.palette.success.main, 0.2)}`
-                        : `0 6px 16px ${alpha(theme.palette.warning.main, 0.15)}`,
+                        ? theme.shadow.glow.large(alpha(theme.palette.success.main, 0.2))
+                        : theme.shadow.glow.large(alpha(theme.palette.warning.main, 0.15)),
                     transform: "translateY(-1px)",
                   },
                 }}
@@ -601,8 +601,8 @@ export const TracesWelcomePage: React.FC = () => {
                       flexShrink: 0,
                       boxShadow: (theme) =>
                         stepStatus.taskIdCopied
-                          ? `0 2px 8px ${alpha(theme.palette.success.main, 0.25)}`
-                          : `0 2px 8px ${alpha(theme.palette.warning.main, 0.25)}`,
+                          ? theme.shadow.glow.small(alpha(theme.palette.success.main, 0.25))
+                          : theme.shadow.glow.small(alpha(theme.palette.warning.main, 0.25)),
                     }}
                   >
                     {stepStatus.taskIdCopied ? (
@@ -695,10 +695,10 @@ export const TracesWelcomePage: React.FC = () => {
                 fontSize: "0.875rem",
                 fontWeight: 600,
                 borderRadius: 1.5,
-                boxShadow: (theme) => `0 2px 8px ${alpha(theme.palette.primary.main, 0.25)}`,
+                boxShadow: (theme) => theme.shadow.glow.small(alpha(theme.palette.primary.main, 0.25)),
                 transition: "all 0.2s ease-in-out",
                 "&:hover": {
-                  boxShadow: (theme) => `0 4px 12px ${alpha(theme.palette.primary.main, 0.35)}`,
+                  boxShadow: (theme) => theme.shadow.glow.medium(alpha(theme.palette.primary.main, 0.35)),
                   transform: "translateY(-1px)",
                 },
                 "&.Mui-disabled": {

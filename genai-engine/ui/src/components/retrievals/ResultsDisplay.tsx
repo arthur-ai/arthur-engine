@@ -23,7 +23,10 @@ interface EmptyStateContainerProps {
 
 const EmptyStateContainer: React.FC<EmptyStateContainerProps> = ({ children, centered = true }) => {
   return (
-    <Box className={`rounded-lg shadow ${centered ? "flex items-center justify-center" : ""} p-6`} sx={{ backgroundColor: "background.paper" }}>
+    <Box
+      className={`rounded-lg ${centered ? "flex items-center justify-center" : ""} p-6`}
+      sx={(theme) => ({ backgroundColor: "background.paper", boxShadow: theme.shadow.subtle })}
+    >
       {children}
     </Box>
   );
@@ -160,7 +163,7 @@ export const ResultsDisplay: React.FC<ResultsDisplayProps> = React.memo(({ resul
   }
 
   return (
-    <Box className="rounded-lg shadow p-6" sx={{ backgroundColor: "background.paper" }}>
+    <Box className="rounded-lg p-6" sx={(theme) => ({ backgroundColor: "background.paper", boxShadow: theme.shadow.subtle })}>
       {query && (
         <Box className="mb-4 p-3 rounded-md" sx={{ backgroundColor: "action.hover" }}>
           <div className="text-sm">

@@ -6,7 +6,6 @@ import { alpha, Box, IconButton, keyframes, TableCell, TableRow } from "@mui/mat
 import React, { useEffect, useRef } from "react";
 
 import { DatasetTableCell } from "./DatasetTableCell";
-import { stickyColumnShadow } from "./stickyColumnShadow";
 
 import { SourceTraceLink } from "@/components/common/SourceTraceLink";
 import { DatasetVersionRowResponse } from "@/lib/api-client/api-client";
@@ -59,13 +58,13 @@ export const DatasetTableRow: React.FC<DatasetTableRowProps> = React.memo(
         }
       >
         <TableCell
-          sx={{
+          sx={(theme) => ({
             position: "sticky",
             left: 0,
             backgroundColor: "background.paper",
             zIndex: 1,
-            boxShadow: stickyColumnShadow("left"),
-          }}
+            boxShadow: theme.shadow.stickyLeft,
+          })}
         >
           <Box sx={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 0.25 }}>
             <CopyableChip label={row.id} size="small" sx={{ maxWidth: 120, "& .MuiChip-label": { overflow: "hidden", textOverflow: "ellipsis" } }} />
@@ -86,14 +85,14 @@ export const DatasetTableRow: React.FC<DatasetTableRowProps> = React.memo(
           return <DatasetTableCell key={column} value={value} columnName={column} datasetId={datasetId} />;
         })}
         <TableCell
-          sx={{
+          sx={(theme) => ({
             textAlign: "center",
             position: "sticky",
             right: 0,
             backgroundColor: "background.paper",
             zIndex: 1,
-            boxShadow: stickyColumnShadow("right"),
-          }}
+            boxShadow: theme.shadow.stickyRight,
+          })}
         >
           <Box
             sx={{

@@ -114,7 +114,7 @@ export const CreateTaskForm: React.FC<CreateTaskFormProps> = ({ onTaskCreated, o
 
   if (embedded) {
     return (
-      <Box className="rounded-lg shadow-md p-6 max-w-md mx-auto" sx={{ backgroundColor: "background.paper" }}>
+      <Box className="rounded-lg p-6 max-w-md mx-auto" sx={(theme) => ({ backgroundColor: "background.paper", boxShadow: theme.shadow.raised })}>
         <Box component="h3" className="text-lg font-medium mb-4" sx={{ color: "text.primary" }}>
           Create New Agent Task
         </Box>

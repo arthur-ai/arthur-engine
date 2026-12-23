@@ -101,10 +101,10 @@ const ResizableSplitter = ({ onResize, minTopRatio, minBottomRatio }: ResizableS
     <Box
       ref={splitterRef}
       onMouseDown={handleMouseDown}
-      className="cursor-row-resize hover:shadow-sm transition-all"
-      sx={{
+      className="cursor-row-resize transition-all"
+      sx={(theme) => ({
         backgroundColor: "divider",
-        "&:hover": { backgroundColor: "text.disabled" },
+        "&:hover": { backgroundColor: "text.disabled", boxShadow: theme.shadow.subtle },
         "&:active": { backgroundColor: "text.secondary" },
         "&:hover > *": { opacity: 1, backgroundColor: "text.primary" },
         height: "4px",
@@ -113,7 +113,7 @@ const ResizableSplitter = ({ onResize, minTopRatio, minBottomRatio }: ResizableS
         marginBottom: "4px",
         position: "relative",
         zIndex: 10,
-      }}
+      })}
       role="separator"
       aria-orientation="horizontal"
       aria-label="Resize messages and response sections"

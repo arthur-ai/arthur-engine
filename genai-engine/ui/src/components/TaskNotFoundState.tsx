@@ -7,7 +7,7 @@ interface TaskNotFoundStateProps {
 
 export const TaskNotFoundState: React.FC<TaskNotFoundStateProps> = ({ onBackToDashboard }) => {
   return (
-    <Box className="shadow rounded-lg p-6" sx={{ backgroundColor: "background.paper" }}>
+    <Box className="rounded-lg p-6" sx={(theme) => ({ backgroundColor: "background.paper", boxShadow: theme.shadow.subtle })}>
       <div className="text-center">
         <Box className="text-lg font-medium mb-2" sx={{ color: "text.secondary" }}>
           Task Not Found
