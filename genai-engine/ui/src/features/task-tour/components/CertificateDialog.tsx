@@ -126,14 +126,14 @@ export function CertificateDialog({ open, recipientName = "Alex Rivera", issuedO
       slotProps={{
         paper: {
           elevation: 16,
-          sx: {
+          sx: (theme) => ({
             borderRadius: 0,
             overflow: "hidden",
             position: "relative",
-            bgcolor: "background.paper",
+            bgcolor: theme.palette.background.paper,
             display: "flex",
             flexDirection: "column",
-          },
+          }),
         },
       }}
     >
@@ -141,14 +141,14 @@ export function CertificateDialog({ open, recipientName = "Alex Rivera", issuedO
         size="small"
         onClick={() => handleClose("dismiss")}
         aria-label="Dismiss certificate"
-        sx={{
+        sx={(theme) => ({
           position: "absolute",
           top: 12,
           right: 12,
           zIndex: 2,
-          color: "text.secondary",
-          "&:hover": { color: "text.primary", bgcolor: "action.hover" },
-        }}
+          color: theme.palette.text.secondary,
+          "&:hover": { color: theme.palette.text.primary, bgcolor: theme.palette.action.hover },
+        })}
       >
         <CloseIcon sx={{ fontSize: 18 }} />
       </IconButton>

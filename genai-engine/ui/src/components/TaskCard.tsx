@@ -114,23 +114,23 @@ export const TaskCard: React.FC<TaskCardProps> = React.memo(({ task, overview, l
       <Box component="span">
         <Card
           onClick={handleTaskClick}
-          sx={{
+          sx={(theme) => ({
             cursor: task.is_archived ? "not-allowed" : "pointer",
             transition: "all 0.2s",
             border: "1px solid",
-            borderColor: "divider",
+            borderColor: theme.palette.divider,
             opacity: task.is_archived ? 0.6 : 1,
             ...(!task.is_archived && {
               "&:hover": {
-                borderColor: "primary.main",
+                borderColor: theme.palette.primary.main,
                 boxShadow: 3,
-                background: (theme) => `linear-gradient(to bottom right, ${alpha(theme.palette.primary.main, 0.03)}, transparent)`,
+                background: `linear-gradient(to bottom right, ${alpha(theme.palette.primary.main, 0.03)}, transparent)`,
                 "& .view-traces-text": {
                   opacity: 1,
                 },
               },
             }),
-          }}
+          })}
         >
           <CardContent sx={{ p: 2.5, height: "100%", display: "flex", flexDirection: "column" }}>
             <Stack spacing={2} sx={{ height: "100%" }}>
@@ -156,19 +156,19 @@ export const TaskCard: React.FC<TaskCardProps> = React.memo(({ task, overview, l
                       <Chip
                         icon={<SettingsIcon />}
                         size="small"
-                        sx={{
+                        sx={(theme) => ({
                           height: 24,
-                          bgcolor: (theme) => (theme.palette.mode === "dark" ? "grey.800" : "grey.100"),
-                          color: (theme) => (theme.palette.mode === "dark" ? "grey.300" : "grey.700"),
+                          bgcolor: theme.palette.mode === "dark" ? theme.palette.grey[800] : theme.palette.grey[100],
+                          color: theme.palette.mode === "dark" ? theme.palette.grey[300] : theme.palette.grey[700],
                           "& .MuiChip-icon": {
                             fontSize: 16,
-                            color: (theme) => (theme.palette.mode === "dark" ? "grey.400" : "grey.600"),
+                            color: theme.palette.mode === "dark" ? theme.palette.grey[400] : theme.palette.grey[600],
                             ml: 0.5,
                           },
                           "& .MuiChip-label": {
                             px: 0.5,
                           },
-                        }}
+                        })}
                       />
                     </Tooltip>
                   )}
@@ -177,19 +177,19 @@ export const TaskCard: React.FC<TaskCardProps> = React.memo(({ task, overview, l
                       <Chip
                         icon={<AutoAwesomeIcon />}
                         size="small"
-                        sx={{
+                        sx={(theme) => ({
                           height: 24,
-                          bgcolor: "primary.50",
-                          color: (theme) => (theme.palette.mode === "dark" ? "primary.light" : "primary.dark"),
+                          bgcolor: theme.palette.primary[50],
+                          color: theme.palette.mode === "dark" ? theme.palette.primary.light : theme.palette.primary.dark,
                           "& .MuiChip-icon": {
                             fontSize: 16,
-                            color: "primary.main",
+                            color: theme.palette.primary.main,
                             ml: 0.5,
                           },
                           "& .MuiChip-label": {
                             px: 0.5,
                           },
-                        }}
+                        })}
                       />
                     </Tooltip>
                   )}
@@ -200,42 +200,42 @@ export const TaskCard: React.FC<TaskCardProps> = React.memo(({ task, overview, l
               <Box
                 sx={(theme) => ({
                   display: "flex",
-                  bgcolor: theme.palette.mode === "dark" ? "grey.900" : "grey.50",
+                  bgcolor: theme.palette.mode === "dark" ? theme.palette.grey[900] : theme.palette.grey[50],
                   borderRadius: theme.radius.control,
                   border: 1,
-                  borderColor: "divider",
+                  borderColor: theme.palette.divider,
                   overflow: "hidden",
                 })}
               >
                 <Tooltip title="Total traces recorded in the last 7 days" arrow placement="top">
-                  <Box sx={{ flex: 1, p: 1.5, textAlign: "center", borderRight: 1, borderColor: "divider" }}>
-                    <TrendingUpIcon sx={{ fontSize: 20, color: "primary.main", mb: 0.5 }} />
+                  <Box sx={(theme) => ({ flex: 1, p: 1.5, textAlign: "center", borderRight: 1, borderColor: theme.palette.divider })}>
+                    <TrendingUpIcon sx={(theme) => ({ fontSize: 20, color: theme.palette.primary.main, mb: 0.5 })} />
                     <Typography variant="h6" sx={{ fontWeight: 600 }}>
                       {formatNumber(metrics.traceCount)}
                     </Typography>
                     <Typography
                       variant="caption"
-                      sx={{
-                        color: "text.secondary",
+                      sx={(theme) => ({
+                        color: theme.palette.text.secondary,
                         mt: 0.5,
-                      }}
+                      })}
                     >
                       Traces
                     </Typography>
                   </Box>
                 </Tooltip>
                 <Tooltip title="Total tokens consumed in the last 7 days" arrow placement="top">
-                  <Box sx={{ flex: 1, p: 1.5, textAlign: "center", borderRight: 1, borderColor: "divider" }}>
-                    <GeneratingTokensOutlinedIcon sx={{ fontSize: 20, color: "secondary.main", mb: 0.5 }} />
+                  <Box sx={(theme) => ({ flex: 1, p: 1.5, textAlign: "center", borderRight: 1, borderColor: theme.palette.divider })}>
+                    <GeneratingTokensOutlinedIcon sx={(theme) => ({ fontSize: 20, color: theme.palette.secondary.main, mb: 0.5 })} />
                     <Typography variant="h6" sx={{ fontWeight: 600 }}>
                       {formatNumber(metrics.totalTokens)}
                     </Typography>
                     <Typography
                       variant="caption"
-                      sx={{
-                        color: "text.secondary",
+                      sx={(theme) => ({
+                        color: theme.palette.text.secondary,
                         mt: 0.5,
-                      }}
+                      })}
                     >
                       Tokens
                     </Typography>
@@ -251,38 +251,38 @@ export const TaskCard: React.FC<TaskCardProps> = React.memo(({ task, overview, l
                   placement="top"
                 >
                   <Box
-                    sx={{
+                    sx={(theme) => ({
                       flex: 1,
                       p: 1.5,
                       textAlign: "center",
-                      bgcolor: (theme) =>
+                      bgcolor:
                         metrics.successRate <= 50
                           ? theme.palette.mode === "dark"
                             ? alpha(theme.palette.error.main, 0.1)
-                            : "error.50"
+                            : theme.palette.error[50]
                           : "transparent",
-                    }}
+                    })}
                   >
                     {metrics.successRate <= 50 ? (
-                      <ErrorOutlineIcon sx={{ fontSize: 20, color: "error.main", mb: 0.5 }} />
+                      <ErrorOutlineIcon sx={(theme) => ({ fontSize: 20, color: theme.palette.error.main, mb: 0.5 })} />
                     ) : (
-                      <CheckCircleIcon sx={{ fontSize: 20, color: "success.main", mb: 0.5 }} />
+                      <CheckCircleIcon sx={(theme) => ({ fontSize: 20, color: theme.palette.success.main, mb: 0.5 })} />
                     )}
                     <Typography
                       variant="h6"
-                      sx={{
+                      sx={(theme) => ({
                         fontWeight: 600,
-                        color: metrics.successRate <= 50 ? "error.main" : "text.primary",
-                      }}
+                        color: metrics.successRate <= 50 ? theme.palette.error.main : theme.palette.text.primary,
+                      })}
                     >
                       {metrics.successRate}%
                     </Typography>
                     <Typography
                       variant="caption"
-                      sx={{
+                      sx={(theme) => ({
                         mt: 0.5,
-                        color: metrics.successRate <= 50 ? "error.main" : "text.secondary",
-                      }}
+                        color: metrics.successRate <= 50 ? theme.palette.error.main : theme.palette.text.secondary,
+                      })}
                     >
                       Success
                     </Typography>
@@ -295,15 +295,19 @@ export const TaskCard: React.FC<TaskCardProps> = React.memo(({ task, overview, l
                 <Box>
                   <Typography
                     variant="caption"
-                    sx={{
-                      color: "text.disabled",
-                    }}
+                    sx={(theme) => ({
+                      color: theme.palette.text.disabled,
+                    })}
                   >
                     Last active
                   </Typography>
                   <Typography
                     variant="caption"
-                    sx={{ display: "block", fontWeight: 500, color: metrics.lastActive ? "text.primary" : "text.disabled" }}
+                    sx={(theme) => ({
+                      display: "block",
+                      fontWeight: 500,
+                      color: metrics.lastActive ? theme.palette.text.primary : theme.palette.text.disabled,
+                    })}
                   >
                     {formatLastActive(metrics.lastActive)}
                   </Typography>
@@ -311,13 +315,13 @@ export const TaskCard: React.FC<TaskCardProps> = React.memo(({ task, overview, l
                 <Box>
                   <Typography
                     variant="caption"
-                    sx={{
-                      color: "text.disabled",
-                    }}
+                    sx={(theme) => ({
+                      color: theme.palette.text.disabled,
+                    })}
                   >
                     Created
                   </Typography>
-                  <Typography variant="caption" sx={{ display: "block", fontWeight: 500, color: "text.primary" }}>
+                  <Typography variant="caption" sx={(theme) => ({ display: "block", fontWeight: 500, color: theme.palette.text.primary })}>
                     {formatDateInTimezone(task.created_at, timezone, { hour12: !use24Hour })}
                   </Typography>
                 </Box>
@@ -325,15 +329,15 @@ export const TaskCard: React.FC<TaskCardProps> = React.memo(({ task, overview, l
 
               {/* Footer */}
               <Box
-                sx={{
+                sx={(theme) => ({
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "space-between",
                   pt: 1.5,
                   borderTop: 1,
-                  borderColor: "divider",
+                  borderColor: theme.palette.divider,
                   mt: "auto",
-                }}
+                })}
               >
                 <Typography
                   className="view-traces-text"
@@ -358,9 +362,9 @@ export const TaskCard: React.FC<TaskCardProps> = React.memo(({ task, overview, l
                     {copiedTaskId === task.id ? (
                       <Box
                         sx={(theme) => ({
-                          bgcolor: "success.50",
+                          bgcolor: theme.palette.success[50],
                           border: 1,
-                          borderColor: "success.light",
+                          borderColor: theme.palette.success.light,
                           borderRadius: theme.radius.control,
                           px: 1.5,
                           py: 0.5,
@@ -370,8 +374,8 @@ export const TaskCard: React.FC<TaskCardProps> = React.memo(({ task, overview, l
                           animation: `${fadeIn} 0.2s ease-in`,
                         })}
                       >
-                        <CheckIcon sx={{ fontSize: 14, color: "success.main" }} />
-                        <Typography variant="caption" sx={{ color: "success.dark", fontWeight: 500 }}>
+                        <CheckIcon sx={(theme) => ({ fontSize: 14, color: theme.palette.success.main })} />
+                        <Typography variant="caption" sx={(theme) => ({ color: theme.palette.success.dark, fontWeight: 500 })}>
                           Copied!
                         </Typography>
                       </Box>
@@ -383,11 +387,11 @@ export const TaskCard: React.FC<TaskCardProps> = React.memo(({ task, overview, l
                           setCopiedTaskId(task.id);
                           setTimeout(() => setCopiedTaskId(null), 2000);
                         }}
-                        sx={{
+                        sx={(theme) => ({
                           maxWidth: "140px",
                           height: "24px",
                           fontSize: "0.6875rem",
-                          bgcolor: (theme) => (theme.palette.mode === "dark" ? "grey.800" : "grey.50"),
+                          bgcolor: theme.palette.mode === "dark" ? theme.palette.grey[800] : theme.palette.grey[50],
                           "& .MuiChip-label": {
                             overflow: "hidden",
                             textOverflow: "ellipsis",
@@ -398,7 +402,7 @@ export const TaskCard: React.FC<TaskCardProps> = React.memo(({ task, overview, l
                             fontSize: "0.875rem",
                             ml: 0.5,
                           },
-                        }}
+                        })}
                       />
                     )}
                   </Box>
@@ -408,10 +412,10 @@ export const TaskCard: React.FC<TaskCardProps> = React.memo(({ task, overview, l
                         size="small"
                         onClick={handleArchiveToggle}
                         disabled={isArchiving}
-                        sx={{
-                          color: "text.disabled",
-                          "&:hover": { color: task.is_archived ? "success.main" : "error.main" },
-                        }}
+                        sx={(theme) => ({
+                          color: theme.palette.text.disabled,
+                          "&:hover": { color: task.is_archived ? theme.palette.success.main : theme.palette.error.main },
+                        })}
                       >
                         {isArchiving ? (
                           <CircularProgress size={16} />

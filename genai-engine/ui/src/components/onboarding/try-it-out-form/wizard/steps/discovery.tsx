@@ -34,10 +34,13 @@ export const TryItOutFormWizardDiscoveryStep = withForm({
           >
             <Stack spacing={2.25}>
               <Box>
-                <Typography component="h2" sx={{ fontSize: 18, fontWeight: 700, color: "text.primary", lineHeight: 1.3, mb: 0.5 }}>
+                <Typography
+                  component="h2"
+                  sx={(theme) => ({ fontSize: 18, fontWeight: 700, color: theme.palette.text.primary, lineHeight: 1.3, mb: 0.5 })}
+                >
                   {heading.title}
                 </Typography>
-                <Typography sx={{ fontSize: 13, color: "text.secondary", lineHeight: 1.5 }}>{heading.subtitle}</Typography>
+                <Typography sx={(theme) => ({ fontSize: 13, color: theme.palette.text.secondary, lineHeight: 1.5 })}>{heading.subtitle}</Typography>
               </Box>
 
               <form.AppField name="discovery.competitors">
@@ -69,10 +72,12 @@ export const TryItOutFormWizardDiscoveryStep = withForm({
                           mb: 1,
                         }}
                       >
-                        <FormLabel component="legend" sx={{ ...sectionLabelSx, "&.Mui-focused": { color: sectionLabelSx.color } }}>
+                        <FormLabel component="legend" sx={sectionLabelSx}>
                           Have you used any of these tools before?
                         </FormLabel>
-                        <Typography sx={{ fontSize: 11, fontWeight: 400, color: "text.secondary" }}>Select all that apply</Typography>
+                        <Typography sx={(theme) => ({ fontSize: 11, fontWeight: 400, color: theme.palette.text.secondary })}>
+                          Select all that apply
+                        </Typography>
                       </Stack>
                       <Stack direction="row" sx={{ flexWrap: "wrap", gap: 1 }}>
                         {COMPETITOR_OPTIONS.map((opt) => {
@@ -101,7 +106,7 @@ export const TryItOutFormWizardDiscoveryStep = withForm({
                   const errorMessage = fieldErrorMessage(field);
                   return (
                     <FormControl error={!!errorMessage} component="fieldset" sx={{ width: "100%" }}>
-                      <FormLabel component="legend" sx={{ ...sectionLabelSx, mb: 1, "&.Mui-focused": { color: sectionLabelSx.color } }}>
+                      <FormLabel component="legend" sx={[sectionLabelSx, { mb: 1 }]}>
                         How did you hear about Arthur?
                       </FormLabel>
                       <Stack direction="row" sx={{ flexWrap: "wrap", gap: 1 }}>
@@ -141,7 +146,7 @@ export const TryItOutFormWizardDiscoveryStep = withForm({
                   onClick={onBack}
                   variant="text"
                   startIcon={<ArrowBackIcon sx={{ fontSize: 16 }} />}
-                  sx={{ textTransform: "none", fontSize: 14, fontWeight: 500, color: "text.secondary" }}
+                  sx={(theme) => ({ textTransform: "none", fontSize: 14, fontWeight: 500, color: theme.palette.text.secondary })}
                 >
                   Back
                 </Button>
@@ -172,8 +177,10 @@ export const TryItOutFormWizardDiscoveryStep = withForm({
                   mt: 0.25,
                 }}
               >
-                <BoltIcon sx={{ fontSize: 14, color: "secondary.main" }} />
-                <Typography sx={{ fontSize: 12, color: "text.secondary" }}>Your demo task is yours alone. The API key is scoped to it.</Typography>
+                <BoltIcon sx={(theme) => ({ fontSize: 14, color: theme.palette.secondary.main })} />
+                <Typography sx={(theme) => ({ fontSize: 12, color: theme.palette.text.secondary })}>
+                  Your demo task is yours alone. The API key is scoped to it.
+                </Typography>
               </Stack>
             </Stack>
           </Box>

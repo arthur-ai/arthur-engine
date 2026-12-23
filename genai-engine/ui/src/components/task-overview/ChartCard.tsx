@@ -21,13 +21,13 @@ export const ChartCard = ({ icon, title, metric, isLoading, children }: ChartCar
             alignItems: "center",
           }}
         >
-          <Box sx={{ color: `metrics.${metric}.main`, display: "flex", alignItems: "center", fontSize: 18 }}>{icon}</Box>
+          <Box sx={(theme) => ({ color: theme.palette.metrics[metric].main, display: "flex", alignItems: "center", fontSize: 18 })}>{icon}</Box>
           <Typography
             variant="subtitle1"
-            sx={{
+            sx={(theme) => ({
               fontWeight: 600,
-              color: "text.primary",
-            }}
+              color: theme.palette.text.primary,
+            })}
           >
             {title}
           </Typography>

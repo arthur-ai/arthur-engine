@@ -15,11 +15,11 @@ export const MetricCard = ({ icon, label, value, subLabel, metric, isLoading }: 
   return (
     <Paper
       variant="outlined"
-      sx={{
+      sx={(theme) => ({
         p: 2.5,
-        bgcolor: `metrics.${metric}.50`,
-        borderColor: `metrics.${metric}.200`,
-      }}
+        bgcolor: theme.palette.metrics[metric][50],
+        borderColor: theme.palette.metrics[metric][200],
+      })}
     >
       <Stack spacing={1}>
         <Stack
@@ -29,13 +29,13 @@ export const MetricCard = ({ icon, label, value, subLabel, metric, isLoading }: 
             alignItems: "center",
           }}
         >
-          <Box sx={{ color: `metrics.${metric}.main`, display: "flex", alignItems: "center", fontSize: 18 }}>{icon}</Box>
+          <Box sx={(theme) => ({ color: theme.palette.metrics[metric].main, display: "flex", alignItems: "center", fontSize: 18 })}>{icon}</Box>
           <Typography
             variant="body2"
-            sx={{
+            sx={(theme) => ({
               fontWeight: 500,
-              color: `metrics.${metric}.main`,
-            }}
+              color: theme.palette.metrics[metric].main,
+            })}
           >
             {label}
           </Typography>
@@ -45,19 +45,19 @@ export const MetricCard = ({ icon, label, value, subLabel, metric, isLoading }: 
         ) : (
           <Typography
             variant="h4"
-            sx={{
+            sx={(theme) => ({
               fontWeight: 700,
-              color: "text.primary",
-            }}
+              color: theme.palette.text.primary,
+            })}
           >
             {value}
           </Typography>
         )}
         <Typography
           variant="caption"
-          sx={{
-            color: "text.secondary",
-          }}
+          sx={(theme) => ({
+            color: theme.palette.text.secondary,
+          })}
         >
           {subLabel}
         </Typography>

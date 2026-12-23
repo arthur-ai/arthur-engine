@@ -24,24 +24,24 @@ export function ChatbotPage() {
 
   return (
     <Box
-      sx={{
+      sx={(theme) => ({
         height: "100%",
         width: "100%",
         display: "flex",
         flexDirection: "column",
-        bgcolor: "background.default",
+        bgcolor: theme.palette.background.default,
         overflow: "hidden",
-      }}
+      })}
     >
       <Box
-        sx={{
+        sx={(theme) => ({
           px: 3,
           pt: 3,
           pb: 2,
           borderBottom: 1,
-          borderColor: "divider",
-          backgroundColor: "background.paper",
-        }}
+          borderColor: theme.palette.divider,
+          backgroundColor: theme.palette.background.paper,
+        })}
       >
         <Stack
           direction="row"
@@ -53,19 +53,19 @@ export function ChatbotPage() {
           <Box>
             <Typography
               variant="h5"
-              sx={{
+              sx={(theme) => ({
                 fontWeight: 600,
-                color: "text.primary",
-              }}
+                color: theme.palette.text.primary,
+              })}
             >
               Demo Agent
             </Typography>
             <Typography
               variant="body2"
-              sx={{
-                color: "text.secondary",
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
                 mt: 0.5,
-              }}
+              })}
             >
               Chat with the demo agent. It answers general-knowledge questions by searching and fetching Wikipedia articles.
             </Typography>

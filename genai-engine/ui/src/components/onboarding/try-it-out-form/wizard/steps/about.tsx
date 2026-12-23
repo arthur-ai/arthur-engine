@@ -33,10 +33,13 @@ export const TryItOutFormWizardAboutStep = withForm({
           >
             <Stack spacing={2.25}>
               <Box>
-                <Typography component="h2" sx={{ fontSize: 18, fontWeight: 700, color: "text.primary", lineHeight: 1.3, mb: 0.5 }}>
+                <Typography
+                  component="h2"
+                  sx={(theme) => ({ fontSize: 18, fontWeight: 700, color: theme.palette.text.primary, lineHeight: 1.3, mb: 0.5 })}
+                >
                   {heading.title}
                 </Typography>
-                <Typography sx={{ fontSize: 13, color: "text.secondary", lineHeight: 1.5 }}>{heading.subtitle}</Typography>
+                <Typography sx={(theme) => ({ fontSize: 13, color: theme.palette.text.secondary, lineHeight: 1.5 })}>{heading.subtitle}</Typography>
               </Box>
 
               <form.AppField name="about.maturity">
@@ -44,7 +47,7 @@ export const TryItOutFormWizardAboutStep = withForm({
                   const errorMessage = fieldErrorMessage(field);
                   return (
                     <FormControl error={!!errorMessage} component="fieldset" sx={{ width: "100%" }}>
-                      <FormLabel component="legend" sx={{ ...sectionLabelSx, mb: 1, "&.Mui-focused": { color: sectionLabelSx.color } }}>
+                      <FormLabel component="legend" sx={[sectionLabelSx, { mb: 1 }]}>
                         Where are you in your AI journey?
                       </FormLabel>
                       <RadioGroup value={field.state.value} onChange={(_, v) => field.handleChange(v)} sx={{ gap: 0.75 }}>
@@ -69,12 +72,12 @@ export const TryItOutFormWizardAboutStep = withForm({
                                       width: 10,
                                       height: 10,
                                       borderRadius: theme.radius.pill,
-                                      backgroundColor: opt.dot,
+                                      backgroundColor: opt.dot?.(theme),
                                       flexShrink: 0,
                                     })}
                                   />
                                   <Box sx={{ flex: 1 }}>{opt.label}</Box>
-                                  {selected && <CheckIcon sx={{ fontSize: 14, color: "primary.main" }} />}
+                                  {selected && <CheckIcon sx={(theme) => ({ fontSize: 14, color: theme.palette.primary.main })} />}
                                 </Stack>
                               }
                               sx={radioCardSx(selected)}
@@ -93,7 +96,7 @@ export const TryItOutFormWizardAboutStep = withForm({
                   const errorMessage = fieldErrorMessage(field);
                   return (
                     <FormControl error={!!errorMessage} component="fieldset" sx={{ width: "100%" }}>
-                      <FormLabel component="legend" sx={{ ...sectionLabelSx, mb: 1, "&.Mui-focused": { color: sectionLabelSx.color } }}>
+                      <FormLabel component="legend" sx={[sectionLabelSx, { mb: 1 }]}>
                         What brings you to Arthur today?
                       </FormLabel>
                       <RadioGroup value={field.state.value} onChange={(_, v) => field.handleChange(v)} sx={{ gap: 0.75 }}>
@@ -132,7 +135,7 @@ export const TryItOutFormWizardAboutStep = withForm({
                   onClick={onBack}
                   variant="text"
                   startIcon={<ArrowBackIcon sx={{ fontSize: 16 }} />}
-                  sx={{ textTransform: "none", fontSize: 14, fontWeight: 500, color: "text.secondary" }}
+                  sx={(theme) => ({ textTransform: "none", fontSize: 14, fontWeight: 500, color: theme.palette.text.secondary })}
                 >
                   Back
                 </Button>

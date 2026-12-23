@@ -84,24 +84,27 @@ export const TryItOutFormLinear: React.FC<TryItOutFormProps> = ({ onBack, onSubm
       <Button
         onClick={handleBack}
         startIcon={<ArrowBackIcon sx={{ fontSize: 16 }} />}
-        sx={{
+        sx={(theme) => ({
           textTransform: "none",
           fontSize: 13,
           fontWeight: 500,
-          color: "text.secondary",
+          color: theme.palette.text.secondary,
           p: 0,
           mb: 2.5,
           minWidth: 0,
-          "&:hover": { backgroundColor: "transparent", color: "text.primary" },
-        }}
+          "&:hover": { backgroundColor: "transparent", color: theme.palette.text.primary },
+        })}
       >
         Back
       </Button>
 
-      <Typography component="h1" sx={{ fontSize: 22, fontWeight: 700, color: "text.primary", letterSpacing: "-0.01em", lineHeight: 1.25, mb: 1 }}>
+      <Typography
+        component="h1"
+        sx={(theme) => ({ fontSize: 22, fontWeight: 700, color: theme.palette.text.primary, letterSpacing: "-0.01em", lineHeight: 1.25, mb: 1 })}
+      >
         Try Arthur Engine
       </Typography>
-      <Typography sx={{ fontSize: 14, color: "text.secondary", lineHeight: 1.55, mb: 3 }}>
+      <Typography sx={(theme) => ({ fontSize: 14, color: theme.palette.text.secondary, lineHeight: 1.55, mb: 3 })}>
         Tell us who you are and we&apos;ll spin up a demo task scoped just to you.
       </Typography>
 
@@ -115,7 +118,7 @@ export const TryItOutFormLinear: React.FC<TryItOutFormProps> = ({ onBack, onSubm
         elevation={0}
         sx={(theme) => ({
           border: "1px solid",
-          borderColor: "divider",
+          borderColor: theme.palette.divider,
           borderRadius: theme.radius.panel,
           p: 3.5,
           mt: 1,
@@ -143,7 +146,7 @@ export const TryItOutFormLinear: React.FC<TryItOutFormProps> = ({ onBack, onSubm
                   fullWidth
                   slotProps={{
                     input: {
-                      startAdornment: <PersonIcon sx={{ fontSize: 16, color: "text.disabled", mr: 1 }} />,
+                      startAdornment: <PersonIcon sx={(theme) => ({ fontSize: 16, color: theme.palette.text.disabled, mr: 1 })} />,
                     },
                   }}
                   sx={textFieldSx}
@@ -192,7 +195,7 @@ export const TryItOutFormLinear: React.FC<TryItOutFormProps> = ({ onBack, onSubm
                 fullWidth
                 slotProps={{
                   input: {
-                    startAdornment: <EmailIcon sx={{ fontSize: 16, color: "text.disabled", mr: 1 }} />,
+                    startAdornment: <EmailIcon sx={(theme) => ({ fontSize: 16, color: theme.palette.text.disabled, mr: 1 })} />,
                   },
                 }}
                 sx={textFieldSx}
@@ -251,7 +254,7 @@ export const TryItOutFormLinear: React.FC<TryItOutFormProps> = ({ onBack, onSubm
             const errorMessage = fieldErrorMessage(field);
             return (
               <FormControl error={!!errorMessage} component="fieldset" sx={{ width: "100%" }}>
-                <FormLabel component="legend" sx={{ ...sectionLabelSx, mb: 1, "&.Mui-focused": { color: sectionLabelSx.color } }}>
+                <FormLabel component="legend" sx={[sectionLabelSx, { mb: 1 }]}>
                   Where are you in your AI journey?
                 </FormLabel>
                 <RadioGroup value={field.state.value} onChange={(_, value) => field.handleChange(value)} sx={{ gap: 0.75 }}>
@@ -276,12 +279,12 @@ export const TryItOutFormLinear: React.FC<TryItOutFormProps> = ({ onBack, onSubm
                                 width: 10,
                                 height: 10,
                                 borderRadius: theme.radius.pill,
-                                backgroundColor: opt.dot,
+                                backgroundColor: opt.dot?.(theme),
                                 flexShrink: 0,
                               })}
                             />
                             <Box sx={{ flex: 1 }}>{opt.label}</Box>
-                            {selected && <CheckIcon sx={{ fontSize: 14, color: "primary.main" }} />}
+                            {selected && <CheckIcon sx={(theme) => ({ fontSize: 14, color: theme.palette.primary.main })} />}
                           </Stack>
                         }
                         sx={radioCardSx(selected)}
@@ -300,7 +303,7 @@ export const TryItOutFormLinear: React.FC<TryItOutFormProps> = ({ onBack, onSubm
             const errorMessage = fieldErrorMessage(field);
             return (
               <FormControl error={!!errorMessage} component="fieldset" sx={{ width: "100%" }}>
-                <FormLabel component="legend" sx={{ ...sectionLabelSx, mb: 1, "&.Mui-focused": { color: sectionLabelSx.color } }}>
+                <FormLabel component="legend" sx={[sectionLabelSx, { mb: 1 }]}>
                   What brings you to Arthur today?
                 </FormLabel>
                 <RadioGroup value={field.state.value} onChange={(_, value) => field.handleChange(value)} sx={{ gap: 0.75 }}>
@@ -360,10 +363,12 @@ export const TryItOutFormLinear: React.FC<TryItOutFormProps> = ({ onBack, onSubm
                     mb: 1,
                   }}
                 >
-                  <FormLabel component="legend" sx={{ ...sectionLabelSx, "&.Mui-focused": { color: sectionLabelSx.color } }}>
+                  <FormLabel component="legend" sx={sectionLabelSx}>
                     Have you used any of these tools before?
                   </FormLabel>
-                  <Typography sx={{ fontSize: 11, fontWeight: 400, color: "text.secondary" }}>Select all that apply</Typography>
+                  <Typography sx={(theme) => ({ fontSize: 11, fontWeight: 400, color: theme.palette.text.secondary })}>
+                    Select all that apply
+                  </Typography>
                 </Stack>
                 <Stack direction="row" sx={{ flexWrap: "wrap", gap: 1 }}>
                   {COMPETITOR_OPTIONS.map((opt) => {
@@ -392,7 +397,7 @@ export const TryItOutFormLinear: React.FC<TryItOutFormProps> = ({ onBack, onSubm
             const errorMessage = fieldErrorMessage(field);
             return (
               <FormControl error={!!errorMessage} component="fieldset" sx={{ width: "100%" }}>
-                <FormLabel component="legend" sx={{ ...sectionLabelSx, mb: 1, "&.Mui-focused": { color: sectionLabelSx.color } }}>
+                <FormLabel component="legend" sx={[sectionLabelSx, { mb: 1 }]}>
                   How did you hear about Arthur?
                 </FormLabel>
                 <Stack direction="row" sx={{ flexWrap: "wrap", gap: 1 }}>
@@ -443,8 +448,10 @@ export const TryItOutFormLinear: React.FC<TryItOutFormProps> = ({ onBack, onSubm
             mt: 0.25,
           }}
         >
-          <BoltIcon sx={{ fontSize: 14, color: "secondary.main" }} />
-          <Typography sx={{ fontSize: 12, color: "text.secondary" }}>Your demo task is yours alone. The API key is scoped to it.</Typography>
+          <BoltIcon sx={(theme) => ({ fontSize: 14, color: theme.palette.secondary.main })} />
+          <Typography sx={(theme) => ({ fontSize: 12, color: theme.palette.text.secondary })}>
+            Your demo task is yours alone. The API key is scoped to it.
+          </Typography>
         </Stack>
       </Paper>
     </>

@@ -1,8 +1,13 @@
 import { alpha, type Theme } from "@mui/material/styles";
 import type { AnyFieldApi } from "@tanstack/react-form";
 
-export const labelSx = { fontSize: 13, fontWeight: 500, color: "text.primary" };
-export const sectionLabelSx = { fontSize: 13, fontWeight: 600, color: "text.primary" };
+export const labelSx = (theme: Theme) => ({ fontSize: 13, fontWeight: 500, color: theme.palette.text.primary });
+export const sectionLabelSx = (theme: Theme) => ({
+  fontSize: 13,
+  fontWeight: 600,
+  color: theme.palette.text.primary,
+  "&.Mui-focused": { color: theme.palette.text.primary },
+});
 
 export const textFieldSx = (theme: Theme) => ({
   "& .MuiOutlinedInput-root": { borderRadius: theme.radius.card, fontSize: 14 },

@@ -46,7 +46,7 @@ export const PickCard: React.FC<PickCardProps> = ({ variant, icon, badge, title,
       sx={(theme) => ({
         position: "relative",
         borderRadius: theme.radius.panel,
-        borderColor: isPrimary ? alpha(theme.palette.primary.main, 0.2) : "divider",
+        borderColor: isPrimary ? alpha(theme.palette.primary.main, 0.2) : theme.palette.divider,
         background: isPrimary
           ? `linear-gradient(180deg, ${alpha(theme.palette.primary.main, 0.06)} 0%, ${theme.palette.background.paper} 60%)`
           : theme.palette.background.paper,
@@ -113,8 +113,8 @@ export const PickCard: React.FC<PickCardProps> = ({ variant, icon, badge, title,
               borderRadius: theme.radius.card,
               display: "grid",
               placeItems: "center",
-              backgroundColor: isPrimary ? "primary.50" : "action.hover",
-              color: isPrimary ? "primary.dark" : "text.secondary",
+              backgroundColor: isPrimary ? theme.palette.primary[50] : theme.palette.action.hover,
+              color: isPrimary ? theme.palette.primary.dark : theme.palette.text.secondary,
             }}
           >
             {icon}
@@ -128,8 +128,8 @@ export const PickCard: React.FC<PickCardProps> = ({ variant, icon, badge, title,
                 py: 0.5,
                 fontSize: 11,
                 fontWeight: 600,
-                color: "primary.dark",
-                backgroundColor: "primary.50",
+                color: theme.palette.primary.dark,
+                backgroundColor: theme.palette.primary[50],
                 letterSpacing: "0.01em",
                 "& .MuiChip-label": { px: 1 },
               }}
@@ -141,7 +141,7 @@ export const PickCard: React.FC<PickCardProps> = ({ variant, icon, badge, title,
           sx={{
             fontSize: 17,
             fontWeight: 600,
-            color: "text.primary",
+            color: theme.palette.text.primary,
             letterSpacing: "-0.01em",
             mt: 0.5,
           }}
@@ -152,7 +152,7 @@ export const PickCard: React.FC<PickCardProps> = ({ variant, icon, badge, title,
         <Typography
           sx={{
             fontSize: 13,
-            color: "text.secondary",
+            color: theme.palette.text.secondary,
             lineHeight: 1.5,
             flex: 1,
           }}
@@ -167,7 +167,7 @@ export const PickCard: React.FC<PickCardProps> = ({ variant, icon, badge, title,
             alignItems: "center",
             fontSize: 13,
             fontWeight: 600,
-            color: isPrimary ? "primary.dark" : "text.primary",
+            color: isPrimary ? theme.palette.primary.dark : theme.palette.text.primary,
             mt: 0.5,
           }}
         >

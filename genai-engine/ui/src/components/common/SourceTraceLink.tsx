@@ -54,7 +54,7 @@ export const SourceTraceLink: React.FC<SourceTraceLinkProps> = ({ taskId, traceI
         sx={(theme) => ({ borderRadius: theme.radius.pill, textTransform: "none", whiteSpace: "nowrap" })}
       >
         View originating trace ·&nbsp;
-        <Typography component="span" variant="body2" sx={{ fontFamily: "fontFamilyMonospace" }}>
+        <Typography component="span" variant="body2" sx={(theme) => ({ fontFamily: theme.typography.fontFamilyMonospace })}>
           {truncateTraceId(traceId)}
         </Typography>
       </Button>
@@ -70,7 +70,7 @@ export const SourceTraceLink: React.FC<SourceTraceLinkProps> = ({ taskId, traceI
         onClick={handleClick}
         sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, textDecoration: "none", "&:hover": { textDecoration: "underline" } }}
       >
-        <Typography variant="body2" sx={{ fontFamily: "fontFamilyMonospace" }}>
+        <Typography variant="body2" sx={(theme) => ({ fontFamily: theme.typography.fontFamilyMonospace })}>
           {traceId}
         </Typography>
         <ArrowOutwardIcon sx={{ fontSize: 14 }} />
@@ -84,14 +84,14 @@ export const SourceTraceLink: React.FC<SourceTraceLinkProps> = ({ taskId, traceI
       to={to}
       {...newTabProps}
       onClick={handleClick}
-      sx={{
+      sx={(theme) => ({
         display: "inline-flex",
         alignItems: "center",
         gap: 0.25,
-        color: "text.secondary",
+        color: theme.palette.text.secondary,
         textDecoration: "none",
-        "&:hover": { color: "primary.main", textDecoration: "underline" },
-      }}
+        "&:hover": { color: theme.palette.primary.main, textDecoration: "underline" },
+      })}
     >
       <ArrowOutwardIcon sx={{ fontSize: 12 }} />
       <Typography variant="caption">Source trace</Typography>

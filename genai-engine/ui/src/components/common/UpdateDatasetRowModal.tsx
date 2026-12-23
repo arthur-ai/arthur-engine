@@ -98,16 +98,16 @@ export const UpdateDatasetRowModal: React.FC<UpdateDatasetRowModalProps> = ({
           )}
 
           <Box>
-            <Typography variant="subtitle2" className="font-medium mb-1" sx={{ color: "text.secondary" }}>
+            <Typography variant="subtitle2" className="font-medium mb-1" sx={(theme) => ({ color: theme.palette.text.secondary })}>
               Value to insert:
             </Typography>
             <Box
               sx={(theme) => ({
                 p: 2,
-                backgroundColor: "action.hover",
+                backgroundColor: theme.palette.action.hover,
                 borderRadius: theme.radius.control,
                 border: "1px solid",
-                borderColor: "divider",
+                borderColor: theme.palette.divider,
                 maxHeight: 200,
                 overflow: "auto",
               })}
@@ -115,12 +115,12 @@ export const UpdateDatasetRowModal: React.FC<UpdateDatasetRowModalProps> = ({
               <Typography
                 variant="body2"
                 component="pre"
-                sx={{
-                  fontFamily: "fontFamilyMonospace",
+                sx={(theme) => ({
+                  fontFamily: theme.typography.fontFamilyMonospace,
                   whiteSpace: "pre-wrap",
                   wordBreak: "break-word",
                   m: 0,
-                }}
+                })}
               >
                 {outputValue}
               </Typography>

@@ -15,8 +15,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ children }) => {
   const navigate = useNavigate();
 
   return (
-    <Box sx={{ minHeight: "100vh", bgcolor: "background.default" }}>
-      <Box component="header" sx={{ bgcolor: "background.paper", boxShadow: 1 }}>
+    <Box sx={(theme) => ({ minHeight: "100vh", bgcolor: theme.palette.background.default })}>
+      <Box component="header" sx={(theme) => ({ bgcolor: theme.palette.background.paper, boxShadow: 1 })}>
         <Box sx={{ maxWidth: "80rem", mx: "auto", px: { xs: 2, sm: 3, lg: 4 } }}>
           <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", py: 1.5 }}>
             <Box sx={{ display: "flex", alignItems: "center", gap: 1, cursor: "pointer" }}>
@@ -31,7 +31,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ children }) => {
 
       <Box component="main" sx={{ maxWidth: "80rem", mx: "auto", py: 1.5, px: { xs: 2, sm: 3, lg: 4 } }}>
         <Box sx={{ px: { xs: 2, sm: 0 }, py: 1.5 }}>
-          <Button startIcon={<ArrowBackOutlined />} onClick={() => navigate("/")} sx={{ mb: 2, color: "text.secondary", textTransform: "none" }}>
+          <Button
+            startIcon={<ArrowBackOutlined />}
+            onClick={() => navigate("/")}
+            sx={(theme) => ({ mb: 2, color: theme.palette.text.secondary, textTransform: "none" })}
+          >
             Back to All Tasks
           </Button>
           {children}

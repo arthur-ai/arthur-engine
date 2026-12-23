@@ -59,7 +59,7 @@ function buildComponents(variant: MarkdownVariant): Components {
         target="_blank"
         rel="noreferrer noopener"
         underline="hover"
-        sx={{ color: "secondary.main", fontWeight: 500 }}
+        sx={(theme) => ({ color: theme.palette.secondary.main, fontWeight: 500 })}
       >
         {children}
       </Link>
@@ -93,13 +93,13 @@ function buildComponents(variant: MarkdownVariant): Components {
       <Box
         component="code"
         sx={(theme) => ({
-          fontFamily: "fontFamilyMonospace",
+          fontFamily: theme.typography.fontFamilyMonospace,
           fontSize: "0.9em",
           px: 0.5,
           py: 0.1,
           borderRadius: theme.radius.mark,
-          bgcolor: "action.hover",
-          color: "text.primary",
+          bgcolor: theme.palette.action.hover,
+          color: theme.palette.text.primary,
         })}
       >
         {children}

@@ -47,12 +47,12 @@ export const LoginPage: React.FC = () => {
 
   return (
     <Box
-      sx={{
+      sx={(theme) => ({
         display: "flex",
         flexDirection: "column",
         minHeight: "100vh",
-        backgroundColor: "background.default",
-      }}
+        backgroundColor: theme.palette.background.default,
+      })}
     >
       <EngineTopNav />
       <Box
@@ -72,14 +72,14 @@ export const LoginPage: React.FC = () => {
               width: 56,
               height: 56,
               borderRadius: theme.radius.pill,
-              backgroundColor: "background.paper",
+              backgroundColor: theme.palette.background.paper,
               border: "1px solid",
-              borderColor: "divider",
+              borderColor: theme.palette.divider,
               display: "grid",
               placeItems: "center",
               mx: "auto",
               mb: 2.5,
-              color: "text.secondary",
+              color: theme.palette.text.secondary,
             })}
           >
             <VpnKeyOutlinedIcon sx={{ fontSize: 28 }} />
@@ -87,25 +87,25 @@ export const LoginPage: React.FC = () => {
 
           <Typography
             component="h1"
-            sx={{
+            sx={(theme) => ({
               fontSize: 22,
               fontWeight: 700,
-              color: "text.primary",
+              color: theme.palette.text.primary,
               letterSpacing: "-0.01em",
               lineHeight: 1.25,
               mb: 1,
-            }}
+            })}
           >
             Sign in to Arthur Engine with your API token
           </Typography>
 
           <Typography
-            sx={{
+            sx={(theme) => ({
               fontSize: 14,
-              color: "text.secondary",
+              color: theme.palette.text.secondary,
               lineHeight: 1.55,
               mb: 3,
-            }}
+            })}
           >
             Authenticate to your Arthur workspace using your existing API token.
           </Typography>
@@ -114,9 +114,9 @@ export const LoginPage: React.FC = () => {
             component="form"
             onSubmit={handleSubmit}
             sx={(theme) => ({
-              backgroundColor: "background.paper",
+              backgroundColor: theme.palette.background.paper,
               border: "1px solid",
-              borderColor: "divider",
+              borderColor: theme.palette.divider,
               borderRadius: theme.radius.panel,
               p: 3.5,
               textAlign: "left",
@@ -141,10 +141,10 @@ export const LoginPage: React.FC = () => {
                 input: {
                   startAdornment: (
                     <InputAdornment position="start">
-                      <VpnKeyOutlinedIcon sx={{ fontSize: 16, color: "text.disabled" }} />
+                      <VpnKeyOutlinedIcon sx={(theme) => ({ fontSize: 16, color: theme.palette.text.disabled })} />
                     </InputAdornment>
                   ),
-                  sx: (theme) => ({ fontSize: 14, borderRadius: theme.radius.card, backgroundColor: "background.paper" }),
+                  sx: (theme) => ({ fontSize: 14, borderRadius: theme.radius.card, backgroundColor: theme.palette.background.paper }),
                 },
               }}
             />
@@ -189,12 +189,12 @@ export const LoginPage: React.FC = () => {
 
             <Typography
               component="div"
-              sx={{
+              sx={(theme) => ({
                 textAlign: "center",
                 fontSize: 12,
-                color: "text.disabled",
+                color: theme.palette.text.disabled,
                 mt: 0.5,
-              }}
+              })}
             >
               Don&apos;t have a token? Contact your administrator to get access.
             </Typography>
@@ -208,13 +208,13 @@ export const LoginPage: React.FC = () => {
                 size="small"
                 startIcon={<ArrowBackIcon sx={{ fontSize: 14 }} />}
                 onClick={() => navigate("/welcome")}
-                sx={{
+                sx={(theme) => ({
                   textTransform: "none",
                   fontSize: 13,
                   fontWeight: 500,
-                  color: "text.secondary",
-                  "&:hover": { color: "text.primary", backgroundColor: "transparent" },
-                }}
+                  color: theme.palette.text.secondary,
+                  "&:hover": { color: theme.palette.text.primary, backgroundColor: "transparent" },
+                })}
               >
                 Back to start
               </Button>

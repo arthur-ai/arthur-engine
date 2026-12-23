@@ -13,7 +13,7 @@ export function ADLCFlywheel() {
       sx={(theme) => ({
         display: "inline-flex",
         justifyContent: "center",
-        bgcolor: "common.black",
+        bgcolor: theme.palette.common.black,
         borderRadius: theme.radius.card,
         overflow: "hidden",
       })}

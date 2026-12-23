@@ -5,17 +5,17 @@ import { ArthurLogo } from "../../common/ArthurLogo";
 
 export const EngineTopNav: React.FC = () => (
   <Box
-    sx={{
+    sx={(theme) => ({
       height: 56,
       borderBottom: "1px solid",
-      borderColor: "divider",
-      backgroundColor: "background.paper",
+      borderColor: theme.palette.divider,
+      backgroundColor: theme.palette.background.paper,
       display: "flex",
       alignItems: "center",
       justifyContent: "space-between",
       px: 3,
       flexShrink: 0,
-    }}
+    })}
   >
     <MuiLink to="/" underline="none" component={Link}>
       <ArthurLogo className="size-6" />
@@ -26,7 +26,7 @@ export const EngineTopNav: React.FC = () => (
         target="_blank"
         rel="noopener noreferrer"
         underline="hover"
-        sx={{ fontSize: 13, color: "text.secondary", fontWeight: 500, "&:hover": { color: "text.primary" } }}
+        sx={(theme) => ({ fontSize: 13, color: theme.palette.text.secondary, fontWeight: 500, "&:hover": { color: theme.palette.text.primary } })}
       >
         Docs
       </MuiLink>

@@ -86,7 +86,7 @@ const TaskLayoutContent: React.FC = () => {
   };
 
   return (
-    <Box className="h-screen flex flex-col overflow-hidden" sx={{ backgroundColor: "background.default" }}>
+    <Box className="h-screen flex flex-col overflow-hidden" sx={(theme) => ({ backgroundColor: theme.palette.background.default })}>
       {showChatbot && <ChatbotDrawer taskId={taskId} open={chatbotOpen} onClose={() => setChatbotOpen(false)} />}
       <div className="flex flex-1 overflow-hidden">
         <SidebarNavigation

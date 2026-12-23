@@ -1,7 +1,9 @@
+import type { Theme } from "@mui/material/styles";
+
 export type RadioOption = {
   id: string;
   label: string;
-  dot?: string;
+  dot?: (theme: Theme) => string;
   other?: boolean;
 };
 
@@ -13,10 +15,10 @@ export type ChipOption = {
 };
 
 export const MATURITY_OPTIONS: RadioOption[] = [
-  { id: "prod", label: "Running AI in production", dot: "success.main" },
-  { id: "building", label: "Building toward production — not live yet", dot: "warning.main" },
-  { id: "evaluating", label: "Evaluating tools / doing early research", dot: "info.main" },
-  { id: "exploring", label: "Just exploring out of curiosity", dot: "text.disabled" },
+  { id: "prod", label: "Running AI in production", dot: (theme) => theme.palette.success.main },
+  { id: "building", label: "Building toward production — not live yet", dot: (theme) => theme.palette.warning.main },
+  { id: "evaluating", label: "Evaluating tools / doing early research", dot: (theme) => theme.palette.info.main },
+  { id: "exploring", label: "Just exploring out of curiosity", dot: (theme) => theme.palette.text.disabled },
 ];
 
 export const BRINGS_OPTIONS: RadioOption[] = [

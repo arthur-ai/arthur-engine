@@ -123,7 +123,7 @@ function buildNavigationSections(demoMode: boolean): NavigationSection[] {
 
 const getNavItemSx = (isActive: boolean) => (theme: Theme) => ({
   borderRadius: theme.radius.callout,
-  ...(isActive ? { backgroundColor: "primary.50" } : { "&:hover": { backgroundColor: "action.hover" } }),
+  ...(isActive ? { backgroundColor: theme.palette.primary[50] } : { "&:hover": { backgroundColor: theme.palette.action.hover } }),
 });
 
 export const SidebarNavigation: React.FC<SidebarNavigationProps> = ({
@@ -141,7 +141,12 @@ export const SidebarNavigation: React.FC<SidebarNavigationProps> = ({
     <Box
       component="nav"
       className="border-r flex flex-col h-full"
-      sx={(theme) => ({ width: SIDEBAR_WIDTH_PX, backgroundColor: "background.paper", borderColor: "divider", boxShadow: theme.shadow.subtle })}
+      sx={(theme) => ({
+        width: SIDEBAR_WIDTH_PX,
+        backgroundColor: theme.palette.background.paper,
+        borderColor: theme.palette.divider,
+        boxShadow: theme.shadow.subtle,
+      })}
     >
       <div className="p-4 overflow-y-auto flex-1 min-h-0">
         <div className="mb-4">
@@ -150,8 +155,8 @@ export const SidebarNavigation: React.FC<SidebarNavigationProps> = ({
             onClick={onBackToDashboard}
             className="w-full text-left px-3 py-2 text-sm font-medium transition-colors duration-200 flex items-center gap-2"
             sx={(theme) => ({
-              color: "text.secondary",
-              "&:hover": { backgroundColor: "action.hover", color: "text.primary" },
+              color: theme.palette.text.secondary,
+              "&:hover": { backgroundColor: theme.palette.action.hover, color: theme.palette.text.primary },
               borderRadius: theme.radius.callout,
             })}
           >
@@ -159,7 +164,7 @@ export const SidebarNavigation: React.FC<SidebarNavigationProps> = ({
             <span>Back to All Tasks</span>
           </Box>
           {taskName && (
-            <Typography variant="subtitle1" sx={{ fontWeight: "bold", px: 1.5, pt: 2, pb: 1, color: "text.primary" }}>
+            <Typography variant="subtitle1" sx={(theme) => ({ fontWeight: "bold", px: 1.5, pt: 2, pb: 1, color: theme.palette.text.primary })}>
               {taskName}
             </Typography>
           )}
@@ -215,7 +220,7 @@ export const SidebarNavigation: React.FC<SidebarNavigationProps> = ({
       </div>
 
       {onOpenChatbot && (
-        <Box sx={{ p: 2, borderTop: 1, borderColor: "divider" }}>
+        <Box sx={(theme) => ({ p: 2, borderTop: 1, borderColor: theme.palette.divider })}>
           <Link
             component="button"
             type="button"

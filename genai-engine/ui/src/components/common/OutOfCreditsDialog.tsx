@@ -33,7 +33,7 @@ export const OutOfCreditsDialog: React.FC = () => {
             alignItems: "center",
           }}
         >
-          <WarningAmberIcon sx={{ color: "warning.main" }} />
+          <WarningAmberIcon sx={(theme) => ({ color: theme.palette.warning.main })} />
           <Typography variant="h6" component="span">
             Out of LLM credits
           </Typography>
@@ -46,25 +46,25 @@ export const OutOfCreditsDialog: React.FC = () => {
         {detail && (
           <Box
             sx={(theme) => ({
-              bgcolor: "action.hover",
+              bgcolor: theme.palette.action.hover,
               borderRadius: theme.radius.control,
               p: 2,
-              fontFamily: "fontFamilyMonospace",
+              fontFamily: theme.typography.fontFamilyMonospace,
             })}
           >
             <Typography
               variant="body2"
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               Used: {formatTokenCount(detail.tokens_used)} tokens
             </Typography>
             <Typography
               variant="body2"
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               Limit: {formatTokenCount(detail.tokens_limit)} tokens
             </Typography>

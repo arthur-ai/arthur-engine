@@ -145,9 +145,9 @@ export const SettingsMenuButton: React.FC = () => {
         aria-label="settings"
         onClick={(e) => setMenuAnchorEl(e.currentTarget)}
         sx={(theme) => ({
-          bgcolor: "background.paper",
+          bgcolor: theme.palette.background.paper,
           border: 1,
-          borderColor: "divider",
+          borderColor: theme.palette.divider,
           borderRadius: theme.radius.control,
           padding: "8px",
           width: "40px",

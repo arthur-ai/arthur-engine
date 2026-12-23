@@ -249,7 +249,7 @@ export const ApiKeysManagement: React.FC = () => {
   return (
     <Box>
       <Box
-        sx={{
+        sx={(theme) => ({
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
@@ -257,26 +257,26 @@ export const ApiKeysManagement: React.FC = () => {
           pt: 3,
           pb: 2,
           borderBottom: 1,
-          borderColor: "divider",
-          backgroundColor: "background.paper",
-        }}
+          borderColor: theme.palette.divider,
+          backgroundColor: theme.palette.background.paper,
+        })}
       >
         <Box>
           <Typography
             variant="h5"
-            sx={{
+            sx={(theme) => ({
               fontWeight: 600,
-              color: "text.primary",
-            }}
+              color: theme.palette.text.primary,
+            })}
           >
             API Keys Management
           </Typography>
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
               mt: 0.5,
-            }}
+            })}
           >
             Create and manage API keys for accessing the GenAI Engine
           </Typography>
@@ -339,12 +339,12 @@ export const ApiKeysManagement: React.FC = () => {
                     <TableRow>
                       <TableCell colSpan={4} align="center">
                         <Box sx={{ py: 4 }}>
-                          <VpnKey sx={{ fontSize: 48, color: "grey.400", mb: 2 }} />
+                          <VpnKey sx={(theme) => ({ fontSize: 48, color: theme.palette.grey[400], mb: 2 })} />
                           <Typography
                             variant="body2"
-                            sx={{
-                              color: "text.secondary",
-                            }}
+                            sx={(theme) => ({
+                              color: theme.palette.text.secondary,
+                            })}
                           >
                             No API keys found. Create your first key to get started.
                           </Typography>
@@ -365,9 +365,9 @@ export const ApiKeysManagement: React.FC = () => {
                           </Typography>
                           <Typography
                             variant="caption"
-                            sx={{
-                              color: "text.secondary",
-                            }}
+                            sx={(theme) => ({
+                              color: theme.palette.text.secondary,
+                            })}
                           >
                             ID: {apiKey.id.substring(0, 8)}...
                           </Typography>
@@ -405,17 +405,17 @@ export const ApiKeysManagement: React.FC = () => {
               }}
             >
               <Box
-                sx={{
+                sx={(theme) => ({
                   width: 48,
                   height: 48,
                   borderRadius: "50%",
-                  bgcolor: "primary.light",
+                  bgcolor: theme.palette.primary.light,
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                }}
+                })}
               >
-                <VpnKey sx={{ color: "primary.main", fontSize: 24 }} />
+                <VpnKey sx={(theme) => ({ color: theme.palette.primary.main, fontSize: 24 })} />
               </Box>
             </Box>
             Create New API Key
@@ -476,12 +476,12 @@ export const ApiKeysManagement: React.FC = () => {
             </Alert>
             <Box
               sx={(theme) => ({
-                backgroundColor: theme.palette.mode === "dark" ? "background.paper" : "grey.100",
+                backgroundColor: theme.palette.mode === "dark" ? theme.palette.background.paper : theme.palette.grey[100],
                 borderRadius: theme.radius.card,
                 p: 2.5,
                 border: "1px solid",
-                borderColor: "divider",
-                fontFamily: "fontFamilyMonospace",
+                borderColor: theme.palette.divider,
+                fontFamily: theme.typography.fontFamilyMonospace,
                 fontSize: "0.875rem",
                 wordBreak: "break-all",
                 textAlign: "left",
@@ -504,7 +504,7 @@ export const ApiKeysManagement: React.FC = () => {
         {/* Delete Confirmation Modal */}
         <Dialog open={deleteModal.isOpen} onClose={handleDeleteCancel} maxWidth="sm" fullWidth>
           <DialogTitle sx={{ pb: 1, display: "flex", alignItems: "center", gap: 1 }}>
-            <ErrorIcon sx={{ color: "error.main" }} />
+            <ErrorIcon sx={(theme) => ({ color: theme.palette.error.main })} />
             Delete API Key
           </DialogTitle>
           <DialogContent sx={{ mt: 2 }}>
@@ -515,10 +515,10 @@ export const ApiKeysManagement: React.FC = () => {
             {deleteModal.apiKey?.description && (
               <Typography
                 variant="body2"
-                sx={{
-                  color: "text.secondary",
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
                   mb: 2,
-                }}
+                })}
               >
                 Description:{" "}
                 <Typography

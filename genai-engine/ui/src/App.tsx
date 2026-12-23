@@ -193,7 +193,7 @@ function App() {
                       <TraceViewerProviders>
                         <OutOfCreditsProvider>
                           <Router>
-                            <Box className="min-h-screen" sx={{ backgroundColor: "background.default" }}>
+                            <Box className="min-h-screen" sx={(theme) => ({ backgroundColor: theme.palette.background.default })}>
                               <EngineConfigGate>
                                 <AppRoutes />
                               </EngineConfigGate>

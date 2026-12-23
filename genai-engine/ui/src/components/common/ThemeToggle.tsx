@@ -20,7 +20,7 @@ export function ThemeToggle() {
 
   return (
     <Box>
-      <Typography variant="body2" sx={{ mb: 0.5, display: "block", color: "text.primary" }}>
+      <Typography variant="body2" sx={(theme) => ({ mb: 0.5, display: "block", color: theme.palette.text.primary })}>
         Preferences ({modeLabels[mode]})
       </Typography>
       <ToggleButtonGroup

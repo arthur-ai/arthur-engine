@@ -66,7 +66,7 @@ export const CostCurrencyField: React.FC<CostCurrencyFieldProps> = ({
           {formatCurrencyOption(savedCurrency)}
         </Typography>
       )}
-      <Typography variant="caption" sx={{ mt: 1, display: "block", color: "text.secondary" }}>
+      <Typography variant="caption" sx={(theme) => ({ mt: 1, display: "block", color: theme.palette.text.secondary })}>
         Costs are estimated in USD and converted from USD for everyone using this engine.
       </Typography>
       {showRateWarning && (

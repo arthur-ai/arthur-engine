@@ -78,9 +78,9 @@ export const CreateTaskForm: React.FC<CreateTaskFormProps> = ({ onTaskCreated, o
         <FormLabel htmlFor="taskName">
           <Typography
             variant="body1"
-            sx={{
-              color: "text.primary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.primary,
+            })}
           >
             Task Name
           </Typography>
@@ -97,15 +97,21 @@ export const CreateTaskForm: React.FC<CreateTaskFormProps> = ({ onTaskCreated, o
       </div>
 
       {error && (
-        <Box className="border p-3" sx={(theme) => ({ backgroundColor: "error.50", borderColor: "error.200", borderRadius: theme.radius.callout })}>
-          <Box component="p" className="text-sm" sx={{ color: "error.main" }}>
+        <Box
+          className="border p-3"
+          sx={(theme) => ({ backgroundColor: theme.palette.error[50], borderColor: theme.palette.error[200], borderRadius: theme.radius.callout })}
+        >
+          <Box component="p" className="text-sm" sx={(theme) => ({ color: theme.palette.error.main })}>
             {error}
           </Box>
         </Box>
       )}
 
-      <Box className="p-3 border" sx={(theme) => ({ backgroundColor: "primary.50", borderColor: "primary.200", borderRadius: theme.radius.callout })}>
-        <Box component="p" className="text-sm" sx={{ color: "primary.dark" }}>
+      <Box
+        className="p-3 border"
+        sx={(theme) => ({ backgroundColor: theme.palette.primary[50], borderColor: theme.palette.primary[200], borderRadius: theme.radius.callout })}
+      >
+        <Box component="p" className="text-sm" sx={(theme) => ({ color: theme.palette.primary.dark })}>
           <span className="font-medium">Note:</span> This will create an agentic task that can be used for AI agent experiments and evaluations.
         </Box>
       </Box>
@@ -116,9 +122,9 @@ export const CreateTaskForm: React.FC<CreateTaskFormProps> = ({ onTaskCreated, o
     return (
       <Box
         className="p-6 max-w-md mx-auto"
-        sx={(theme) => ({ backgroundColor: "background.paper", boxShadow: theme.shadow.raised, borderRadius: theme.radius.card })}
+        sx={(theme) => ({ backgroundColor: theme.palette.background.paper, boxShadow: theme.shadow.raised, borderRadius: theme.radius.card })}
       >
-        <Box component="h3" className="text-lg font-medium mb-4" sx={{ color: "text.primary" }}>
+        <Box component="h3" className="text-lg font-medium mb-4" sx={(theme) => ({ color: theme.palette.text.primary })}>
           Create New Agent Task
         </Box>
         <form onSubmit={handleSubmit}>

@@ -103,7 +103,7 @@ export const TaskOverview: React.FC = () => {
   ];
 
   return (
-    <Box sx={{ py: 3, px: 3, bgcolor: "background.default" }}>
+    <Box sx={{ py: 3, px: 3, bgcolor: theme.palette.background.default }}>
       <Stack spacing={3} sx={{ maxWidth: 1400, mx: "auto" }}>
         {/* Header */}
         <Stack
@@ -118,7 +118,7 @@ export const TaskOverview: React.FC = () => {
               variant="h5"
               sx={{
                 fontWeight: 600,
-                color: "text.primary",
+                color: theme.palette.text.primary,
               }}
             >
               {task.name || "Task Overview"}
@@ -134,7 +134,7 @@ export const TaskOverview: React.FC = () => {
               <Typography
                 variant="body2"
                 sx={{
-                  color: "text.secondary",
+                  color: theme.palette.text.secondary,
                 }}
               >
                 Analyze key performance metrics at a glance
@@ -142,7 +142,7 @@ export const TaskOverview: React.FC = () => {
               <Typography
                 variant="body2"
                 sx={{
-                  color: "text.secondary",
+                  color: theme.palette.text.secondary,
                 }}
               >
                 ·
@@ -154,12 +154,12 @@ export const TaskOverview: React.FC = () => {
                 onClick={() => setTaskDetailsOpen(true)}
                 sx={{
                   textTransform: "none",
-                  color: "text.secondary",
+                  color: theme.palette.text.secondary,
                   fontSize: "0.875rem",
                   p: 0,
                   minWidth: 0,
                   lineHeight: "inherit",
-                  "&:hover": { color: "text.primary", bgcolor: "transparent" },
+                  "&:hover": { color: theme.palette.text.primary, bgcolor: "transparent" },
                 }}
               >
                 Task Details
@@ -213,7 +213,7 @@ export const TaskOverview: React.FC = () => {
                 <Typography
                   variant="body2"
                   sx={{
-                    color: "text.secondary",
+                    color: theme.palette.text.secondary,
                     fontWeight: 500,
                   }}
                 >
@@ -222,9 +222,9 @@ export const TaskOverview: React.FC = () => {
                 <Typography
                   variant="body2"
                   sx={{
-                    color: "text.primary",
+                    color: theme.palette.text.primary,
                     mt: 0.5,
-                    fontFamily: "fontFamilyMonospace",
+                    fontFamily: theme.typography.fontFamilyMonospace,
                     wordBreak: "break-all",
                   }}
                 >
@@ -237,7 +237,7 @@ export const TaskOverview: React.FC = () => {
                   <Typography
                     variant="body2"
                     sx={{
-                      color: "text.secondary",
+                      color: theme.palette.text.secondary,
                       fontWeight: 500,
                     }}
                   >
@@ -246,7 +246,7 @@ export const TaskOverview: React.FC = () => {
                   <Typography
                     variant="body2"
                     sx={{
-                      color: "text.primary",
+                      color: theme.palette.text.primary,
                       mt: 0.5,
                     }}
                   >
@@ -259,7 +259,7 @@ export const TaskOverview: React.FC = () => {
                 <Typography
                   variant="body2"
                   sx={{
-                    color: "text.secondary",
+                    color: theme.palette.text.secondary,
                     fontWeight: 500,
                   }}
                 >
@@ -268,7 +268,7 @@ export const TaskOverview: React.FC = () => {
                 <Typography
                   variant="body2"
                   sx={{
-                    color: "text.primary",
+                    color: theme.palette.text.primary,
                     mt: 0.5,
                   }}
                 >
@@ -280,7 +280,7 @@ export const TaskOverview: React.FC = () => {
                 <Typography
                   variant="body2"
                   sx={{
-                    color: "text.secondary",
+                    color: theme.palette.text.secondary,
                     fontWeight: 500,
                   }}
                 >
@@ -289,7 +289,7 @@ export const TaskOverview: React.FC = () => {
                 <Typography
                   variant="body2"
                   sx={{
-                    color: "text.primary",
+                    color: theme.palette.text.primary,
                     mt: 0.5,
                   }}
                 >
@@ -375,7 +375,7 @@ export const TaskOverview: React.FC = () => {
                 <Typography
                   variant="body2"
                   sx={{
-                    color: "text.secondary",
+                    color: theme.palette.text.secondary,
                   }}
                 >
                   No data available
@@ -408,7 +408,7 @@ export const TaskOverview: React.FC = () => {
                 <Typography
                   variant="body2"
                   sx={{
-                    color: "text.secondary",
+                    color: theme.palette.text.secondary,
                   }}
                 >
                   No data available
@@ -443,7 +443,7 @@ export const TaskOverview: React.FC = () => {
                 <Typography
                   variant="body2"
                   sx={{
-                    color: "text.secondary",
+                    color: theme.palette.text.secondary,
                   }}
                 >
                   No data available
@@ -478,7 +478,7 @@ export const TaskOverview: React.FC = () => {
                 <Typography
                   variant="body2"
                   sx={{
-                    color: "text.secondary",
+                    color: theme.palette.text.secondary,
                   }}
                 >
                   No data available
@@ -490,7 +490,7 @@ export const TaskOverview: React.FC = () => {
 
         {/* Bottom CTA Banner */}
         {scopeUrl && (
-          <Paper variant="outlined" sx={{ p: 3, borderStyle: "dashed", borderWidth: 2, borderColor: "divider" }}>
+          <Paper variant="outlined" sx={{ p: 3, borderStyle: "dashed", borderWidth: 2, borderColor: theme.palette.divider }}>
             <Stack
               direction="row"
               sx={{
@@ -503,7 +503,7 @@ export const TaskOverview: React.FC = () => {
                   variant="subtitle1"
                   sx={{
                     fontWeight: 500,
-                    color: "text.secondary",
+                    color: theme.palette.text.secondary,
                   }}
                 >
                   Need deeper analysis?
@@ -511,7 +511,7 @@ export const TaskOverview: React.FC = () => {
                 <Typography
                   variant="body2"
                   sx={{
-                    color: "text.secondary",
+                    color: theme.palette.text.secondary,
                     mt: 0.5,
                   }}
                 >

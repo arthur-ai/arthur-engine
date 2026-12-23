@@ -26,9 +26,9 @@ function ApiToolCallChip({ payload }: { payload: ApiToolCallPayload }) {
   return (
     <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1, pl: 0.5, minWidth: 0 }}>
       {success ? (
-        <CheckCircleOutlineIcon sx={{ fontSize: 14, color: "success.main", flexShrink: 0 }} />
+        <CheckCircleOutlineIcon sx={(theme) => ({ fontSize: 14, color: theme.palette.success.main, flexShrink: 0 })} />
       ) : (
-        <ErrorOutlineIcon sx={{ fontSize: 14, color: "error.main", flexShrink: 0 }} />
+        <ErrorOutlineIcon sx={(theme) => ({ fontSize: 14, color: theme.palette.error.main, flexShrink: 0 })} />
       )}
       <Tooltip title={fullLabel} placement="top">
         <Chip
@@ -36,12 +36,12 @@ function ApiToolCallChip({ payload }: { payload: ApiToolCallPayload }) {
           size="small"
           variant="outlined"
           color={success ? "success" : "error"}
-          sx={{
-            fontFamily: "fontFamilyMonospace",
+          sx={(theme) => ({
+            fontFamily: theme.typography.fontFamilyMonospace,
             fontSize: "0.7rem",
             maxWidth: "100%",
             "& .MuiChip-label": { overflow: "hidden", textOverflow: "ellipsis" },
-          }}
+          })}
         />
       </Tooltip>
     </Box>
@@ -53,19 +53,19 @@ function WikiToolCallChip({ payload }: { payload: WikiToolCallPayload }) {
   const label = `${payload.name}(${arg})`;
   return (
     <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1, pl: 0.5, minWidth: 0 }}>
-      <CheckCircleOutlineIcon sx={{ fontSize: 14, color: "success.main", flexShrink: 0 }} />
+      <CheckCircleOutlineIcon sx={(theme) => ({ fontSize: 14, color: theme.palette.success.main, flexShrink: 0 })} />
       <Tooltip title={label} placement="top">
         <Chip
           label={label}
           size="small"
           variant="outlined"
           color="success"
-          sx={{
-            fontFamily: "fontFamilyMonospace",
+          sx={(theme) => ({
+            fontFamily: theme.typography.fontFamilyMonospace,
             fontSize: "0.7rem",
             maxWidth: "100%",
             "& .MuiChip-label": { overflow: "hidden", textOverflow: "ellipsis" },
-          }}
+          })}
         />
       </Tooltip>
     </Box>
@@ -109,8 +109,8 @@ export function ChatMessage({ message }: ChatMessageProps) {
           px: 2,
           py: 1.5,
           maxWidth: "80%",
-          bgcolor: isUser ? "primary.main" : "action.hover",
-          color: isUser ? "primary.contrastText" : "text.primary",
+          bgcolor: isUser ? theme.palette.primary.main : theme.palette.action.hover,
+          color: isUser ? theme.palette.primary.contrastText : theme.palette.text.primary,
           borderRadius: bubbleRadius(theme, isUser ? "right" : "left"),
           wordBreak: "break-word",
         })}
@@ -121,17 +121,17 @@ export function ChatMessage({ message }: ChatMessageProps) {
           <Typography
             variant="body2"
             component="div"
-            sx={{
+            sx={(theme) => ({
               "& th, & td": {
                 border: "1px solid",
-                borderColor: "divider",
+                borderColor: theme.palette.divider,
                 px: 1,
                 py: 0.5,
                 maxWidth: 400,
                 whiteSpace: "normal",
                 wordBreak: "break-word",
               },
-            }}
+            })}
           >
             <ReactMarkdown
               remarkPlugins={[remarkGfm]}
@@ -162,7 +162,12 @@ export function ToolCallIndicator({ toolCall }: ToolCallIndicatorProps) {
   return (
     <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1.5, pl: 0.5 }}>
       <CircularProgress size={14} />
-      <Chip label={label} size="small" variant="outlined" sx={{ fontFamily: "fontFamilyMonospace", fontSize: "0.7rem" }} />
+      <Chip
+        label={label}
+        size="small"
+        variant="outlined"
+        sx={(theme) => ({ fontFamily: theme.typography.fontFamilyMonospace, fontSize: "0.7rem" })}
+      />
     </Box>
   );
 }
@@ -175,19 +180,19 @@ const bounce = keyframes`
 export function ThinkingIndicator() {
   return (
     <Box sx={{ display: "flex", justifyContent: "flex-start", mb: 1.5 }}>
-      <Paper elevation={0} sx={(theme) => ({ px: 2, py: 1.5, bgcolor: "action.hover", borderRadius: bubbleRadius(theme, "left") })}>
+      <Paper elevation={0} sx={(theme) => ({ px: 2, py: 1.5, bgcolor: theme.palette.action.hover, borderRadius: bubbleRadius(theme, "left") })}>
         <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
           {[0, 1, 2].map((i) => (
             <Box
               key={i}
-              sx={{
+              sx={(theme) => ({
                 width: 6,
                 height: 6,
                 borderRadius: "50%",
-                bgcolor: "text.secondary",
+                bgcolor: theme.palette.text.secondary,
                 animation: `${bounce} 1.2s ease-in-out infinite`,
                 animationDelay: `${i * 0.2}s`,
-              }}
+              })}
             />
           ))}
         </Box>
