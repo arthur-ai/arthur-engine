@@ -1,9 +1,9 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DefaultModelCard } from "./default-model-card";
 
 import { ModelProvider } from "@/lib/api-client/api-client";
+import { cleanup, fireEvent, render, screen } from "@/test/render";
 
 const refetchAvailableModels = vi.fn();
 const availableModels = vi.fn();

@@ -1,10 +1,10 @@
-import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DatasetRowContent } from "./DatasetRowContent";
 
 import type { DatasetVersionRowResponse } from "@/lib/api-client/api-client";
+import { cleanup, render, screen } from "@/test/render";
 
 vi.mock("@/services/analytics", () => ({
   track: vi.fn(),

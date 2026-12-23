@@ -1,4 +1,3 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useCallback, useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -9,6 +8,8 @@ import {
   useTaskTourFormPrefill,
   type TaskTourFormPrefill,
 } from "./formPrefill";
+
+import { act, cleanup, fireEvent, render, screen } from "@/test/render";
 
 afterEach(() => {
   cleanup();

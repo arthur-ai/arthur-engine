@@ -1,4 +1,3 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CreateExperimentModalFormValues } from "./form";
@@ -7,6 +6,7 @@ import { CreateExperimentModal } from ".";
 
 import { TOUR_IDS } from "@/features/task-tour/selectors";
 import { dispatchTourEvent, refreshTaskTourTarget, TASK_TOUR_EVENTS } from "@/features/task-tour/tourActions";
+import { cleanup, fireEvent, render, screen, waitFor } from "@/test/render";
 
 const createMutationState = vi.hoisted(() => ({
   mutateAsync: vi.fn(),

@@ -1,10 +1,10 @@
 import { downloadFile } from "@arthur/shared-components";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CertificateDialog } from "./CertificateDialog";
 
 import { track } from "@/services/analytics";
+import { cleanup, fireEvent, render, screen } from "@/test/render";
 
 vi.mock("@arthur/shared-components", () => ({
   downloadFile: vi.fn(),

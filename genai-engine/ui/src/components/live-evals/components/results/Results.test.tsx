@@ -1,4 +1,3 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -6,6 +5,7 @@ import { Results } from ".";
 
 import { TOUR_IDS } from "@/features/task-tour/selectors";
 import { dispatchTourEvent, refreshTaskTourTarget, TASK_TOUR_EVENTS } from "@/features/task-tour/tourEvents";
+import { fireEvent, render, screen, waitFor } from "@/test/render";
 
 const queryState = vi.hoisted(() => ({
   values: new Map<string, string | null>(),

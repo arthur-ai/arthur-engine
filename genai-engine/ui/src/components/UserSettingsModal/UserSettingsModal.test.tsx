@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { UserSettingsModal } from "./UserSettingsModal";
+
+import { cleanup, fireEvent, render, screen, within } from "@/test/render";
 
 // Auto-cleanup only registers under vitest `globals: true`, which this project does
 // not set, so renders would otherwise stack in one document across tests.

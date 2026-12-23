@@ -1,10 +1,10 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SyntheticDataConfigForm } from "./SyntheticDataConfigForm";
 
 import { dispatchTaskTourFormPrefill } from "@/features/task-tour/formPrefill";
 import { TOUR_IDS } from "@/features/task-tour/selectors";
+import { act, cleanup, fireEvent, render, screen } from "@/test/render";
 
 const useApiQueryMock = vi.hoisted(() => vi.fn());
 

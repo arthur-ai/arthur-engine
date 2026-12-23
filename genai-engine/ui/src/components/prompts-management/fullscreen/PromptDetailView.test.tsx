@@ -1,10 +1,10 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import PromptDetailView from "./PromptDetailView";
 
 import { TOUR_IDS } from "@/features/task-tour/selectors";
 import { dispatchTourEvent, TASK_TOUR_EVENTS } from "@/features/task-tour/tourEvents";
+import { cleanup, fireEvent, render, screen, waitFor } from "@/test/render";
 
 const navigate = vi.hoisted(() => vi.fn());
 const api = vi.hoisted(() => ({

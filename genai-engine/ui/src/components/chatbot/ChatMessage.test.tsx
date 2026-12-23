@@ -1,10 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { ChatMessage } from "./ChatMessage";
 
 import { isDefaultModelNotSetError } from "@/lib/api-errors";
+import { cleanup, fireEvent, render, screen } from "@/test/render";
 
 afterEach(cleanup);
 

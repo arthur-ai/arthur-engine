@@ -1,8 +1,9 @@
 import type { AnyFieldApi } from "@tanstack/react-form";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { OtherSpecifyField } from "./other-specify-field";
+
+import { cleanup, fireEvent, render, screen } from "@/test/render";
 
 afterEach(cleanup);
 

@@ -1,9 +1,9 @@
-import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import PlaygroundHeader from "./PlaygroundHeader";
 
 import { dispatchTourEvent } from "@/features/task-tour/tourEvents";
+import { fireEvent, render, screen } from "@/test/render";
 
 vi.mock("react-router", () => ({
   useNavigate: () => vi.fn(),
