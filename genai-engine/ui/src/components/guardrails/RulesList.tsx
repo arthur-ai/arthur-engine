@@ -58,7 +58,7 @@ export const RulesList: React.FC<RulesListProps> = ({
             Rules
           </Typography>
           {hasUnsavedChanges && (
-            <Typography variant="caption" sx={{ color: "warning.main", fontWeight: 500 }} noWrap>
+            <Typography variant="caption" sx={(theme) => ({ color: theme.palette.warning.main, fontWeight: 500 })} noWrap>
               • Unsaved changes
             </Typography>
           )}
@@ -101,7 +101,7 @@ export const RulesList: React.FC<RulesListProps> = ({
         <Box
           sx={(theme) => ({
             border: "1px dashed",
-            borderColor: "divider",
+            borderColor: theme.palette.divider,
             borderRadius: theme.radius.control,
             p: 4,
             textAlign: "center",
@@ -109,9 +109,9 @@ export const RulesList: React.FC<RulesListProps> = ({
         >
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+            })}
           >
             No rules attached to this task. Click <strong>Add rule</strong> to create one.
           </Typography>

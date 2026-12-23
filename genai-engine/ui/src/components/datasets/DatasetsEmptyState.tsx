@@ -23,16 +23,16 @@ export const DatasetsEmptyState: React.FC<DatasetsEmptyStateProps> = ({ type, on
           py: 8,
         }}
       >
-        <TableChartOutlinedIcon sx={{ fontSize: 64, color: "text.secondary", mb: 2 }} />
-        <Typography variant="h5" gutterBottom sx={{ fontWeight: 500, color: "text.primary" }}>
+        <TableChartOutlinedIcon sx={(theme) => ({ fontSize: 64, color: theme.palette.text.secondary, mb: 2 })} />
+        <Typography variant="h5" gutterBottom sx={(theme) => ({ fontWeight: 500, color: theme.palette.text.primary })}>
           No datasets yet
         </Typography>
         <Typography
           variant="body1"
-          sx={{
-            color: "text.secondary",
+          sx={(theme) => ({
+            color: theme.palette.text.secondary,
             mb: 3,
-          }}
+          })}
         >
           Get started by creating your first dataset
         </Typography>
@@ -55,15 +55,15 @@ export const DatasetsEmptyState: React.FC<DatasetsEmptyStateProps> = ({ type, on
         py: 8,
       }}
     >
-      <SearchIcon sx={{ fontSize: 64, color: "text.secondary", mb: 2 }} />
-      <Typography variant="h5" gutterBottom sx={{ fontWeight: 500, color: "text.primary" }}>
+      <SearchIcon sx={(theme) => ({ fontSize: 64, color: theme.palette.text.secondary, mb: 2 })} />
+      <Typography variant="h5" gutterBottom sx={(theme) => ({ fontWeight: 500, color: theme.palette.text.primary })}>
         No datasets found
       </Typography>
       <Typography
         variant="body1"
-        sx={{
-          color: "text.secondary",
-        }}
+        sx={(theme) => ({
+          color: theme.palette.text.secondary,
+        })}
       >
         Try adjusting your search query
       </Typography>

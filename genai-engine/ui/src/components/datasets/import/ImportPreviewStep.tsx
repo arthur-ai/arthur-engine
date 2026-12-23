@@ -15,7 +15,7 @@ export const ImportPreviewStep: React.FC<ImportPreviewStepProps> = ({ previewDat
 
   return (
     <>
-      <Paper sx={{ p: 2, backgroundColor: "background.default" }}>
+      <Paper sx={(theme) => ({ p: 2, backgroundColor: theme.palette.background.default })}>
         <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 1 }}>
           {CSV_IMPORT_MESSAGES.labels.importSummary}
         </Typography>
@@ -23,9 +23,9 @@ export const ImportPreviewStep: React.FC<ImportPreviewStepProps> = ({ previewDat
           <Box>
             <Typography
               variant="caption"
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               {CSV_IMPORT_MESSAGES.labels.columns}
             </Typography>
@@ -34,9 +34,9 @@ export const ImportPreviewStep: React.FC<ImportPreviewStepProps> = ({ previewDat
           <Box>
             <Typography
               variant="caption"
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               {CSV_IMPORT_MESSAGES.labels.totalRows}
             </Typography>
@@ -45,9 +45,9 @@ export const ImportPreviewStep: React.FC<ImportPreviewStepProps> = ({ previewDat
           <Box>
             <Typography
               variant="caption"
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               {CSV_IMPORT_MESSAGES.labels.willImport}
             </Typography>
@@ -70,11 +70,11 @@ export const ImportPreviewStep: React.FC<ImportPreviewStepProps> = ({ previewDat
         </Typography>
         <Typography
           variant="caption"
-          sx={{
-            color: "text.secondary",
+          sx={(theme) => ({
+            color: theme.palette.text.secondary,
             mb: 1,
             display: "block",
-          }}
+          })}
         >
           {CSV_IMPORT_MESSAGES.info.previewDescription(previewData.rows.length, previewData.totalRows)}
         </Typography>
@@ -85,10 +85,10 @@ export const ImportPreviewStep: React.FC<ImportPreviewStepProps> = ({ previewDat
                 {previewData.columns.map((col, idx) => (
                   <TableCell
                     key={idx}
-                    sx={{
+                    sx={(theme) => ({
                       fontWeight: 600,
-                      backgroundColor: "background.paper",
-                    }}
+                      backgroundColor: theme.palette.background.paper,
+                    })}
                   >
                     {col}
                   </TableCell>

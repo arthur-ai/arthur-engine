@@ -62,13 +62,13 @@ export const SyntheticDataChat: React.FC<SyntheticDataChatProps> = ({ conversati
       >
         {conversation.length === 0 && !isLoading && (
           <Box
-            sx={{
+            sx={(theme) => ({
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
               height: "100%",
-              color: "text.secondary",
-            }}
+              color: theme.palette.text.secondary,
+            })}
           >
             <Typography variant="body2">The AI will respond here after generating data...</Typography>
           </Box>
@@ -83,9 +83,9 @@ export const SyntheticDataChat: React.FC<SyntheticDataChatProps> = ({ conversati
             <CircularProgress size={16} />
             <Typography
               variant="body2"
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               Thinking...
             </Typography>
@@ -97,12 +97,12 @@ export const SyntheticDataChat: React.FC<SyntheticDataChatProps> = ({ conversati
 
       {/* Input area */}
       <Box
-        sx={{
+        sx={(theme) => ({
           p: 2,
           borderTop: 1,
-          borderColor: "divider",
-          bgcolor: "background.paper",
-        }}
+          borderColor: theme.palette.divider,
+          bgcolor: theme.palette.background.paper,
+        })}
       >
         <Box sx={{ display: "flex", gap: 1 }}>
           <TextField
@@ -115,11 +115,11 @@ export const SyntheticDataChat: React.FC<SyntheticDataChatProps> = ({ conversati
             onChange={(e) => setInputValue(e.target.value)}
             onKeyDown={handleKeyDown}
             disabled={isLoading}
-            sx={{
+            sx={(theme) => ({
               "& .MuiOutlinedInput-root": {
-                bgcolor: "background.default",
+                bgcolor: theme.palette.background.default,
               },
-            }}
+            })}
           />
           <IconButton
             color="primary"
@@ -134,11 +134,11 @@ export const SyntheticDataChat: React.FC<SyntheticDataChatProps> = ({ conversati
         </Box>
         <Typography
           variant="caption"
-          sx={{
-            color: "text.secondary",
+          sx={(theme) => ({
+            color: theme.palette.text.secondary,
             display: "block",
             mt: 1,
-          }}
+          })}
         >
           Try: "Add 5 more diverse rows", "Make the data more realistic", "Remove rows 3-5"
         </Typography>
@@ -165,17 +165,17 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message }) => {
       }}
     >
       <Box
-        sx={{
+        sx={(theme) => ({
           width: 32,
           height: 32,
           borderRadius: "50%",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          bgcolor: isAssistant ? "primary.main" : "grey.500",
-          color: isAssistant ? "primary.contrastText" : "grey.700",
+          bgcolor: isAssistant ? theme.palette.primary.main : theme.palette.grey[500],
+          color: isAssistant ? theme.palette.primary.contrastText : theme.palette.grey[700],
           flexShrink: 0,
-        }}
+        })}
       >
         {isAssistant ? <SmartToy fontSize="small" /> : <Person fontSize="small" />}
       </Box>
@@ -184,7 +184,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message }) => {
         sx={(theme) => ({
           p: 1.5,
           maxWidth: "85%",
-          bgcolor: isAssistant ? "action.hover" : "primary.50",
+          bgcolor: isAssistant ? theme.palette.action.hover : theme.palette.primary[50],
           borderRadius: theme.radius.card,
         })}
       >

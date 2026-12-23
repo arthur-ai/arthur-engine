@@ -26,24 +26,24 @@ export const TestView = () => {
 
   return (
     <Box
-      sx={{
+      sx={(theme) => ({
         height: "100%",
         width: "100%",
         display: "flex",
         flexDirection: "column",
-        bgcolor: "background.default",
+        bgcolor: theme.palette.background.default,
         overflow: "hidden",
-      }}
+      })}
     >
       <Box
-        sx={{
+        sx={(theme) => ({
           px: 3,
           pt: 3,
           pb: 2,
           borderBottom: 1,
-          borderColor: "divider",
-          backgroundColor: "background.paper",
-        }}
+          borderColor: theme.palette.divider,
+          backgroundColor: theme.palette.background.paper,
+        })}
       >
         <Stack
           direction="row"
@@ -55,19 +55,19 @@ export const TestView = () => {
           <Box>
             <Typography
               variant="h5"
-              sx={{
+              sx={(theme) => ({
                 fontWeight: 600,
-                color: "text.primary",
-              }}
+                color: theme.palette.text.primary,
+              })}
             >
               Agent Tests
             </Typography>
             <Typography
               variant="body2"
-              sx={{
-                color: "text.secondary",
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
                 mt: 0.5,
-              }}
+              })}
             >
               Run and manage agent experiments and notebooks
             </Typography>
@@ -95,7 +95,7 @@ export const TestView = () => {
         variant="fullWidth"
         value={activeTab}
         onChange={(_, value) => setActiveTab(value)}
-        sx={{ backgroundColor: "background.paper", borderBottom: 1, borderColor: "divider" }}
+        sx={(theme) => ({ backgroundColor: theme.palette.background.paper, borderBottom: 1, borderColor: theme.palette.divider })}
       >
         <Tab label="Notebooks" value="agentic-notebooks" />
         <Tab label="Experiments" value="agent-experiments" />

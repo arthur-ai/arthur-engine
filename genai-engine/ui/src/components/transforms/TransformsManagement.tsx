@@ -259,16 +259,16 @@ const TransformsManagement: React.FC = () => {
               py: 8,
             }}
           >
-            <StorageOutlinedIcon sx={{ fontSize: 64, color: "text.secondary", mb: 2 }} />
-            <Typography variant="h5" gutterBottom sx={{ fontWeight: 500, color: "text.primary" }}>
+            <StorageOutlinedIcon sx={(theme) => ({ fontSize: 64, color: theme.palette.text.secondary, mb: 2 })} />
+            <Typography variant="h5" gutterBottom sx={(theme) => ({ fontWeight: 500, color: theme.palette.text.primary })}>
               No transforms yet
             </Typography>
             <Typography
               variant="body1"
-              sx={{
-                color: "text.secondary",
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
                 mb: 3,
-              }}
+              })}
             >
               Get started by creating your first transform
             </Typography>
@@ -291,13 +291,13 @@ const TransformsManagement: React.FC = () => {
 
       {transforms && transforms.length > 0 && (
         <Box
-          sx={{
+          sx={(theme) => ({
             borderTop: 1,
-            borderColor: "divider",
-            backgroundColor: "background.paper",
+            borderColor: theme.palette.divider,
+            backgroundColor: theme.palette.background.paper,
             display: "flex",
             justifyContent: "flex-end",
-          }}
+          })}
         >
           <TablePagination
             component="div"

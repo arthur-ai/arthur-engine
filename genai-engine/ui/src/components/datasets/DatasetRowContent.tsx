@@ -42,9 +42,9 @@ export const DatasetRowContent: React.FC<DatasetRowContentProps> = ({
       >
         <Typography
           variant="body2"
-          sx={{
-            color: "text.secondary",
-          }}
+          sx={(theme) => ({
+            color: theme.palette.text.secondary,
+          })}
         >
           Dataset: {datasetId} | Version: {versionNumber} | Row ID:
         </Typography>
@@ -74,9 +74,9 @@ export const DatasetRowContent: React.FC<DatasetRowContentProps> = ({
         >
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+            })}
           >
             Source trace:
           </Typography>
@@ -97,7 +97,13 @@ export const DatasetRowContent: React.FC<DatasetRowContentProps> = ({
       {rowData.data.map((item) => (
         <Box
           key={item.column_name}
-          sx={(theme) => ({ p: 2, backgroundColor: "action.hover", borderRadius: theme.radius.control, border: "1px solid", borderColor: "divider" })}
+          sx={(theme) => ({
+            p: 2,
+            backgroundColor: theme.palette.action.hover,
+            borderRadius: theme.radius.control,
+            border: "1px solid",
+            borderColor: theme.palette.divider,
+          })}
         >
           <Typography variant="subtitle2" sx={{ mb: 0.5 }}>
             {item.column_name}

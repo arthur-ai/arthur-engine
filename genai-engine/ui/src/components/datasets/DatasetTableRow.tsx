@@ -61,7 +61,7 @@ export const DatasetTableRow: React.FC<DatasetTableRowProps> = React.memo(
           sx={(theme) => ({
             position: "sticky",
             left: 0,
-            backgroundColor: "background.paper",
+            backgroundColor: theme.palette.background.paper,
             zIndex: 1,
             boxShadow: theme.shadow.stickyLeft,
           })}
@@ -89,7 +89,7 @@ export const DatasetTableRow: React.FC<DatasetTableRowProps> = React.memo(
             textAlign: "center",
             position: "sticky",
             right: 0,
-            backgroundColor: "background.paper",
+            backgroundColor: theme.palette.background.paper,
             zIndex: 1,
             boxShadow: theme.shadow.stickyRight,
           })}
@@ -120,7 +120,7 @@ export const DatasetTableRow: React.FC<DatasetTableRowProps> = React.memo(
                 e.stopPropagation();
                 onEdit(row);
               }}
-              sx={{ color: "primary.main" }}
+              sx={(theme) => ({ color: theme.palette.primary.main })}
             >
               <EditIcon fontSize="small" />
             </IconButton>
@@ -130,7 +130,7 @@ export const DatasetTableRow: React.FC<DatasetTableRowProps> = React.memo(
                 e.stopPropagation();
                 onDelete(row.id);
               }}
-              sx={{ color: "error.main" }}
+              sx={(theme) => ({ color: theme.palette.error.main })}
             >
               <DeleteIcon fontSize="small" />
             </IconButton>

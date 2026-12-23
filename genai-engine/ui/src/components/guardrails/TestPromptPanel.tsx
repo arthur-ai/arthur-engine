@@ -3,6 +3,7 @@ import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutlineOutlin
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import WarningAmberOutlinedIcon from "@mui/icons-material/WarningAmberOutlined";
 import { Alert, Box, Button, Chip, CircularProgress, Stack, TextField, Typography } from "@mui/material";
+import type { Theme } from "@mui/material/styles";
 import React, { useState } from "react";
 
 import type {
@@ -41,37 +42,37 @@ interface ResultStyle {
   icon: React.ReactNode;
   chipColor: "success" | "error" | "info" | "warning";
   chipVariant: "filled" | "outlined";
-  reasonColor: string;
+  reasonColor: (theme: Theme) => string;
   treatMessageAsReason: boolean;
 }
 
 const RESULT_STYLE: Record<ResultClass, ResultStyle> = {
   pass: {
-    icon: <CheckCircleOutlineIcon fontSize="small" sx={{ color: "success.main" }} />,
+    icon: <CheckCircleOutlineIcon fontSize="small" sx={(theme) => ({ color: theme.palette.success.main })} />,
     chipColor: "success",
     chipVariant: "outlined",
-    reasonColor: "success.main",
+    reasonColor: (theme) => theme.palette.success.main,
     treatMessageAsReason: false,
   },
   fail: {
-    icon: <CancelOutlinedIcon fontSize="small" sx={{ color: "error.main" }} />,
+    icon: <CancelOutlinedIcon fontSize="small" sx={(theme) => ({ color: theme.palette.error.main })} />,
     chipColor: "error",
     chipVariant: "filled",
-    reasonColor: "error.main",
+    reasonColor: (theme) => theme.palette.error.main,
     treatMessageAsReason: false,
   },
   skipped: {
-    icon: <InfoOutlinedIcon fontSize="small" sx={{ color: "info.main" }} />,
+    icon: <InfoOutlinedIcon fontSize="small" sx={(theme) => ({ color: theme.palette.info.main })} />,
     chipColor: "info",
     chipVariant: "outlined",
-    reasonColor: "info.main",
+    reasonColor: (theme) => theme.palette.info.main,
     treatMessageAsReason: true,
   },
   unavailable: {
-    icon: <WarningAmberOutlinedIcon fontSize="small" sx={{ color: "warning.main" }} />,
+    icon: <WarningAmberOutlinedIcon fontSize="small" sx={(theme) => ({ color: theme.palette.warning.main })} />,
     chipColor: "warning",
     chipVariant: "outlined",
-    reasonColor: "warning.main",
+    reasonColor: (theme) => theme.palette.warning.main,
     treatMessageAsReason: true,
   },
 };
@@ -224,9 +225,9 @@ export const TestPromptPanel: React.FC<TestPromptPanelProps> = ({
             {hasEnabledRules && inputHint && (
               <Typography
                 variant="caption"
-                sx={{
-                  color: "text.secondary",
-                }}
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
+                })}
               >
                 {inputHint}
               </Typography>
@@ -243,16 +244,16 @@ export const TestPromptPanel: React.FC<TestPromptPanelProps> = ({
 
         {results && (
           <Stack spacing={1.5}>
-            <Typography variant="subtitle2" sx={{ color: "text.secondary" }}>
+            <Typography variant="subtitle2" sx={(theme) => ({ color: theme.palette.text.secondary })}>
               Results ({ruleResults.length})
             </Typography>
 
             {ruleResults.length === 0 && (
               <Typography
                 variant="body2"
-                sx={{
-                  color: "text.secondary",
-                }}
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
+                })}
               >
                 No rules ran for this input.
               </Typography>
@@ -267,7 +268,7 @@ export const TestPromptPanel: React.FC<TestPromptPanelProps> = ({
                   key={rr.id}
                   sx={(theme) => ({
                     border: "1px solid",
-                    borderColor: "divider",
+                    borderColor: theme.palette.divider,
                     borderRadius: theme.radius.control,
                     p: 1.5,
                   })}
@@ -287,15 +288,15 @@ export const TestPromptPanel: React.FC<TestPromptPanelProps> = ({
                     <Chip label={rr.result} size="small" color={style.chipColor} variant={style.chipVariant} sx={{ height: 20, fontSize: 11 }} />
                     <Typography
                       variant="caption"
-                      sx={{
-                        color: "text.disabled",
-                      }}
+                      sx={(theme) => ({
+                        color: theme.palette.text.disabled,
+                      })}
                     >
                       {formatDurationMs(rr.latency_ms)}
                     </Typography>
                   </Stack>
                   {showAsReason && (
-                    <Typography variant="caption" sx={{ display: "block", pl: 3, color: style.reasonColor, fontWeight: 500 }}>
+                    <Typography variant="caption" sx={(theme) => ({ display: "block", pl: 3, color: style.reasonColor(theme), fontWeight: 500 })}>
                       Reason: {lines[0]}
                     </Typography>
                   )}
@@ -303,11 +304,11 @@ export const TestPromptPanel: React.FC<TestPromptPanelProps> = ({
                     <Typography
                       key={line}
                       variant="caption"
-                      sx={{
-                        color: "text.secondary",
+                      sx={(theme) => ({
+                        color: theme.palette.text.secondary,
                         display: "block",
                         pl: 3,
-                      }}
+                      })}
                     >
                       {line}
                     </Typography>

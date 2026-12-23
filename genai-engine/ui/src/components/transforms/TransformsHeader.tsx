@@ -8,14 +8,14 @@ interface TransformsHeaderProps {
 const TransformsHeader: React.FC<TransformsHeaderProps> = ({ onCreateTransform }) => {
   return (
     <Box
-      sx={{
+      sx={(theme) => ({
         px: 3,
         pt: 3,
         pb: 2,
         borderBottom: 1,
-        borderColor: "divider",
-        backgroundColor: "background.paper",
-      }}
+        borderColor: theme.palette.divider,
+        backgroundColor: theme.palette.background.paper,
+      })}
     >
       <Box
         sx={{
@@ -27,18 +27,18 @@ const TransformsHeader: React.FC<TransformsHeaderProps> = ({ onCreateTransform }
         <Box>
           <Typography
             variant="h5"
-            sx={{
+            sx={(theme) => ({
               fontWeight: "bold",
-              color: "text.primary",
-            }}
+              color: theme.palette.text.primary,
+            })}
           >
             Transforms
           </Typography>
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+            })}
           >
             Manage reusable data extraction transforms for this task
           </Typography>

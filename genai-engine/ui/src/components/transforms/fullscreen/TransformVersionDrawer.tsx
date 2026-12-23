@@ -39,7 +39,7 @@ const TransformVersionDrawer = ({ transformId, transformName, selectedVersionId,
       variant="permanent"
       anchor="left"
       open
-      sx={{
+      sx={(theme) => ({
         width: 400,
         flexShrink: 0,
         position: "relative",
@@ -51,10 +51,10 @@ const TransformVersionDrawer = ({ transformId, transformName, selectedVersionId,
           zIndex: "auto",
           height: "100%",
           borderRight: "1px solid",
-          borderColor: "divider",
+          borderColor: theme.palette.divider,
           overflow: "visible",
         },
-      }}
+      })}
     >
       <Box sx={{ p: 2, display: "flex", flexDirection: "column", height: "100%" }}>
         <Typography variant="h6" noWrap sx={{ mb: 2, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis" }}>
@@ -81,9 +81,9 @@ const TransformVersionDrawer = ({ transformId, transformName, selectedVersionId,
           <Box sx={{ p: 2, textAlign: "center" }}>
             <Typography
               variant="body2"
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               No versions found
             </Typography>
@@ -101,12 +101,12 @@ const TransformVersionDrawer = ({ transformId, transformName, selectedVersionId,
                   <ListItemButton
                     selected={isSelected}
                     onClick={() => handleVersionClick(version.id)}
-                    sx={{
-                      backgroundColor: isSelected ? "action.selected" : "transparent",
+                    sx={(theme) => ({
+                      backgroundColor: isSelected ? theme.palette.action.selected : "transparent",
                       "&:hover": {
-                        backgroundColor: "action.hover",
+                        backgroundColor: theme.palette.action.hover,
                       },
-                    }}
+                    })}
                   >
                     <ListItemText
                       primary={
@@ -122,11 +122,11 @@ const TransformVersionDrawer = ({ transformId, transformName, selectedVersionId,
                           <Typography
                             variant="caption"
                             component="span"
-                            sx={{
-                              color: "text.secondary",
+                            sx={(theme) => ({
+                              color: theme.palette.text.secondary,
                               display: "block",
                               mt: 0.25,
-                            }}
+                            })}
                           >
                             {formatDateInTimezone(version.created_at, timezone, { hour12: !use24Hour })}
                           </Typography>

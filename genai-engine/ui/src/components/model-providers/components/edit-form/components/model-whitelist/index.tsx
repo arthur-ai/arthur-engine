@@ -46,19 +46,19 @@ export const ModelWhitelistSection: React.FC<Props> = ({ provider, providerDispl
       <Divider sx={{ mb: 2 }} />
       <Typography
         variant="subtitle2"
-        sx={{
-          color: "text.secondary",
-        }}
+        sx={(theme) => ({
+          color: theme.palette.text.secondary,
+        })}
       >
         Visible models
       </Typography>
       <Typography
         variant="caption"
-        sx={{
-          color: "text.secondary",
+        sx={(theme) => ({
+          color: theme.palette.text.secondary,
           display: "block",
           mb: 1,
-        }}
+        })}
       >
         Controls what appears in model pickers across the app.
       </Typography>
@@ -82,9 +82,9 @@ export const ModelWhitelistSection: React.FC<Props> = ({ provider, providerDispl
                   <Typography variant="body2">All models</Typography>
                   <Typography
                     variant="caption"
-                    sx={{
-                      color: "text.secondary",
-                    }}
+                    sx={(theme) => ({
+                      color: theme.palette.text.secondary,
+                    })}
                   >
                     Show everything {providerDisplayName} offers
                   </Typography>
@@ -99,9 +99,9 @@ export const ModelWhitelistSection: React.FC<Props> = ({ provider, providerDispl
                   <Typography variant="body2">Only selected</Typography>
                   <Typography
                     variant="caption"
-                    sx={{
-                      color: "text.secondary",
-                    }}
+                    sx={(theme) => ({
+                      color: theme.palette.text.secondary,
+                    })}
                   >
                     Pick the models your team uses.
                   </Typography>
@@ -129,14 +129,14 @@ export const ModelWhitelistSection: React.FC<Props> = ({ provider, providerDispl
                       <Stack
                         direction="row"
                         spacing={0.75}
-                        sx={{ alignItems: "flex-start", px: 1.5, py: 1, borderBottom: 1, borderColor: "divider" }}
+                        sx={(theme) => ({ alignItems: "flex-start", px: 1.5, py: 1, borderBottom: 1, borderColor: theme.palette.divider })}
                       >
-                        <InfoOutlined sx={{ fontSize: 15, color: "text.disabled", mt: 0.25 }} />
+                        <InfoOutlined sx={(theme) => ({ fontSize: 15, color: theme.palette.text.disabled, mt: 0.25 })} />
                         <Typography
                           variant="caption"
-                          sx={{
-                            color: "text.secondary",
-                          }}
+                          sx={(theme) => ({
+                            color: theme.palette.text.secondary,
+                          })}
                         >
                           This list is everything {providerDisplayName} publishes, including models your account may not have access to.
                         </Typography>

@@ -8,7 +8,7 @@ export const TransformRowExpansion: React.FC<TransformRowExpansionProps> = ({ tr
   const definition = versions[0]?.definition;
 
   return (
-    <Box sx={{ p: 3, backgroundColor: "background.default" }}>
+    <Box sx={(theme) => ({ p: 3, backgroundColor: theme.palette.background.default })}>
       <Typography
         variant="subtitle2"
         gutterBottom
@@ -35,10 +35,10 @@ export const TransformRowExpansion: React.FC<TransformRowExpansionProps> = ({ tr
               key={idx}
               sx={(theme) => ({
                 p: 2,
-                backgroundColor: "background.paper",
+                backgroundColor: theme.palette.background.paper,
                 borderRadius: theme.radius.control,
                 border: "1px solid",
-                borderColor: "divider",
+                borderColor: theme.palette.divider,
               })}
             >
               <Typography
@@ -51,19 +51,19 @@ export const TransformRowExpansion: React.FC<TransformRowExpansionProps> = ({ tr
               </Typography>
               <Typography
                 variant="caption"
-                sx={{
-                  color: "text.secondary",
-                }}
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
+                })}
               >
                 Span: <code>{variable.span_name}</code> → Path: <code>{variable.attribute_path}</code>
               </Typography>
               {variable.fallback !== undefined && (
                 <Typography
                   variant="caption"
-                  sx={{
-                    color: "text.secondary",
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
                     display: "block",
-                  }}
+                  })}
                 >
                   Fallback: {JSON.stringify(variable.fallback)}
                 </Typography>
@@ -86,14 +86,14 @@ export const TransformRowExpansion: React.FC<TransformRowExpansionProps> = ({ tr
         <Box
           component="pre"
           sx={(theme) => ({
-            backgroundColor: "background.paper",
+            backgroundColor: theme.palette.background.paper,
             p: 2,
             borderRadius: theme.radius.control,
             overflow: "auto",
             maxHeight: 400,
             fontSize: 12,
             border: 1,
-            borderColor: "divider",
+            borderColor: theme.palette.divider,
             m: 0,
           })}
         >

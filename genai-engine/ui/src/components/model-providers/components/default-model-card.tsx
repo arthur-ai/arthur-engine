@@ -62,10 +62,10 @@ export const DefaultModelCard: React.FC<Props> = ({ enabledProviders, getProvide
   return (
     <Card variant="outlined">
       <CardContent>
-        <Typography variant="h6" sx={{ color: "text.primary", fontWeight: 600 }}>
+        <Typography variant="h6" sx={(theme) => ({ color: theme.palette.text.primary, fontWeight: 600 })}>
           Default model
         </Typography>
-        <Typography variant="body2" sx={{ color: "text.secondary", mt: 0.5, mb: 2 }}>
+        <Typography variant="body2" sx={(theme) => ({ color: theme.palette.text.secondary, mt: 0.5, mb: 2 })}>
           Arthur&apos;s AI features run on this model: the AI Assistant always uses it, and synthetic data starts from it. Evals keep the model they
           were saved with.
         </Typography>

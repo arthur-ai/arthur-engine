@@ -69,12 +69,12 @@ export const TransformVersionSnapshotModal: React.FC<TransformVersionSnapshotMod
             <Box sx={{ display: "flex", gap: 3, mb: 3, flexWrap: "wrap" }}>
               {formattedDate && (
                 <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
-                  <CalendarTodayIcon sx={{ fontSize: 16, color: "text.secondary" }} />
+                  <CalendarTodayIcon sx={(theme) => ({ fontSize: 16, color: theme.palette.text.secondary })} />
                   <Typography
                     variant="body2"
-                    sx={{
-                      color: "text.secondary",
-                    }}
+                    sx={(theme) => ({
+                      color: theme.palette.text.secondary,
+                    })}
                   >
                     {formattedDate}
                   </Typography>
@@ -102,10 +102,10 @@ export const TransformVersionSnapshotModal: React.FC<TransformVersionSnapshotMod
                       key={idx}
                       sx={(theme) => ({
                         p: 2,
-                        backgroundColor: "action.hover",
+                        backgroundColor: theme.palette.action.hover,
                         borderRadius: theme.radius.control,
                         border: "1px solid",
-                        borderColor: "divider",
+                        borderColor: theme.palette.divider,
                       })}
                     >
                       <Typography
@@ -118,19 +118,19 @@ export const TransformVersionSnapshotModal: React.FC<TransformVersionSnapshotMod
                       </Typography>
                       <Typography
                         variant="caption"
-                        sx={{
-                          color: "text.secondary",
-                        }}
+                        sx={(theme) => ({
+                          color: theme.palette.text.secondary,
+                        })}
                       >
                         Span: <code>{variable.span_name}</code> → Path: <code>{variable.attribute_path}</code>
                       </Typography>
                       {variable.fallback !== undefined && variable.fallback !== null && (
                         <Typography
                           variant="caption"
-                          sx={{
-                            color: "text.secondary",
+                          sx={(theme) => ({
+                            color: theme.palette.text.secondary,
                             display: "block",
-                          }}
+                          })}
                         >
                           Fallback: {JSON.stringify(variable.fallback)}
                         </Typography>
@@ -155,14 +155,14 @@ export const TransformVersionSnapshotModal: React.FC<TransformVersionSnapshotMod
               <Box
                 component="pre"
                 sx={(theme) => ({
-                  backgroundColor: "background.paper",
+                  backgroundColor: theme.palette.background.paper,
                   p: 2,
                   borderRadius: theme.radius.control,
                   overflow: "auto",
                   maxHeight: 300,
                   fontSize: 12,
                   border: 1,
-                  borderColor: "divider",
+                  borderColor: theme.palette.divider,
                   m: 0,
                 })}
               >

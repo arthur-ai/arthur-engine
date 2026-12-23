@@ -70,9 +70,9 @@ export const VertexAIFields = withFieldGroup({
               ) : (
                 <Typography
                   variant="body2"
-                  sx={{
-                    color: "text.secondary",
-                  }}
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
+                  })}
                 >
                   <group.Subscribe selector={(state) => state.values.gcp_service_account_credentials?.name}>
                     {(name) => name ?? "No file selected"}
@@ -81,9 +81,9 @@ export const VertexAIFields = withFieldGroup({
               )}
               <Typography
                 variant="caption"
-                sx={{
-                  color: "text.secondary",
-                }}
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
+                })}
               >
                 If no credentials file is provided, the engine will use{" "}
                 <Link href="https://cloud.google.com/docs/authentication/application-default-credentials" target="_blank" rel="noopener">

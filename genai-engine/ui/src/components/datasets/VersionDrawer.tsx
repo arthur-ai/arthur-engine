@@ -61,25 +61,25 @@ export const VersionDrawer: React.FC<VersionDrawerProps> = ({
 
   return (
     <Box
-      sx={{
+      sx={(theme) => ({
         flex: "0 0 400px",
         height: "100%",
         display: "flex",
         flexDirection: "column",
-        bgcolor: "background.paper",
+        bgcolor: theme.palette.background.paper,
         borderLeft: 1,
-        borderColor: "divider",
+        borderColor: theme.palette.divider,
         overflow: "hidden",
-      }}
+      })}
     >
       {/* Header - Fixed */}
       <Box
-        sx={{
+        sx={(theme) => ({
           p: 2,
           borderBottom: 1,
-          borderColor: "divider",
+          borderColor: theme.palette.divider,
           flexShrink: 0,
-        }}
+        })}
       >
         <Stack
           direction="row"
@@ -89,14 +89,14 @@ export const VersionDrawer: React.FC<VersionDrawerProps> = ({
           }}
         >
           <Box>
-            <Typography variant="h6" sx={{ fontWeight: 600, mb: 0.5, color: "text.primary" }}>
+            <Typography variant="h6" sx={(theme) => ({ fontWeight: 600, mb: 0.5, color: theme.palette.text.primary })}>
               Version History
             </Typography>
             <Typography
               variant="caption"
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               {datasetName}
             </Typography>
@@ -134,18 +134,18 @@ export const VersionDrawer: React.FC<VersionDrawerProps> = ({
           <Box sx={{ py: 4, textAlign: "center" }}>
             <Typography
               variant="body2"
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               No versions yet
             </Typography>
             <Typography
               variant="caption"
-              sx={{
-                color: "text.secondary",
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
                 mt: 1,
-              }}
+              })}
             >
               Versions are created when you save changes
             </Typography>
@@ -166,14 +166,14 @@ export const VersionDrawer: React.FC<VersionDrawerProps> = ({
                   sx={(theme) => ({
                     p: 2,
                     border: 1,
-                    borderColor: isSelected ? "primary.main" : "divider",
+                    borderColor: isSelected ? theme.palette.primary.main : theme.palette.divider,
                     borderRadius: theme.radius.control,
-                    backgroundColor: isSelected ? "action.selected" : "background.paper",
+                    backgroundColor: isSelected ? theme.palette.action.selected : theme.palette.background.paper,
                     cursor: "pointer",
                     transition: "all 0.2s ease",
                     "&:hover": {
-                      borderColor: "primary.main",
-                      backgroundColor: "action.hover",
+                      borderColor: theme.palette.primary.main,
+                      backgroundColor: theme.palette.action.hover,
                     },
                   })}
                 >
@@ -189,10 +189,10 @@ export const VersionDrawer: React.FC<VersionDrawerProps> = ({
                     >
                       <Typography
                         variant="subtitle2"
-                        sx={{
+                        sx={(theme) => ({
                           fontWeight: 600,
-                          color: isSelected ? "primary.main" : "text.primary",
-                        }}
+                          color: isSelected ? theme.palette.primary.main : theme.palette.text.primary,
+                        })}
                       >
                         Version {version.version_number}
                       </Typography>
@@ -204,9 +204,9 @@ export const VersionDrawer: React.FC<VersionDrawerProps> = ({
 
                     <Typography
                       variant="caption"
-                      sx={{
-                        color: "text.secondary",
-                      }}
+                      sx={(theme) => ({
+                        color: theme.palette.text.secondary,
+                      })}
                     >
                       {formatDateInTimezone(version.created_at, timezone, { hour12: !use24Hour })}
                     </Typography>
@@ -251,19 +251,19 @@ export const VersionDrawer: React.FC<VersionDrawerProps> = ({
 
       {!isLoading && !error && versions.length > 0 && (
         <Box
-          sx={{
+          sx={(theme) => ({
             p: 2,
             borderTop: 1,
-            borderColor: "divider",
-            backgroundColor: "action.hover",
+            borderColor: theme.palette.divider,
+            backgroundColor: theme.palette.action.hover,
             flexShrink: 0,
-          }}
+          })}
         >
           <Typography
             variant="caption"
-            sx={{
-              color: "text.secondary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+            })}
           >
             {totalCount} version{totalCount !== 1 ? "s" : ""} total
           </Typography>

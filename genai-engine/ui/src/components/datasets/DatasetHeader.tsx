@@ -73,13 +73,13 @@ export const DatasetHeader: React.FC<DatasetHeaderProps> = ({
   };
   return (
     <Box
-      sx={{
+      sx={(theme) => ({
         px: 3,
         py: 2,
         borderBottom: 1,
-        borderColor: "divider",
-        backgroundColor: "background.paper",
-      }}
+        borderColor: theme.palette.divider,
+        backgroundColor: theme.palette.background.paper,
+      })}
     >
       {/* Row 1: Navigation, Title, Stats, Primary Actions */}
       <Box sx={{ display: "flex", alignItems: "center", gap: 2, mb: 2 }}>
@@ -87,20 +87,20 @@ export const DatasetHeader: React.FC<DatasetHeaderProps> = ({
           <ArrowBackIcon />
         </IconButton>
         <Box sx={{ flexGrow: 1 }}>
-          <Typography variant="h6" sx={{ fontWeight: 600, color: "text.primary" }}>
+          <Typography variant="h6" sx={(theme) => ({ fontWeight: 600, color: theme.palette.text.primary })}>
             {datasetName}
           </Typography>
           <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
             {hasUnsavedChanges && (
-              <Typography variant="caption" sx={{ color: "warning.main", fontWeight: 500 }}>
+              <Typography variant="caption" sx={(theme) => ({ color: theme.palette.warning.main, fontWeight: 500 })}>
                 • Unsaved changes
               </Typography>
             )}
             <Typography
               variant="body2"
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               {columnCount} column{columnCount !== 1 ? "s" : ""} • {rowCount.toLocaleString()} / {MAX_DATASET_ROWS} rows
             </Typography>
@@ -138,11 +138,11 @@ export const DatasetHeader: React.FC<DatasetHeaderProps> = ({
       {description && (
         <Typography
           variant="body2"
-          sx={{
-            color: "text.secondary",
+          sx={(theme) => ({
+            color: theme.palette.text.secondary,
             mb: 2,
             ml: 6,
-          }}
+          })}
         >
           {description}
         </Typography>

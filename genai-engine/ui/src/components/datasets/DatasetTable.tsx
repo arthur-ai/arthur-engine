@@ -131,11 +131,11 @@ export const DatasetTable: React.FC<DatasetTableProps> = ({
   return (
     <Box
       data-tour-id={TOUR_IDS.datasetTable}
-      sx={{
+      sx={(theme) => ({
         overflow: "auto",
         minHeight: 0,
-        backgroundColor: "background.paper",
-      }}
+        backgroundColor: theme.palette.background.paper,
+      })}
     >
       <Table size="small" stickyHeader>
         <TableHead>
@@ -207,9 +207,9 @@ export const DatasetTable: React.FC<DatasetTableProps> = ({
               <TableCell colSpan={columns.length + 2} align="center" sx={{ py: 4 }}>
                 <Typography
                   variant="body2"
-                  sx={{
-                    color: "text.secondary",
-                  }}
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
+                  })}
                 >
                   {searchQuery ? "No matching rows" : emptyMessage || "No data yet. Click 'Add Row' to get started."}
                 </Typography>

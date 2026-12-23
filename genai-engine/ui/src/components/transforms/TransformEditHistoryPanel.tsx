@@ -47,9 +47,9 @@ export const TransformEditHistoryPanel: React.FC<TransformEditHistoryPanelProps>
     return (
       <Typography
         variant="body2"
-        sx={{
-          color: "text.secondary",
-        }}
+        sx={(theme) => ({
+          color: theme.palette.text.secondary,
+        })}
       >
         No version history available.
       </Typography>
@@ -75,19 +75,19 @@ export const TransformEditHistoryPanel: React.FC<TransformEditHistoryPanelProps>
             }}
           >
             <Box
-              sx={{
+              sx={(theme) => ({
                 mt: 0.25,
                 width: 28,
                 height: 28,
                 borderRadius: "50%",
-                backgroundColor: "primary.50",
+                backgroundColor: theme.palette.primary[50],
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
                 flexShrink: 0,
-              }}
+              })}
             >
-              <HistoryIcon sx={{ fontSize: 16, color: "primary.main" }} />
+              <HistoryIcon sx={(theme) => ({ fontSize: 16, color: theme.palette.primary.main })} />
             </Box>
             <Box sx={{ flex: 1, minWidth: 0 }}>
               <Stack
@@ -109,29 +109,29 @@ export const TransformEditHistoryPanel: React.FC<TransformEditHistoryPanelProps>
                 {index === 0 && (
                   <Typography
                     variant="caption"
-                    sx={{
-                      color: "primary.main",
+                    sx={(theme) => ({
+                      color: theme.palette.primary.main,
                       fontWeight: "medium",
-                    }}
+                    })}
                   >
                     (current)
                   </Typography>
                 )}
                 <Typography
                   variant="caption"
-                  sx={{
-                    color: "text.secondary",
-                  }}
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
+                  })}
                 >
                   {formatTimestamp(version.created_at)}
                 </Typography>
               </Stack>
               <Typography
                 variant="body2"
-                sx={{
-                  color: "text.secondary",
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
                   mb: 0.5,
-                }}
+                })}
               >
                 {buildChangeSummary(version.definition)}
               </Typography>

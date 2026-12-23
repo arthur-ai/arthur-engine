@@ -133,14 +133,14 @@ export const SyntheticDataTable: React.FC<SyntheticDataTableProps> = ({
     >
       {/* Toolbar */}
       <Box
-        sx={{
+        sx={(theme) => ({
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
           p: 2,
           borderBottom: 1,
-          borderColor: "divider",
-        }}
+          borderColor: theme.palette.divider,
+        })}
       >
         <Typography variant="subtitle2">
           Generated Data ({rows.length} row{rows.length !== 1 ? "s" : ""})
@@ -161,13 +161,13 @@ export const SyntheticDataTable: React.FC<SyntheticDataTableProps> = ({
       <TableContainer component={Paper} elevation={1} sx={{ flex: 1, overflow: "auto" }}>
         {rows.length === 0 ? (
           <Box
-            sx={{
+            sx={(theme) => ({
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
               height: "100%",
-              color: "text.secondary",
-            }}
+              color: theme.palette.text.secondary,
+            })}
           >
             <Typography variant="body2">No data generated yet. Use the chat to generate or refine data.</Typography>
           </Box>
@@ -175,26 +175,29 @@ export const SyntheticDataTable: React.FC<SyntheticDataTableProps> = ({
           <Table size="small" stickyHeader>
             <TableHead>
               <TableRow>
-                <TableCell padding="checkbox" sx={{ bgcolor: (theme) => (theme.palette.mode === "dark" ? "grey.800" : "grey.100") }}>
+                <TableCell
+                  padding="checkbox"
+                  sx={(theme) => ({ bgcolor: theme.palette.mode === "dark" ? theme.palette.grey[800] : theme.palette.grey[100] })}
+                >
                   <Checkbox checked={allSelected} indeterminate={someSelected} onChange={(e) => handleSelectAll(e.target.checked)} />
                 </TableCell>
                 <TableCell
-                  sx={{
+                  sx={(theme) => ({
                     fontWeight: "bold",
-                    bgcolor: (theme) => (theme.palette.mode === "dark" ? "grey.800" : "grey.100"),
+                    bgcolor: theme.palette.mode === "dark" ? theme.palette.grey[800] : theme.palette.grey[100],
                     width: 60,
-                  }}
+                  })}
                 >
                   Lock
                 </TableCell>
                 {columns.map((column) => (
                   <TableCell
                     key={column}
-                    sx={{
+                    sx={(theme) => ({
                       fontWeight: "bold",
-                      bgcolor: (theme) => (theme.palette.mode === "dark" ? "grey.800" : "grey.100"),
+                      bgcolor: theme.palette.mode === "dark" ? theme.palette.grey[800] : theme.palette.grey[100],
                       minWidth: 150,
-                    }}
+                    })}
                   >
                     {column}
                   </TableCell>
@@ -207,19 +210,18 @@ export const SyntheticDataTable: React.FC<SyntheticDataTableProps> = ({
                   key={row.id}
                   hover
                   selected={selectedRows.has(row.id)}
-                  sx={{
-                    bgcolor: (theme) =>
-                      row.locked
-                        ? theme.palette.mode === "dark"
-                          ? "grey.800"
-                          : "grey.100"
-                        : row.status === "added"
-                          ? "success.50"
-                          : row.status === "modified"
-                            ? "warning.50"
-                            : "inherit",
+                  sx={(theme) => ({
+                    bgcolor: row.locked
+                      ? theme.palette.mode === "dark"
+                        ? theme.palette.grey[800]
+                        : theme.palette.grey[100]
+                      : row.status === "added"
+                        ? theme.palette.success[50]
+                        : row.status === "modified"
+                          ? theme.palette.warning[50]
+                          : "inherit",
                     opacity: row.locked ? 0.7 : 1,
-                  }}
+                  })}
                 >
                   <TableCell padding="checkbox">
                     <Checkbox checked={selectedRows.has(row.id)} onChange={(e) => handleSelectRow(row.id, e.target.checked)} disabled={row.locked} />
@@ -264,7 +266,7 @@ export const SyntheticDataTable: React.FC<SyntheticDataTableProps> = ({
                                 p: 0.5,
                                 borderRadius: theme.radius.control,
                                 "&:hover": {
-                                  bgcolor: row.locked ? "transparent" : "action.hover",
+                                  bgcolor: row.locked ? "transparent" : theme.palette.action.hover,
                                 },
                                 overflow: "hidden",
                                 textOverflow: "ellipsis",
@@ -277,10 +279,10 @@ export const SyntheticDataTable: React.FC<SyntheticDataTableProps> = ({
                                   <Typography
                                     component="span"
                                     variant="body2"
-                                    sx={{
-                                      color: "text.secondary",
+                                    sx={(theme) => ({
+                                      color: theme.palette.text.secondary,
                                       fontStyle: "italic",
-                                    }}
+                                    })}
                                   >
                                     Click to edit
                                   </Typography>
