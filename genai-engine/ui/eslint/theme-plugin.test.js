@@ -70,3 +70,81 @@ testRule("no-shape-literals", {
     'cn("p-2", "rounded-lg");',
   ],
 });
+
+testRule("no-color-literals", {
+  valid: [
+    "const sx = { color: theme.palette.text.primary };",
+    'const sx = { color: "inherit", backgroundColor: "transparent" };',
+    'const label = "white";',
+    'const anchor = "/docs#section";',
+  ],
+  invalid: [
+    'const sx = { color: "#fff" };',
+    'const border = "1px solid #ECECEC";',
+    'const color = "rgba(0, 0, 0, 0.5)";',
+    'const color = "oklch(98% 0.02 102)";',
+    'const color = "var(--color-gray-500)";',
+    "const shadow = `0 0 0 ${width} hsl(0 0% 0%)`;",
+    'const sx = { backgroundColor: "white" };',
+    'const sx = { color: on ? "red" : undefined };',
+    '<path fill="#D9D9D9" />;',
+    '<path fill="black" />;',
+    '<path stroke={on ? "red" : undefined} />;',
+  ],
+});
+
+testRule("no-tailwind-colors", {
+  valid: ['<div className="flex text-sm border border-b bg-clip-text" />;'],
+  invalid: ['<div className="text-gray-500" />;', '<div className="p-2 hover:bg-white" />;', "const cls = `border-t-red-200 ${size}`;"],
+});
+
+testRule("no-font-literals", {
+  valid: ["const sx = { fontFamily: theme.typography.fontFamilyMonospace };", 'const sx = { fontFamily: "inherit", font: "inherit" };'],
+  invalid: [
+    'const sx = { fontFamily: "Inter" };',
+    'const sx = { "fontFamily": "Inter" };',
+    'const sx = { fontFamily: "monospace" };',
+    'const sx = { fontFamily: "fontFamilyMonospace" };',
+    'const sx = { fontFamily: mono ? "Geist Mono" : font };',
+    "const sx = { fontFamily: `${font}, serif` };",
+    'const sx = { font: "12px monospace" };',
+  ],
+});
+
+testRule("no-palette-paths", {
+  valid: [
+    "const sx = { color: theme.palette.text.secondary };",
+    'const key = "text.unknown";',
+    '<Button color="primary" />;',
+    '<Typography color={failed ? "error.main" : undefined} />;',
+    "const file = `${name}.png`;",
+  ],
+  invalid: [
+    'const sx = { color: "text.secondary" };',
+    'const sx = { borderColor: "divider" };',
+    'const sx = { color: "primary.100" };',
+    'const sx = { bgcolor: selected ? "primary.50" : undefined };',
+    'const color = () => "error.main";',
+    'const COLORS = { failed: "grey.800" };',
+    '<Icon color="text.disabled" />;',
+    "const color = `${status}.main`;",
+    "const sx = { bgcolor: `metrics.${metric}.50` };",
+  ],
+});
+
+testRule("single-sx-callback", {
+  valid: [
+    "<Box sx={(theme) => ({ color: theme.palette.text.primary })} />;",
+    "<Box sx={{ mt: 1 }} />;",
+    "<Box sx={[{ mt: 1 }, (theme) => ({ color: theme.palette.text.primary })]} />;",
+    "const options = { onClick: () => run() };",
+    "const cardSx = (theme) => ({ color: theme.palette.text.primary });",
+  ],
+  invalid: [
+    "<Box sx={{ color: (theme) => theme.palette.text.primary }} />;",
+    '<Box sx={{ "&:hover": { color: (theme) => theme.palette.text.primary } }} />;',
+    "<EditableTitle typographySx={{ color: (theme) => theme.palette.text.primary }} />;",
+    "const slotProps = { paper: { sx: { zIndex: (theme) => theme.zIndex.fab } } };",
+    "const cardSx = { color: (theme) => theme.palette.text.primary };",
+  ],
+});

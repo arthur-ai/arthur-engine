@@ -21,6 +21,7 @@ import {
   Alert,
   Stack,
 } from "@mui/material";
+import type { Theme } from "@mui/material/styles";
 import { isAxiosError } from "axios";
 import { useSnackbar } from "notistack";
 import React, { useState } from "react";
@@ -402,11 +403,11 @@ const getProviderDisplayName = (provider: string): string => {
   return displayNames[provider] || provider.charAt(0).toUpperCase() + provider.slice(1);
 };
 
-const darkModeInvertSx = {
+const darkModeInvertSx = (theme: Theme) => ({
   width: 20,
   height: 20,
-  filter: (theme: { palette: { mode: string } }) => (theme.palette.mode === "dark" ? "invert(1)" : "none"),
-};
+  filter: theme.palette.mode === "dark" ? "invert(1)" : "none",
+});
 
 const getProviderIcon = (provider: string) => {
   const iconMap: Record<string, React.ReactElement> = {

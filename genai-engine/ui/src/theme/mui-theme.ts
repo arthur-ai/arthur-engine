@@ -16,7 +16,7 @@ declare module "@mui/material/styles" {
     shadow?: Shadow;
     tour?: { railWidth: number; contentWidth: number; hintColor: string };
   }
-  // Tinted surface (`50`) and its border (`200`), e.g. `bgcolor: "primary.50"`.
+  // Tinted surface (`50`) and its border (`200`), e.g. `theme.palette.primary[50]`.
   // MUI's palette colors only have main/light/dark/contrastText.
   interface PaletteColor {
     50: string;

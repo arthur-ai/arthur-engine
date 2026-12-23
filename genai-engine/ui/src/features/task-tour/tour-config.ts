@@ -15,8 +15,7 @@ const PROMPT_DETAIL_STEP_TIMEOUT_MS = 10_000;
  * hook returns, so we keep a long upper bound.
  */
 const TRACES_STEP_TIMEOUT_MS = 20_000;
-// Dims the page the same way in light and dark mode, and this config is built outside React.
-// eslint-disable-next-line no-restricted-syntax
+// eslint-disable-next-line theme/no-color-literals -- dims the page the same way in light and dark mode, and this config is built outside React
 const TASK_TOUR_BACKDROP_COLOR = "rgba(15, 23, 42, 0.68)";
 
 /** Build a `RouteSpec` for `/tasks/:taskId/<sub-route>` from a tour item. */

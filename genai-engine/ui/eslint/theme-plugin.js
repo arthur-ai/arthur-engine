@@ -1,6 +1,68 @@
 /** Lint rules that keep styling in the theme (CLAUDE.md, "MUI styling"). A deliberate exception disables the one rule it breaks, with a reason. */
 
 const PALETTE_PATH = /^(primary|secondary|error|warning|info|success|text|background|action|common|grey|metrics)\.\w/;
+const EXACT_PALETTE_PATH =
+  /^((primary|secondary|error|warning|info|success)\.(main|light|dark|contrastText|50|200)|text\.(primary|secondary|disabled)|background\.(paper|default)|common\.(white|black)|action\.(active|hover|selected|disabled|disabledBackground|focus)|grey\.(50|[1-9]00))$/;
+const COLOR_KEY = /^(color|bgcolor|background|backgroundColor|fill|stroke|outlineColor|caretColor|border(Top|Right|Bottom|Left)?Color)$/;
+const COLOR_LITERAL = /#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b|\b(rgb|hsl)a?\(|\boklch\(|var\(--color-/;
+const NAMED_COLORS = /^(white|black|gray|grey|red|orange|yellow|green|teal|blue|purple|pink)$/;
+const TAILWIND_COLOR =
+  /(^|[\s:])(bg|text|border(-[trblxyse])?|outline|ring|shadow|divide|fill|stroke|from|via|to|accent|caret|decoration|placeholder)-((slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-[0-9]|(white|black)\b)/;
+
+/** A rule that reports every node matching one of the `[selector, message]` pairs. */
+const selectorRule = (description, reports) => ({
+  meta: { type: "problem", docs: { description }, schema: [] },
+  create: (context) => Object.fromEntries(reports.map(([selector, message]) => [selector, (node) => context.report({ node, message })])),
+});
+
+/** Selects the string literals and template parts that match `pattern`. */
+const strings = (pattern) => `:matches(Literal[value=${pattern}], TemplateElement[value.raw=${pattern}])`;
+
+const noColorLiterals = selectorRule("Disallow colors set outside the theme.", [
+  [strings(COLOR_LITERAL), "Read the color from the theme, e.g. `theme.palette.primary[50]` or `alpha(theme.palette.primary.main, 0.1)`."],
+  [
+    `:matches(Property[key.name=/color|background|fill|stroke/i], JSXAttribute[name.name=/color|fill|stroke/i]) Literal[value=${NAMED_COLORS}]`,
+    "Use a theme color instead of a named one, e.g. `theme.palette.common.white` or `theme.palette.primary.contrastText`.",
+  ],
+]);
+
+const noTailwindColors = selectorRule("Disallow Tailwind color classes.", [
+  [strings(TAILWIND_COLOR), "Tailwind is for layout only. Set colors through `sx` with `theme.palette`."],
+]);
+
+const isTypographyColor = (attribute) =>
+  attribute?.type === "JSXAttribute" && attribute.name.name === "color" && /(Typography|^DialogContentText)$/.test(attribute.parent.name.name);
+
+const noPalettePaths = {
+  meta: { type: "problem", docs: { description: "Disallow palette path strings, which are untyped." }, schema: [] },
+  create: (context) => {
+    const report = (node) => {
+      // Typography's `color` has its own rule.
+      if (context.sourceCode.getAncestors(node).some(isTypographyColor)) return;
+      context.report({
+        node,
+        message: "A palette path string is untyped, so a typo renders nothing. Use sx={(theme) => ({ color: theme.palette.text.secondary })}.",
+      });
+    };
+
+    return {
+      [`:matches(Property[key.name=${COLOR_KEY}] Literal[value=${PALETTE_PATH}], Property[key.name=${COLOR_KEY}] Literal[value='divider'], Literal[value=${EXACT_PALETTE_PATH}])`]:
+        report,
+      // `${color}.main`, `metrics.${metric}.50`
+      "TemplateLiteral[expressions.length>0]": (node) => {
+        const text = node.quasis.map((quasi) => quasi.value.raw).join("x");
+        if (PALETTE_PATH.test(text) || /^x\.(main|light|dark|contrastText|50|200)$/.test(text)) report(node);
+      },
+    };
+  },
+};
+
+const singleSxCallback = selectorRule("Require one theme callback around the whole `sx` object.", [
+  [
+    ":matches(JSXAttribute[name.name=/^(sx|\\w+Sx)$/], Property[key.name=/^(sx|\\w+Sx)$/], VariableDeclarator[id.name=/^(sx|\\w+Sx)$/]) Property > :matches(ArrowFunctionExpression, FunctionExpression).value",
+    "Read the theme in one callback around the whole object, sx={(theme) => ({ … })}, not in a callback per property.",
+  ],
+]);
 
 const nameOf = (key) => key.name ?? key.value;
 
@@ -117,6 +179,24 @@ const valueReporter = (context, key, isLiteral, message) => (property) => {
     .forEach((node) => context.report({ node, message }));
 };
 
+const noFontLiterals = {
+  meta: { type: "problem", docs: { description: "Disallow font families set outside the theme." }, schema: [] },
+  create: (context) => {
+    const message = "Read the font from the theme: `theme.typography.fontFamilyMonospace`.";
+
+    return {
+      Property: valueReporter(
+        context,
+        /^fontFamily$/,
+        (node) => node.type === "TemplateLiteral" || (typeof node.value === "string" && node.value !== "inherit"),
+        message
+      ),
+      // In a `font` shorthand, an inline style or a variable.
+      [`:not(Property[key.name='fontFamily']) > ${strings(/\bmonospace\b/)}`]: (node) => context.report({ node, message }),
+    };
+  },
+};
+
 const LENGTH = /\d(px|rem|em)\b/;
 const TAILWIND_SHAPE = /(^|[\s:])(rounded|shadow)(-(?!none)[\w[-][^\s]*)?!?(?=\s|$)/;
 
@@ -162,7 +242,12 @@ const noShapeLiterals = {
 
 export default {
   rules: {
+    "no-color-literals": noColorLiterals,
+    "no-font-literals": noFontLiterals,
+    "no-palette-paths": noPalettePaths,
     "no-shape-literals": noShapeLiterals,
+    "no-tailwind-colors": noTailwindColors,
     "no-typography-palette-path": noTypographyPalettePath,
+    "single-sx-callback": singleSxCallback,
   },
 };

@@ -34,9 +34,13 @@ Custom typed wrappers live in [src/components/traces/components/filtering/hooks/
 ## MUI styling (mandatory)
 
 - Always use MUI components — never plain HTML (`<button>`, `<table>`, custom modals, `<div>` layout) when an MUI equivalent exists, and don't add UI libraries that duplicate MUI.
-- Style via the `sx` prop with theme color tokens (`primary.main`, `text.secondary`, `error.50`, …) — no inline `style={{}}`, no raw hex/rgb values. ESLint rejects hardcoded colors, Tailwind color classes and `"monospace"`; the few fixed-color artwork files are listed in [eslint.config.js](eslint.config.js).
-- Tinted surfaces use `<color>.50` with a `<color>.200` border, and code/ids use `fontFamily: "fontFamilyMonospace"`; both come from [src/theme/tokens.ts](src/theme/tokens.ts), through [mui-theme.ts](src/theme/mui-theme.ts). `sx` silently drops a path the theme doesn't define (`primary.100`, `warning.lighter`).
-- Corners come from `theme.radius` (`mark`, `control`, `callout`, `card`, `panel`, `pill`; a circle is `"50%"`) and shadows from an MUI elevation (`boxShadow: 3`) or `theme.shadow`, read in an `sx` callback: `sx={(theme) => ({ borderRadius: theme.radius.card })}`. ESLint rejects literal ones.
+- Style via the `sx` prop — no inline `style={{}}`, no raw hex/rgb values. Read the theme in one callback around the whole object, `sx={(theme) => ({ color: theme.palette.text.secondary })}`, never with a string path (`"text.secondary"`) or a callback per property: TypeScript checks `theme.palette`, while `sx` silently drops a path the theme doesn't define (`"primary.100"`).
+- Typography's own `color` prop takes only a palette name (`"error"`, `"textSecondary"`); MUI 9 ignores a path there. Use `sx` for anything else.
+- A lookup map of colors holds functions, `Record<Status, (theme: Theme) => string>`. A component that merges a caller's `sx` with its own uses `toSxArray` from [src/utils/sx.ts](src/utils/sx.ts).
+- Tinted surfaces use `theme.palette.<color>[50]` with a `[200]` border, and code/ids use `theme.typography.fontFamilyMonospace`; both come from [src/theme/tokens.ts](src/theme/tokens.ts), through [mui-theme.ts](src/theme/mui-theme.ts).
+- Corners come from `theme.radius` (`mark`, `control`, `callout`, `card`, `panel`, `pill`; a circle is `"50%"`) and shadows from an MUI elevation (`boxShadow: 3`) or `theme.shadow`.
+- The rules in [eslint/theme-plugin.js](eslint/theme-plugin.js) enforce this, and reject hardcoded colors and fonts and Tailwind colors; the few fixed-color artwork files are listed in [eslint.config.js](eslint.config.js).
+- Component tests import `render` from `@/test/render`, which provides the theme.
 - Tailwind is only for supplementary layout utilities (flex, spacing); never for colors, typography, corners or shadows.
 - Conventions: buttons `variant="contained"`/`outlined`/`text` for primary/secondary/tertiary; `variant="filled"` TextFields; icons from `@mui/icons-material`; `<Alert>` for inline messages, notistack's `enqueueSnackbar` for toasts.
 

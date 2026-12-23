@@ -10,32 +10,6 @@ import prettier from "eslint-config-prettier";
 
 import themePlugin from "./eslint/theme-plugin.js";
 
-const NAMED_COLORS = "white|black|gray|grey|red|orange|yellow|green|teal|blue|purple|pink";
-const TAILWIND_COLORS =
-  "slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose";
-const TAILWIND_COLOR_UTILITIES =
-  "bg|text|border(-[trblxyse])?|outline|ring|shadow|divide|fill|stroke|from|via|to|accent|caret|decoration|placeholder";
-
-const restrictStrings = (pattern, message) =>
-  [`Literal[value=/${pattern}/]`, `TemplateElement[value.raw=/${pattern}/]`].map((selector) => ({ selector, message }));
-
-// Colors and fonts come from src/theme/tokens.ts through the theme, so light and dark mode stay in one place.
-const HARDCODED_STYLES = [
-  ...restrictStrings(
-    "#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\\b|\\b(rgb|hsl)a?\\(|var\\(--color-",
-    'Use a theme color instead, e.g. "text.secondary", "primary.50" or alpha(theme.palette.primary.main, 0.1).'
-  ),
-  {
-    selector: `:matches(Property[key.name=/color|background|fill|stroke/i], JSXAttribute[name.name=/color|fill|stroke/i]) Literal[value=/^(${NAMED_COLORS})$/]`,
-    message: 'Use a theme color instead of a named one, e.g. "common.white" or "primary.contrastText".',
-  },
-  ...restrictStrings(
-    `(^|[\\s:])(${TAILWIND_COLOR_UTILITIES})-((${TAILWIND_COLORS})-[0-9]|(white|black)\\b)`,
-    "Tailwind is for layout only. Set colors through `sx` with theme keys."
-  ),
-  ...restrictStrings("\\bmonospace\\b", 'Use fontFamily: "fontFamilyMonospace" from the theme.'),
-];
-
 export default defineConfig([
   globalIgnores(["dist", ".pnp.*", ".yarn"]),
   ...pluginQuery.configs["flat/recommended"],
@@ -90,6 +64,7 @@ export default defineConfig([
     },
   },
   {
+    // Colors, fonts, corners and shadows come from src/theme/tokens.ts through the theme, so light and dark mode stay in one place.
     files: ["src/**/*.{ts,tsx}"],
     ignores: [
       "**/*.test.{ts,tsx}",
@@ -102,9 +77,13 @@ export default defineConfig([
       "src/features/task-tour/components/CertificateDialog.tsx",
     ],
     rules: {
+      "theme/no-color-literals": "error",
+      "theme/no-font-literals": "error",
+      "theme/no-palette-paths": "error",
       "theme/no-shape-literals": "error",
+      "theme/no-tailwind-colors": "error",
       "theme/no-typography-palette-path": "error",
-      "no-restricted-syntax": ["error", ...HARDCODED_STYLES],
+      "theme/single-sx-callback": "error",
     },
   },
 ]);
