@@ -204,7 +204,7 @@ const PromptsPlayground = ({ initialData }: { initialData: PlaygroundInitialData
       <Box
         data-tour-id={TOUR_IDS.playgroundPanel}
         className="flex flex-col h-full"
-        sx={{ position: "relative", backgroundColor: "background.default" }}
+        sx={(theme) => ({ position: "relative", backgroundColor: theme.palette.background.default })}
       >
         <PlaygroundHeader
           notebookId={notebookId}

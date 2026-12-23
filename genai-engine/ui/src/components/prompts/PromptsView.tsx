@@ -63,33 +63,33 @@ export const PromptsView = () => {
       <Stack
         direction="row"
         data-tour-id={TOUR_IDS.promptsEntry}
-        sx={{
+        sx={(theme) => ({
           alignItems: "center",
           justifyContent: "space-between",
           px: 3,
           pt: 3,
           pb: 2,
           borderBottom: 1,
-          borderColor: "divider",
-          backgroundColor: "background.paper",
-        }}
+          borderColor: theme.palette.divider,
+          backgroundColor: theme.palette.background.paper,
+        })}
       >
         <Stack>
           <Typography
             variant="h5"
-            sx={{
-              color: "text.primary",
+            sx={(theme) => ({
+              color: theme.palette.text.primary,
               fontWeight: "bold",
               mb: 0.5,
-            }}
+            })}
           >
             {TAB_TITLES[activeTab]}
           </Typography>
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+            })}
           >
             {TAB_SUBTITLES[activeTab]}
           </Typography>
@@ -160,7 +160,7 @@ export const PromptsView = () => {
         variant="fullWidth"
         value={activeTab}
         onChange={handleTabChange}
-        sx={{ backgroundColor: "background.paper", borderBottom: 1, borderColor: "divider" }}
+        sx={(theme) => ({ backgroundColor: theme.palette.background.paper, borderBottom: 1, borderColor: theme.palette.divider })}
       >
         <Tab label="Notebooks" value="notebooks" />
         <Tab label="Prompts" value="prompts-management" data-tour-id={TOUR_IDS.promptsManagementTab} />

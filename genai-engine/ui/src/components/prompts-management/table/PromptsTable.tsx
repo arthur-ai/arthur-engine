@@ -184,12 +184,12 @@ const PromptsTable = ({ prompts, sortColumn, sortDirection, onSort, onExpandToFu
                   hover
                   onClick={() => handleRowClick(promptMetadata.name)}
                   data-tour-id={promptMetadata.name === DEMO_TASK_PROMPT_NAME ? TOUR_IDS.promptsFirstRow : undefined}
-                  sx={{
+                  sx={(theme) => ({
                     cursor: "pointer",
                     "&:hover": {
-                      backgroundColor: "action.hover",
+                      backgroundColor: theme.palette.action.hover,
                     },
-                  }}
+                  })}
                 >
                   <TableCell component="th" scope="row">
                     <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
@@ -233,7 +233,7 @@ const PromptsTable = ({ prompts, sortColumn, sortDirection, onSort, onExpandToFu
                     <IconButton
                       size="small"
                       onClick={(e) => handleDeleteClick(e, promptMetadata.name)}
-                      sx={{ color: "error.main" }}
+                      sx={(theme) => ({ color: theme.palette.error.main })}
                       aria-label="Delete prompt"
                     >
                       <DeleteIcon fontSize="small" />
@@ -252,7 +252,7 @@ const PromptsTable = ({ prompts, sortColumn, sortDirection, onSort, onExpandToFu
           <DialogContentText id="delete-dialog-description">
             Are you sure you want to delete <strong>{promptToDelete}</strong>?
           </DialogContentText>
-          <Box sx={(theme) => ({ mt: 2, p: 2, bgcolor: "warning.50", borderRadius: theme.radius.control })}>
+          <Box sx={(theme) => ({ mt: 2, p: 2, bgcolor: theme.palette.warning[50], borderRadius: theme.radius.control })}>
             <strong>Warning:</strong> This will permanently delete the prompt and its entire version history. This action cannot be undone.
           </Box>
         </DialogContent>

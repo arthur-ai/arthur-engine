@@ -91,7 +91,7 @@ const PromptVersionDrawer = ({
       anchor="left"
       open={open}
       onClose={onClose}
-      sx={{
+      sx={(theme) => ({
         width: 400,
         flexShrink: 0,
         position: "relative",
@@ -103,10 +103,10 @@ const PromptVersionDrawer = ({
           zIndex: "auto",
           height: "100%",
           borderRight: "1px solid",
-          borderColor: "divider",
+          borderColor: theme.palette.divider,
           overflow: "visible",
         },
-      }}
+      })}
     >
       <Box sx={{ p: 2, display: "flex", flexDirection: "column", height: "100%" }}>
         <Typography variant="h6" noWrap sx={{ mb: 2, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis" }}>
@@ -143,9 +143,9 @@ const PromptVersionDrawer = ({
           <Box sx={{ p: 2, textAlign: "center" }}>
             <Typography
               variant="body2"
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               Loading versions...
             </Typography>
@@ -164,9 +164,9 @@ const PromptVersionDrawer = ({
           <Box sx={{ p: 2, textAlign: "center" }}>
             <Typography
               variant="body2"
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               No versions found
             </Typography>
@@ -206,27 +206,27 @@ const PromptVersionDrawer = ({
                     selected={isSelected}
                     onClick={() => !isDeleted && handleVersionClick(version.version)}
                     disabled={isDeleted}
-                    sx={{
-                      backgroundColor: isSelected ? "action.selected" : "transparent",
+                    sx={(theme) => ({
+                      backgroundColor: isSelected ? theme.palette.action.selected : "transparent",
                       "&:hover": {
-                        backgroundColor: isDeleted ? "transparent" : "action.hover",
+                        backgroundColor: isDeleted ? "transparent" : theme.palette.action.hover,
                       },
                       "&.Mui-disabled": {
                         opacity: 1,
                       },
                       cursor: isDeleted ? "not-allowed" : "pointer",
-                    }}
+                    })}
                   >
                     <ListItemText
                       primary={
                         <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, flexWrap: "wrap" }}>
                           <Typography
                             variant="body2"
-                            sx={{
+                            sx={(theme) => ({
                               fontWeight: 500,
-                              color: isDeleted ? "text.disabled" : "text.primary",
+                              color: isDeleted ? theme.palette.text.disabled : theme.palette.text.primary,
                               textDecoration: isDeleted ? "line-through" : "none",
-                            }}
+                            })}
                           >
                             Version {version.version}
                           </Typography>
@@ -261,20 +261,20 @@ const PromptVersionDrawer = ({
                           <Typography
                             variant="caption"
                             component="span"
-                            sx={{
-                              color: isDeleted ? "text.disabled" : "text.secondary",
-                            }}
+                            sx={(theme) => ({
+                              color: isDeleted ? theme.palette.text.disabled : theme.palette.text.secondary,
+                            })}
                           >
                             {version.model_provider} / {version.model_name}
                           </Typography>
                           <Typography
                             variant="caption"
                             component="span"
-                            sx={{
+                            sx={(theme) => ({
                               display: "block",
                               mt: 0.5,
-                              color: isDeleted ? "text.disabled" : "text.secondary",
-                            }}
+                              color: isDeleted ? theme.palette.text.disabled : theme.palette.text.secondary,
+                            })}
                           >
                             {formatDateInTimezone(version.created_at, timezone, { hour12: !use24Hour })}
                           </Typography>
@@ -282,11 +282,11 @@ const PromptVersionDrawer = ({
                             <Typography
                               variant="caption"
                               component="span"
-                              sx={{
+                              sx={(theme) => ({
                                 display: "block",
                                 mt: 0.5,
-                                color: "text.disabled",
-                              }}
+                                color: theme.palette.text.disabled,
+                              })}
                             >
                               Deleted at: {formatDateInTimezone(version.deleted_at, timezone, { hour12: !use24Hour })}
                             </Typography>
@@ -298,7 +298,7 @@ const PromptVersionDrawer = ({
                       <IconButton
                         size="small"
                         onClick={(e) => handleDeleteClick(e, version.version)}
-                        sx={{ color: "error.main" }}
+                        sx={(theme) => ({ color: theme.palette.error.main })}
                         aria-label="Delete version"
                       >
                         <DeleteIcon fontSize="small" />
@@ -320,7 +320,7 @@ const PromptVersionDrawer = ({
             rowsPerPage={rowsPerPage}
             onRowsPerPageChange={handleRowsPerPageChange}
             rowsPerPageOptions={[10, 25, 50]}
-            sx={{ borderTop: 1, borderColor: "divider", flexShrink: 0 }}
+            sx={(theme) => ({ borderTop: 1, borderColor: theme.palette.divider, flexShrink: 0 })}
           />
         )}
       </Box>
@@ -336,7 +336,7 @@ const PromptVersionDrawer = ({
           <DialogContentText id="delete-version-dialog-description">
             Are you sure you want to delete <strong>Version {versionToDelete}</strong> of <strong>{promptName}</strong>?
           </DialogContentText>
-          <Box sx={(theme) => ({ mt: 2, p: 2, bgcolor: "warning.50", borderRadius: theme.radius.control })}>
+          <Box sx={(theme) => ({ mt: 2, p: 2, bgcolor: theme.palette.warning[50], borderRadius: theme.radius.control })}>
             <strong>Warning:</strong> This version and all of its contents will be deleted. This action cannot be undone.
           </Box>
         </DialogContent>

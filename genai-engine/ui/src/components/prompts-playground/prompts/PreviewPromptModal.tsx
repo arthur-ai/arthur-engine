@@ -98,9 +98,9 @@ const PreviewPromptModal = ({ open, setOpen, prompt }: PreviewPromptModalProps) 
         {!isLoading && !error && renderedMessages.length === 0 && (
           <Box sx={{ padding: 2 }}>
             <Typography
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               No messages to display
             </Typography>
@@ -114,11 +114,11 @@ const PreviewPromptModal = ({ open, setOpen, prompt }: PreviewPromptModalProps) 
                 <CardContent>
                   <Typography
                     variant="subtitle2"
-                    sx={{
-                      color: "text.secondary",
+                    sx={(theme) => ({
+                      color: theme.palette.text.secondary,
                       mb: 1,
                       textTransform: "capitalize",
-                    }}
+                    })}
                   >
                     {message.role}
                   </Typography>
@@ -138,10 +138,10 @@ const PreviewPromptModal = ({ open, setOpen, prompt }: PreviewPromptModalProps) 
                     <Box sx={{ mt: 2 }}>
                       <Typography
                         variant="subtitle2"
-                        sx={{
-                          color: "text.secondary",
+                        sx={(theme) => ({
+                          color: theme.palette.text.secondary,
                           mb: 1,
-                        }}
+                        })}
                       >
                         Tool Calls
                       </Typography>
@@ -151,9 +151,9 @@ const PreviewPromptModal = ({ open, setOpen, prompt }: PreviewPromptModalProps) 
                         sx={(theme) => ({
                           whiteSpace: "pre-wrap",
                           wordBreak: "break-word",
-                          fontFamily: "fontFamilyMonospace",
+                          fontFamily: theme.typography.fontFamilyMonospace,
                           fontSize: "0.875rem",
-                          backgroundColor: "action.hover",
+                          backgroundColor: theme.palette.action.hover,
                           padding: 1,
                           borderRadius: theme.radius.control,
                           margin: 0,

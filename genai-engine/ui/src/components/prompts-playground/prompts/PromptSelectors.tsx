@@ -45,12 +45,12 @@ const TruncatedText = ({ text }: { text: string }) => {
     <Typography
       variant="body1"
       ref={textRef}
-      sx={{
-        color: "text.primary",
+      sx={(theme) => ({
+        color: theme.palette.text.primary,
         overflow: "hidden",
         textOverflow: "ellipsis",
         whiteSpace: "nowrap",
-      }}
+      })}
     >
       {text}
     </Typography>
@@ -217,11 +217,11 @@ const PromptSelectors = ({
                 </Box>
                 <Typography
                   variant="body2"
-                  sx={{
-                    color: "text.secondary",
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
                     ml: 1,
                     flexShrink: 0,
-                  }}
+                  })}
                 >
                   ({option.versions})
                 </Typography>
@@ -229,7 +229,13 @@ const PromptSelectors = ({
             );
           }}
           renderInput={(params) => (
-            <TextField {...params} label={PROMPT_NAME_TEXT} variant="outlined" size="small" sx={{ backgroundColor: "background.paper" }} />
+            <TextField
+              {...params}
+              label={PROMPT_NAME_TEXT}
+              variant="outlined"
+              size="small"
+              sx={(theme) => ({ backgroundColor: theme.palette.background.paper })}
+            />
           )}
         />
       </div>
@@ -249,7 +255,13 @@ const PromptSelectors = ({
             onChange={handleProviderChange}
             disabled={providerDisabled}
             renderInput={(params) => (
-              <TextField {...params} label={PROVIDER_TEXT} variant="outlined" size="small" sx={{ backgroundColor: "background.paper" }} />
+              <TextField
+                {...params}
+                label={PROVIDER_TEXT}
+                variant="outlined"
+                size="small"
+                sx={(theme) => ({ backgroundColor: theme.palette.background.paper })}
+              />
             )}
           />
         </Tooltip>
@@ -262,7 +274,13 @@ const PromptSelectors = ({
           onChange={handleModelChange}
           disabled={modelDisabled}
           renderInput={(params) => (
-            <TextField {...params} label={MODEL_TEXT} variant="outlined" size="small" sx={{ backgroundColor: "background.paper" }} />
+            <TextField
+              {...params}
+              label={MODEL_TEXT}
+              variant="outlined"
+              size="small"
+              sx={(theme) => ({ backgroundColor: theme.palette.background.paper })}
+            />
           )}
         />
       </div>

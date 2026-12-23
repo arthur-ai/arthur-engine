@@ -45,12 +45,12 @@ const renderToolChoiceOption = (value: string, toolName?: string) => {
       <Chip
         label={isSpecificTool ? "tool" : value}
         size="small"
-        sx={{
-          backgroundColor: isSpecificTool ? "primary.50" : "action.selected",
-          color: isSpecificTool ? "primary.dark" : "text.secondary",
+        sx={(theme) => ({
+          backgroundColor: isSpecificTool ? theme.palette.primary[50] : theme.palette.action.selected,
+          color: isSpecificTool ? theme.palette.primary.dark : theme.palette.text.secondary,
           height: "20px",
           fontSize: "0.75rem",
-        }}
+        })}
       />
     </Box>
   );
@@ -255,12 +255,12 @@ const ToolsDialog = ({ open, setOpen, prompt }: ToolsDialogProps) => {
                   return selectedTool ? renderToolChoiceOption(selected, selectedTool.function.name) : selected;
                 }
               }}
-              sx={{
-                backgroundColor: "background.paper",
+              sx={(theme) => ({
+                backgroundColor: theme.palette.background.paper,
                 "& .MuiOutlinedInput-root": {
-                  backgroundColor: "background.paper",
+                  backgroundColor: theme.palette.background.paper,
                 },
-              }}
+              })}
             >
               <MenuItem value="auto">{renderToolChoiceOption("auto")}</MenuItem>
               <MenuItem value="none">{renderToolChoiceOption("none")}</MenuItem>
@@ -279,9 +279,9 @@ const ToolsDialog = ({ open, setOpen, prompt }: ToolsDialogProps) => {
             <Accordion key={tool.id} expanded={expandedTools.has(tool.id)} onChange={handleToolAccordionChange(tool.id)}>
               <AccordionSummary
                 expandIcon={<ExpandMoreIcon />}
-                sx={{
-                  backgroundColor: (theme) => (theme.palette.mode === "dark" ? "grey.800" : "grey.300"),
-                  color: "text.primary",
+                sx={(theme) => ({
+                  backgroundColor: theme.palette.mode === "dark" ? theme.palette.grey[800] : theme.palette.grey[300],
+                  color: theme.palette.text.primary,
                   minHeight: "32px",
                   flexDirection: "row-reverse",
                   "& .MuiAccordionSummary-expandIconWrapper": {
@@ -290,7 +290,7 @@ const ToolsDialog = ({ open, setOpen, prompt }: ToolsDialogProps) => {
                   "& .MuiAccordionSummary-expandIconWrapper.Mui-expanded": {
                     transform: "rotate(0deg)",
                   },
-                }}
+                })}
               >
                 <div className="flex items-center justify-between w-full mr-4">
                   <span className="text-sm font-mono">📋 {tool.function.name}</span>
@@ -300,7 +300,7 @@ const ToolsDialog = ({ open, setOpen, prompt }: ToolsDialogProps) => {
                       handleDeleteTool(tool.id);
                     }}
                     className="p-1 cursor-pointer flex items-center justify-center"
-                    sx={(theme) => ({ "&:hover": { backgroundColor: "action.hover" }, borderRadius: theme.radius.control })}
+                    sx={(theme) => ({ "&:hover": { backgroundColor: theme.palette.action.hover }, borderRadius: theme.radius.control })}
                     style={{ width: "24px", height: "24px" }}
                   >
                     <Tooltip title="Delete Tool" placement="top-start" arrow>

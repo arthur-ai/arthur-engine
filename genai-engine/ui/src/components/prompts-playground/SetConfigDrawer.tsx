@@ -158,9 +158,9 @@ const SetConfigDrawer = ({ open, onClose, taskId, onLoadConfig, onCreateNewConfi
           <Divider>
             <Typography
               variant="caption"
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               OR
             </Typography>

@@ -92,21 +92,21 @@ const VersionSelector = ({ promptName, promptId, currentVersion, isDirty, onVers
           disabled={!promptName || isFetchingVersions.current || versions.length === 0}
           loading={isFetchingVersions.current}
           noOptionsText={isFetchingVersions.current ? "Loading versions..." : "No versions available"}
-          sx={{
-            backgroundColor: "background.paper",
+          sx={(theme) => ({
+            backgroundColor: theme.palette.background.paper,
             "& .MuiOutlinedInput-root": {
               "& fieldset": {
-                borderColor: isDirty ? "warning.main" : undefined,
+                borderColor: isDirty ? theme.palette.warning.main : undefined,
                 borderWidth: isDirty ? "2px" : undefined,
               },
               "&:hover fieldset": {
-                borderColor: isDirty ? "warning.dark" : undefined,
+                borderColor: isDirty ? theme.palette.warning.dark : undefined,
               },
               "&.Mui-focused fieldset": {
-                borderColor: isDirty ? "warning.main" : undefined,
+                borderColor: isDirty ? theme.palette.warning.main : undefined,
               },
             },
-          }}
+          })}
           renderOption={(props, option) => {
             const { key, ...optionProps } = props;
             return (
@@ -114,17 +114,17 @@ const VersionSelector = ({ promptName, promptId, currentVersion, isDirty, onVers
                 <Box sx={{ flex: 1, minWidth: 0 }}>
                   <Typography
                     variant="body1"
-                    sx={{
-                      color: "text.primary",
-                    }}
+                    sx={(theme) => ({
+                      color: theme.palette.text.primary,
+                    })}
                   >
                     {option.version}
                   </Typography>
                   <Typography
                     variant="body2"
-                    sx={{
-                      color: "text.secondary",
-                    }}
+                    sx={(theme) => ({
+                      color: theme.palette.text.secondary,
+                    })}
                   >
                     {new Date(option.created_at).toLocaleString()}
                   </Typography>
@@ -138,9 +138,9 @@ const VersionSelector = ({ promptName, promptId, currentVersion, isDirty, onVers
               label="Version"
               variant="outlined"
               size="small"
-              sx={{
-                backgroundColor: "background.paper",
-              }}
+              sx={(theme) => ({
+                backgroundColor: theme.palette.background.paper,
+              })}
             />
           )}
         />

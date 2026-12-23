@@ -103,10 +103,10 @@ const ResizableSplitter = ({ onResize, minTopRatio, minBottomRatio }: ResizableS
       onMouseDown={handleMouseDown}
       className="cursor-row-resize transition-all"
       sx={(theme) => ({
-        backgroundColor: "divider",
-        "&:hover": { backgroundColor: "text.disabled", boxShadow: theme.shadow.subtle },
-        "&:active": { backgroundColor: "text.secondary" },
-        "&:hover > *": { opacity: 1, backgroundColor: "text.primary" },
+        backgroundColor: theme.palette.divider,
+        "&:hover": { backgroundColor: theme.palette.text.disabled, boxShadow: theme.shadow.subtle },
+        "&:active": { backgroundColor: theme.palette.text.secondary },
+        "&:hover > *": { opacity: 1, backgroundColor: theme.palette.text.primary },
         height: "4px",
         width: "100%",
         marginTop: "4px",
@@ -120,8 +120,8 @@ const ResizableSplitter = ({ onResize, minTopRatio, minBottomRatio }: ResizableS
     >
       <Box
         className="transition-all"
-        sx={{
-          backgroundColor: "text.secondary",
+        sx={(theme) => ({
+          backgroundColor: theme.palette.text.secondary,
           position: "absolute",
           top: "calc(50% - 1.5px)",
           left: "50%",
@@ -129,12 +129,12 @@ const ResizableSplitter = ({ onResize, minTopRatio, minBottomRatio }: ResizableS
           width: "40px",
           height: "1px",
           opacity: 0.9,
-        }}
+        })}
       />
       <Box
         className="transition-all"
-        sx={{
-          backgroundColor: "text.secondary",
+        sx={(theme) => ({
+          backgroundColor: theme.palette.text.secondary,
           position: "absolute",
           top: "calc(50% + 1.5px)",
           left: "50%",
@@ -142,7 +142,7 @@ const ResizableSplitter = ({ onResize, minTopRatio, minBottomRatio }: ResizableS
           width: "40px",
           height: "1px",
           opacity: 0.9,
-        }}
+        })}
       />
     </Box>
   );

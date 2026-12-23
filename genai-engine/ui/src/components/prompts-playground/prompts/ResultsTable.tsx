@@ -15,7 +15,7 @@ import IconButton from "@mui/material/IconButton";
 import Modal from "@mui/material/Modal";
 import Paper from "@mui/material/Paper";
 import Snackbar from "@mui/material/Snackbar";
-import { alpha, useTheme } from "@mui/material/styles";
+import { alpha, type Theme, useTheme } from "@mui/material/styles";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
@@ -81,10 +81,13 @@ const MessageDisplay: React.FC<{ message: Message }> = ({ message }) => {
         backgroundColor: styles.bgColor,
       }}
     >
-      <Typography variant="caption" sx={{ fontWeight: 500, textTransform: "uppercase", color: "text.secondary", mb: 0.5, display: "block" }}>
+      <Typography
+        variant="caption"
+        sx={{ fontWeight: 500, textTransform: "uppercase", color: theme.palette.text.secondary, mb: 0.5, display: "block" }}
+      >
         {message.role}
       </Typography>
-      <Typography variant="body2" sx={{ whiteSpace: "pre-wrap", color: "text.primary" }}>
+      <Typography variant="body2" sx={{ whiteSpace: "pre-wrap", color: theme.palette.text.primary }}>
         {message.content}
       </Typography>
     </Box>
@@ -125,8 +128,8 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
     showSnackbar("Dataset updated successfully. New version created.", "success");
   };
 
-  const getEvalChipSx = (isPass: boolean) => {
-    const color = isPass ? "success.main" : "error.main";
+  const getEvalChipSx = (isPass: boolean) => (theme: Theme) => {
+    const color = isPass ? theme.palette.success.main : theme.palette.error.main;
     return {
       backgroundColor: "transparent",
       color: color,
@@ -136,10 +139,10 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
     };
   };
 
-  const getPendingChipSx = () => ({
+  const getPendingChipSx = (theme: Theme) => ({
     backgroundColor: "transparent",
-    color: "text.secondary",
-    borderColor: "text.secondary",
+    color: theme.palette.text.secondary,
+    borderColor: theme.palette.text.secondary,
     borderWidth: 1,
     borderStyle: "solid",
   });
@@ -160,7 +163,7 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
           width: "90%",
           maxWidth: "1200px",
           maxHeight: "90vh",
-          bgcolor: "background.paper",
+          bgcolor: theme.palette.background.paper,
           borderRadius: theme.radius.control,
           boxShadow: 24,
           overflow: "hidden",
@@ -169,8 +172,8 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
         })}
       >
         {/* Modal Header */}
-        <Box className="flex items-center justify-between p-4 border-b" sx={{ backgroundColor: "background.default" }}>
-          <Typography variant="h6" className="font-semibold" sx={{ color: "text.primary" }}>
+        <Box className="flex items-center justify-between p-4 border-b" sx={(theme) => ({ backgroundColor: theme.palette.background.default })}>
+          <Typography variant="h6" className="font-semibold" sx={(theme) => ({ color: theme.palette.text.primary })}>
             Test Case {testCaseIndex + 1}
           </Typography>
           <IconButton onClick={onClose} size="small">
@@ -181,13 +184,13 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
         {/* Modal Content */}
         <Box sx={{ overflow: "auto", p: 4 }}>
           <Box>
-            <Card elevation={0} sx={{ border: "1px solid", borderColor: "divider", mb: 3 }}>
+            <Card elevation={0} sx={(theme) => ({ border: "1px solid", borderColor: theme.palette.divider, mb: 3 })}>
               <CardContent>
                 {/* Messages: Rendered Prompt and Output */}
                 <Box className="grid grid-cols-2 gap-4 mb-4">
                   {/* Rendered Prompt Messages */}
                   <Box>
-                    <Typography variant="subtitle2" className="font-medium mb-2" sx={{ color: "text.secondary" }}>
+                    <Typography variant="subtitle2" className="font-medium mb-2" sx={(theme) => ({ color: theme.palette.text.secondary })}>
                       Input Messages:
                     </Typography>
                     <Box className="max-h-96 overflow-auto">
@@ -201,13 +204,13 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
                               <Box
                                 sx={(theme) => ({
                                   p: 1.5,
-                                  backgroundColor: "action.hover",
+                                  backgroundColor: theme.palette.action.hover,
                                   border: 1,
-                                  borderColor: "divider",
+                                  borderColor: theme.palette.divider,
                                   borderRadius: theme.radius.control,
                                 })}
                               >
-                                <Typography variant="body2" sx={{ whiteSpace: "pre-wrap", color: "text.primary" }}>
+                                <Typography variant="body2" sx={(theme) => ({ whiteSpace: "pre-wrap", color: theme.palette.text.primary })}>
                                   {promptResult.rendered_prompt}
                                 </Typography>
                               </Box>
@@ -218,13 +221,13 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
                         <Box
                           sx={(theme) => ({
                             p: 1.5,
-                            backgroundColor: "action.hover",
+                            backgroundColor: theme.palette.action.hover,
                             border: 1,
-                            borderColor: "divider",
+                            borderColor: theme.palette.divider,
                             borderRadius: theme.radius.control,
                           })}
                         >
-                          <Typography variant="body2" sx={{ color: "text.secondary", fontStyle: "italic" }}>
+                          <Typography variant="body2" sx={(theme) => ({ color: theme.palette.text.secondary, fontStyle: "italic" })}>
                             No input messages available
                           </Typography>
                         </Box>
@@ -235,7 +238,7 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
                   {/* Output */}
                   <Box>
                     <Box className="flex items-center justify-between mb-2">
-                      <Typography variant="subtitle2" className="font-medium" sx={{ color: "text.secondary" }}>
+                      <Typography variant="subtitle2" className="font-medium" sx={(theme) => ({ color: theme.palette.text.secondary })}>
                         Output Message:
                       </Typography>
                       {canUpdateDataset && (
@@ -257,13 +260,13 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
                         <Box
                           sx={(theme) => ({
                             p: 1.5,
-                            backgroundColor: "action.hover",
+                            backgroundColor: theme.palette.action.hover,
                             border: 1,
-                            borderColor: "divider",
+                            borderColor: theme.palette.divider,
                             borderRadius: theme.radius.control,
                           })}
                         >
-                          <Typography variant="body2" sx={{ color: "text.secondary", fontStyle: "italic" }}>
+                          <Typography variant="body2" sx={(theme) => ({ color: theme.palette.text.secondary, fontStyle: "italic" })}>
                             No output available
                           </Typography>
                         </Box>
@@ -275,7 +278,7 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
                 {/* Evals */}
                 {promptResult?.evals && promptResult.evals.length > 0 && (
                   <Box>
-                    <Typography variant="subtitle2" className="font-medium mb-2" sx={{ color: "text.secondary" }}>
+                    <Typography variant="subtitle2" className="font-medium mb-2" sx={(theme) => ({ color: theme.palette.text.secondary })}>
                       Evaluations:
                     </Typography>
                     <Box className="space-y-2">
@@ -285,11 +288,15 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
                           <Box
                             key={evalIndex}
                             className="p-3 border"
-                            sx={(theme) => ({ backgroundColor: "primary.50", borderColor: "primary.200", borderRadius: theme.radius.control })}
+                            sx={(theme) => ({
+                              backgroundColor: theme.palette.primary[50],
+                              borderColor: theme.palette.primary[200],
+                              borderRadius: theme.radius.control,
+                            })}
                           >
                             <Box className="flex items-center justify-between mb-2">
                               <Box className="flex items-center gap-2">
-                                <Typography variant="body2" className="font-medium" sx={{ color: "text.primary" }}>
+                                <Typography variant="body2" className="font-medium" sx={(theme) => ({ color: theme.palette.text.primary })}>
                                   {evalData.eval_name} v{evalData.eval_version}
                                 </Typography>
                                 {evalResult?.score !== undefined ? (
@@ -297,7 +304,7 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
                                     <Chip label={evalResult.score === 1 ? "Pass" : "Fail"} size="small" sx={getEvalChipSx(evalResult.score === 1)} />
                                   </>
                                 ) : (
-                                  <Chip label="Pending" size="small" sx={getPendingChipSx()} />
+                                  <Chip label="Pending" size="small" sx={getPendingChipSx} />
                                 )}
                               </Box>
                               {onViewEvalInputs && (
@@ -307,7 +314,7 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
                               )}
                             </Box>
                             {evalResult?.explanation && (
-                              <Typography variant="body2" className="mt-1" sx={{ color: "text.secondary" }}>
+                              <Typography variant="body2" className="mt-1" sx={(theme) => ({ color: theme.palette.text.secondary })}>
                                 {evalResult.explanation}
                               </Typography>
                             )}
@@ -413,10 +420,10 @@ const ResultsTable: React.FC<ResultsTableProps> = ({ promptId }) => {
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            backgroundColor: "background.default",
+            backgroundColor: theme.palette.background.default,
             borderRadius: theme.radius.control,
             border: "1px solid",
-            borderColor: "divider",
+            borderColor: theme.palette.divider,
           })}
         >
           <CircularProgress size={40} />
@@ -428,17 +435,17 @@ const ResultsTable: React.FC<ResultsTableProps> = ({ promptId }) => {
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            backgroundColor: "background.default",
+            backgroundColor: theme.palette.background.default,
             borderRadius: theme.radius.control,
             border: "1px solid",
-            borderColor: "divider",
+            borderColor: theme.palette.divider,
           })}
         >
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+            })}
           >
             {runningExperimentId
               ? "Experiment is running. Results will appear here..."
@@ -460,22 +467,22 @@ const ResultsTable: React.FC<ResultsTableProps> = ({ promptId }) => {
             <TableHead>
               <TableRow>
                 <TableCell
-                  sx={{
+                  sx={(theme) => ({
                     fontWeight: 600,
                     width: `${100 / (2 + evals.length)}%`,
                     borderBottom: "2px solid",
-                    borderColor: "divider",
-                  }}
+                    borderColor: theme.palette.divider,
+                  })}
                 >
                   Dataset Row
                 </TableCell>
                 <TableCell
-                  sx={{
+                  sx={(theme) => ({
                     fontWeight: 600,
                     width: `${100 / (2 + evals.length)}%`,
                     borderBottom: "2px solid",
-                    borderColor: "divider",
-                  }}
+                    borderColor: theme.palette.divider,
+                  })}
                 >
                   Status
                 </TableCell>
@@ -483,13 +490,13 @@ const ResultsTable: React.FC<ResultsTableProps> = ({ promptId }) => {
                   <TableCell
                     key={`${evalRef.name}-${evalRef.version}`}
                     align="center"
-                    sx={{
+                    sx={(theme) => ({
                       fontWeight: 600,
                       width: `${100 / (2 + evals.length)}%`,
                       padding: "6px 8px",
                       borderBottom: "2px solid",
-                      borderColor: "divider",
-                    }}
+                      borderColor: theme.palette.divider,
+                    })}
                   >
                     {evalRef.name} (v{evalRef.version})
                   </TableCell>
@@ -502,20 +509,20 @@ const ResultsTable: React.FC<ResultsTableProps> = ({ promptId }) => {
                   key={testCase.dataset_row_id || index}
                   hover
                   onClick={() => handleRowClick(testCase, index)}
-                  sx={{
+                  sx={(theme) => ({
                     cursor: "pointer",
-                    backgroundColor: "background.paper",
+                    backgroundColor: theme.palette.background.paper,
                     "&:hover": {
-                      backgroundColor: (theme) => (theme.palette.mode === "dark" ? "grey.800" : "grey.100"),
+                      backgroundColor: theme.palette.mode === "dark" ? theme.palette.grey[800] : theme.palette.grey[100],
                     },
-                  }}
+                  })}
                 >
-                  <TableCell sx={{ borderBottom: "1px solid", borderColor: "divider" }}>
+                  <TableCell sx={(theme) => ({ borderBottom: "1px solid", borderColor: theme.palette.divider })}>
                     <Typography variant="body2" sx={{ fontWeight: 500 }}>
                       {index + 1}
                     </Typography>
                   </TableCell>
-                  <TableCell sx={{ borderBottom: "1px solid", borderColor: "divider" }}>
+                  <TableCell sx={(theme) => ({ borderBottom: "1px solid", borderColor: theme.palette.divider })}>
                     <Chip label={testCase.status} size="small" sx={getStatusChipSx(testCase.status)} />
                   </TableCell>
                   {evals.map((evalRef: EvalRefOutput) => {
@@ -529,37 +536,37 @@ const ResultsTable: React.FC<ResultsTableProps> = ({ promptId }) => {
                       <TableCell
                         key={`${evalRef.name}-${evalRef.version}`}
                         align="center"
-                        sx={{ padding: "6px 8px", borderBottom: "1px solid", borderColor: "divider" }}
+                        sx={(theme) => ({ padding: "6px 8px", borderBottom: "1px solid", borderColor: theme.palette.divider })}
                       >
                         {score === 1 ? (
                           <CheckCircleOutlinedIcon
-                            sx={{
-                              color: "success.main",
+                            sx={(theme) => ({
+                              color: theme.palette.success.main,
                               fontSize: "1.25rem",
-                            }}
+                            })}
                           />
                         ) : score === 0 ? (
                           <ClearOutlinedIcon
-                            sx={{
-                              color: "error.main",
+                            sx={(theme) => ({
+                              color: theme.palette.error.main,
                               fontSize: "1.25rem",
-                            }}
+                            })}
                           />
                         ) : score === null || score === undefined ? (
                           <Typography
                             variant="caption"
-                            sx={{
-                              color: "text.secondary",
-                            }}
+                            sx={(theme) => ({
+                              color: theme.palette.text.secondary,
+                            })}
                           >
                             -
                           </Typography>
                         ) : (
                           <Typography
                             variant="caption"
-                            sx={{
-                              color: "text.secondary",
-                            }}
+                            sx={(theme) => ({
+                              color: theme.palette.text.secondary,
+                            })}
                           >
                             ?
                           </Typography>
