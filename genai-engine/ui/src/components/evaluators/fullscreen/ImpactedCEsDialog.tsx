@@ -43,7 +43,7 @@ const ImpactedCEsDialog = ({ open, onClose, impactedCEs, newVersion, evalName }:
               key={ce.id}
               sx={(theme) => ({
                 border: 1,
-                borderColor: "divider",
+                borderColor: theme.palette.divider,
                 borderRadius: theme.radius.control,
                 mb: 1,
                 "&:last-child": { mb: 0 },

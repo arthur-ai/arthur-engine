@@ -48,18 +48,18 @@ export const SearchSliderField: React.FC<SearchSliderFieldProps> = React.memo(
           >
             <Typography
               variant="subtitle2"
-              sx={{
-                color: "text.primary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.primary,
+              })}
             >
               {label}
             </Typography>
             {helperText ? (
               <Typography
                 variant="caption"
-                sx={{
-                  color: "text.secondary",
-                }}
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
+                })}
               >
                 {helperText}
               </Typography>
@@ -67,11 +67,11 @@ export const SearchSliderField: React.FC<SearchSliderFieldProps> = React.memo(
           </Stack>
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
               minWidth: 48,
               textAlign: "right",
-            }}
+            })}
           >
             {displayValue}
           </Typography>

@@ -181,10 +181,10 @@ const MLEvalFormModal = ({ open, onClose, onSubmit, isLoading = false, initialNa
               </Select>
               <Typography
                 variant="caption"
-                sx={{
-                  color: "text.secondary",
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
                   mt: 0.5,
-                }}
+                })}
               >
                 {mlEvalType === "pii" &&
                   "Strict PII detection using an ML model (GLiNER) combined with rule-based analysis. Catches more entities but may have more false positives."}
@@ -203,10 +203,10 @@ const MLEvalFormModal = ({ open, onClose, onSubmit, isLoading = false, initialNa
                 </FormLabel>
                 <Typography
                   variant="caption"
-                  sx={{
-                    color: "text.secondary",
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
                     mb: 1,
-                  }}
+                  })}
                 >
                   All entities are detected by default. Uncheck to disable specific types.
                 </Typography>
@@ -246,9 +246,9 @@ const MLEvalFormModal = ({ open, onClose, onSubmit, isLoading = false, initialNa
                 />
                 <Typography
                   variant="caption"
-                  sx={{
-                    color: "text.secondary",
-                  }}
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
+                  })}
                 >
                   Text with toxicity score above this threshold will fail. Lower = stricter.
                 </Typography>

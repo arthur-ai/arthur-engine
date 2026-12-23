@@ -22,7 +22,7 @@ export const ResultLimitInput: React.FC<ResultLimitInputProps> = React.memo(({ l
 
   return (
     <div>
-      <Box component="label" htmlFor="limit" className="block text-sm font-medium mb-2" sx={{ color: "text.primary" }}>
+      <Box component="label" htmlFor="limit" className="block text-sm font-medium mb-2" sx={(theme) => ({ color: theme.palette.text.primary })}>
         Result Limit
       </Box>
       <Box
@@ -35,16 +35,16 @@ export const ResultLimitInput: React.FC<ResultLimitInputProps> = React.memo(({ l
         onChange={handleLimitChange}
         className="w-full px-3 py-2 border focus:outline-none"
         sx={(theme) => ({
-          color: "text.primary",
-          backgroundColor: "background.paper",
-          borderColor: "divider",
-          "&:focus": { borderColor: "primary.main" },
+          color: theme.palette.text.primary,
+          backgroundColor: theme.palette.background.paper,
+          borderColor: theme.palette.divider,
+          "&:focus": { borderColor: theme.palette.primary.main },
           boxShadow: theme.shadow.subtle,
           borderRadius: theme.radius.callout,
         })}
         disabled={isExecuting}
       />
-      <Box component="p" className="mt-1 text-xs" sx={{ color: "text.secondary" }}>
+      <Box component="p" className="mt-1 text-xs" sx={(theme) => ({ color: theme.palette.text.secondary })}>
         Maximum number of results to return (1-100)
       </Box>
     </div>

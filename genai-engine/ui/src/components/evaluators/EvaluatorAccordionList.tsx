@@ -146,7 +146,7 @@ export const EvaluatorAccordionList = ({ evals, taskId, onExpandToFullScreen, on
               elevation={0}
               sx={(theme) => ({
                 border: "1px solid",
-                borderColor: "divider",
+                borderColor: theme.palette.divider,
                 borderRadius: theme.radius.card,
                 "&:before": { display: "none" },
                 overflow: "hidden",
@@ -205,7 +205,7 @@ export const EvaluatorAccordionList = ({ evals, taskId, onExpandToFullScreen, on
                 </Stack>
               </AccordionSummary>
 
-              <AccordionDetails sx={{ p: 0, borderTop: "1px solid", borderColor: "divider" }}>
+              <AccordionDetails sx={(theme) => ({ p: 0, borderTop: "1px solid", borderColor: theme.palette.divider })}>
                 {isLLM ? (
                   <EvaluatorPipelinesPanel taskId={taskId} evalName={evalMeta.name} latestVersion={evalMeta.versions} pipelines={pipelines} />
                 ) : (
@@ -217,8 +217,8 @@ export const EvaluatorAccordionList = ({ evals, taskId, onExpandToFullScreen, on
             {/* Date text — aligned with "Last Updated" column header */}
             <Typography
               variant="caption"
-              sx={{
-                color: "text.secondary",
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
                 position: "absolute",
                 top: 0,
                 right: 150,
@@ -227,7 +227,7 @@ export const EvaluatorAccordionList = ({ evals, taskId, onExpandToFullScreen, on
                 alignItems: "center",
                 whiteSpace: "nowrap",
                 pointerEvents: "none",
-              }}
+              })}
             >
               Updated {formatDateInTimezone(evalMeta.latest_version_created_at ?? null, timezone, { hour12: !use24Hour })}
             </Typography>
@@ -265,7 +265,7 @@ export const EvaluatorAccordionList = ({ evals, taskId, onExpandToFullScreen, on
                 <IconButton
                   size="small"
                   onClick={(e) => handleDeleteClick(e, evalMeta.name)}
-                  sx={{ color: "error.main" }}
+                  sx={(theme) => ({ color: theme.palette.error.main })}
                   aria-label="Delete evaluator"
                 >
                   <DeleteIcon sx={{ fontSize: 16 }} />
@@ -282,7 +282,7 @@ export const EvaluatorAccordionList = ({ evals, taskId, onExpandToFullScreen, on
           <DialogContentText>
             Are you sure you want to delete <strong>{evalToDelete}</strong>?
           </DialogContentText>
-          <Box sx={(theme) => ({ mt: 2, p: 2, bgcolor: "warning.light", borderRadius: theme.radius.control, opacity: 0.85 })}>
+          <Box sx={(theme) => ({ mt: 2, p: 2, bgcolor: theme.palette.warning.light, borderRadius: theme.radius.control, opacity: 0.85 })}>
             <Typography variant="body2">
               <strong>Warning:</strong> This will permanently delete the evaluator and its entire version history. Any continuous evals using this
               evaluator will also be affected. This action cannot be undone.

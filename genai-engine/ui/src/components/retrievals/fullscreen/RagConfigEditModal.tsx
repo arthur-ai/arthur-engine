@@ -113,10 +113,10 @@ export const RagConfigEditModal: React.FC<RagConfigEditModalProps> = ({
             <Box>
               <Typography
                 variant="subtitle2"
-                sx={{
-                  color: "text.secondary",
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
                   mb: 1,
-                }}
+                })}
               >
                 Collection
               </Typography>
@@ -131,7 +131,7 @@ export const RagConfigEditModal: React.FC<RagConfigEditModalProps> = ({
                     padding: "8px 12px",
                     borderRadius: theme.radius.control,
                     border: 1,
-                    borderColor: "divider",
+                    borderColor: theme.palette.divider,
                     fontSize: "0.875rem",
                   })}
                 >
@@ -158,10 +158,10 @@ export const RagConfigEditModal: React.FC<RagConfigEditModalProps> = ({
             <Box>
               <Typography
                 variant="subtitle2"
-                sx={{
-                  color: "text.secondary",
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
                   mb: 1,
-                }}
+                })}
               >
                 Search Method
               </Typography>
@@ -174,7 +174,7 @@ export const RagConfigEditModal: React.FC<RagConfigEditModalProps> = ({
                   padding: "8px 12px",
                   borderRadius: theme.radius.control,
                   border: 1,
-                  borderColor: "divider",
+                  borderColor: theme.palette.divider,
                   fontSize: "0.875rem",
                 })}
               >
@@ -188,14 +188,14 @@ export const RagConfigEditModal: React.FC<RagConfigEditModalProps> = ({
             <Box>
               <Typography
                 variant="subtitle2"
-                sx={{
-                  color: "text.secondary",
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
                   mb: 1,
-                }}
+                })}
               >
                 Search Settings
               </Typography>
-              <Box sx={(theme) => ({ p: 2, bgcolor: "action.hover", borderRadius: theme.radius.control })}>
+              <Box sx={(theme) => ({ p: 2, bgcolor: theme.palette.action.hover, borderRadius: theme.radius.control })}>
                 <SearchSettings searchMethod={searchMethod} settings={searchSettings} onSettingsChange={setSearchSettings} isExecuting={false} />
               </Box>
             </Box>

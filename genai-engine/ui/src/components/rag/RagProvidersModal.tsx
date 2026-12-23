@@ -113,9 +113,9 @@ export const RagProvidersModal: React.FC<RagProvidersModalProps> = ({ open, onCl
               {provider.description && (
                 <Typography
                   variant="caption"
-                  sx={{
-                    color: "text.secondary",
-                  }}
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
+                  })}
                 >
                   {provider.description}
                 </Typography>
@@ -130,10 +130,10 @@ export const RagProvidersModal: React.FC<RagProvidersModalProps> = ({ open, onCl
         cell: ({ row }) => (
           <Typography
             variant="body2"
-            sx={{
-              fontFamily: "fontFamilyMonospace",
+            sx={(theme) => ({
+              fontFamily: theme.typography.fontFamilyMonospace,
               fontSize: "0.75rem",
-            }}
+            })}
           >
             {row.original.authentication_config.host_url}
           </Typography>
@@ -150,9 +150,9 @@ export const RagProvidersModal: React.FC<RagProvidersModalProps> = ({ open, onCl
         cell: ({ row }) => (
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+            })}
           >
             {formatDateInTimezone(row.original.created_at, timezone, { hour12: !use24Hour })}
           </Typography>
@@ -198,9 +198,9 @@ export const RagProvidersModal: React.FC<RagProvidersModalProps> = ({ open, onCl
               <Typography variant="h6">Manage RAG Providers</Typography>
               <Typography
                 variant="caption"
-                sx={{
-                  color: "text.secondary",
-                }}
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
+                })}
               >
                 Configure vector database connections for retrieval-augmented generation
               </Typography>
@@ -225,7 +225,7 @@ export const RagProvidersModal: React.FC<RagProvidersModalProps> = ({ open, onCl
           ) : providerRows.length === 0 ? (
             <RagProvidersEmptyState />
           ) : (
-            <TableContainer component={Paper} sx={{ boxShadow: 0, border: 1, borderColor: "divider" }}>
+            <TableContainer component={Paper} sx={(theme) => ({ boxShadow: 0, border: 1, borderColor: theme.palette.divider })}>
               <Table size="small">
                 <TableHead>
                   {table.getHeaderGroups().map((headerGroup) => (

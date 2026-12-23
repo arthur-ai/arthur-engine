@@ -180,22 +180,22 @@ export const CreateRagConfigurationModal: React.FC<CreateRagConfigurationModalPr
               </Box>
             ) : hasNoProviders ? (
               <Box className="py-6 text-center">
-                <Storage sx={{ fontSize: 48, color: "text.disabled", mb: 2 }} />
+                <Storage sx={(theme) => ({ fontSize: 48, color: theme.palette.text.disabled, mb: 2 })} />
                 <Typography
                   variant="h6"
                   gutterBottom
-                  sx={{
-                    color: "text.secondary",
-                  }}
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
+                  })}
                 >
                   No RAG Providers Found
                 </Typography>
                 <Typography
                   variant="body2"
                   className="mb-4"
-                  sx={{
-                    color: "text.secondary",
-                  }}
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
+                  })}
                 >
                   You need to create a RAG provider connection before you can create a configuration. A provider connects to your vector database
                   (e.g., Weaviate).
@@ -209,7 +209,7 @@ export const CreateRagConfigurationModal: React.FC<CreateRagConfigurationModalPr
                 {/* Provider Selection */}
                 <Box>
                   <Box className="flex items-center justify-between mb-1">
-                    <Typography variant="body2" sx={{ fontWeight: 500, color: "text.primary" }}>
+                    <Typography variant="body2" sx={(theme) => ({ fontWeight: 500, color: theme.palette.text.primary })}>
                       Provider
                     </Typography>
                     <Button size="small" startIcon={<Add />} onClick={() => setCreateProviderModalOpen(true)} sx={{ textTransform: "none" }}>
@@ -239,7 +239,7 @@ export const CreateRagConfigurationModal: React.FC<CreateRagConfigurationModalPr
                 {/* Collection Selection */}
                 {selectedProviderId && (
                   <Box>
-                    <Typography variant="body2" sx={{ fontWeight: 500, color: "text.primary", mb: 0.5 }}>
+                    <Typography variant="body2" sx={(theme) => ({ fontWeight: 500, color: theme.palette.text.primary, mb: 0.5 })}>
                       Collection
                     </Typography>
                     <Box className="flex items-center gap-2">
@@ -282,7 +282,7 @@ export const CreateRagConfigurationModal: React.FC<CreateRagConfigurationModalPr
                 {/* Search Method */}
                 {hasRequiredSelections && (
                   <Box>
-                    <Typography variant="body2" sx={{ fontWeight: 500, color: "text.primary", mb: 0.5 }}>
+                    <Typography variant="body2" sx={(theme) => ({ fontWeight: 500, color: theme.palette.text.primary, mb: 0.5 })}>
                       Search Method
                     </Typography>
                     <FormControl fullWidth size="small">
@@ -298,10 +298,10 @@ export const CreateRagConfigurationModal: React.FC<CreateRagConfigurationModalPr
                 {/* Search Settings */}
                 {hasRequiredSelections && (
                   <Box>
-                    <Typography variant="subtitle2" className="mb-2" sx={{ color: "text.secondary" }}>
+                    <Typography variant="subtitle2" className="mb-2" sx={(theme) => ({ color: theme.palette.text.secondary })}>
                       Search Settings
                     </Typography>
-                    <Box className="p-3" sx={(theme) => ({ backgroundColor: "action.hover", borderRadius: theme.radius.callout })}>
+                    <Box className="p-3" sx={(theme) => ({ backgroundColor: theme.palette.action.hover, borderRadius: theme.radius.callout })}>
                       <SearchSettings
                         searchMethod={searchMethod}
                         settings={searchSettings}

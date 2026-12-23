@@ -61,7 +61,7 @@ const ReasoningSettingsFields = ({ value, onChange, options, modelChosen, disabl
         </Typography>
       </FormLabel>
       {!showEffort && !showThinking ? (
-        <Typography variant="body2" sx={{ color: "text.secondary" }}>
+        <Typography variant="body2" sx={(theme) => ({ color: theme.palette.text.secondary })}>
           This model doesn&apos;t take reasoning settings.
         </Typography>
       ) : (
@@ -77,10 +77,10 @@ const ReasoningSettingsFields = ({ value, onChange, options, modelChosen, disabl
               disabled={disabled}
               error={staleEffort !== null}
               slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
-              sx={{ backgroundColor: "background.paper" }}
+              sx={(theme) => ({ backgroundColor: theme.palette.background.paper })}
             >
               <MenuItem value="">
-                <Typography component="span" sx={{ color: "text.secondary" }}>
+                <Typography component="span" sx={(theme) => ({ color: theme.palette.text.secondary })}>
                   {UNSET_LABEL}
                 </Typography>
               </MenuItem>
@@ -107,10 +107,10 @@ const ReasoningSettingsFields = ({ value, onChange, options, modelChosen, disabl
               disabled={disabled}
               error={staleThinking !== null}
               slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
-              sx={{ backgroundColor: "background.paper" }}
+              sx={(theme) => ({ backgroundColor: theme.palette.background.paper })}
             >
               <MenuItem value="">
-                <Typography component="span" sx={{ color: "text.secondary" }}>
+                <Typography component="span" sx={(theme) => ({ color: theme.palette.text.secondary })}>
                   {UNSET_LABEL}
                 </Typography>
               </MenuItem>
@@ -138,12 +138,12 @@ const ReasoningSettingsFields = ({ value, onChange, options, modelChosen, disabl
               error={budgetError !== null}
               helperText={budgetError}
               slotProps={{ htmlInput: { min: MIN_THINKING_BUDGET_TOKENS, step: 256 } }}
-              sx={{ backgroundColor: "background.paper" }}
+              sx={(theme) => ({ backgroundColor: theme.palette.background.paper })}
             />
           )}
         </Box>
       )}
-      <Typography variant="caption" sx={{ color: "text.secondary", mt: 0.5 }}>
+      <Typography variant="caption" sx={(theme) => ({ color: theme.palette.text.secondary, mt: 0.5 })}>
         Leave a setting on {UNSET_LABEL.toLowerCase()} to use the model provider&apos;s default for evals, or the model&apos;s own default if the
         provider has none.
         {thinkingTypes.includes("disabled") && showThinking ? " Thinking off turns extended thinking off explicitly." : ""}

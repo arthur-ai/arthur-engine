@@ -76,14 +76,14 @@ export const RagExperimentsHeader: React.FC<RagExperimentsHeaderProps> = ({
 
   return (
     <Stack
-      sx={{
+      sx={(theme) => ({
         px: 3,
         py: 1.5,
-        backgroundColor: "background.paper",
+        backgroundColor: theme.palette.background.paper,
         borderBottom: 1,
-        borderColor: "divider",
+        borderColor: theme.palette.divider,
         gap: 1.5,
-      }}
+      })}
     >
       {/* Back to Notebooks */}
       {hasNotebook && (
@@ -93,7 +93,7 @@ export const RagExperimentsHeader: React.FC<RagExperimentsHeaderProps> = ({
           startIcon={<ArrowBack />}
           color="inherit"
           onClick={() => navigate(`/tasks/${taskId}/rag`)}
-          sx={{ color: "text.primary", alignSelf: "flex-start" }}
+          sx={(theme) => ({ color: theme.palette.text.primary, alignSelf: "flex-start" })}
         >
           Back to Notebooks
         </Button>
@@ -111,7 +111,7 @@ export const RagExperimentsHeader: React.FC<RagExperimentsHeaderProps> = ({
           isPending={updateMutation.isPending}
           fallbackText="RAG Playground"
           showEditButton={hasNotebook}
-          typographySx={{ fontWeight: 600, whiteSpace: "nowrap", color: "text.primary" }}
+          typographySx={(theme) => ({ fontWeight: 600, whiteSpace: "nowrap", color: theme.palette.text.primary })}
           textFieldSx={{ minWidth: 200 }}
         />
 
@@ -123,11 +123,11 @@ export const RagExperimentsHeader: React.FC<RagExperimentsHeaderProps> = ({
           onKeyDown={handleKeyDown}
           size="small"
           fullWidth
-          sx={{
+          sx={(theme) => ({
             "& .MuiOutlinedInput-root": {
-              backgroundColor: "background.paper",
+              backgroundColor: theme.palette.background.paper,
             },
-          }}
+          })}
           slotProps={{
             input: {
               endAdornment: state.sharedQuery && (
@@ -181,10 +181,10 @@ export const RagExperimentsHeader: React.FC<RagExperimentsHeaderProps> = ({
         {/* Panel Count */}
         <Typography
           variant="body2"
-          sx={{
-            color: "text.secondary",
+          sx={(theme) => ({
+            color: theme.palette.text.secondary,
             whiteSpace: "nowrap",
-          }}
+          })}
         >
           {state.panels.length}/{MAX_PANELS}
         </Typography>
@@ -229,11 +229,11 @@ export const RagExperimentsHeader: React.FC<RagExperimentsHeaderProps> = ({
               <IconButton
                 size="small"
                 onClick={onToggleHistory}
-                sx={{
+                sx={(theme) => ({
                   border: 1,
-                  borderColor: historyOpen ? "primary.main" : "divider",
-                  backgroundColor: historyOpen ? "primary.50" : "transparent",
-                }}
+                  borderColor: historyOpen ? theme.palette.primary.main : theme.palette.divider,
+                  backgroundColor: historyOpen ? theme.palette.primary[50] : "transparent",
+                })}
               >
                 <History fontSize="small" color={historyOpen ? "primary" : "inherit"} />
               </IconButton>
@@ -246,7 +246,7 @@ export const RagExperimentsHeader: React.FC<RagExperimentsHeaderProps> = ({
 
         {/* Manage Providers */}
         <Tooltip title="Manage Providers">
-          <IconButton size="small" onClick={onManageProviders} sx={{ border: 1, borderColor: "divider" }}>
+          <IconButton size="small" onClick={onManageProviders} sx={(theme) => ({ border: 1, borderColor: theme.palette.divider })}>
             <Settings fontSize="small" />
           </IconButton>
         </Tooltip>

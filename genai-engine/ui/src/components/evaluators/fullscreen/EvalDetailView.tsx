@@ -264,9 +264,9 @@ const EvalDetailView = ({ evalData, isLoading, error, evalName, version, latestV
               <Box data-tour-id={TOUR_IDS.evaluatorDetailModel} sx={{ display: "flex", gap: 0.5, alignItems: "baseline" }}>
                 <Typography
                   variant="caption"
-                  sx={{
-                    color: "text.secondary",
-                  }}
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
+                  })}
                 >
                   Model:
                 </Typography>
@@ -279,9 +279,9 @@ const EvalDetailView = ({ evalData, isLoading, error, evalName, version, latestV
               <Box sx={{ display: "flex", gap: 0.5, alignItems: "baseline" }}>
                 <Typography
                   variant="caption"
-                  sx={{
-                    color: "text.secondary",
-                  }}
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
+                  })}
                 >
                   Type:
                 </Typography>
@@ -293,9 +293,9 @@ const EvalDetailView = ({ evalData, isLoading, error, evalName, version, latestV
             <Box sx={{ display: "flex", gap: 0.5, alignItems: "baseline" }}>
               <Typography
                 variant="caption"
-                sx={{
-                  color: "text.secondary",
-                }}
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
+                })}
               >
                 Created:
               </Typography>
@@ -307,13 +307,13 @@ const EvalDetailView = ({ evalData, isLoading, error, evalName, version, latestV
               <Box sx={{ display: "flex", gap: 0.5, alignItems: "baseline" }}>
                 <Typography
                   variant="caption"
-                  sx={{
-                    color: "text.secondary",
-                  }}
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
+                  })}
                 >
                   Deleted:
                 </Typography>
-                <Typography variant="body2" sx={{ fontWeight: 500, color: "error.main" }}>
+                <Typography variant="body2" sx={(theme) => ({ fontWeight: 500, color: theme.palette.error.main })}>
                   {formatDateInTimezone(evalData.deleted_at, timezone, { hour12: !use24Hour })}
                 </Typography>
               </Box>
@@ -407,11 +407,11 @@ const EvalDetailView = ({ evalData, isLoading, error, evalName, version, latestV
           </Typography>
           <Typography
             variant="caption"
-            sx={{
-              color: "text.secondary",
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
               mb: 2,
               display: "block",
-            }}
+            })}
           >
             Tags to easily identify your evaluators.
           </Typography>
@@ -423,11 +423,11 @@ const EvalDetailView = ({ evalData, isLoading, error, evalName, version, latestV
           </Typography>
           <Typography
             variant="caption"
-            sx={{
-              color: "text.secondary",
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
               mb: 2,
               display: "block",
-            }}
+            })}
           >
             Add a tag to this evaluator version
           </Typography>
@@ -487,12 +487,12 @@ const EvalDetailView = ({ evalData, isLoading, error, evalName, version, latestV
             <Box
               component="pre"
               sx={(theme) => ({
-                backgroundColor: "action.hover",
+                backgroundColor: theme.palette.action.hover,
                 p: 2,
                 borderRadius: theme.radius.control,
                 overflow: "auto",
                 fontSize: "0.875rem",
-                fontFamily: "fontFamilyMonospace",
+                fontFamily: theme.typography.fontFamilyMonospace,
                 maxHeight: 500,
                 mt: 1,
               })}
@@ -500,7 +500,7 @@ const EvalDetailView = ({ evalData, isLoading, error, evalName, version, latestV
               {JSON.stringify(evalData.config, null, 2)}
             </Box>
           ) : (
-            <Typography variant="body2" sx={{ color: "text.secondary", mt: 1 }}>
+            <Typography variant="body2" sx={(theme) => ({ color: theme.palette.text.secondary, mt: 1 })}>
               No configuration set.
             </Typography>
           )}

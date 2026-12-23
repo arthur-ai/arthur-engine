@@ -95,7 +95,7 @@ const RagConfigVersionDrawer = ({
       anchor="left"
       open={open}
       onClose={onClose}
-      sx={{
+      sx={(theme) => ({
         width: 400,
         flexShrink: 0,
         position: "relative",
@@ -107,10 +107,10 @@ const RagConfigVersionDrawer = ({
           zIndex: "auto",
           height: "100%",
           borderRight: "1px solid",
-          borderColor: "divider",
+          borderColor: theme.palette.divider,
           overflow: "visible",
         },
-      }}
+      })}
     >
       <Box sx={{ p: 2, display: "flex", flexDirection: "column", height: "100%" }}>
         <Typography variant="h6" sx={{ mb: 2, fontWeight: 600 }}>
@@ -132,9 +132,9 @@ const RagConfigVersionDrawer = ({
           <Box sx={{ p: 2, textAlign: "center" }}>
             <Typography
               variant="body2"
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               Loading versions...
             </Typography>
@@ -153,9 +153,9 @@ const RagConfigVersionDrawer = ({
           <Box sx={{ p: 2, textAlign: "center" }}>
             <Typography
               variant="body2"
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               No versions found
             </Typography>
@@ -187,27 +187,27 @@ const RagConfigVersionDrawer = ({
                     selected={isSelected}
                     onClick={() => !isDeleted && handleVersionClick(version.version_number)}
                     disabled={isDeleted}
-                    sx={{
-                      backgroundColor: isSelected ? "action.selected" : "transparent",
+                    sx={(theme) => ({
+                      backgroundColor: isSelected ? theme.palette.action.selected : "transparent",
                       "&:hover": {
-                        backgroundColor: isDeleted ? "transparent" : "action.hover",
+                        backgroundColor: isDeleted ? "transparent" : theme.palette.action.hover,
                       },
                       "&.Mui-disabled": {
                         opacity: 1,
                       },
                       cursor: isDeleted ? "not-allowed" : "pointer",
-                    }}
+                    })}
                   >
                     <ListItemText
                       primary={
                         <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, flexWrap: "wrap" }}>
                           <Typography
                             variant="body2"
-                            sx={{
+                            sx={(theme) => ({
                               fontWeight: 500,
-                              color: isDeleted ? "text.disabled" : "text.primary",
+                              color: isDeleted ? theme.palette.text.disabled : theme.palette.text.primary,
                               textDecoration: isDeleted ? "line-through" : "none",
-                            }}
+                            })}
                           >
                             Version {version.version_number}
                           </Typography>
@@ -230,7 +230,11 @@ const RagConfigVersionDrawer = ({
                       }
                       secondary={
                         <Box component="span" sx={{ mt: 0.5, display: "block" }}>
-                          <Typography variant="caption" component="span" sx={{ color: isDeleted ? "text.disabled" : "text.secondary" }}>
+                          <Typography
+                            variant="caption"
+                            component="span"
+                            sx={(theme) => ({ color: isDeleted ? theme.palette.text.disabled : theme.palette.text.secondary })}
+                          >
                             {version.settings?.search_kind
                               ? version.settings.search_kind.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
                               : "Unknown search method"}
@@ -238,11 +242,11 @@ const RagConfigVersionDrawer = ({
                           <Typography
                             variant="caption"
                             component="span"
-                            sx={{
+                            sx={(theme) => ({
                               display: "block",
                               mt: 0.5,
-                              color: isDeleted ? "text.disabled" : "text.secondary",
-                            }}
+                              color: isDeleted ? theme.palette.text.disabled : theme.palette.text.secondary,
+                            })}
                           >
                             {formatDateInTimezone(version.created_at, timezone, { hour12: !use24Hour })}
                           </Typography>
@@ -250,11 +254,11 @@ const RagConfigVersionDrawer = ({
                             <Typography
                               variant="caption"
                               component="span"
-                              sx={{
+                              sx={(theme) => ({
                                 display: "block",
                                 mt: 0.5,
-                                color: "text.disabled",
-                              }}
+                                color: theme.palette.text.disabled,
+                              })}
                             >
                               Deleted at: {formatDateInTimezone(version.deleted_at, timezone, { hour12: !use24Hour })}
                             </Typography>
@@ -266,7 +270,7 @@ const RagConfigVersionDrawer = ({
                       <IconButton
                         size="small"
                         onClick={(e) => handleDeleteClick(e, version.version_number)}
-                        sx={{ color: "error.main" }}
+                        sx={(theme) => ({ color: theme.palette.error.main })}
                         aria-label="Delete version"
                       >
                         <DeleteIcon fontSize="small" />
@@ -291,7 +295,7 @@ const RagConfigVersionDrawer = ({
           <DialogContentText id="delete-rag-version-dialog-description">
             Are you sure you want to delete <strong>Version {versionToDelete}</strong> of <strong>{configName}</strong>?
           </DialogContentText>
-          <Box sx={(theme) => ({ mt: 2, p: 2, bgcolor: "warning.50", borderRadius: theme.radius.control })}>
+          <Box sx={(theme) => ({ mt: 2, p: 2, bgcolor: theme.palette.warning[50], borderRadius: theme.radius.control })}>
             <strong>Warning:</strong> This version will be soft-deleted. This action cannot be undone.
           </Box>
         </DialogContent>

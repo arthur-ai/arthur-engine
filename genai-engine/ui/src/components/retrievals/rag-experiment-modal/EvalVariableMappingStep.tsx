@@ -73,9 +73,9 @@ export const EvalVariableMappingStep: React.FC<EvalVariableMappingStepProps> = (
         </Typography>
         <Typography
           variant="body2"
-          sx={{
-            color: "text.secondary",
-          }}
+          sx={(theme) => ({
+            color: theme.palette.text.secondary,
+          })}
         >
           Evaluator {evalIndex + 1} of {totalEvaluators}
         </Typography>
@@ -92,9 +92,9 @@ export const EvalVariableMappingStep: React.FC<EvalVariableMappingStepProps> = (
       ) : variables.length === 0 ? (
         <Typography
           variant="body2"
-          sx={{
-            color: "text.secondary",
-          }}
+          sx={(theme) => ({
+            color: theme.palette.text.secondary,
+          })}
         >
           This evaluator has no variables to configure.
         </Typography>
@@ -102,10 +102,10 @@ export const EvalVariableMappingStep: React.FC<EvalVariableMappingStepProps> = (
         <>
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
               mb: 1,
-            }}
+            })}
           >
             For RAG evaluators, variables typically map to the experiment output (the RAG response). Use "Dataset Column" only for ground-truth or
             reference data.
@@ -181,11 +181,11 @@ export const EvalVariableMappingStep: React.FC<EvalVariableMappingStepProps> = (
                                   </Typography>
                                   <Typography
                                     variant="caption"
-                                    sx={{
-                                      color: "text.secondary",
+                                    sx={(theme) => ({
+                                      color: theme.palette.text.secondary,
                                       fontSize: "0.65rem",
                                       textTransform: "none",
-                                    }}
+                                    })}
                                   >
                                     From dataset
                                   </Typography>
@@ -205,11 +205,11 @@ export const EvalVariableMappingStep: React.FC<EvalVariableMappingStepProps> = (
                                   </Typography>
                                   <Typography
                                     variant="caption"
-                                    sx={{
-                                      color: "text.secondary",
+                                    sx={(theme) => ({
+                                      color: theme.palette.text.secondary,
                                       fontSize: "0.65rem",
                                       textTransform: "none",
-                                    }}
+                                    })}
                                   >
                                     Search results
                                   </Typography>
@@ -280,9 +280,9 @@ export const EvalVariableMappingStep: React.FC<EvalVariableMappingStepProps> = (
                                         <Typography variant="body2">{option.label}</Typography>
                                         <Typography
                                           variant="caption"
-                                          sx={{
-                                            color: "text.secondary",
-                                          }}
+                                          sx={(theme) => ({
+                                            color: theme.palette.text.secondary,
+                                          })}
                                         >
                                           {option.description}
                                         </Typography>

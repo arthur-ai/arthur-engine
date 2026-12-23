@@ -20,16 +20,16 @@ export const RagProvidersErrorState: React.FC<RagProvidersErrorStateProps> = ({ 
         px: 3,
       }}
     >
-      <ErrorIcon sx={{ fontSize: 64, color: "error.main", opacity: 0.7 }} />
+      <ErrorIcon sx={(theme) => ({ fontSize: 64, color: theme.palette.error.main, opacity: 0.7 })} />
       <Typography variant="h6" color="error">
         Failed to Load RAG Providers
       </Typography>
       <Typography
         variant="body2"
-        sx={{
-          color: "text.secondary",
+        sx={(theme) => ({
+          color: theme.palette.text.secondary,
           textAlign: "center",
-        }}
+        })}
       >
         {error.message || "An unexpected error occurred"}
       </Typography>

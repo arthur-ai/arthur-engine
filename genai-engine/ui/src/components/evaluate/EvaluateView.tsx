@@ -30,42 +30,42 @@ export const EvaluateView = () => {
 
   return (
     <Box
-      sx={{
+      sx={(theme) => ({
         height: "100%",
         width: "100%",
         display: "flex",
         flexDirection: "column",
-        bgcolor: "background.default",
+        bgcolor: theme.palette.background.default,
         overflow: "hidden",
-      }}
+      })}
     >
       <Box
-        sx={{
+        sx={(theme) => ({
           px: 3,
           pt: 3,
           pb: 2,
           borderBottom: 1,
-          borderColor: "divider",
-          backgroundColor: "background.paper",
-        }}
+          borderColor: theme.palette.divider,
+          backgroundColor: theme.palette.background.paper,
+        })}
       >
         <Box sx={{ display: "flex", flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between" }}>
           <Box>
             <Typography
               variant="h5"
-              sx={{
+              sx={(theme) => ({
                 fontWeight: 600,
-                color: "text.primary",
-              }}
+                color: theme.palette.text.primary,
+              })}
             >
               Evaluate
             </Typography>
             <Typography
               variant="body2"
-              sx={{
-                color: "text.secondary",
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
                 mt: 0.5,
-              }}
+              })}
             >
               Manage evaluators and monitor continuous evaluation performance
             </Typography>
@@ -82,7 +82,7 @@ export const EvaluateView = () => {
         variant="fullWidth"
         value={activeTab}
         onChange={handleTabChange}
-        sx={{ backgroundColor: "background.paper", borderBottom: 1, borderColor: "divider" }}
+        sx={(theme) => ({ backgroundColor: theme.palette.background.paper, borderBottom: 1, borderColor: theme.palette.divider })}
       >
         <Tab label="Evaluators" value="evaluators" />
         <Tab label="Results" value="results" data-tour-id={TOUR_IDS.evaluateResultsTab} />

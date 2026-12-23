@@ -26,9 +26,9 @@ import type {
 } from "@/lib/api-client/api-client";
 
 const nativeSelectSx: SxProps<Theme> = (theme) => ({
-  color: "text.primary",
-  backgroundColor: "background.paper",
-  borderColor: "divider",
+  color: theme.palette.text.primary,
+  backgroundColor: theme.palette.background.paper,
+  borderColor: theme.palette.divider,
   borderRadius: theme.radius.control,
   "&:focus": { boxShadow: theme.shadow.focusRing },
 });
@@ -122,39 +122,39 @@ export const RagSearchPanel: React.FC<RagSearchPanelProps> = ({
       elevation={2}
       className="h-full flex flex-col overflow-hidden"
       sx={(theme) => ({
-        backgroundColor: "background.default",
+        backgroundColor: theme.palette.background.default,
         borderRadius: theme.radius.card,
       })}
     >
       <Box
-        sx={{
+        sx={(theme) => ({
           px: 2,
           py: 1,
           borderBottom: 1,
-          borderColor: "divider",
-          backgroundColor: "background.paper",
+          borderColor: theme.palette.divider,
+          backgroundColor: theme.palette.background.paper,
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
-        }}
+        })}
       >
         <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
           <Tooltip title={isReady ? "Ready to run" : "Not configured"}>
             <Box
-              sx={{
+              sx={(theme) => ({
                 width: 8,
                 height: 8,
                 borderRadius: "50%",
-                backgroundColor: isReady ? "success.main" : "text.disabled",
+                backgroundColor: isReady ? theme.palette.success.main : theme.palette.text.disabled,
                 flexShrink: 0,
-              }}
+              })}
             />
           </Tooltip>
-          <Typography variant="subtitle2" sx={{ fontWeight: 600, color: "text.primary" }}>
+          <Typography variant="subtitle2" sx={(theme) => ({ fontWeight: 600, color: theme.palette.text.primary })}>
             Panel {panelIndex + 1}
           </Typography>
           {panel.loadedConfigName && (
-            <Typography variant="caption" sx={{ color: "text.secondary" }}>
+            <Typography variant="caption" sx={(theme) => ({ color: theme.palette.text.secondary })}>
               — {panel.loadedConfigName} v{panel.loadedVersion}
             </Typography>
           )}
@@ -166,7 +166,7 @@ export const RagSearchPanel: React.FC<RagSearchPanelProps> = ({
                 size="small"
                 onClick={() => setSaveDialogOpen(true)}
                 disabled={!panel.providerId || !panel.collection}
-                sx={{ color: "text.secondary" }}
+                sx={(theme) => ({ color: theme.palette.text.secondary })}
               >
                 <Save fontSize="small" />
               </IconButton>
@@ -176,13 +176,13 @@ export const RagSearchPanel: React.FC<RagSearchPanelProps> = ({
             <IconButton
               size="small"
               onClick={() => setConfigExpanded(!configExpanded)}
-              sx={{ color: configExpanded ? "primary.main" : "text.secondary" }}
+              sx={(theme) => ({ color: configExpanded ? theme.palette.primary.main : theme.palette.text.secondary })}
             >
               <Tune fontSize="small" />
             </IconButton>
           </Tooltip>
           {canRemove && (
-            <IconButton size="small" onClick={onRemove} title="Remove panel" sx={{ color: "text.secondary" }}>
+            <IconButton size="small" onClick={onRemove} title="Remove panel" sx={(theme) => ({ color: theme.palette.text.secondary })}>
               <Close fontSize="small" />
             </IconButton>
           )}
@@ -191,7 +191,7 @@ export const RagSearchPanel: React.FC<RagSearchPanelProps> = ({
 
       <Box sx={{ flex: 1, overflow: "auto", display: "flex", flexDirection: "column" }}>
         <Collapse in={configExpanded}>
-          <Box sx={{ p: 2, backgroundColor: "background.paper", borderBottom: 1, borderColor: "divider" }}>
+          <Box sx={(theme) => ({ p: 2, backgroundColor: theme.palette.background.paper, borderBottom: 1, borderColor: theme.palette.divider })}>
             <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
               <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
                 <Box sx={{ flex: 1 }}>
@@ -204,7 +204,12 @@ export const RagSearchPanel: React.FC<RagSearchPanelProps> = ({
 
               <Box sx={{ display: "flex", gap: 1 }}>
                 <Box sx={{ flex: 1 }}>
-                  <Box component="label" htmlFor={`provider-${panel.id}`} className="block text-xs font-medium mb-1" sx={{ color: "text.secondary" }}>
+                  <Box
+                    component="label"
+                    htmlFor={`provider-${panel.id}`}
+                    className="block text-xs font-medium mb-1"
+                    sx={(theme) => ({ color: theme.palette.text.secondary })}
+                  >
                     Provider
                   </Box>
                   {isLoadingProviders ? (
@@ -213,10 +218,10 @@ export const RagSearchPanel: React.FC<RagSearchPanelProps> = ({
                         px: 1,
                         py: 0.75,
                         border: 1,
-                        borderColor: "divider",
+                        borderColor: theme.palette.divider,
                         borderRadius: theme.radius.control,
                         fontSize: "0.875rem",
-                        color: "text.secondary",
+                        color: theme.palette.text.secondary,
                       })}
                     >
                       Loading...
@@ -247,7 +252,7 @@ export const RagSearchPanel: React.FC<RagSearchPanelProps> = ({
                       component="label"
                       htmlFor={`collection-${panel.id}`}
                       className="block text-xs font-medium mb-1"
-                      sx={{ color: "text.secondary" }}
+                      sx={(theme) => ({ color: theme.palette.text.secondary })}
                     >
                       Collection
                     </Box>
@@ -281,7 +286,12 @@ export const RagSearchPanel: React.FC<RagSearchPanelProps> = ({
 
               {panel.providerId && (
                 <Box>
-                  <Box component="label" htmlFor={`method-${panel.id}`} className="block text-xs font-medium mb-1" sx={{ color: "text.secondary" }}>
+                  <Box
+                    component="label"
+                    htmlFor={`method-${panel.id}`}
+                    className="block text-xs font-medium mb-1"
+                    sx={(theme) => ({ color: theme.palette.text.secondary })}
+                  >
                     Search Method
                   </Box>
                   <Box
@@ -312,7 +322,7 @@ export const RagSearchPanel: React.FC<RagSearchPanelProps> = ({
                     }}
                     onClick={() => setSettingsExpanded(!settingsExpanded)}
                   >
-                    <Typography variant="caption" sx={{ fontWeight: 600, color: "text.secondary" }}>
+                    <Typography variant="caption" sx={(theme) => ({ fontWeight: 600, color: theme.palette.text.secondary })}>
                       SEARCH SETTINGS
                     </Typography>
                     {settingsExpanded ? <ExpandLess fontSize="small" /> : <ExpandMore fontSize="small" />}
@@ -335,31 +345,31 @@ export const RagSearchPanel: React.FC<RagSearchPanelProps> = ({
 
         {!configExpanded && panel.providerId && (
           <Box
-            sx={{
+            sx={(theme) => ({
               px: 2,
               py: 1,
-              backgroundColor: "background.paper",
+              backgroundColor: theme.palette.background.paper,
               borderBottom: 1,
-              borderColor: "divider",
+              borderColor: theme.palette.divider,
               display: "flex",
               alignItems: "center",
               gap: 1,
               flexWrap: "wrap",
-            }}
+            })}
           >
-            <Typography variant="caption" sx={{ color: "text.secondary" }}>
+            <Typography variant="caption" sx={(theme) => ({ color: theme.palette.text.secondary })}>
               {providers.find((p) => p.id === panel.providerId)?.name || "Provider"}
             </Typography>
-            <Typography variant="caption" sx={{ color: "text.disabled" }}>
+            <Typography variant="caption" sx={(theme) => ({ color: theme.palette.text.disabled })}>
               •
             </Typography>
-            <Typography variant="caption" sx={{ color: "text.secondary" }}>
+            <Typography variant="caption" sx={(theme) => ({ color: theme.palette.text.secondary })}>
               {panel.collection?.identifier || "Collection"}
             </Typography>
-            <Typography variant="caption" sx={{ color: "text.disabled" }}>
+            <Typography variant="caption" sx={(theme) => ({ color: theme.palette.text.disabled })}>
               •
             </Typography>
-            <Typography variant="caption" sx={{ color: "text.secondary" }}>
+            <Typography variant="caption" sx={(theme) => ({ color: theme.palette.text.secondary })}>
               {panel.method === "nearText" ? "Vector" : panel.method === "bm25" ? "Keyword" : "Hybrid"}
             </Typography>
           </Box>

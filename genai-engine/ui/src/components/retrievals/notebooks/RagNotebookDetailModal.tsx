@@ -78,10 +78,10 @@ const RagNotebookDetailModal: React.FC<RagNotebookDetailModalProps> = ({ open, n
             <Box sx={{ mb: 3 }}>
               <Typography
                 variant="body2"
-                sx={{
-                  color: "text.secondary",
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
                   mb: 1,
-                }}
+                })}
               >
                 {notebook?.description || "No description"}
               </Typography>
@@ -89,9 +89,9 @@ const RagNotebookDetailModal: React.FC<RagNotebookDetailModalProps> = ({ open, n
                 <Box>
                   <Typography
                     variant="caption"
-                    sx={{
-                      color: "text.secondary",
-                    }}
+                    sx={(theme) => ({
+                      color: theme.palette.text.secondary,
+                    })}
                   >
                     Created
                   </Typography>
@@ -100,9 +100,9 @@ const RagNotebookDetailModal: React.FC<RagNotebookDetailModalProps> = ({ open, n
                 <Box>
                   <Typography
                     variant="caption"
-                    sx={{
-                      color: "text.secondary",
-                    }}
+                    sx={(theme) => ({
+                      color: theme.palette.text.secondary,
+                    })}
                   >
                     Last Updated
                   </Typography>
@@ -121,9 +121,9 @@ const RagNotebookDetailModal: React.FC<RagNotebookDetailModalProps> = ({ open, n
                 <Box sx={{ py: 3, textAlign: "center" }}>
                   <Typography
                     variant="body2"
-                    sx={{
-                      color: "text.secondary",
-                    }}
+                    sx={(theme) => ({
+                      color: theme.palette.text.secondary,
+                    })}
                   >
                     No experiments have been run from this notebook yet.
                   </Typography>
@@ -170,9 +170,9 @@ const RagNotebookDetailModal: React.FC<RagNotebookDetailModalProps> = ({ open, n
                           <TableCell>
                             <Typography
                               variant="body2"
-                              sx={{
-                                color: "text.secondary",
-                              }}
+                              sx={(theme) => ({
+                                color: theme.palette.text.secondary,
+                              })}
                             >
                               {new Date(experiment.created_at).toLocaleString()}
                             </Typography>

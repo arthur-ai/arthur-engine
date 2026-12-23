@@ -79,7 +79,7 @@ export const VersionTagsDialog: React.FC<VersionTagsDialogProps> = ({ open, onCl
             />
 
             <div>
-              <Box className="text-sm mb-2" sx={{ color: "text.secondary" }}>
+              <Box className="text-sm mb-2" sx={(theme) => ({ color: theme.palette.text.secondary })}>
                 Suggested tags:
               </Box>
               <div className="flex flex-wrap gap-2">

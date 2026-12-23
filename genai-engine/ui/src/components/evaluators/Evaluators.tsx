@@ -236,13 +236,13 @@ const Evaluators: React.FC<EvaluatorsProps> = ({ embedded = false, isCreateModal
       {!embedded && <EvaluatorsHeader onCreateEval={() => setIsCreateModalOpen(true)} />}
 
       <Box
-        sx={{
+        sx={(theme) => ({
           px: 3,
           py: 1.5,
           borderBottom: 1,
-          borderColor: "divider",
-          backgroundColor: "background.paper",
-        }}
+          borderColor: theme.palette.divider,
+          backgroundColor: theme.palette.background.paper,
+        })}
       >
         <SearchBar value={searchQuery} onChange={setSearchQuery} onClear={() => setSearchQuery("")} placeholder="Search evaluators by name..." />
       </Box>
@@ -271,32 +271,32 @@ const Evaluators: React.FC<EvaluatorsProps> = ({ embedded = false, isCreateModal
               py: 8,
             }}
           >
-            <BalanceOutlinedIcon sx={{ fontSize: 64, color: "text.secondary", mb: 2 }} />
+            <BalanceOutlinedIcon sx={(theme) => ({ fontSize: 64, color: theme.palette.text.secondary, mb: 2 })} />
             {debouncedSearchQuery ? (
               <>
-                <Typography variant="h5" gutterBottom sx={{ fontWeight: 500, color: "text.primary" }}>
+                <Typography variant="h5" gutterBottom sx={(theme) => ({ fontWeight: 500, color: theme.palette.text.primary })}>
                   No results found
                 </Typography>
                 <Typography
                   variant="body1"
-                  sx={{
-                    color: "text.secondary",
-                  }}
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
+                  })}
                 >
                   No evaluators match &ldquo;{debouncedSearchQuery}&rdquo;
                 </Typography>
               </>
             ) : (
               <>
-                <Typography variant="h5" gutterBottom sx={{ fontWeight: 500, color: "text.primary" }}>
+                <Typography variant="h5" gutterBottom sx={(theme) => ({ fontWeight: 500, color: theme.palette.text.primary })}>
                   No evals yet
                 </Typography>
                 <Typography
                   variant="body1"
-                  sx={{
-                    color: "text.secondary",
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
                     mb: 3,
-                  }}
+                  })}
                 >
                   Get started by creating your first eval
                 </Typography>
@@ -313,13 +313,13 @@ const Evaluators: React.FC<EvaluatorsProps> = ({ embedded = false, isCreateModal
 
       {!debouncedSearchQuery && filteredEvals.length > 0 && (
         <Box
-          sx={{
+          sx={(theme) => ({
             borderTop: 1,
-            borderColor: "divider",
-            backgroundColor: "background.paper",
+            borderColor: theme.palette.divider,
+            backgroundColor: theme.palette.background.paper,
             display: "flex",
             justifyContent: "flex-end",
-          }}
+          })}
         >
           <TablePagination
             component="div"
