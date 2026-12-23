@@ -16,19 +16,19 @@ export const RagExperimentsViewHeader: React.FC<RagExperimentsViewHeaderProps> =
         <Box>
           <Typography
             variant="h5"
-            sx={{
+            sx={(theme) => ({
               fontWeight: 600,
-              color: "text.primary",
-            }}
+              color: theme.palette.text.primary,
+            })}
           >
             RAG Experiments
           </Typography>
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
               mt: 0.5,
-            }}
+            })}
           >
             View and compare results from RAG configuration experiments
           </Typography>

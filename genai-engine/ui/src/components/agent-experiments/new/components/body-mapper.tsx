@@ -24,18 +24,18 @@ export const BodyMapper = withFieldGroup({
         <Stack>
           <Typography
             variant="body2"
-            sx={{
-              color: "text.primary",
+            sx={(theme) => ({
+              color: theme.palette.text.primary,
               fontWeight: "bold",
-            }}
+            })}
           >
             Endpoint Template Variables Mapper
           </Typography>
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+            })}
           >
             Map dataset columns to the template variables used in your endpoint configuration.
           </Typography>
@@ -54,20 +54,20 @@ export const BodyMapper = withFieldGroup({
                     component={Paper}
                     variant="outlined"
                     key={`${index}`}
-                    sx={{
+                    sx={(theme) => ({
                       p: 2,
                       gap: 2,
-                      backgroundColor: "action.hover",
-                    }}
+                      backgroundColor: theme.palette.action.hover,
+                    })}
                   >
                     <group.Subscribe selector={(state) => state.values.templateVariableMapping[index].variable_name}>
                       {(variableName) => (
                         <Typography
                           variant="body2"
-                          sx={{
-                            color: "text.primary",
+                          sx={(theme) => ({
+                            color: theme.palette.text.primary,
                             fontWeight: "bold",
-                          }}
+                          })}
                         >
                           {variableName}
                         </Typography>
@@ -151,9 +151,9 @@ export const BodyMapper = withFieldGroup({
           ) : (
             <Typography
               variant="body2"
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               No variables to map or no dataset version selected
             </Typography>

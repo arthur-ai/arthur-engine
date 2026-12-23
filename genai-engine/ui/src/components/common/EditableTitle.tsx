@@ -6,6 +6,8 @@ import TextField from "@mui/material/TextField";
 import Typography, { TypographyProps } from "@mui/material/Typography";
 import { useEffect, useState } from "react";
 
+import { toSxArray } from "@/utils/sx";
+
 interface EditableTitleProps {
   value: string;
   onSave: (newValue: string) => Promise<void>;
@@ -68,10 +70,7 @@ export const EditableTitle = ({
         }}
         onBlur={handleSave}
         autoFocus
-        sx={{
-          "& .MuiInputBase-root": { fontSize: "1.25rem", fontWeight: 600 },
-          ...textFieldSx,
-        }}
+        sx={[{ "& .MuiInputBase-root": { fontSize: "1.25rem", fontWeight: 600 } }, ...toSxArray(textFieldSx)]}
       />
     );
   }
@@ -85,11 +84,11 @@ export const EditableTitle = ({
         <IconButton
           size="small"
           onClick={handleStart}
-          sx={{
+          sx={(theme) => ({
             padding: 0.5,
-            color: "text.secondary",
-            "&:hover": { color: "text.primary", backgroundColor: "action.hover" },
-          }}
+            color: theme.palette.text.secondary,
+            "&:hover": { color: theme.palette.text.primary, backgroundColor: theme.palette.action.hover },
+          })}
         >
           <EditIcon sx={{ fontSize: "1rem" }} />
         </IconButton>

@@ -33,18 +33,18 @@ export const EvaluatorMapper = withFieldGroup({
         <Stack>
           <Typography
             variant="body2"
-            sx={{
-              color: "text.primary",
+            sx={(theme) => ({
+              color: theme.palette.text.primary,
               fontWeight: "bold",
-            }}
+            })}
           >
             Map Evaluation Variables
           </Typography>
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+            })}
           >
             Define the variables that will be used to evaluate the agent's responses.
           </Typography>
@@ -64,18 +64,18 @@ export const EvaluatorMapper = withFieldGroup({
                     variant="outlined"
                     divider={<Divider />}
                     key={`${evaluator.name}-${evaluator.version}-${eIndex}`}
-                    sx={{
+                    sx={(theme) => ({
                       p: 2,
                       gap: 2,
-                      backgroundColor: "action.hover",
-                    }}
+                      backgroundColor: theme.palette.action.hover,
+                    })}
                   >
                     <Typography
                       variant="body2"
-                      sx={{
-                        color: "text.primary",
+                      sx={(theme) => ({
+                        color: theme.palette.text.primary,
                         fontWeight: "bold",
-                      }}
+                      })}
                     >
                       {evaluator.name} v{evaluator.version}
                     </Typography>
@@ -112,9 +112,9 @@ export const EvaluatorMapper = withFieldGroup({
         ) : (
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+            })}
           >
             No evaluators or no dataset version selected
           </Typography>
@@ -167,9 +167,9 @@ const EvalItem = withFieldGroup({
                     >
                       <Typography
                         variant="body2"
-                        sx={{
-                          color: "text.primary",
-                        }}
+                        sx={(theme) => ({
+                          color: theme.palette.text.primary,
+                        })}
                       >
                         {mapping.variable_name}
                       </Typography>

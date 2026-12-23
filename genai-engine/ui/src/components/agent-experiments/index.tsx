@@ -21,31 +21,31 @@ export const AgentExperiments = ({ embedded = false }: AgentExperimentsProps) =>
         {!embedded && (
           <Box
             className="flex flex-col lg:flex-row lg:items-center justify-between gap-4"
-            sx={{
+            sx={(theme) => ({
               px: 3,
               pt: 3,
               pb: 2,
               borderBottom: 1,
-              borderColor: "divider",
-              backgroundColor: "background.paper",
-            }}
+              borderColor: theme.palette.divider,
+              backgroundColor: theme.palette.background.paper,
+            })}
           >
             <div>
               <Typography
                 variant="h5"
-                sx={{
-                  color: "text.primary",
+                sx={(theme) => ({
+                  color: theme.palette.text.primary,
                   fontWeight: "bold",
                   mb: 0.5,
-                }}
+                })}
               >
                 Agent Experiments
               </Typography>
               <Typography
                 variant="body2"
-                sx={{
-                  color: "text.secondary",
-                }}
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
+                })}
               >
                 Agent experiments are used to test and optimize agent-based task execution strategies.
               </Typography>

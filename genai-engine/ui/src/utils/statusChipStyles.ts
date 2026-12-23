@@ -1,9 +1,8 @@
 import type { SxProps, Theme } from "@mui/material/styles";
 
 interface StatusColors {
-  color: string;
-  borderColor: string;
-  bgColor?: string;
+  color: (theme: Theme) => string;
+  bgColor?: (theme: Theme) => string;
 }
 
 /**
@@ -11,23 +10,23 @@ interface StatusColors {
  */
 const STATUS_COLOR_MAP: Record<string, StatusColors> = {
   // Experiment statuses
-  queued: { color: "text.secondary", borderColor: "text.secondary" },
-  running: { color: "primary.main", borderColor: "primary.main", bgColor: "primary.50" },
-  evaluating: { color: "info.main", borderColor: "info.main", bgColor: "info.50" },
-  completed: { color: "success.main", borderColor: "success.main" },
-  failed: { color: "error.main", borderColor: "error.main" },
+  queued: { color: (theme) => theme.palette.text.secondary },
+  running: { color: (theme) => theme.palette.primary.main, bgColor: (theme) => theme.palette.primary[50] },
+  evaluating: { color: (theme) => theme.palette.info.main, bgColor: (theme) => theme.palette.info[50] },
+  completed: { color: (theme) => theme.palette.success.main },
+  failed: { color: (theme) => theme.palette.error.main },
 
   // Eval/Annotation statuses
-  pending: { color: "text.secondary", borderColor: "text.secondary" },
-  passed: { color: "success.main", borderColor: "success.main" },
-  error: { color: "error.main", borderColor: "error.main" },
-  skipped: { color: "text.secondary", borderColor: "text.secondary" },
+  pending: { color: (theme) => theme.palette.text.secondary },
+  passed: { color: (theme) => theme.palette.success.main },
+  error: { color: (theme) => theme.palette.error.main },
+  skipped: { color: (theme) => theme.palette.text.secondary },
 
   // Generic statuses
-  default: { color: "text.secondary", borderColor: "text.secondary" },
-  primary: { color: "primary.main", borderColor: "primary.main" },
-  info: { color: "info.main", borderColor: "info.main" },
-  success: { color: "success.main", borderColor: "success.main" },
+  default: { color: (theme) => theme.palette.text.secondary },
+  primary: { color: (theme) => theme.palette.primary.main },
+  info: { color: (theme) => theme.palette.info.main },
+  success: { color: (theme) => theme.palette.success.main },
 };
 
 /**
@@ -39,15 +38,15 @@ export function getStatusChipSx(status: string | undefined | null): SxProps<Them
   const normalizedStatus = status.toLowerCase();
   const colors = STATUS_COLOR_MAP[normalizedStatus] || STATUS_COLOR_MAP.default;
 
-  return {
-    backgroundColor: colors.bgColor || "transparent",
-    color: colors.color,
-    borderColor: colors.borderColor,
+  return (theme) => ({
+    backgroundColor: colors.bgColor?.(theme) ?? "transparent",
+    color: colors.color(theme),
+    borderColor: colors.color(theme),
     borderWidth: 1,
     borderStyle: "solid",
     textTransform: "capitalize",
     fontWeight: 500,
-  };
+  });
 }
 
 /**

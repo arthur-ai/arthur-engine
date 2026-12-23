@@ -189,31 +189,31 @@ export const AgentNotebook = ({ embedded = false, isCreateModalOpen, onCreateMod
         {!embedded && (
           <Box
             className="flex flex-col lg:flex-row lg:items-center justify-between gap-4"
-            sx={{
+            sx={(theme) => ({
               px: 3,
               pt: 3,
               pb: 2,
               borderBottom: 1,
-              borderColor: "divider",
-              backgroundColor: "background.paper",
-            }}
+              borderColor: theme.palette.divider,
+              backgroundColor: theme.palette.background.paper,
+            })}
           >
             <div>
               <Typography
                 variant="h5"
-                sx={{
-                  color: "text.primary",
+                sx={(theme) => ({
+                  color: theme.palette.text.primary,
                   fontWeight: "bold",
                   mb: 0.5,
-                }}
+                })}
               >
                 Agentic Notebooks
               </Typography>
               <Typography
                 variant="body2"
-                sx={{
-                  color: "text.secondary",
-                }}
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
+                })}
               >
                 Use agentic notebooks to test and optimize agent-based task execution strategies with a reusable configuration.
               </Typography>
@@ -237,16 +237,16 @@ export const AgentNotebook = ({ embedded = false, isCreateModalOpen, onCreateMod
               py: 8,
             }}
           >
-            <MenuBookOutlinedIcon sx={{ fontSize: 64, color: "text.secondary", mb: 2 }} />
-            <Typography variant="h5" gutterBottom sx={{ fontWeight: 500, color: "text.primary" }}>
+            <MenuBookOutlinedIcon sx={(theme) => ({ fontSize: 64, color: theme.palette.text.secondary, mb: 2 })} />
+            <Typography variant="h5" gutterBottom sx={(theme) => ({ fontWeight: 500, color: theme.palette.text.primary })}>
               No notebooks yet
             </Typography>
             <Typography
               variant="body1"
-              sx={{
-                color: "text.secondary",
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
                 mb: 3,
-              }}
+              })}
             >
               Get started by creating your first agent notebook
             </Typography>

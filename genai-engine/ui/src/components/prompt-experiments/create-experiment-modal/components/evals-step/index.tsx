@@ -52,7 +52,7 @@ export const EvalsStep = withForm({
                   gap: 2,
                   position: "relative",
                   border: "1px solid",
-                  borderColor: "divider",
+                  borderColor: theme.palette.divider,
                   borderRadius: theme.radius.control,
                   p: 2,
                 })}
@@ -77,9 +77,9 @@ export const EvalsStep = withForm({
                   </Link>
                   <Typography
                     variant="body2"
-                    sx={{
-                      color: "text.secondary",
-                    }}
+                    sx={(theme) => ({
+                      color: theme.palette.text.secondary,
+                    })}
                   >
                     Map each variable of this evaluator to either a dataset column or the experiment output.
                   </Typography>
@@ -97,10 +97,10 @@ export const EvalsStep = withForm({
                           sx={(theme) => ({
                             gap: 2,
                             border: "1px solid",
-                            borderColor: "divider",
+                            borderColor: theme.palette.divider,
                             borderRadius: theme.radius.control,
                             p: 2,
-                            backgroundColor: "background.paper",
+                            backgroundColor: theme.palette.background.paper,
                           })}
                         >
                           <Stack

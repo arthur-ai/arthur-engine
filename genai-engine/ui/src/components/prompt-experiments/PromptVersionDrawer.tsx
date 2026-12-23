@@ -240,11 +240,11 @@ export const PromptVersionDrawer: React.FC<PromptVersionDrawerProps> = ({
     >
       <Box className="h-full flex flex-col">
         {/* Header */}
-        <Box className="p-6 border-b" sx={{ borderColor: "divider", backgroundColor: "background.paper" }}>
+        <Box className="p-6 border-b" sx={(theme) => ({ borderColor: theme.palette.divider, backgroundColor: theme.palette.background.paper })}>
           <Box className="flex items-center justify-between mb-4">
             <Box className="flex-1">
               <Box className="flex items-center gap-2 mb-1">
-                <Typography variant="h5" className="font-semibold" sx={{ color: "text.primary" }}>
+                <Typography variant="h5" className="font-semibold" sx={(theme) => ({ color: theme.palette.text.primary })}>
                   {promptDetails && (promptDetails.prompt_type === "saved" || !promptDetails.prompt_type)
                     ? `${promptDetails.prompt_name || "Unknown"} (v${promptDetails.prompt_version || "?"})`
                     : promptDetails?.prompt_name || "Unsaved Prompt"}
@@ -253,11 +253,11 @@ export const PromptVersionDrawer: React.FC<PromptVersionDrawerProps> = ({
                   <Chip
                     label="Unsaved"
                     size="small"
-                    sx={{
-                      backgroundColor: "warning.50",
-                      color: "warning.main",
+                    sx={(theme) => ({
+                      backgroundColor: theme.palette.warning[50],
+                      color: theme.palette.warning.main,
                       fontWeight: 600,
-                    }}
+                    })}
                   />
                 )}
                 {promptDetails &&
@@ -301,71 +301,71 @@ export const PromptVersionDrawer: React.FC<PromptVersionDrawerProps> = ({
                 <Box>
                   <Typography
                     variant="caption"
-                    sx={{
-                      color: "text.secondary",
+                    sx={(theme) => ({
+                      color: theme.palette.text.secondary,
                       fontWeight: 500,
-                    }}
+                    })}
                   >
                     Created At
                   </Typography>
-                  <Typography variant="body2" sx={{ color: "text.primary" }}>
+                  <Typography variant="body2" sx={(theme) => ({ color: theme.palette.text.primary })}>
                     {prompt.created_at ? formatDateInTimezone(prompt.created_at, timezone, { hour12: !use24Hour }) : "N/A"}
                   </Typography>
                 </Box>
                 <Box>
                   <Typography
                     variant="caption"
-                    sx={{
-                      color: "text.secondary",
+                    sx={(theme) => ({
+                      color: theme.palette.text.secondary,
                       fontWeight: 500,
-                    }}
+                    })}
                   >
                     Model
                   </Typography>
-                  <Typography variant="body2" className="font-mono" sx={{ color: "text.primary" }}>
+                  <Typography variant="body2" className="font-mono" sx={(theme) => ({ color: theme.palette.text.primary })}>
                     {prompt.model_name}
                   </Typography>
                 </Box>
                 <Box>
                   <Typography
                     variant="caption"
-                    sx={{
-                      color: "text.secondary",
+                    sx={(theme) => ({
+                      color: theme.palette.text.secondary,
                       fontWeight: 500,
-                    }}
+                    })}
                   >
                     Provider
                   </Typography>
-                  <Typography variant="body2" sx={{ color: "text.primary" }}>
+                  <Typography variant="body2" sx={(theme) => ({ color: theme.palette.text.primary })}>
                     {prompt.model_provider}
                   </Typography>
                 </Box>
                 <Box>
                   <Typography
                     variant="caption"
-                    sx={{
-                      color: "text.secondary",
+                    sx={(theme) => ({
+                      color: theme.palette.text.secondary,
                       fontWeight: 500,
-                    }}
+                    })}
                   >
                     Messages
                   </Typography>
-                  <Typography variant="body2" sx={{ color: "text.primary" }}>
+                  <Typography variant="body2" sx={(theme) => ({ color: theme.palette.text.primary })}>
                     {prompt.messages.length}
                   </Typography>
                 </Box>
               </Box>
             </>
           ) : (
-            <Typography variant="body2" sx={{ color: "text.secondary" }}>
+            <Typography variant="body2" sx={(theme) => ({ color: theme.palette.text.secondary })}>
               Prompt details not available
             </Typography>
           )}
         </Box>
 
         {/* Prompt Details Section */}
-        <Box className="p-6 border-b" sx={{ borderColor: "divider", backgroundColor: "background.paper" }}>
-          <Typography variant="h6" className="font-semibold mb-4" sx={{ color: "text.primary" }}>
+        <Box className="p-6 border-b" sx={(theme) => ({ borderColor: theme.palette.divider, backgroundColor: theme.palette.background.paper })}>
+          <Typography variant="h6" className="font-semibold mb-4" sx={(theme) => ({ color: theme.palette.text.primary })}>
             Evaluation Performance
           </Typography>
           <Box className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6 gap-4">
@@ -376,7 +376,7 @@ export const PromptVersionDrawer: React.FC<PromptVersionDrawerProps> = ({
                 <Box
                   key={`${evalResult.eval_name}-${evalResult.eval_version}`}
                   className="p-4 border"
-                  sx={(theme) => ({ borderColor: "divider", borderRadius: theme.radius.control })}
+                  sx={(theme) => ({ borderColor: theme.palette.divider, borderRadius: theme.radius.control })}
                 >
                   <Box className="flex justify-between items-center mb-2">
                     <Link
@@ -384,11 +384,11 @@ export const PromptVersionDrawer: React.FC<PromptVersionDrawerProps> = ({
                       to={`/tasks/${taskId}/evaluators/${encodeURIComponent(evalResult.eval_name)}/versions/${evalResult.eval_version}`}
                       sx={{ textDecoration: "none", "&:hover": { textDecoration: "underline" } }}
                     >
-                      <Typography variant="subtitle2" className="font-medium" sx={{ color: "text.primary" }}>
+                      <Typography variant="subtitle2" className="font-medium" sx={(theme) => ({ color: theme.palette.text.primary })}>
                         {evalResult.eval_name} (v{evalResult.eval_version})
                       </Typography>
                     </Link>
-                    <Typography variant="body2" className="font-semibold" sx={{ color: "text.secondary" }}>
+                    <Typography variant="body2" className="font-semibold" sx={(theme) => ({ color: theme.palette.text.secondary })}>
                       {percentage.toFixed(0)}%
                     </Typography>
                   </Box>
@@ -397,14 +397,14 @@ export const PromptVersionDrawer: React.FC<PromptVersionDrawerProps> = ({
                     value={percentage}
                     className="h-2 mb-2"
                     sx={(theme) => ({
-                      backgroundColor: "error.main",
+                      backgroundColor: theme.palette.error.main,
                       "& .MuiLinearProgress-bar": {
-                        backgroundColor: "success.main",
+                        backgroundColor: theme.palette.success.main,
                       },
                       borderRadius: theme.radius.control,
                     })}
                   />
-                  <Typography variant="caption" sx={{ color: "text.secondary" }}>
+                  <Typography variant="caption" sx={(theme) => ({ color: theme.palette.text.secondary })}>
                     {evalResult.pass_count} / {evalResult.total_count} test cases passed
                   </Typography>
                 </Box>
@@ -415,7 +415,7 @@ export const PromptVersionDrawer: React.FC<PromptVersionDrawerProps> = ({
 
         {/* Test Cases Table */}
         <Box className="flex-1 flex flex-col overflow-hidden p-6">
-          <Typography variant="h6" className="font-semibold mb-4" sx={{ color: "text.primary" }}>
+          <Typography variant="h6" className="font-semibold mb-4" sx={(theme) => ({ color: theme.palette.text.primary })}>
             Test Case Results
           </Typography>
           <Box className="flex-1 overflow-hidden">
@@ -441,7 +441,7 @@ export const PromptVersionDrawer: React.FC<PromptVersionDrawerProps> = ({
                         <TableCell colSpan={5} align="center">
                           <Box className="py-8">
                             <CircularProgress size={32} />
-                            <Typography variant="body2" className="mt-2" sx={{ color: "text.secondary" }}>
+                            <Typography variant="body2" className="mt-2" sx={(theme) => ({ color: theme.palette.text.secondary })}>
                               Loading results...
                             </Typography>
                           </Box>
@@ -450,7 +450,7 @@ export const PromptVersionDrawer: React.FC<PromptVersionDrawerProps> = ({
                     ) : results.length === 0 ? (
                       <TableRow>
                         <TableCell colSpan={5} align="center">
-                          <Typography variant="body2" className="py-8 italic" sx={{ color: "text.secondary" }}>
+                          <Typography variant="body2" className="py-8 italic" sx={(theme) => ({ color: theme.palette.text.secondary })}>
                             No test case results available yet
                           </Typography>
                         </TableCell>
@@ -469,14 +469,14 @@ export const PromptVersionDrawer: React.FC<PromptVersionDrawerProps> = ({
                               <Typography
                                 variant="body2"
                                 className="text-xs"
-                                sx={{
-                                  color: "text.secondary",
+                                sx={(theme) => ({
+                                  color: theme.palette.text.secondary,
                                   overflow: "hidden",
                                   display: "-webkit-box",
                                   WebkitLineClamp: 4,
                                   WebkitBoxOrient: "vertical",
                                   maxWidth: "250px",
-                                }}
+                                })}
                               >
                                 {result.prompt_input_variables.map((v) => `${v.variable_name}: ${v.value}`).join("\n")}
                               </Typography>
@@ -485,14 +485,14 @@ export const PromptVersionDrawer: React.FC<PromptVersionDrawerProps> = ({
                               <Typography
                                 variant="body2"
                                 className="text-xs"
-                                sx={{
-                                  color: "text.secondary",
+                                sx={(theme) => ({
+                                  color: theme.palette.text.secondary,
                                   overflow: "hidden",
                                   display: "-webkit-box",
                                   WebkitLineClamp: 4,
                                   WebkitBoxOrient: "vertical",
                                   maxWidth: "300px",
-                                }}
+                                })}
                               >
                                 {result.rendered_prompt || "No prompt"}
                               </Typography>
@@ -501,14 +501,14 @@ export const PromptVersionDrawer: React.FC<PromptVersionDrawerProps> = ({
                               <Typography
                                 variant="body2"
                                 className="text-xs"
-                                sx={{
-                                  color: "text.secondary",
+                                sx={(theme) => ({
+                                  color: theme.palette.text.secondary,
                                   overflow: "hidden",
                                   display: "-webkit-box",
                                   WebkitLineClamp: 4,
                                   WebkitBoxOrient: "vertical",
                                   maxWidth: "300px",
-                                }}
+                                })}
                               >
                                 {result.output?.content ||
                                   (result.output?.tool_calls && result.output.tool_calls.length > 0
@@ -530,7 +530,12 @@ export const PromptVersionDrawer: React.FC<PromptVersionDrawerProps> = ({
                                           label={`${evalExec.eval_name} (v${evalExec.eval_version})`}
                                           size="small"
                                           variant="outlined"
-                                          sx={{ fontSize: "0.65rem", height: "20px", color: "text.secondary", borderColor: "text.secondary" }}
+                                          sx={(theme) => ({
+                                            fontSize: "0.65rem",
+                                            height: "20px",
+                                            color: theme.palette.text.secondary,
+                                            borderColor: theme.palette.text.secondary,
+                                          })}
                                         />
                                       );
                                     }
@@ -568,7 +573,7 @@ export const PromptVersionDrawer: React.FC<PromptVersionDrawerProps> = ({
                 page={page}
                 onPageChange={handleChangePage}
                 onRowsPerPageChange={handleChangeRowsPerPage}
-                sx={{ borderTop: 1, borderColor: "divider", flexShrink: 0 }}
+                sx={(theme) => ({ borderTop: 1, borderColor: theme.palette.divider, flexShrink: 0 })}
               />
             </TableContainer>
           </Box>
@@ -599,38 +604,38 @@ export const PromptVersionDrawer: React.FC<PromptVersionDrawerProps> = ({
             <>
               {/* Model Configuration */}
               <Box className="mb-6">
-                <Typography variant="subtitle1" className="font-semibold mb-3" sx={{ color: "text.primary" }}>
+                <Typography variant="subtitle1" className="font-semibold mb-3" sx={(theme) => ({ color: theme.palette.text.primary })}>
                   Model Configuration
                 </Typography>
                 <Box
                   className="grid grid-cols-2 md:grid-cols-3 gap-4 p-4"
-                  sx={(theme) => ({ backgroundColor: "action.hover", borderRadius: theme.radius.control })}
+                  sx={(theme) => ({ backgroundColor: theme.palette.action.hover, borderRadius: theme.radius.control })}
                 >
                   <Box>
                     <Typography
                       variant="caption"
-                      sx={{
-                        color: "text.secondary",
+                      sx={(theme) => ({
+                        color: theme.palette.text.secondary,
                         fontWeight: 500,
-                      }}
+                      })}
                     >
                       Model
                     </Typography>
-                    <Typography variant="body2" className="font-mono" sx={{ color: "text.primary" }}>
+                    <Typography variant="body2" className="font-mono" sx={(theme) => ({ color: theme.palette.text.primary })}>
                       {prompt.model_name}
                     </Typography>
                   </Box>
                   <Box>
                     <Typography
                       variant="caption"
-                      sx={{
-                        color: "text.secondary",
+                      sx={(theme) => ({
+                        color: theme.palette.text.secondary,
                         fontWeight: 500,
-                      }}
+                      })}
                     >
                       Provider
                     </Typography>
-                    <Typography variant="body2" className="font-mono" sx={{ color: "text.primary" }}>
+                    <Typography variant="body2" className="font-mono" sx={(theme) => ({ color: theme.palette.text.primary })}>
                       {prompt.model_provider}
                     </Typography>
                   </Box>
@@ -638,14 +643,14 @@ export const PromptVersionDrawer: React.FC<PromptVersionDrawerProps> = ({
                     <Box>
                       <Typography
                         variant="caption"
-                        sx={{
-                          color: "text.secondary",
+                        sx={(theme) => ({
+                          color: theme.palette.text.secondary,
                           fontWeight: 500,
-                        }}
+                        })}
                       >
                         Temperature
                       </Typography>
-                      <Typography variant="body2" className="font-mono" sx={{ color: "text.primary" }}>
+                      <Typography variant="body2" className="font-mono" sx={(theme) => ({ color: theme.palette.text.primary })}>
                         {String(prompt.config.temperature)}
                       </Typography>
                     </Box>
@@ -654,14 +659,14 @@ export const PromptVersionDrawer: React.FC<PromptVersionDrawerProps> = ({
                     <Box>
                       <Typography
                         variant="caption"
-                        sx={{
-                          color: "text.secondary",
+                        sx={(theme) => ({
+                          color: theme.palette.text.secondary,
                           fontWeight: 500,
-                        }}
+                        })}
                       >
                         Max Tokens
                       </Typography>
-                      <Typography variant="body2" className="font-mono" sx={{ color: "text.primary" }}>
+                      <Typography variant="body2" className="font-mono" sx={(theme) => ({ color: theme.palette.text.primary })}>
                         {String(prompt.config.max_tokens)}
                       </Typography>
                     </Box>
@@ -671,7 +676,7 @@ export const PromptVersionDrawer: React.FC<PromptVersionDrawerProps> = ({
 
               {/* Messages */}
               <Box>
-                <Typography variant="subtitle1" className="font-semibold mb-3" sx={{ color: "text.primary" }}>
+                <Typography variant="subtitle1" className="font-semibold mb-3" sx={(theme) => ({ color: theme.palette.text.primary })}>
                   Messages
                 </Typography>
                 <Box>
@@ -688,7 +693,7 @@ export const PromptVersionDrawer: React.FC<PromptVersionDrawerProps> = ({
               </Box>
             </>
           ) : (
-            <Typography variant="body2" className="text-center py-8" sx={{ color: "text.secondary" }}>
+            <Typography variant="body2" className="text-center py-8" sx={(theme) => ({ color: theme.palette.text.secondary })}>
               Prompt template not available
             </Typography>
           )}

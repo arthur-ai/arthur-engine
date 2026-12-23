@@ -27,7 +27,7 @@ import {
   Button,
   Snackbar,
 } from "@mui/material";
-import { alpha } from "@mui/material/styles";
+import { alpha, type Theme } from "@mui/material/styles";
 import React, { useEffect, useState } from "react";
 import { useParams } from "react-router";
 
@@ -120,8 +120,8 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
     setUpdateModalOpen(false);
   };
 
-  const getEvalChipSx = (isPass: boolean) => {
-    const color = isPass ? "success.main" : "error.main";
+  const getEvalChipSx = (isPass: boolean) => (theme: Theme) => {
+    const color = isPass ? theme.palette.success.main : theme.palette.error.main;
     return {
       backgroundColor: "transparent",
       color: color,
@@ -131,10 +131,10 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
     };
   };
 
-  const getPendingChipSx = () => ({
+  const getPendingChipSx = (theme: Theme) => ({
     backgroundColor: "transparent",
-    color: "text.secondary",
-    borderColor: "text.secondary",
+    color: theme.palette.text.secondary,
+    borderColor: theme.palette.text.secondary,
     borderWidth: 1,
     borderStyle: "solid",
   });
@@ -162,18 +162,18 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
     <Modal open={open} onClose={onClose} aria-labelledby="test-case-detail-modal">
       <Box
         className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[90vw] max-w-6xl max-h-[90vh] overflow-auto"
-        sx={(theme) => ({ backgroundColor: "background.paper", boxShadow: theme.shadow.modal, borderRadius: theme.radius.card })}
+        sx={(theme) => ({ backgroundColor: theme.palette.background.paper, boxShadow: theme.shadow.modal, borderRadius: theme.radius.card })}
       >
         {/* Modal Header */}
         <Box
           className="sticky top-0 border-b px-6 py-4 flex justify-between items-center z-10"
-          sx={{ backgroundColor: "background.paper", borderColor: "divider" }}
+          sx={(theme) => ({ backgroundColor: theme.palette.background.paper, borderColor: theme.palette.divider })}
         >
           <Box className="flex items-center gap-3">
             <IconButton onClick={onPrevious} size="small" disabled={currentIndex <= 0}>
               <ArrowBackIcon />
             </IconButton>
-            <Typography variant="h6" className="font-semibold" sx={{ color: "text.primary" }}>
+            <Typography variant="h6" className="font-semibold" sx={(theme) => ({ color: theme.palette.text.primary })}>
               Test Case {currentIndex + 1} of {totalCount}
             </Typography>
             <IconButton onClick={onNext} size="small" disabled={currentIndex >= totalCount - 1}>
@@ -199,7 +199,17 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
         <Box className="p-6">
           {/* Input Variables Section */}
           <Box className="mb-6">
-            <Typography variant="h6" sx={{ fontWeight: 700, mb: 2, pb: 1, borderBottom: 2, borderColor: "divider", color: "text.primary" }}>
+            <Typography
+              variant="h6"
+              sx={(theme) => ({
+                fontWeight: 700,
+                mb: 2,
+                pb: 1,
+                borderBottom: 2,
+                borderColor: theme.palette.divider,
+                color: theme.palette.text.primary,
+              })}
+            >
               Input Variables
             </Typography>
             <Box className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -211,7 +221,17 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
 
           {/* Prompt Results Section */}
           <Box>
-            <Typography variant="h6" sx={{ fontWeight: 700, mb: 2, pb: 1, borderBottom: 2, borderColor: "divider", color: "text.primary" }}>
+            <Typography
+              variant="h6"
+              sx={(theme) => ({
+                fontWeight: 700,
+                mb: 2,
+                pb: 1,
+                borderBottom: 2,
+                borderColor: theme.palette.divider,
+                color: theme.palette.text.primary,
+              })}
+            >
               Prompt Results
             </Typography>
             <Box className="space-y-4">
@@ -224,9 +244,9 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
                     {/* Prompt Header */}
                     <Box
                       className="border-b px-4 py-3 flex items-center justify-between"
-                      sx={{ backgroundColor: "secondary.50", borderColor: "secondary.200" }}
+                      sx={(theme) => ({ backgroundColor: theme.palette.secondary[50], borderColor: theme.palette.secondary[200] })}
                     >
-                      <Typography variant="h6" className="font-semibold" sx={{ color: "secondary.main" }}>
+                      <Typography variant="h6" className="font-semibold" sx={(theme) => ({ color: theme.palette.secondary.main })}>
                         {promptDisplayName}
                       </Typography>
                       {promptResult.output && (
@@ -239,7 +259,7 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
                       <Box className="grid grid-cols-2 gap-4 mb-4">
                         {/* Rendered Prompt Messages */}
                         <Box>
-                          <Typography variant="subtitle2" className="font-medium mb-2" sx={{ color: "text.secondary" }}>
+                          <Typography variant="subtitle2" className="font-medium mb-2" sx={(theme) => ({ color: theme.palette.text.secondary })}>
                             Input Messages:
                           </Typography>
                           <Box className="max-h-96 overflow-auto">
@@ -253,13 +273,13 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
                                   <Box
                                     sx={(theme) => ({
                                       p: 1.5,
-                                      backgroundColor: "action.hover",
+                                      backgroundColor: theme.palette.action.hover,
                                       border: 1,
-                                      borderColor: "divider",
+                                      borderColor: theme.palette.divider,
                                       borderRadius: theme.radius.control,
                                     })}
                                   >
-                                    <Typography variant="body2" sx={{ whiteSpace: "pre-wrap", color: "text.primary" }}>
+                                    <Typography variant="body2" sx={(theme) => ({ whiteSpace: "pre-wrap", color: theme.palette.text.primary })}>
                                       {promptResult.rendered_prompt}
                                     </Typography>
                                   </Box>
@@ -272,7 +292,7 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
                         {/* Output */}
                         <Box>
                           <Box className="flex items-center justify-between mb-2">
-                            <Typography variant="subtitle2" className="font-medium" sx={{ color: "text.secondary" }}>
+                            <Typography variant="subtitle2" className="font-medium" sx={(theme) => ({ color: theme.palette.text.secondary })}>
                               Output Message:
                             </Typography>
                             {canUpdateDataset && promptResult.output?.content && (
@@ -301,7 +321,7 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
                                       borderRadius: theme.radius.control,
                                     })}
                                   >
-                                    <Typography variant="caption" sx={{ fontWeight: 500, color: "secondary.main" }}>
+                                    <Typography variant="caption" sx={(theme) => ({ fontWeight: 500, color: theme.palette.secondary.main })}>
                                       Tool Calls: {promptResult.output.tool_calls.length}
                                     </Typography>
                                   </Box>
@@ -311,13 +331,13 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
                               <Box
                                 sx={(theme) => ({
                                   p: 1.5,
-                                  backgroundColor: "action.hover",
+                                  backgroundColor: theme.palette.action.hover,
                                   border: 1,
-                                  borderColor: "divider",
+                                  borderColor: theme.palette.divider,
                                   borderRadius: theme.radius.control,
                                 })}
                               >
-                                <Typography variant="body2" sx={{ color: "text.secondary", fontStyle: "italic" }}>
+                                <Typography variant="body2" sx={(theme) => ({ color: theme.palette.text.secondary, fontStyle: "italic" })}>
                                   No output available
                                 </Typography>
                               </Box>
@@ -329,7 +349,7 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
                       {/* Evals */}
                       {promptResult.evals.length > 0 && (
                         <Box>
-                          <Typography variant="subtitle2" className="font-medium mb-2" sx={{ color: "text.secondary" }}>
+                          <Typography variant="subtitle2" className="font-medium mb-2" sx={(theme) => ({ color: theme.palette.text.secondary })}>
                             Evaluations:
                           </Typography>
                           <Box className="space-y-2">
@@ -345,7 +365,7 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
                               >
                                 <Box className="flex items-center justify-between mb-2">
                                   <Box className="flex items-center gap-2">
-                                    <Typography variant="body2" className="font-medium" sx={{ color: "text.primary" }}>
+                                    <Typography variant="body2" className="font-medium" sx={(theme) => ({ color: theme.palette.text.primary })}>
                                       {evalItem.eval_name} v{evalItem.eval_version}
                                     </Typography>
                                     {evalItem.eval_results ? (
@@ -362,9 +382,9 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
                                         />
                                       </>
                                     ) : testCase.status === "failed" || testCase.status === "completed" ? (
-                                      <Chip label="Not Run" size="small" sx={getPendingChipSx()} />
+                                      <Chip label="Not Run" size="small" sx={getPendingChipSx} />
                                     ) : (
-                                      <Chip label="Pending" size="small" sx={getPendingChipSx()} />
+                                      <Chip label="Pending" size="small" sx={getPendingChipSx} />
                                     )}
                                   </Box>
                                   {onViewEvalInputs && (
@@ -379,7 +399,7 @@ const TestCaseDetailModal: React.FC<TestCaseDetailModalProps> = ({
                                   )}
                                 </Box>
                                 {evalItem.eval_results?.explanation && (
-                                  <Typography variant="body2" className="mt-1" sx={{ color: "text.secondary" }}>
+                                  <Typography variant="body2" className="mt-1" sx={(theme) => ({ color: theme.palette.text.secondary })}>
                                     {evalItem.eval_results.explanation}
                                   </Typography>
                                 )}
@@ -463,58 +483,58 @@ const TestCaseRow: React.FC<RowProps> = ({ testCase, promptEvalColumns, evalGrou
           <TableCell
             key={`${column.promptName}-${column.promptVersion}-${column.evalName}-${column.evalVersion}`}
             align="center"
-            sx={{
+            sx={(theme) => ({
               padding: "6px 8px",
               borderRight: isLastInGroup ? (index === promptEvalColumns.length - 1 ? 3 : 0) : 0,
-              borderColor: "divider",
-            }}
+              borderColor: theme.palette.divider,
+            })}
           >
             {isPending ? (
               isActivelyRunning ? (
-                <CircularProgress size={16} sx={{ color: "text.secondary" }} />
+                <CircularProgress size={16} sx={(theme) => ({ color: theme.palette.text.secondary })} />
               ) : (
                 <Box
-                  sx={{
+                  sx={(theme) => ({
                     display: "inline-flex",
                     alignItems: "center",
                     justifyContent: "center",
                     width: "20px",
                     height: "20px",
-                    color: "text.disabled",
+                    color: theme.palette.text.disabled,
                     fontWeight: 600,
                     fontSize: "0.8rem",
-                  }}
+                  })}
                 >
                   —
                 </Box>
               )
             ) : score === 1 ? (
               <Box
-                sx={{
+                sx={(theme) => ({
                   display: "inline-flex",
                   alignItems: "center",
                   justifyContent: "center",
                   width: "20px",
                   height: "20px",
-                  color: "text.secondary",
+                  color: theme.palette.text.secondary,
                   fontWeight: 600,
                   fontSize: "0.8rem",
-                }}
+                })}
               >
                 ✓
               </Box>
             ) : (
               <Box
-                sx={{
+                sx={(theme) => ({
                   display: "inline-flex",
                   alignItems: "center",
                   justifyContent: "center",
                   width: "20px",
                   height: "20px",
-                  color: "error.main",
+                  color: theme.palette.error.main,
                   fontWeight: 600,
                   fontSize: "0.8rem",
-                }}
+                })}
               >
                 ✕
               </Box>
@@ -543,21 +563,21 @@ const TestCaseRow: React.FC<RowProps> = ({ testCase, promptEvalColumns, evalGrou
           <TableCell
             key={`total-${evalGroup.evalName}-${evalGroup.evalVersion}`}
             align="center"
-            sx={{
-              backgroundColor: "background.default",
+            sx={(theme) => ({
+              backgroundColor: theme.palette.background.default,
               fontWeight: 500,
               fontSize: "0.8rem",
               borderRight: index === evalGroups.length - 1 ? 3 : 0,
-              borderColor: "divider",
-            }}
+              borderColor: theme.palette.divider,
+            })}
           >
             <Typography
               variant="body2"
-              sx={{
+              sx={(theme) => ({
                 fontSize: "0.8rem",
                 fontWeight: 500,
-                color: passCount === 0 && totalCount > 0 ? "error.main" : "text.secondary",
-              }}
+                color: passCount === 0 && totalCount > 0 ? theme.palette.error.main : theme.palette.text.secondary,
+              })}
             >
               {passCount}/{totalCount}
             </Typography>
@@ -811,7 +831,7 @@ export const ExperimentResultsTable: React.FC<ExperimentResultsTableProps> = ({
           <TableHead>
             {/* Top header row: Prompt versions and Totals */}
             <TableRow>
-              <TableCell rowSpan={2} sx={{ borderRight: 1, borderColor: "divider" }}>
+              <TableCell rowSpan={2} sx={(theme) => ({ borderRight: 1, borderColor: theme.palette.divider })}>
                 <Box component="span" className="font-semibold">
                   Status
                 </Box>
@@ -825,10 +845,10 @@ export const ExperimentResultsTable: React.FC<ExperimentResultsTableProps> = ({
                     key={group.promptKey}
                     colSpan={group.evalCount}
                     align="center"
-                    sx={{
+                    sx={(theme) => ({
                       borderRight: index === promptGroups.length - 1 ? 3 : 1,
-                      borderColor: "divider",
-                    }}
+                      borderColor: theme.palette.divider,
+                    })}
                   >
                     <Box component="span" className="font-semibold">
                       {displayName}
@@ -839,21 +859,21 @@ export const ExperimentResultsTable: React.FC<ExperimentResultsTableProps> = ({
               <TableCell
                 colSpan={evalGroups.length}
                 align="center"
-                sx={{
+                sx={(theme) => ({
                   borderRight: 3,
-                  borderColor: "divider",
-                }}
+                  borderColor: theme.palette.divider,
+                })}
               >
                 <Box component="span" className="font-semibold">
                   Totals
                 </Box>
               </TableCell>
-              <TableCell rowSpan={2} align="right" sx={{ borderLeft: 1, borderColor: "divider" }}>
+              <TableCell rowSpan={2} align="right" sx={(theme) => ({ borderLeft: 1, borderColor: theme.palette.divider })}>
                 <Box component="span" className="font-semibold">
                   Cost
                 </Box>
               </TableCell>
-              <TableCell rowSpan={2} align="center" sx={{ borderLeft: 1, borderColor: "divider" }}>
+              <TableCell rowSpan={2} align="center" sx={(theme) => ({ borderLeft: 1, borderColor: theme.palette.divider })}>
                 <Box component="span" className="font-semibold">
                   View Data
                 </Box>
@@ -872,11 +892,11 @@ export const ExperimentResultsTable: React.FC<ExperimentResultsTableProps> = ({
                   <TableCell
                     key={`${col.promptName}-${col.promptVersion}-${col.evalName}-${col.evalVersion}`}
                     align="center"
-                    sx={{
+                    sx={(theme) => ({
                       borderRight: isLastInGroup ? (index === promptEvalColumns.length - 1 ? 3 : 1) : 0,
-                      borderColor: "divider",
+                      borderColor: theme.palette.divider,
                       fontSize: "0.75rem",
-                    }}
+                    })}
                   >
                     <Box component="span" className="font-medium">
                       {col.evalName} (v{col.evalVersion})
@@ -889,11 +909,11 @@ export const ExperimentResultsTable: React.FC<ExperimentResultsTableProps> = ({
                 <TableCell
                   key={`total-header-${evalGroup.evalName}-${evalGroup.evalVersion}`}
                   align="center"
-                  sx={{
+                  sx={(theme) => ({
                     borderRight: index === evalGroups.length - 1 ? 3 : 0,
-                    borderColor: "divider",
+                    borderColor: theme.palette.divider,
                     fontSize: "0.75rem",
-                  }}
+                  })}
                 >
                   <Box component="span" className="font-medium">
                     {evalGroup.evalName} (v{evalGroup.evalVersion})
@@ -918,7 +938,7 @@ export const ExperimentResultsTable: React.FC<ExperimentResultsTableProps> = ({
             ) : testCases.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={3 + promptEvalColumns.length + evalGroups.length} align="center">
-                  <Typography sx={{ color: "text.secondary" }}>No test cases found</Typography>
+                  <Typography sx={(theme) => ({ color: theme.palette.text.secondary })}>No test cases found</Typography>
                 </TableCell>
               </TableRow>
             ) : (

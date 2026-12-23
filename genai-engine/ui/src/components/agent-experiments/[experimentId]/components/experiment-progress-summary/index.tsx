@@ -27,9 +27,9 @@ export const ExperimentProgressSummary = ({ experiment }: Props) => {
           </Typography>
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+            })}
           >
             {experiment.total_rows} test cases to run. {experiment.completed_rows} completed and {experiment.failed_rows} failed.
           </Typography>

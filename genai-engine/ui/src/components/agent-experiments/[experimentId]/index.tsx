@@ -40,9 +40,9 @@ export const AgentExperimentDetail = () => {
     return (
       <Box sx={{ display: "flex", justifyContent: "center", alignItems: "center", height: getContentHeight() }}>
         <Typography
-          sx={{
-            color: "text.secondary",
-          }}
+          sx={(theme) => ({
+            color: theme.palette.text.secondary,
+          })}
         >
           Experiment not found
         </Typography>
@@ -53,14 +53,14 @@ export const AgentExperimentDetail = () => {
   return (
     <Stack sx={{ height: getContentHeight() }}>
       <Box
-        sx={{
+        sx={(theme) => ({
           px: 3,
           pt: 3,
           pb: 2,
           borderBottom: 1,
-          borderColor: "divider",
-          backgroundColor: "background.paper",
-        }}
+          borderColor: theme.palette.divider,
+          backgroundColor: theme.palette.background.paper,
+        })}
       >
         <Stack
           direction="row"
@@ -81,7 +81,7 @@ export const AgentExperimentDetail = () => {
               variant="text"
               startIcon={<ArrowBackIcon />}
               color="inherit"
-              sx={{ color: "text.primary", mb: 2 }}
+              sx={(theme) => ({ color: theme.palette.text.primary, mb: 2 })}
             >
               Back to Experiments
             </Button>
@@ -99,10 +99,10 @@ export const AgentExperimentDetail = () => {
               >
                 <Typography
                   variant="h5"
-                  sx={{
-                    color: "text.primary",
+                  sx={(theme) => ({
+                    color: theme.palette.text.primary,
                     fontWeight: "bold",
-                  }}
+                  })}
                 >
                   {agentExperiment.name}
                 </Typography>
@@ -111,9 +111,9 @@ export const AgentExperimentDetail = () => {
               </Stack>
               <Typography
                 variant="body2"
-                sx={{
-                  color: "text.secondary",
-                }}
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
+                })}
               >
                 {agentExperiment.description}
               </Typography>
@@ -126,35 +126,35 @@ export const AgentExperimentDetail = () => {
             >
               <Typography
                 variant="body2"
-                sx={{
-                  color: "text.secondary",
-                }}
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
+                })}
               >
                 <span className="font-bold">Created:</span> {formatDateInTimezone(agentExperiment.created_at, timezone, { hour12: !use24Hour })}
               </Typography>
               <Typography
                 variant="body2"
-                sx={{
-                  color: "text.secondary",
-                }}
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
+                })}
               >
                 <span className="font-bold">Finished:</span> {formatDateInTimezone(agentExperiment.finished_at, timezone, { hour12: !use24Hour })}
               </Typography>
               {agentExperiment.finished_at && (
                 <Typography
                   variant="body2"
-                  sx={{
-                    color: "text.secondary",
-                  }}
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
+                  })}
                 >
                   <span className="font-bold">Duration:</span> {formatTimestampDuration(agentExperiment.created_at, agentExperiment.finished_at)}
                 </Typography>
               )}
               <Typography
                 variant="body2"
-                sx={{
-                  color: "text.secondary",
-                }}
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
+                })}
               >
                 <span className="font-bold">Dataset:</span>{" "}
                 <MuiLink
@@ -214,10 +214,10 @@ export const AgentExperimentDetail = () => {
           >
             <Typography
               variant="h6"
-              sx={{
-                color: "text.primary",
+              sx={(theme) => ({
+                color: theme.palette.text.primary,
                 fontWeight: "bold",
-              }}
+              })}
             >
               Test Case Results
             </Typography>

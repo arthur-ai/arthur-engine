@@ -221,7 +221,7 @@ export const ExperimentDetailView: React.FC = () => {
         <Box className="mb-4">
           <Box
             className="flex items-center gap-2 cursor-pointer w-fit"
-            sx={{ color: "text.secondary", "&:hover": { color: "text.primary" } }}
+            sx={(theme) => ({ color: theme.palette.text.secondary, "&:hover": { color: theme.palette.text.primary } })}
             onClick={() => navigate(`/tasks/${taskId}/prompts?tab=prompt-experiments`)}
           >
             <ArrowBackIcon fontSize="small" />
@@ -235,7 +235,7 @@ export const ExperimentDetailView: React.FC = () => {
         <Box className="mb-6">
           <Box className="flex items-center justify-between mb-2">
             <Box className="flex items-center gap-3">
-              <Typography variant="h4" className="font-semibold" sx={{ color: "text.primary" }}>
+              <Typography variant="h4" className="font-semibold" sx={(theme) => ({ color: theme.palette.text.primary })}>
                 {experiment.name}
               </Typography>
               <Chip label={experiment.status} size="small" sx={getStatusChipSx(experiment.status)} />
@@ -250,11 +250,11 @@ export const ExperimentDetailView: React.FC = () => {
             </Box>
           </Box>
           {experiment.description && (
-            <Typography variant="body1" className="mb-4" sx={{ color: "text.secondary" }}>
+            <Typography variant="body1" className="mb-4" sx={(theme) => ({ color: theme.palette.text.secondary })}>
               {experiment.description}
             </Typography>
           )}
-          <Box className="flex gap-6 text-sm" sx={{ color: "text.secondary" }}>
+          <Box className="flex gap-6 text-sm" sx={(theme) => ({ color: theme.palette.text.secondary })}>
             <Box>
               <span className="font-medium">Created:</span> {formatDateInTimezone(experiment.created_at, timezone, { hour12: !use24Hour })}
             </Box>
@@ -303,16 +303,16 @@ export const ExperimentDetailView: React.FC = () => {
               })}
             >
               <Box className="flex items-center gap-2 mb-2">
-                <Typography variant="body2" className="font-medium" sx={{ color: "text.primary" }}>
+                <Typography variant="body2" className="font-medium" sx={(theme) => ({ color: theme.palette.text.primary })}>
                   Dataset Row Filter Applied
                 </Typography>
                 <Tooltip title="This experiment only includes dataset rows that match ALL of the following conditions." arrow placement="right">
                   <InfoOutlinedIcon
-                    sx={{
+                    sx={(theme) => ({
                       fontSize: 16,
-                      color: "text.secondary",
+                      color: theme.palette.text.secondary,
                       cursor: "help",
-                    }}
+                    })}
                   />
                 </Tooltip>
               </Box>
@@ -323,11 +323,11 @@ export const ExperimentDetailView: React.FC = () => {
                     label={`${filter.column_name} = "${filter.column_value}"`}
                     size="small"
                     variant="outlined"
-                    sx={{
-                      backgroundColor: "background.paper",
-                      borderColor: "primary.main",
-                      color: "primary.dark",
-                    }}
+                    sx={(theme) => ({
+                      backgroundColor: theme.palette.background.paper,
+                      borderColor: theme.palette.primary.main,
+                      color: theme.palette.primary.dark,
+                    })}
                   />
                 ))}
               </Box>
@@ -338,7 +338,7 @@ export const ExperimentDetailView: React.FC = () => {
         {/* Overall Prompt Performance Section */}
         <Box className="mb-6">
           <Box className="flex items-center gap-2 mb-4">
-            <Typography variant="h5" className="font-semibold" sx={{ color: "text.primary" }}>
+            <Typography variant="h5" className="font-semibold" sx={(theme) => ({ color: theme.palette.text.primary })}>
               Overall Prompt Performance
             </Typography>
             <Tooltip
@@ -347,11 +347,11 @@ export const ExperimentDetailView: React.FC = () => {
               placement="right"
             >
               <InfoOutlinedIcon
-                sx={{
+                sx={(theme) => ({
                   fontSize: 20,
-                  color: "text.secondary",
+                  color: theme.palette.text.secondary,
                   cursor: "help",
-                }}
+                })}
               />
             </Tooltip>
           </Box>
@@ -359,9 +359,13 @@ export const ExperimentDetailView: React.FC = () => {
           {experiment.summary_results.prompt_eval_summaries.length === 0 ? (
             <Box
               className="p-6 border"
-              sx={(theme) => ({ backgroundColor: "action.hover", borderColor: "divider", borderRadius: theme.radius.control })}
+              sx={(theme) => ({
+                backgroundColor: theme.palette.action.hover,
+                borderColor: theme.palette.divider,
+                borderRadius: theme.radius.control,
+              })}
             >
-              <Typography variant="body1" className="italic" sx={{ color: "text.secondary" }}>
+              <Typography variant="body1" className="italic" sx={(theme) => ({ color: theme.palette.text.secondary })}>
                 Overall performance will be shown when the experiment finishes executing test cases.
               </Typography>
             </Box>
@@ -407,18 +411,22 @@ export const ExperimentDetailView: React.FC = () => {
                     >
                       <CardContent sx={{ position: "relative", paddingBottom: "40px !important", minHeight: "200px" }}>
                         <Box className="flex items-center gap-2 mb-3">
-                          <Typography variant="subtitle1" className="font-medium truncate flex-1 min-w-0" sx={{ color: "text.primary" }}>
+                          <Typography
+                            variant="subtitle1"
+                            className="font-medium truncate flex-1 min-w-0"
+                            sx={(theme) => ({ color: theme.palette.text.primary })}
+                          >
                             Prompt: {promptDisplayName}
                           </Typography>
                           {promptSummary.prompt_type === "unsaved" && (
                             <Chip
                               label="Unsaved"
                               size="small"
-                              sx={{
-                                backgroundColor: "warning.50",
-                                color: "warning.main",
+                              sx={(theme) => ({
+                                backgroundColor: theme.palette.warning[50],
+                                color: theme.palette.warning.main,
                                 fontWeight: 600,
-                              }}
+                              })}
                               className="shrink-0"
                             />
                           )}
@@ -432,10 +440,10 @@ export const ExperimentDetailView: React.FC = () => {
                             return (
                               <Box key={`${evalResult.eval_name}-${evalResult.eval_version}`}>
                                 <Box className="flex justify-between items-center mb-1">
-                                  <Typography variant="caption" className="font-medium" sx={{ color: "text.secondary" }}>
+                                  <Typography variant="caption" className="font-medium" sx={(theme) => ({ color: theme.palette.text.secondary })}>
                                     {evalResult.eval_name} (v{evalResult.eval_version})
                                   </Typography>
-                                  <Typography variant="caption" sx={{ color: "text.secondary" }}>
+                                  <Typography variant="caption" sx={(theme) => ({ color: theme.palette.text.secondary })}>
                                     {percentage.toFixed(0)}%
                                   </Typography>
                                 </Box>
@@ -444,14 +452,14 @@ export const ExperimentDetailView: React.FC = () => {
                                   value={percentage}
                                   className="h-2"
                                   sx={(theme) => ({
-                                    backgroundColor: "error.main",
+                                    backgroundColor: theme.palette.error.main,
                                     "& .MuiLinearProgress-bar": {
-                                      backgroundColor: "success.main",
+                                      backgroundColor: theme.palette.success.main,
                                     },
                                     borderRadius: theme.radius.control,
                                   })}
                                 />
-                                <Typography variant="caption" className="text-xs" sx={{ color: "text.secondary" }}>
+                                <Typography variant="caption" className="text-xs" sx={(theme) => ({ color: theme.palette.text.secondary })}>
                                   {evalResult.pass_count} / {evalResult.total_count} test cases passed
                                 </Typography>
                               </Box>
@@ -467,17 +475,17 @@ export const ExperimentDetailView: React.FC = () => {
                               size="small"
                               startIcon={<LaunchIcon />}
                               onClick={(e) => handleOpenInNotebook(promptSummary.prompt_name!, promptSummary.prompt_version!, e)}
-                              sx={{
+                              sx={(theme) => ({
                                 position: "absolute",
                                 bottom: 8,
                                 left: 8,
                                 textTransform: "none",
                                 fontSize: "0.75rem",
-                                color: "text.secondary",
+                                color: theme.palette.text.secondary,
                                 "&:hover": {
-                                  backgroundColor: "action.hover",
+                                  backgroundColor: theme.palette.action.hover,
                                 },
-                              }}
+                              })}
                             >
                               Open in Playground
                             </Button>
@@ -493,7 +501,7 @@ export const ExperimentDetailView: React.FC = () => {
                             transition: "opacity 0.2s",
                           }}
                         >
-                          <OpenInFullIcon sx={{ fontSize: 16, color: "text.secondary" }} />
+                          <OpenInFullIcon sx={(theme) => ({ fontSize: 16, color: theme.palette.text.secondary })} />
                         </Box>
                       </CardContent>
                     </Card>
@@ -507,7 +515,7 @@ export const ExperimentDetailView: React.FC = () => {
         {/* Test Case Results Section */}
         <Box className="mb-6">
           <Box className="flex items-center gap-2 mb-4">
-            <Typography variant="h5" className="font-semibold" sx={{ color: "text.primary" }}>
+            <Typography variant="h5" className="font-semibold" sx={(theme) => ({ color: theme.palette.text.primary })}>
               Test Case Results
             </Typography>
             <Tooltip
@@ -516,11 +524,11 @@ export const ExperimentDetailView: React.FC = () => {
               placement="right"
             >
               <InfoOutlinedIcon
-                sx={{
+                sx={(theme) => ({
                   fontSize: 20,
-                  color: "text.secondary",
+                  color: theme.palette.text.secondary,
                   cursor: "help",
-                }}
+                })}
               />
             </Tooltip>
           </Box>

@@ -33,18 +33,18 @@ export const DatasetSetup = withFieldGroup({
         <Stack>
           <Typography
             variant="body2"
-            sx={{
-              color: "text.primary",
+            sx={(theme) => ({
+              color: theme.palette.text.primary,
               fontWeight: "bold",
-            }}
+            })}
           >
             Select Dataset
           </Typography>
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+            })}
           >
             Choose the dataset and version for this experiment.
           </Typography>
@@ -138,18 +138,18 @@ const DatasetRowFilters = withFieldGroup({
               <Stack>
                 <Typography
                   variant="body2"
-                  sx={{
-                    color: "text.primary",
+                  sx={(theme) => ({
+                    color: theme.palette.text.primary,
                     fontWeight: "bold",
-                  }}
+                  })}
                 >
                   Dataset Row Filters
                 </Typography>
                 <Typography
                   variant="body2"
-                  sx={{
-                    color: "text.secondary",
-                  }}
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
+                  })}
                 >
                   Filter the dataset rows that will be used for this experiment.
                 </Typography>
@@ -215,13 +215,13 @@ const DatasetRowFilters = withFieldGroup({
               ) : (
                 <Box
                   className="flex items-center justify-center py-8 border border-dashed"
-                  sx={(theme) => ({ borderColor: "divider", borderRadius: theme.radius.callout })}
+                  sx={(theme) => ({ borderColor: theme.palette.divider, borderRadius: theme.radius.callout })}
                 >
                   <Typography
                     variant="body2"
-                    sx={{
-                      color: "text.secondary",
-                    }}
+                    sx={(theme) => ({
+                      color: theme.palette.text.secondary,
+                    })}
                   >
                     No filters added yet
                   </Typography>

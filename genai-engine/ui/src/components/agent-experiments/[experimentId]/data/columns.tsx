@@ -60,9 +60,9 @@ function EvalsCell({ evals, status }: { evals: EvalExecution[]; status: TestCase
     return (
       <Typography
         variant="body2"
-        sx={{
-          color: "text.secondary",
-        }}
+        sx={(theme) => ({
+          color: theme.palette.text.secondary,
+        })}
       >
         N/A
       </Typography>

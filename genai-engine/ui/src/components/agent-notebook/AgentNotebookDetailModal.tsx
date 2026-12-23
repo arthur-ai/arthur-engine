@@ -109,11 +109,11 @@ const AgentNotebookDetailModal: React.FC<AgentNotebookDetailModalProps> = ({ ope
                 <IconButton
                   size="small"
                   onClick={handleStartRename}
-                  sx={{
+                  sx={(theme) => ({
                     padding: 0.5,
-                    color: "text.secondary",
-                    "&:hover": { color: "text.primary", backgroundColor: "action.hover" },
-                  }}
+                    color: theme.palette.text.secondary,
+                    "&:hover": { color: theme.palette.text.primary, backgroundColor: theme.palette.action.hover },
+                  })}
                 >
                   <EditIcon sx={{ fontSize: "1rem" }} />
                 </IconButton>
@@ -144,13 +144,13 @@ const AgentNotebookDetailModal: React.FC<AgentNotebookDetailModalProps> = ({ ope
           <Stack spacing={3}>
             {/* Metadata */}
             <Box>
-              <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 2, color: "text.secondary" }}>
+              <Typography variant="subtitle2" sx={(theme) => ({ fontWeight: 600, mb: 2, color: theme.palette.text.secondary })}>
                 METADATA
               </Typography>
               <Stack spacing={1.5}>
                 {notebook.description && (
                   <Box>
-                    <Typography variant="caption" sx={{ color: "text.secondary" }}>
+                    <Typography variant="caption" sx={(theme) => ({ color: theme.palette.text.secondary })}>
                       Description
                     </Typography>
                     <Typography variant="body2">{notebook.description}</Typography>
@@ -158,13 +158,13 @@ const AgentNotebookDetailModal: React.FC<AgentNotebookDetailModalProps> = ({ ope
                 )}
                 <Box sx={{ display: "flex", gap: 3 }}>
                   <Box>
-                    <Typography variant="caption" sx={{ color: "text.secondary" }}>
+                    <Typography variant="caption" sx={(theme) => ({ color: theme.palette.text.secondary })}>
                       Created
                     </Typography>
                     <Typography variant="body2">{new Date(notebook.created_at).toLocaleString()}</Typography>
                   </Box>
                   <Box>
-                    <Typography variant="caption" sx={{ color: "text.secondary" }}>
+                    <Typography variant="caption" sx={(theme) => ({ color: theme.palette.text.secondary })}>
                       Updated
                     </Typography>
                     <Typography variant="body2">{new Date(notebook.updated_at).toLocaleString()}</Typography>
@@ -178,15 +178,15 @@ const AgentNotebookDetailModal: React.FC<AgentNotebookDetailModalProps> = ({ ope
             {/* Experiment History */}
             <Box>
               <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 2 }}>
-                <Typography variant="subtitle2" sx={{ fontWeight: 600, color: "text.secondary" }}>
+                <Typography variant="subtitle2" sx={(theme) => ({ fontWeight: 600, color: theme.palette.text.secondary })}>
                   EXPERIMENT HISTORY
                 </Typography>
                 {notebook.experiments.length > 0 && (
                   <Typography
                     variant="caption"
-                    sx={{
-                      color: "text.secondary",
-                    }}
+                    sx={(theme) => ({
+                      color: theme.palette.text.secondary,
+                    })}
                   >
                     {notebook.experiments.length} run{notebook.experiments.length !== 1 ? "s" : ""}
                   </Typography>
@@ -195,11 +195,11 @@ const AgentNotebookDetailModal: React.FC<AgentNotebookDetailModalProps> = ({ ope
               {notebook.experiments.length === 0 ? (
                 <Typography
                   variant="body2"
-                  sx={{
-                    color: "text.secondary",
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
                     fontStyle: "italic",
                     py: 2,
-                  }}
+                  })}
                 >
                   No experiments run yet
                 </Typography>
@@ -233,9 +233,9 @@ const AgentNotebookDetailModal: React.FC<AgentNotebookDetailModalProps> = ({ ope
                           <TableCell>
                             <Typography
                               variant="body2"
-                              sx={{
-                                color: "text.secondary",
-                              }}
+                              sx={(theme) => ({
+                                color: theme.palette.text.secondary,
+                              })}
                             >
                               {new Date(experiment.created_at).toLocaleString()}
                             </Typography>

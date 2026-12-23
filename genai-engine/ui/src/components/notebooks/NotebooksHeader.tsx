@@ -11,32 +11,32 @@ const NotebooksHeader = ({ onCreateNotebook }: NotebooksHeaderProps) => {
   return (
     <div>
       <Box
-        sx={{
+        sx={(theme) => ({
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
           px: 3,
           pt: 3,
           pb: 2,
-          backgroundColor: "background.paper",
-        }}
+          backgroundColor: theme.palette.background.paper,
+        })}
       >
         <Box>
           <Typography
             variant="h5"
-            sx={{
+            sx={(theme) => ({
               fontWeight: 600,
-              color: "text.primary",
-            }}
+              color: theme.palette.text.primary,
+            })}
           >
             Prompt Notebooks
           </Typography>
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
               mt: 0.5,
-            }}
+            })}
           >
             Manage and organize your prompt experiment notebooks
           </Typography>

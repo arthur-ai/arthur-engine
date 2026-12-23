@@ -83,36 +83,36 @@ const createEvalCell = (ragConfigKey: string, evalName: string, evalVersion: str
     const isPending = !evalResult?.eval_results;
 
     if (isPending) {
-      return <CircularProgress size={16} sx={{ color: "text.secondary" }} />;
+      return <CircularProgress size={16} sx={(theme) => ({ color: theme.palette.text.secondary })} />;
     }
 
     return score === 1 ? (
       <Box
-        sx={{
+        sx={(theme) => ({
           display: "inline-flex",
           alignItems: "center",
           justifyContent: "center",
           width: "20px",
           height: "20px",
-          color: "text.secondary",
+          color: theme.palette.text.secondary,
           fontWeight: 600,
           fontSize: "0.8rem",
-        }}
+        })}
       >
         ✓
       </Box>
     ) : (
       <Box
-        sx={{
+        sx={(theme) => ({
           display: "inline-flex",
           alignItems: "center",
           justifyContent: "center",
           width: "20px",
           height: "20px",
-          color: "error.main",
+          color: theme.palette.error.main,
           fontWeight: 600,
           fontSize: "0.8rem",
-        }}
+        })}
       >
         ✕
       </Box>
@@ -141,11 +141,11 @@ const createTotalCell = (evalGroup: EvalGroup) => {
     return (
       <Typography
         variant="body2"
-        sx={{
+        sx={(theme) => ({
           fontSize: "0.8rem",
           fontWeight: 500,
-          color: passCount === 0 && totalCount > 0 ? "error.main" : "text.secondary",
-        }}
+          color: passCount === 0 && totalCount > 0 ? theme.palette.error.main : theme.palette.text.secondary,
+        })}
       >
         {passCount}/{totalCount}
       </Typography>
@@ -268,7 +268,7 @@ const TableHeader: React.FC<TableHeaderProps> = ({ headerGroups, ragConfigGroups
     <TableHead>
       {/* Top header row: Status, RAG configs, Totals, Cost */}
       <TableRow>
-        <TableCell rowSpan={2} sx={{ borderRight: 1, borderColor: "divider" }}>
+        <TableCell rowSpan={2} sx={(theme) => ({ borderRight: 1, borderColor: theme.palette.divider })}>
           <Box component="span" className="font-semibold">
             Status
           </Box>
@@ -279,10 +279,10 @@ const TableHeader: React.FC<TableHeaderProps> = ({ headerGroups, ragConfigGroups
             key={ragConfigKey}
             colSpan={group.evalCount}
             align="center"
-            sx={{
+            sx={(theme) => ({
               borderRight: index === ragConfigGroups.size - 1 ? 3 : 1,
-              borderColor: "divider",
-            }}
+              borderColor: theme.palette.divider,
+            })}
           >
             <Box component="span" className="font-semibold text-xs">
               {group.displayName}
@@ -293,17 +293,17 @@ const TableHeader: React.FC<TableHeaderProps> = ({ headerGroups, ragConfigGroups
         <TableCell
           colSpan={evalGroups.length}
           align="center"
-          sx={{
+          sx={(theme) => ({
             borderRight: 3,
-            borderColor: "divider",
-          }}
+            borderColor: theme.palette.divider,
+          })}
         >
           <Box component="span" className="font-semibold">
             Totals
           </Box>
         </TableCell>
 
-        <TableCell rowSpan={2} align="right" sx={{ borderLeft: 1, borderColor: "divider" }}>
+        <TableCell rowSpan={2} align="right" sx={(theme) => ({ borderLeft: 1, borderColor: theme.palette.divider })}>
           <Box component="span" className="font-semibold">
             Cost
           </Box>
@@ -342,11 +342,11 @@ const TableHeader: React.FC<TableHeaderProps> = ({ headerGroups, ragConfigGroups
                 <TableCell
                   key={header.id}
                   align="center"
-                  sx={{
+                  sx={(theme) => ({
                     borderRight,
-                    borderColor: "divider",
+                    borderColor: theme.palette.divider,
                     fontSize: "0.75rem",
-                  }}
+                  })}
                 >
                   <Box component="span" className="font-medium">
                     {header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}
@@ -446,8 +446,11 @@ export const RagExperimentTestCasesTable: React.FC<RagExperimentTestCasesTablePr
   // If no summaries yet, show placeholder
   if (ragEvalSummaries.length === 0) {
     return (
-      <Box className="p-6 border" sx={(theme) => ({ backgroundColor: "action.hover", borderColor: "divider", borderRadius: theme.radius.control })}>
-        <Typography variant="body1" className="italic" sx={{ color: "text.secondary" }}>
+      <Box
+        className="p-6 border"
+        sx={(theme) => ({ backgroundColor: theme.palette.action.hover, borderColor: theme.palette.divider, borderRadius: theme.radius.control })}
+      >
+        <Typography variant="body1" className="italic" sx={(theme) => ({ color: theme.palette.text.secondary })}>
           Test case results will be shown when the experiment finishes executing.
         </Typography>
       </Box>
@@ -477,7 +480,7 @@ export const RagExperimentTestCasesTable: React.FC<RagExperimentTestCasesTablePr
             ) : testCases.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={2 + evalColumns.length + evalGroups.length} align="center">
-                  <Typography sx={{ color: "text.secondary" }}>No test cases found</Typography>
+                  <Typography sx={(theme) => ({ color: theme.palette.text.secondary })}>No test cases found</Typography>
                 </TableCell>
               </TableRow>
             ) : (
@@ -508,14 +511,18 @@ export const RagExperimentTestCasesTable: React.FC<RagExperimentTestCasesTablePr
                       <TableCell
                         key={cell.id}
                         align={isCostColumn ? "right" : isEvalColumn || isTotalColumn ? "center" : undefined}
-                        sx={{
+                        sx={(theme) => ({
                           padding: isEvalColumn ? "6px 8px" : undefined,
                           borderRight,
-                          borderColor: "divider",
-                          backgroundColor: isTotalColumn ? (theme) => (theme.palette.mode === "dark" ? "grey.800" : "grey.50") : undefined,
+                          borderColor: theme.palette.divider,
+                          backgroundColor: isTotalColumn
+                            ? theme.palette.mode === "dark"
+                              ? theme.palette.grey[800]
+                              : theme.palette.grey[50]
+                            : undefined,
                           fontWeight: isTotalColumn ? 500 : undefined,
                           fontSize: isTotalColumn ? "0.8rem" : undefined,
-                        }}
+                        })}
                       >
                         {flexRender(cell.column.columnDef.cell, cell.getContext())}
                       </TableCell>

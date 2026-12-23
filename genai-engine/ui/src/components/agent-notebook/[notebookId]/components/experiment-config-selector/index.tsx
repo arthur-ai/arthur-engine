@@ -66,9 +66,9 @@ export const ExperimentConfigSelector = withForm({
             >
               <Typography
                 variant="body2"
-                sx={{
-                  color: "text.secondary",
-                }}
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
+                })}
               >
                 Select an experiment to load the configuration from. Loading the configuration will overwrite the current notebook configuration.
               </Typography>
@@ -94,9 +94,9 @@ export const ExperimentConfigSelector = withForm({
                               <Typography variant="body1">{option.name}</Typography>
                               <Typography
                                 variant="body2"
-                                sx={{
-                                  color: "text.secondary",
-                                }}
+                                sx={(theme) => ({
+                                  color: theme.palette.text.secondary,
+                                })}
                               >
                                 {option.http_template.endpoint_url}
                               </Typography>
