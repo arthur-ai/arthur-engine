@@ -323,13 +323,13 @@ export const TransformFormModal: React.FC<TransformFormModalProps> = ({
               {variables.map((variable, idx) => (
                 <Box
                   key={idx}
-                  sx={{
+                  sx={(theme) => ({
                     p: 2,
                     border: "1px solid",
                     borderColor: "divider",
-                    borderRadius: 1,
+                    borderRadius: theme.radius.control,
                     backgroundColor: "action.hover",
-                  }}
+                  })}
                 >
                   <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 2 }}>
                     <Typography

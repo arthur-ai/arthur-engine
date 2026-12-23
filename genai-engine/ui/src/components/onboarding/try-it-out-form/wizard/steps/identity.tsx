@@ -180,7 +180,7 @@ export const TryItOutFormWizardIdentityStep = withForm({
                       disabled={!isValid}
                       disableElevation
                       endIcon={<ArrowForwardIcon sx={{ fontSize: 16 }} />}
-                      sx={{ textTransform: "none", fontSize: 14, fontWeight: 600, borderRadius: 2, px: 2.5 }}
+                      sx={(theme) => ({ textTransform: "none", fontSize: 14, fontWeight: 600, borderRadius: theme.radius.card, px: 2.5 })}
                     >
                       Continue
                     </Button>

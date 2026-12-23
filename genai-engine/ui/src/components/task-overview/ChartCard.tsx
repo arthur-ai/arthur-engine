@@ -34,7 +34,9 @@ export const ChartCard = ({ icon, title, metric, isLoading, children }: ChartCar
         </Stack>
       </Box>
       <Divider />
-      <CardContent sx={{ p: 3 }}>{isLoading ? <Skeleton variant="rectangular" height={256} sx={{ borderRadius: 1 }} /> : children}</CardContent>
+      <CardContent sx={{ p: 3 }}>
+        {isLoading ? <Skeleton variant="rectangular" height={256} sx={(theme) => ({ borderRadius: theme.radius.control })} /> : children}
+      </CardContent>
     </Card>
   );
 };

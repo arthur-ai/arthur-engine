@@ -45,7 +45,7 @@ export const PickCard: React.FC<PickCardProps> = ({ variant, icon, badge, title,
       }}
       sx={(theme) => ({
         position: "relative",
-        borderRadius: 3,
+        borderRadius: theme.radius.panel,
         borderColor: isPrimary ? alpha(theme.palette.primary.main, 0.2) : "divider",
         background: isPrimary
           ? `linear-gradient(180deg, ${alpha(theme.palette.primary.main, 0.06)} 0%, ${theme.palette.background.paper} 60%)`
@@ -110,7 +110,7 @@ export const PickCard: React.FC<PickCardProps> = ({ variant, icon, badge, title,
             sx={{
               width: 36,
               height: 36,
-              borderRadius: 2,
+              borderRadius: theme.radius.card,
               display: "grid",
               placeItems: "center",
               backgroundColor: isPrimary ? "primary.50" : "action.hover",

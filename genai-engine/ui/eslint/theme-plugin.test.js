@@ -39,3 +39,34 @@ testRule("no-typography-palette-path", {
     "const slotProps = { typography: { color: 'text.primary' } };",
   ],
 });
+
+testRule("no-shape-literals", {
+  valid: [
+    'const sx = { borderRadius: 0, borderTopLeftRadius: "50%", borderBottomRightRadius: "inherit" };',
+    "const sx = { borderRadius: on ? theme.radius.card : 0 };",
+    "const sx = { borderRadius: `${theme.radius.card} ${theme.radius.card} 0 0` };",
+    'const sx = { boxShadow: on ? 2 : "none" };',
+    "const sx = { boxShadow: theme.shadow.glow.small(alpha(color, 0.2)) };",
+    "const chart = { outerRadius: 80 };",
+    '<Skeleton variant="rounded" />;',
+    '<div className="flex shadow-none rounded-none drop-shadow-hint" />;',
+  ],
+  invalid: [
+    "const sx = { borderRadius: 2 };",
+    'const sx = { borderRadius: "8px" };',
+    'const sx = { borderRadius: "0 0 8px 8px" };',
+    "const sx = { borderTopLeftRadius: 0.5 };",
+    "const sx = { borderRadius: on ? 4 : 0 };",
+    "const sx = { borderRadius: { xs: 0, sm: 3 } };",
+    "const sx = { borderRadius: theme.spacing(1) };",
+    "const sx = { borderRadius: `${theme.spacing(1)} 0` };",
+    'const sx = { boxShadow: "0 1px 2px black" };',
+    "const sx = { boxShadow: (theme) => `0 0 0 2px ${theme.palette.primary.main}` };",
+    '<div className="p-2 rounded" />;',
+    '<div className="rounded-md! p-2" />;',
+    '<div className="p-2 rounded-[2px]" />;',
+    '<div className="shadow" />;',
+    "<div className={`${layout} hover:shadow-sm`} />;",
+    'cn("p-2", "rounded-lg");',
+  ],
+});

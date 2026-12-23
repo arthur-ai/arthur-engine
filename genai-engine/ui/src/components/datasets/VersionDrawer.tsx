@@ -163,11 +163,11 @@ export const VersionDrawer: React.FC<VersionDrawerProps> = ({
                 <Box
                   key={version.version_number}
                   onClick={() => handleVersionClick(version)}
-                  sx={{
+                  sx={(theme) => ({
                     p: 2,
                     border: 1,
                     borderColor: isSelected ? "primary.main" : "divider",
-                    borderRadius: 1,
+                    borderRadius: theme.radius.control,
                     backgroundColor: isSelected ? "action.selected" : "background.paper",
                     cursor: "pointer",
                     transition: "all 0.2s ease",
@@ -175,7 +175,7 @@ export const VersionDrawer: React.FC<VersionDrawerProps> = ({
                       borderColor: "primary.main",
                       backgroundColor: "action.hover",
                     },
-                  }}
+                  })}
                 >
                   <Stack spacing={1.5}>
                     <Stack

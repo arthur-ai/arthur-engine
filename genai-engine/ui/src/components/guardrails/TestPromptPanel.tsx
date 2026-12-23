@@ -265,12 +265,12 @@ export const TestPromptPanel: React.FC<TestPromptPanelProps> = ({
               return (
                 <Box
                   key={rr.id}
-                  sx={{
+                  sx={(theme) => ({
                     border: "1px solid",
                     borderColor: "divider",
-                    borderRadius: 1,
+                    borderRadius: theme.radius.control,
                     p: 1.5,
-                  }}
+                  })}
                 >
                   <Stack
                     direction="row"

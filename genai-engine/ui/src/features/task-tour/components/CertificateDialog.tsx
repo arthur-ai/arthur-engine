@@ -157,7 +157,7 @@ export function CertificateDialog({ open, recipientName = "Alex Rivera", issuedO
         <Paper
           ref={ref}
           elevation={0}
-          sx={{
+          sx={(theme) => ({
             position: "relative",
             m: 2,
             minHeight: { xs: 520, md: 480 },
@@ -166,11 +166,11 @@ export function CertificateDialog({ open, recipientName = "Alex Rivera", issuedO
             textAlign: "center",
             border: 2,
             borderColor: INK,
-            borderRadius: 3,
+            borderRadius: theme.radius.panel,
             overflow: "hidden",
             backgroundImage: `linear-gradient(180deg, #FBF2D9 0%, #F7D8B5 100%)`,
             color: INK,
-          }}
+          })}
         >
           <Typography
             id="task-tour-certificate-title"

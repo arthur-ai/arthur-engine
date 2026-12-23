@@ -41,13 +41,13 @@ const ImpactedCEsDialog = ({ open, onClose, impactedCEs, newVersion, evalName }:
           {impactedCEs.map((ce) => (
             <ListItem
               key={ce.id}
-              sx={{
+              sx={(theme) => ({
                 border: 1,
                 borderColor: "divider",
-                borderRadius: 1,
+                borderRadius: theme.radius.control,
                 mb: 1,
                 "&:last-child": { mb: 0 },
-              }}
+              })}
               secondaryAction={
                 <Link component={RouterLink} to={`/tasks/${ce.task_id}/continuous-evals/${ce.id}`} underline="hover">
                   <Button size="small" variant="text" endIcon={<OpenInNewIcon sx={{ fontSize: 16 }} />}>

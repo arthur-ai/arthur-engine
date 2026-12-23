@@ -621,13 +621,13 @@ const InlineTransformCreator = ({
           return (
             <Box
               key={idx}
-              sx={{
+              sx={(theme) => ({
                 p: 2,
                 border: "1px solid",
                 borderColor: isPicking ? "primary.main" : "divider",
-                borderRadius: 1,
+                borderRadius: theme.radius.control,
                 backgroundColor: isPicking ? "primary.50" : "action.hover",
-              }}
+              })}
             >
               <Stack
                 direction="row"

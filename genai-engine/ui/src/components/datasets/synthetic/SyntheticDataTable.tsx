@@ -259,10 +259,10 @@ export const SyntheticDataTable: React.FC<SyntheticDataTableProps> = ({
                           <Tooltip title={row.locked ? "Unlock row to edit" : value.length > 100 ? value : ""} placement="top">
                             <Box
                               onClick={() => handleCellClick(row.id, column, value, !!row.locked)}
-                              sx={{
+                              sx={(theme) => ({
                                 cursor: row.locked ? "not-allowed" : "pointer",
                                 p: 0.5,
-                                borderRadius: 1,
+                                borderRadius: theme.radius.control,
                                 "&:hover": {
                                   bgcolor: row.locked ? "transparent" : "action.hover",
                                 },
@@ -270,7 +270,7 @@ export const SyntheticDataTable: React.FC<SyntheticDataTableProps> = ({
                                 textOverflow: "ellipsis",
                                 whiteSpace: "nowrap",
                                 maxWidth: 300,
-                              }}
+                              })}
                             >
                               <Typography variant="body2" noWrap>
                                 {value || (

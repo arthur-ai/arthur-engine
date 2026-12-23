@@ -49,15 +49,15 @@ export const ImportConfigurationStep: React.FC<ImportConfigurationStepProps> = (
       </Typography>
 
       <Box
-        sx={{
+        sx={(theme) => ({
           border: 2,
           borderStyle: "dashed",
           borderColor: "divider",
-          borderRadius: 1,
+          borderRadius: theme.radius.control,
           p: 3,
           textAlign: "center",
           backgroundColor: "background.default",
-        }}
+        })}
       >
         <input type="file" accept=".csv,.txt" onChange={onFileChange} style={{ display: "none" }} id="csv-upload-input" disabled={isAutoDetecting} />
         <label htmlFor="csv-upload-input">

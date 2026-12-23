@@ -250,15 +250,15 @@ export const ConfigureColumnsModal: React.FC<ConfigureColumnsModalProps> = ({
                       {columns.map((column, index) => (
                         <ListItem
                           key={index}
-                          sx={{
+                          sx={(theme) => ({
                             border: 1,
                             borderColor: "divider",
-                            borderRadius: 1,
+                            borderRadius: theme.radius.control,
                             mb: 1,
                             display: "flex",
                             alignItems: "center",
                             gap: 1,
-                          }}
+                          })}
                         >
                           {editingIndex === index ? (
                             <EditingColumnRow

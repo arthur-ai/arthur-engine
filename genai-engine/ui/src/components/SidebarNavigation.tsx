@@ -12,6 +12,7 @@ import {
   SecurityOutlined,
 } from "@mui/icons-material";
 import { Box, Link, Typography } from "@mui/material";
+import type { Theme } from "@mui/material/styles";
 import React from "react";
 import { useParams } from "react-router";
 
@@ -120,7 +121,10 @@ function buildNavigationSections(demoMode: boolean): NavigationSection[] {
   ];
 }
 
-const getNavItemSx = (isActive: boolean) => (isActive ? { backgroundColor: "primary.50" } : { "&:hover": { backgroundColor: "action.hover" } });
+const getNavItemSx = (isActive: boolean) => (theme: Theme) => ({
+  borderRadius: theme.radius.callout,
+  ...(isActive ? { backgroundColor: "primary.50" } : { "&:hover": { backgroundColor: "action.hover" } }),
+});
 
 export const SidebarNavigation: React.FC<SidebarNavigationProps> = ({
   onBackToDashboard,
@@ -144,8 +148,12 @@ export const SidebarNavigation: React.FC<SidebarNavigationProps> = ({
           <Box
             component="button"
             onClick={onBackToDashboard}
-            className="w-full text-left px-3 py-2 text-sm font-medium rounded-md transition-colors duration-200 flex items-center gap-2"
-            sx={{ color: "text.secondary", "&:hover": { backgroundColor: "action.hover", color: "text.primary" } }}
+            className="w-full text-left px-3 py-2 text-sm font-medium transition-colors duration-200 flex items-center gap-2"
+            sx={(theme) => ({
+              color: "text.secondary",
+              "&:hover": { backgroundColor: "action.hover", color: "text.primary" },
+              borderRadius: theme.radius.callout,
+            })}
           >
             <ArrowBackOutlined fontSize="small" />
             <span>Back to All Tasks</span>
@@ -167,7 +175,7 @@ export const SidebarNavigation: React.FC<SidebarNavigationProps> = ({
                 e.preventDefault();
                 onNavigate("overview");
               }}
-              className="w-full text-left px-3 py-2 text-sm font-medium rounded-md transition-colors duration-200 flex items-center gap-3"
+              className="w-full text-left px-3 py-2 text-sm font-medium transition-colors duration-200 flex items-center gap-3"
               sx={getNavItemSx(activeSection === "overview")}
             >
               <span className="shrink-0">
@@ -192,7 +200,7 @@ export const SidebarNavigation: React.FC<SidebarNavigationProps> = ({
                       item.tourEvents?.forEach((eventName) => dispatchTourEvent(eventName));
                       onNavigate(item.id);
                     }}
-                    className="w-full text-left px-3 py-2 text-sm font-medium rounded-md transition-colors duration-200 flex items-center gap-3"
+                    className="w-full text-left px-3 py-2 text-sm font-medium transition-colors duration-200 flex items-center gap-3"
                     sx={getNavItemSx(isActive)}
                   >
                     <span className="shrink-0">{item.icon}</span>
@@ -213,7 +221,7 @@ export const SidebarNavigation: React.FC<SidebarNavigationProps> = ({
             type="button"
             underline="none"
             onClick={onOpenChatbot}
-            className="w-full text-left px-3! py-2! text-sm font-medium rounded-md! transition-colors duration-200 flex items-center gap-3 cursor-pointer"
+            className="w-full text-left px-3! py-2! text-sm font-medium transition-colors duration-200 flex items-center gap-3 cursor-pointer"
             sx={getNavItemSx(false)}
           >
             <span className="shrink-0">

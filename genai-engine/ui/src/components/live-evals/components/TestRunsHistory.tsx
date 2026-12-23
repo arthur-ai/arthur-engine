@@ -280,7 +280,7 @@ function TestRunResultsModal({
             <LinearProgress
               variant="determinate"
               value={displayTestRun.total_count > 0 ? (displayTestRun.completed_count / displayTestRun.total_count) * 100 : 0}
-              sx={{ borderRadius: 1, height: 6 }}
+              sx={(theme) => ({ borderRadius: theme.radius.control, height: 6 })}
             />
           </Box>
         )}

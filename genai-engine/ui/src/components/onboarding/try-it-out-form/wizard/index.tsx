@@ -134,17 +134,17 @@ export const TryItOutFormWizard: React.FC<TryItOutFormProps> = ({ onBack, onSubm
 
       <Paper
         elevation={0}
-        sx={{
+        sx={(theme) => ({
           border: "1px solid",
           borderColor: "divider",
-          borderRadius: 3,
+          borderRadius: theme.radius.panel,
           p: 3.5,
           mt: 1,
           display: "flex",
           flexDirection: "column",
           gap: 2.25,
           overflow: "hidden",
-        }}
+        })}
       >
         <Stepper activeStep={step} alternativeLabel sx={{ mb: 1 }}>
           {STEP_LABELS.map((label, i) => (

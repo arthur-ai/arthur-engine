@@ -47,16 +47,16 @@ export const TransformDetailsModal: React.FC<TransformDetailsModalProps> = ({ op
               Transform ID
             </Typography>
             <Box
-              sx={{
+              sx={(theme) => ({
                 display: "flex",
                 alignItems: "center",
                 gap: 1,
                 p: 1.5,
                 backgroundColor: "action.hover",
-                borderRadius: 1,
+                borderRadius: theme.radius.control,
                 border: "1px solid",
                 borderColor: "divider",
-              }}
+              })}
             >
               <Typography
                 variant="body2"
@@ -119,13 +119,13 @@ export const TransformDetailsModal: React.FC<TransformDetailsModalProps> = ({ op
               {(definition?.variables ?? []).map((variable, idx) => (
                 <Box
                   key={idx}
-                  sx={{
+                  sx={(theme) => ({
                     p: 2,
                     backgroundColor: "action.hover",
-                    borderRadius: 1,
+                    borderRadius: theme.radius.control,
                     border: "1px solid",
                     borderColor: "divider",
-                  }}
+                  })}
                 >
                   <Typography
                     variant="body2"
@@ -171,17 +171,17 @@ export const TransformDetailsModal: React.FC<TransformDetailsModalProps> = ({ op
             </Typography>
             <Box
               component="pre"
-              sx={{
+              sx={(theme) => ({
                 backgroundColor: "background.paper",
                 p: 2,
-                borderRadius: 1,
+                borderRadius: theme.radius.control,
                 overflow: "auto",
                 maxHeight: 400,
                 fontSize: 12,
                 border: 1,
                 borderColor: "divider",
                 m: 0,
-              }}
+              })}
             >
               {JSON.stringify(definition, null, 2)}
             </Box>

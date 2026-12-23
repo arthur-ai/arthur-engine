@@ -475,9 +475,9 @@ export const ApiKeysManagement: React.FC = () => {
               <Typography variant="body2">Make sure to copy your API key now. You won't be able to see it again!</Typography>
             </Alert>
             <Box
-              sx={{
-                backgroundColor: (theme) => (theme.palette.mode === "dark" ? "background.paper" : "grey.100"),
-                borderRadius: 2,
+              sx={(theme) => ({
+                backgroundColor: theme.palette.mode === "dark" ? "background.paper" : "grey.100",
+                borderRadius: theme.radius.card,
                 p: 2.5,
                 border: "1px solid",
                 borderColor: "divider",
@@ -486,7 +486,7 @@ export const ApiKeysManagement: React.FC = () => {
                 wordBreak: "break-all",
                 textAlign: "left",
                 lineHeight: 1.6,
-              }}
+              })}
             >
               {createdKey || ""}
             </Box>

@@ -92,15 +92,15 @@ function buildComponents(variant: MarkdownVariant): Components {
     code: ({ children }) => (
       <Box
         component="code"
-        sx={{
+        sx={(theme) => ({
           fontFamily: "fontFamilyMonospace",
           fontSize: "0.9em",
           px: 0.5,
           py: 0.1,
-          borderRadius: 0.5,
+          borderRadius: theme.radius.mark,
           bgcolor: "action.hover",
           color: "text.primary",
-        }}
+        })}
       >
         {children}
       </Box>
@@ -134,15 +134,15 @@ function ImgWithAssetMap({ src, alt, width }: ImgHTMLAttributes<HTMLImageElement
       src={resolved}
       alt={alt ?? ""}
       loading="lazy"
-      sx={{
+      sx={(theme) => ({
         width: width,
         display: "block",
         maxWidth: "100%",
         height: "auto",
         my: 1,
         mx: "auto",
-        borderRadius: 1,
-      }}
+        borderRadius: theme.radius.control,
+      })}
     />
   );
 }

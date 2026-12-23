@@ -100,13 +100,13 @@ export const TransformVersionSnapshotModal: React.FC<TransformVersionSnapshotMod
                   {snapshot.variables.map((variable, idx) => (
                     <Box
                       key={idx}
-                      sx={{
+                      sx={(theme) => ({
                         p: 2,
                         backgroundColor: "action.hover",
-                        borderRadius: 1,
+                        borderRadius: theme.radius.control,
                         border: "1px solid",
                         borderColor: "divider",
-                      }}
+                      })}
                     >
                       <Typography
                         variant="body2"
@@ -154,17 +154,17 @@ export const TransformVersionSnapshotModal: React.FC<TransformVersionSnapshotMod
               </Typography>
               <Box
                 component="pre"
-                sx={{
+                sx={(theme) => ({
                   backgroundColor: "background.paper",
                   p: 2,
-                  borderRadius: 1,
+                  borderRadius: theme.radius.control,
                   overflow: "auto",
                   maxHeight: 300,
                   fontSize: 12,
                   border: 1,
                   borderColor: "divider",
                   m: 0,
-                }}
+                })}
               >
                 {JSON.stringify(snapshot, null, 2)}
               </Box>

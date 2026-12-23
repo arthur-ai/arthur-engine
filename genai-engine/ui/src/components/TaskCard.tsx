@@ -198,14 +198,14 @@ export const TaskCard: React.FC<TaskCardProps> = React.memo(({ task, overview, l
 
               {/* Metrics */}
               <Box
-                sx={{
+                sx={(theme) => ({
                   display: "flex",
-                  bgcolor: (theme) => (theme.palette.mode === "dark" ? "grey.900" : "grey.50"),
-                  borderRadius: 1,
+                  bgcolor: theme.palette.mode === "dark" ? "grey.900" : "grey.50",
+                  borderRadius: theme.radius.control,
                   border: 1,
                   borderColor: "divider",
                   overflow: "hidden",
-                }}
+                })}
               >
                 <Tooltip title="Total traces recorded in the last 7 days" arrow placement="top">
                   <Box sx={{ flex: 1, p: 1.5, textAlign: "center", borderRight: 1, borderColor: "divider" }}>
@@ -357,18 +357,18 @@ export const TaskCard: React.FC<TaskCardProps> = React.memo(({ task, overview, l
                   <Box sx={{ position: "relative" }}>
                     {copiedTaskId === task.id ? (
                       <Box
-                        sx={{
+                        sx={(theme) => ({
                           bgcolor: "success.50",
                           border: 1,
                           borderColor: "success.light",
-                          borderRadius: 1,
+                          borderRadius: theme.radius.control,
                           px: 1.5,
                           py: 0.5,
                           display: "flex",
                           alignItems: "center",
                           gap: 0.75,
                           animation: `${fadeIn} 0.2s ease-in`,
-                        }}
+                        })}
                       >
                         <CheckIcon sx={{ fontSize: 14, color: "success.main" }} />
                         <Typography variant="caption" sx={{ color: "success.dark", fontWeight: 500 }}>

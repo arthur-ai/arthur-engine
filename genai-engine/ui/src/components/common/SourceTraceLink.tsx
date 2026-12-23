@@ -51,7 +51,7 @@ export const SourceTraceLink: React.FC<SourceTraceLinkProps> = ({ taskId, traceI
         size="small"
         startIcon={<ArrowOutwardIcon sx={{ fontSize: 14 }} />}
         onClick={handleClick}
-        sx={{ borderRadius: 999, textTransform: "none", whiteSpace: "nowrap" }}
+        sx={(theme) => ({ borderRadius: theme.radius.pill, textTransform: "none", whiteSpace: "nowrap" })}
       >
         View originating trace ·&nbsp;
         <Typography component="span" variant="body2" sx={{ fontFamily: "fontFamilyMonospace" }}>

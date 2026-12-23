@@ -181,12 +181,12 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message }) => {
       </Box>
       <Paper
         elevation={0}
-        sx={{
+        sx={(theme) => ({
           p: 1.5,
           maxWidth: "85%",
           bgcolor: isAssistant ? "action.hover" : "primary.50",
-          borderRadius: 2,
-        }}
+          borderRadius: theme.radius.card,
+        })}
       >
         <Typography
           variant="body2"

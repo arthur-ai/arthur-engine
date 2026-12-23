@@ -10,7 +10,7 @@ interface TaskErrorStateProps {
 
 export const TaskErrorState: React.FC<TaskErrorStateProps> = ({ error, onBackToDashboard }) => {
   return (
-    <Box className="rounded-lg p-6" sx={(theme) => ({ backgroundColor: "background.paper", boxShadow: theme.shadow.subtle })}>
+    <Box className="p-6" sx={(theme) => ({ backgroundColor: "background.paper", boxShadow: theme.shadow.subtle, borderRadius: theme.radius.card })}>
       <div className="text-center">
         <Box className="text-lg font-medium mb-2" sx={{ color: "error.main" }}>
           Error Loading Task

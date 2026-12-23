@@ -95,7 +95,10 @@ export const DatasetRowContent: React.FC<DatasetRowContentProps> = ({
     </Stack>
     <Stack spacing={1.5}>
       {rowData.data.map((item) => (
-        <Box key={item.column_name} sx={{ p: 2, backgroundColor: "action.hover", borderRadius: 1, border: "1px solid", borderColor: "divider" }}>
+        <Box
+          key={item.column_name}
+          sx={(theme) => ({ p: 2, backgroundColor: "action.hover", borderRadius: theme.radius.control, border: "1px solid", borderColor: "divider" })}
+        >
           <Typography variant="subtitle2" sx={{ mb: 0.5 }}>
             {item.column_name}
           </Typography>

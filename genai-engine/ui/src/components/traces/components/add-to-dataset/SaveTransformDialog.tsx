@@ -115,16 +115,16 @@ export function SaveTransformDialog({ open, onClose, columns, onSave }: SaveTran
             </Typography>
             <Box
               component="pre"
-              sx={{
+              sx={(theme) => ({
                 backgroundColor: "action.hover",
                 padding: 2,
-                borderRadius: 1,
+                borderRadius: theme.radius.control,
                 overflow: "auto",
                 maxHeight: 300,
                 fontSize: 12,
                 border: "1px solid",
                 borderColor: "divider",
-              }}
+              })}
             >
               {JSON.stringify(transformDef, null, 2)}
             </Box>

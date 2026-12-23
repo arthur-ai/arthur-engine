@@ -486,16 +486,16 @@ const EvalDetailView = ({ evalData, isLoading, error, evalName, version, latestV
           {evalData.config && Object.keys(evalData.config).length > 0 ? (
             <Box
               component="pre"
-              sx={{
+              sx={(theme) => ({
                 backgroundColor: "action.hover",
                 p: 2,
-                borderRadius: 1,
+                borderRadius: theme.radius.control,
                 overflow: "auto",
                 fontSize: "0.875rem",
                 fontFamily: "fontFamilyMonospace",
                 maxHeight: 500,
                 mt: 1,
-              }}
+              })}
             >
               {JSON.stringify(evalData.config, null, 2)}
             </Box>

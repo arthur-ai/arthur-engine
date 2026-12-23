@@ -201,11 +201,11 @@ export const TraceContentSkeleton = () => {
           <Skeleton variant="text" width={200} height={32} />
         </Stack>
 
-        <Skeleton variant="rounded" width={200} height={32} sx={{ borderRadius: 4 }} />
+        <Skeleton variant="rounded" width={200} height={32} sx={(theme) => ({ borderRadius: theme.radius.pill })} />
       </Stack>
 
       <Box sx={{ flexGrow: 1, p: 4 }}>
-        <Skeleton variant="rectangular" height="100%" sx={{ borderRadius: 1 }} />
+        <Skeleton variant="rectangular" height="100%" sx={(theme) => ({ borderRadius: theme.radius.control })} />
       </Box>
     </Stack>
   );

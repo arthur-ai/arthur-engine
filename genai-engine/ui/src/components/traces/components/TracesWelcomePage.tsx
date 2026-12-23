@@ -78,16 +78,16 @@ export const TracesWelcomePage: React.FC = () => {
     >
       <Paper
         elevation={0}
-        sx={{
+        sx={(theme) => ({
           width: "100%",
           maxWidth: 750,
-          borderRadius: 3,
+          borderRadius: theme.radius.panel,
           p: { xs: 2.5, sm: 3, md: 3.5 },
           backgroundColor: "background.paper",
-          boxShadow: (theme) => theme.shadow.panel,
+          boxShadow: theme.shadow.panel,
           border: "1px solid",
           borderColor: "divider",
-        }}
+        })}
       >
         <Box
           sx={{
@@ -182,18 +182,18 @@ export const TracesWelcomePage: React.FC = () => {
               {/* Step 1: Install the Arthur Engine - Completed */}
               <Paper
                 elevation={0}
-                sx={{
+                sx={(theme) => ({
                   p: { xs: 1, sm: 1.25 },
                   border: "2px solid",
                   borderColor: "success.main",
-                  backgroundColor: (theme) => alpha(theme.palette.success.main, 0.08),
-                  borderRadius: 2,
+                  backgroundColor: alpha(theme.palette.success.main, 0.08),
+                  borderRadius: theme.radius.card,
                   transition: "all 0.3s ease-in-out",
                   "&:hover": {
-                    boxShadow: (theme) => theme.shadow.glow.large(alpha(theme.palette.success.main, 0.2)),
+                    boxShadow: theme.shadow.glow.large(alpha(theme.palette.success.main, 0.2)),
                     transform: "translateY(-1px)",
                   },
-                }}
+                })}
               >
                 <Stack
                   direction="row"
@@ -230,15 +230,15 @@ export const TracesWelcomePage: React.FC = () => {
                         Install the Arthur Engine
                       </Typography>
                       <Box
-                        sx={{
+                        sx={(theme) => ({
                           px: 0.875,
                           py: 0.25,
-                          borderRadius: 1,
+                          borderRadius: theme.radius.control,
                           backgroundColor: "success.main",
                           color: "success.contrastText",
                           display: "flex",
                           alignItems: "center",
-                        }}
+                        })}
                       >
                         <Typography variant="caption" sx={{ fontWeight: 700, fontSize: "0.5625rem", lineHeight: 1 }}>
                           Completed
@@ -261,23 +261,22 @@ export const TracesWelcomePage: React.FC = () => {
               {/* Step 2: Configure API Keys */}
               <Paper
                 elevation={0}
-                sx={{
+                sx={(theme) => ({
                   p: { xs: 1, sm: 1.25 },
                   border: "2px solid",
                   borderColor: stepStatus.apiKeyClicked ? "success.main" : "divider",
-                  backgroundColor: (theme) => (stepStatus.apiKeyClicked ? alpha(theme.palette.success.main, 0.08) : theme.palette.background.paper),
-                  borderRadius: 2,
+                  backgroundColor: stepStatus.apiKeyClicked ? alpha(theme.palette.success.main, 0.08) : theme.palette.background.paper,
+                  borderRadius: theme.radius.card,
                   transition: "all 0.3s ease-in-out",
                   cursor: stepStatus.apiKeyClicked ? "default" : "pointer",
                   "&:hover": {
-                    boxShadow: (theme) =>
-                      stepStatus.apiKeyClicked
-                        ? theme.shadow.glow.large(alpha(theme.palette.success.main, 0.2))
-                        : theme.shadow.glow.large(alpha(theme.palette.primary.main, 0.15)),
+                    boxShadow: stepStatus.apiKeyClicked
+                      ? theme.shadow.glow.large(alpha(theme.palette.success.main, 0.2))
+                      : theme.shadow.glow.large(alpha(theme.palette.primary.main, 0.15)),
                     borderColor: stepStatus.apiKeyClicked ? "success.main" : "primary.main",
                     transform: "translateY(-1px)",
                   },
-                }}
+                })}
                 onClick={!stepStatus.apiKeyClicked ? handleApiKeyClick : undefined}
               >
                 <Stack
@@ -323,15 +322,15 @@ export const TracesWelcomePage: React.FC = () => {
                       </Typography>
                       {!stepStatus.apiKeyClicked ? (
                         <Box
-                          sx={{
+                          sx={(theme) => ({
                             px: 0.875,
                             py: 0.25,
-                            borderRadius: 1,
+                            borderRadius: theme.radius.control,
                             backgroundColor: "action.selected",
                             color: "text.primary",
                             display: "flex",
                             alignItems: "center",
-                          }}
+                          })}
                         >
                           <Typography variant="caption" sx={{ fontWeight: 700, fontSize: "0.5625rem", lineHeight: 1 }}>
                             Step 2
@@ -339,15 +338,15 @@ export const TracesWelcomePage: React.FC = () => {
                         </Box>
                       ) : (
                         <Box
-                          sx={{
+                          sx={(theme) => ({
                             px: 0.875,
                             py: 0.25,
-                            borderRadius: 1,
+                            borderRadius: theme.radius.control,
                             backgroundColor: "success.main",
                             color: "success.contrastText",
                             display: "flex",
                             alignItems: "center",
-                          }}
+                          })}
                         >
                           <Typography variant="caption" sx={{ fontWeight: 700, fontSize: "0.5625rem", lineHeight: 1 }}>
                             Completed
@@ -381,21 +380,20 @@ export const TracesWelcomePage: React.FC = () => {
               {/* Step 3: Copy Task ID */}
               <Paper
                 elevation={0}
-                sx={{
+                sx={(theme) => ({
                   p: { xs: 1, sm: 1.25 },
                   border: "2px solid",
                   borderColor: stepStatus.taskIdCopied ? "success.main" : "divider",
-                  backgroundColor: (theme) => (stepStatus.taskIdCopied ? alpha(theme.palette.success.main, 0.08) : theme.palette.background.paper),
-                  borderRadius: 2,
+                  backgroundColor: stepStatus.taskIdCopied ? alpha(theme.palette.success.main, 0.08) : theme.palette.background.paper,
+                  borderRadius: theme.radius.card,
                   transition: "all 0.3s ease-in-out",
                   "&:hover": {
-                    boxShadow: (theme) =>
-                      stepStatus.taskIdCopied
-                        ? theme.shadow.glow.large(alpha(theme.palette.success.main, 0.2))
-                        : theme.shadow.glow.large(alpha(theme.palette.secondary.main, 0.15)),
+                    boxShadow: stepStatus.taskIdCopied
+                      ? theme.shadow.glow.large(alpha(theme.palette.success.main, 0.2))
+                      : theme.shadow.glow.large(alpha(theme.palette.secondary.main, 0.15)),
                     transform: "translateY(-1px)",
                   },
-                }}
+                })}
               >
                 <Stack
                   direction="row"
@@ -440,15 +438,15 @@ export const TracesWelcomePage: React.FC = () => {
                       </Typography>
                       {!stepStatus.taskIdCopied ? (
                         <Box
-                          sx={{
+                          sx={(theme) => ({
                             px: 0.875,
                             py: 0.25,
-                            borderRadius: 1,
+                            borderRadius: theme.radius.control,
                             backgroundColor: "action.selected",
                             color: "text.primary",
                             display: "flex",
                             alignItems: "center",
-                          }}
+                          })}
                         >
                           <Typography variant="caption" sx={{ fontWeight: 700, fontSize: "0.5625rem", lineHeight: 1 }}>
                             Step 3
@@ -456,15 +454,15 @@ export const TracesWelcomePage: React.FC = () => {
                         </Box>
                       ) : (
                         <Box
-                          sx={{
+                          sx={(theme) => ({
                             px: 0.875,
                             py: 0.25,
-                            borderRadius: 1,
+                            borderRadius: theme.radius.control,
                             backgroundColor: "success.main",
                             color: "success.contrastText",
                             display: "flex",
                             alignItems: "center",
-                          }}
+                          })}
                         >
                           <Typography variant="caption" sx={{ fontWeight: 700, fontSize: "0.5625rem", lineHeight: 1 }}>
                             Completed
@@ -484,21 +482,21 @@ export const TracesWelcomePage: React.FC = () => {
                       You can pass the task ID as a resource attribute{" "}
                       <Box
                         component="code"
-                        sx={{
+                        sx={(theme) => ({
                           px: 0.3,
                           py: 0.05,
                           backgroundColor: "action.selected",
-                          borderRadius: 0.5,
+                          borderRadius: theme.radius.mark,
                           fontFamily: "fontFamilyMonospace",
                           fontSize: "0.625rem",
-                        }}
+                        })}
                       >
                         arthur.task
                       </Box>{" "}
                       when instrumenting your app.
                     </Typography>
                     <Box
-                      sx={{
+                      sx={(theme) => ({
                         display: "flex",
                         alignItems: "center",
                         gap: 0.4,
@@ -506,13 +504,13 @@ export const TracesWelcomePage: React.FC = () => {
                         backgroundColor: "action.hover",
                         border: "1px solid",
                         borderColor: "divider",
-                        borderRadius: 1,
+                        borderRadius: theme.radius.control,
                         transition: "all 0.2s ease-in-out",
                         "&:hover": {
                           backgroundColor: "action.selected",
                           borderColor: "primary.light",
                         },
-                      }}
+                      })}
                     >
                       <Typography
                         variant="body2"
@@ -566,21 +564,20 @@ export const TracesWelcomePage: React.FC = () => {
               {/* Step 4: Start Tracing */}
               <Paper
                 elevation={0}
-                sx={{
+                sx={(theme) => ({
                   p: { xs: 1, sm: 1.25 },
                   border: "2px solid",
                   borderColor: stepStatus.taskIdCopied ? "success.main" : "divider",
-                  backgroundColor: (theme) => (stepStatus.taskIdCopied ? alpha(theme.palette.success.main, 0.08) : theme.palette.background.paper),
-                  borderRadius: 2,
+                  backgroundColor: stepStatus.taskIdCopied ? alpha(theme.palette.success.main, 0.08) : theme.palette.background.paper,
+                  borderRadius: theme.radius.card,
                   transition: "all 0.3s ease-in-out",
                   "&:hover": {
-                    boxShadow: (theme) =>
-                      stepStatus.taskIdCopied
-                        ? theme.shadow.glow.large(alpha(theme.palette.success.main, 0.2))
-                        : theme.shadow.glow.large(alpha(theme.palette.warning.main, 0.15)),
+                    boxShadow: stepStatus.taskIdCopied
+                      ? theme.shadow.glow.large(alpha(theme.palette.success.main, 0.2))
+                      : theme.shadow.glow.large(alpha(theme.palette.warning.main, 0.15)),
                     transform: "translateY(-1px)",
                   },
-                }}
+                })}
               >
                 <Stack
                   direction="row"
@@ -625,15 +622,15 @@ export const TracesWelcomePage: React.FC = () => {
                       </Typography>
                       {!stepStatus.taskIdCopied ? (
                         <Box
-                          sx={{
+                          sx={(theme) => ({
                             px: 0.875,
                             py: 0.25,
-                            borderRadius: 1,
+                            borderRadius: theme.radius.control,
                             backgroundColor: "action.selected",
                             color: "text.primary",
                             display: "flex",
                             alignItems: "center",
-                          }}
+                          })}
                         >
                           <Typography variant="caption" sx={{ fontWeight: 700, fontSize: "0.5625rem", lineHeight: 1 }}>
                             Step 4
@@ -641,15 +638,15 @@ export const TracesWelcomePage: React.FC = () => {
                         </Box>
                       ) : (
                         <Box
-                          sx={{
+                          sx={(theme) => ({
                             px: 0.875,
                             py: 0.25,
-                            borderRadius: 1,
+                            borderRadius: theme.radius.control,
                             backgroundColor: "success.main",
                             color: "success.contrastText",
                             display: "flex",
                             alignItems: "center",
-                          }}
+                          })}
                         >
                           <Typography variant="caption" sx={{ fontWeight: 700, fontSize: "0.5625rem", lineHeight: 1 }}>
                             Completed
@@ -688,24 +685,24 @@ export const TracesWelcomePage: React.FC = () => {
               variant="contained"
               size="medium"
               startIcon={<ArrowForwardIcon sx={{ fontSize: 16 }} />}
-              sx={{
+              sx={(theme) => ({
                 px: 3,
                 py: 0.75,
                 textTransform: "none",
                 fontSize: "0.875rem",
                 fontWeight: 600,
-                borderRadius: 1.5,
-                boxShadow: (theme) => theme.shadow.glow.small(alpha(theme.palette.primary.main, 0.25)),
+                borderRadius: theme.radius.callout,
+                boxShadow: theme.shadow.glow.small(alpha(theme.palette.primary.main, 0.25)),
                 transition: "all 0.2s ease-in-out",
                 "&:hover": {
-                  boxShadow: (theme) => theme.shadow.glow.medium(alpha(theme.palette.primary.main, 0.35)),
+                  boxShadow: theme.shadow.glow.medium(alpha(theme.palette.primary.main, 0.35)),
                   transform: "translateY(-1px)",
                 },
                 "&.Mui-disabled": {
                   backgroundColor: "action.disabledBackground",
                   color: "action.disabled",
                 },
-              }}
+              })}
               disabled={!stepStatus.taskIdCopied}
               onClick={() => {
                 welcomeStore.getState().setDismissed(true);

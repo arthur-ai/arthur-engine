@@ -326,7 +326,7 @@ const EvalVersionDrawer = ({
           <DialogContentText id="delete-version-dialog-description">
             Are you sure you want to delete <strong>Version {versionToDelete}</strong> of <strong>{evalName}</strong>?
           </DialogContentText>
-          <Box sx={{ mt: 2, p: 2, bgcolor: "warning.50", borderRadius: 1 }}>
+          <Box sx={(theme) => ({ mt: 2, p: 2, bgcolor: "warning.50", borderRadius: theme.radius.control })}>
             <strong>Warning:</strong> This version and all of its contents will be deleted. This action cannot be undone.
           </Box>
         </DialogContent>

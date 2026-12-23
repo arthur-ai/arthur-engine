@@ -93,8 +93,76 @@ const noTypographyPalettePath = {
   },
 };
 
+/** The expressions a property's value can end in: a condition's branches, each breakpoint of `{ xs: … }`, an arrow's body. */
+const valuesOf = (node) => {
+  switch (node.type) {
+    case "ConditionalExpression":
+      return [node.consequent, node.alternate].flatMap(valuesOf);
+    case "LogicalExpression":
+      return [node.left, node.right].flatMap(valuesOf);
+    case "ObjectExpression":
+      return node.properties.filter((property) => property.type === "Property").flatMap((property) => valuesOf(property.value));
+    case "ArrowFunctionExpression":
+      return valuesOf(node.body);
+    default:
+      return [node];
+  }
+};
+
+/** Reports the values of the properties named `key` for which `isLiteral` is true. */
+const valueReporter = (context, key, isLiteral, message) => (property) => {
+  if (!key.test(nameOf(property.key))) return;
+  valuesOf(property.value)
+    .filter(isLiteral)
+    .forEach((node) => context.report({ node, message }));
+};
+
+const LENGTH = /\d(px|rem|em)\b/;
+const TAILWIND_SHAPE = /(^|[\s:])(rounded|shadow)(-(?!none)[\w[-][^\s]*)?!?(?=\s|$)/;
+
+const hasLength = (node) =>
+  node.type === "TemplateLiteral"
+    ? node.quasis.some((quasi) => LENGTH.test(quasi.value.raw))
+    : typeof node.value === "string" && LENGTH.test(node.value);
+const isNonZeroNumber = (node) => node.type === "Literal" && node.value !== null && Number(node.value) > 0;
+const isSpacingCall = (node) => node.type === "CallExpression" && node.callee.property?.name === "spacing";
+
+const noShapeLiterals = {
+  meta: { type: "problem", docs: { description: "Disallow corners and shadows set outside the theme." }, schema: [] },
+  create: (context) => {
+    // `0`, "50%" (a circle) and "inherit" are fine.
+    const checkRadius = valueReporter(
+      context,
+      /^border\w*Radius$/,
+      (node) => hasLength(node) || isNonZeroNumber(node) || [node, ...(node.expressions ?? [])].some(isSpacingCall),
+      "Use a corner from the theme, e.g. `theme.radius.card` (mark, control, callout, card, panel, pill)."
+    );
+    // "none" and an elevation number are fine.
+    const checkShadow = valueReporter(
+      context,
+      /^(box|text)Shadow$/,
+      hasLength,
+      "Use a theme elevation (`boxShadow: 3`) or a named shadow, e.g. `theme.shadow.subtle`."
+    );
+    const checkClasses = (node) => {
+      if (!TAILWIND_SHAPE.test(node.type === "TemplateElement" ? node.value.raw : node.value)) return;
+      context.report({ node, message: "Tailwind is for layout only. Set corners and shadows through `sx` with `theme.radius` and `theme.shadow`." });
+    };
+
+    return {
+      Property: (node) => {
+        checkRadius(node);
+        checkShadow(node);
+      },
+      ":matches(JSXAttribute[name.name=/^(className|\\w+ClassName)$/], CallExpression[callee.name=/^(cn|clsx|twMerge)$/]) :matches(Literal, TemplateElement)":
+        checkClasses,
+    };
+  },
+};
+
 export default {
   rules: {
+    "no-shape-literals": noShapeLiterals,
     "no-typography-palette-path": noTypographyPalettePath,
   },
 };

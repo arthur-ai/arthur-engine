@@ -99,13 +99,13 @@ export const RulesList: React.FC<RulesListProps> = ({
 
       {!isLoading && !error && rules.length === 0 && (
         <Box
-          sx={{
+          sx={(theme) => ({
             border: "1px dashed",
             borderColor: "divider",
-            borderRadius: 1,
+            borderRadius: theme.radius.control,
             p: 4,
             textAlign: "center",
-          }}
+          })}
         >
           <Typography
             variant="body2"

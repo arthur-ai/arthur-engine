@@ -45,12 +45,12 @@ export const OutOfCreditsDialog: React.FC = () => {
         </Typography>
         {detail && (
           <Box
-            sx={{
+            sx={(theme) => ({
               bgcolor: "action.hover",
-              borderRadius: 1,
+              borderRadius: theme.radius.control,
               p: 2,
               fontFamily: "fontFamilyMonospace",
-            }}
+            })}
           >
             <Typography
               variant="body2"

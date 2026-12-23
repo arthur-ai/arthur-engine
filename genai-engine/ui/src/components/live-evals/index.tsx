@@ -74,7 +74,7 @@ export const LiveEvals = () => {
           <Suspense
             fallback={
               <Box sx={{ p: 3, flex: 1 }}>
-                <Skeleton variant="rectangular" height="50%" sx={{ borderRadius: 1 }} />
+                <Skeleton variant="rectangular" height="50%" sx={(theme) => ({ borderRadius: theme.radius.control })} />
               </Box>
             }
           >
@@ -87,7 +87,7 @@ export const LiveEvals = () => {
           <Suspense
             fallback={
               <Box sx={{ p: 3, flex: 1 }}>
-                <Skeleton variant="rectangular" height="50%" sx={{ borderRadius: 1 }} />
+                <Skeleton variant="rectangular" height="50%" sx={(theme) => ({ borderRadius: theme.radius.control })} />
               </Box>
             }
           >

@@ -134,14 +134,14 @@ const JsonNode = ({ data, path, selectedPath, onSelectPath, level, label, isLast
               <Box
                 component="span"
                 onClick={() => onSelectPath(path)}
-                sx={{
+                sx={(theme) => ({
                   cursor: "pointer",
-                  "&:hover": { backgroundColor: "action.hover", borderRadius: 0.5 },
+                  "&:hover": { backgroundColor: "action.hover", borderRadius: theme.radius.mark },
                   px: 0.5,
                   display: "inline-flex",
                   alignItems: "center",
                   gap: 0.5,
-                }}
+                })}
               >
                 <Box component="span" sx={{ color: "info.main" }}>
                   &quot;{label}&quot;
@@ -220,14 +220,14 @@ const JsonNode = ({ data, path, selectedPath, onSelectPath, level, label, isLast
               <Box
                 component="span"
                 onClick={() => onSelectPath(path)}
-                sx={{
+                sx={(theme) => ({
                   cursor: "pointer",
-                  "&:hover": { backgroundColor: "action.hover", borderRadius: 0.5 },
+                  "&:hover": { backgroundColor: "action.hover", borderRadius: theme.radius.mark },
                   px: 0.5,
                   display: "inline-flex",
                   alignItems: "center",
                   gap: 0.5,
-                }}
+                })}
               >
                 <Box component="span" sx={{ color: "info.main" }}>
                   &quot;{label}&quot;
@@ -322,14 +322,14 @@ const ClickableKey = ({ label, path, isSelected, onSelect, indent, valuePreview,
           <Box
             component="span"
             onClick={() => onSelect(path)}
-            sx={{
+            sx={(theme) => ({
               cursor: "pointer",
-              "&:hover": { backgroundColor: "action.hover", borderRadius: 0.5 },
+              "&:hover": { backgroundColor: "action.hover", borderRadius: theme.radius.mark },
               px: 0.5,
               display: "inline-flex",
               alignItems: "center",
               gap: 0.5,
-            }}
+            })}
           >
             <Box component="span" sx={{ color: "info.main" }}>
               &quot;{label}&quot;

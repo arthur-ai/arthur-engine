@@ -33,7 +33,11 @@ export function CtaDialog({ open, onDismiss }: CtaDialogProps) {
       maxWidth="sm"
       fullWidth
       aria-labelledby="task-tour-cta-title"
-      slotProps={{ paper: { sx: { borderRadius: 3, position: "relative", overflow: "hidden", display: "flex", flexDirection: "column" } } }}
+      slotProps={{
+        paper: {
+          sx: (theme) => ({ borderRadius: theme.radius.panel, position: "relative", overflow: "hidden", display: "flex", flexDirection: "column" }),
+        },
+      }}
     >
       <IconButton
         size="small"
@@ -102,16 +106,16 @@ export function CtaDialog({ open, onDismiss }: CtaDialogProps) {
 
           {/* Frames the primary "Book a time" action; a calendar embed can drop in here later. */}
           <Box
-            sx={{
+            sx={(theme) => ({
               width: "100%",
               maxWidth: 420,
               border: 1,
               borderColor: "divider",
-              borderRadius: 2,
+              borderRadius: theme.radius.card,
               bgcolor: "action.hover",
               px: 3,
               py: 3,
-            }}
+            })}
           >
             <Button
               variant="contained"

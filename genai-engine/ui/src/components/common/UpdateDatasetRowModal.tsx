@@ -102,15 +102,15 @@ export const UpdateDatasetRowModal: React.FC<UpdateDatasetRowModalProps> = ({
               Value to insert:
             </Typography>
             <Box
-              sx={{
+              sx={(theme) => ({
                 p: 2,
                 backgroundColor: "action.hover",
-                borderRadius: 1,
+                borderRadius: theme.radius.control,
                 border: "1px solid",
                 borderColor: "divider",
                 maxHeight: 200,
                 overflow: "auto",
-              }}
+              })}
             >
               <Typography
                 variant="body2"

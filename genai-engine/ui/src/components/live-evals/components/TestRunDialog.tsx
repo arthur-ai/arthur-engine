@@ -231,7 +231,7 @@ export const TestRunDialog = ({ open, onClose, evalId, evalName, taskId, testRun
                     </Typography>
                   )}
                 </Stack>
-                <LinearProgress variant="determinate" value={progress} sx={{ borderRadius: 1, height: 6 }} />
+                <LinearProgress variant="determinate" value={progress} sx={(theme) => ({ borderRadius: theme.radius.control, height: 6 })} />
               </Box>
 
               {/* Summary chips */}

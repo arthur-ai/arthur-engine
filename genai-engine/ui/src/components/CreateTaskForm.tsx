@@ -97,14 +97,14 @@ export const CreateTaskForm: React.FC<CreateTaskFormProps> = ({ onTaskCreated, o
       </div>
 
       {error && (
-        <Box className="border rounded-md p-3" sx={{ backgroundColor: "error.50", borderColor: "error.200" }}>
+        <Box className="border p-3" sx={(theme) => ({ backgroundColor: "error.50", borderColor: "error.200", borderRadius: theme.radius.callout })}>
           <Box component="p" className="text-sm" sx={{ color: "error.main" }}>
             {error}
           </Box>
         </Box>
       )}
 
-      <Box className="p-3 border rounded-md" sx={{ backgroundColor: "primary.50", borderColor: "primary.200" }}>
+      <Box className="p-3 border" sx={(theme) => ({ backgroundColor: "primary.50", borderColor: "primary.200", borderRadius: theme.radius.callout })}>
         <Box component="p" className="text-sm" sx={{ color: "primary.dark" }}>
           <span className="font-medium">Note:</span> This will create an agentic task that can be used for AI agent experiments and evaluations.
         </Box>
@@ -114,7 +114,10 @@ export const CreateTaskForm: React.FC<CreateTaskFormProps> = ({ onTaskCreated, o
 
   if (embedded) {
     return (
-      <Box className="rounded-lg p-6 max-w-md mx-auto" sx={(theme) => ({ backgroundColor: "background.paper", boxShadow: theme.shadow.raised })}>
+      <Box
+        className="p-6 max-w-md mx-auto"
+        sx={(theme) => ({ backgroundColor: "background.paper", boxShadow: theme.shadow.raised, borderRadius: theme.radius.card })}
+      >
         <Box component="h3" className="text-lg font-medium mb-4" sx={{ color: "text.primary" }}>
           Create New Agent Task
         </Box>

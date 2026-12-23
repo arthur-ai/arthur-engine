@@ -69,10 +69,10 @@ export const CellContentModal: React.FC<CellContentModalProps> = ({ open, onClos
 
         <DialogContent dividers>
           <Box
-            sx={{
+            sx={(theme) => ({
               p: 2,
               bgcolor: "background.default",
-              borderRadius: 1,
+              borderRadius: theme.radius.control,
               fontSize: "0.875rem",
               whiteSpace: "pre-wrap",
               wordBreak: "break-word",
@@ -82,7 +82,7 @@ export const CellContentModal: React.FC<CellContentModalProps> = ({ open, onClos
               border: 1,
               borderColor: "divider",
               lineHeight: 1.6,
-            }}
+            })}
           >
             {fullValue}
           </Box>

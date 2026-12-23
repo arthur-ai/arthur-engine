@@ -183,11 +183,11 @@ export const Details = ({ annotationId, onClose, rerunOnMount = false, onRerunCo
                 </Typography>
                 <Paper
                   variant="outlined"
-                  sx={{
+                  sx={(theme) => ({
                     p: 2,
                     backgroundColor: "action.hover",
-                    borderRadius: 1,
-                  }}
+                    borderRadius: theme.radius.control,
+                  })}
                 >
                   <Typography variant="body2" sx={{ whiteSpace: "pre-wrap", lineHeight: 1.6 }}>
                     {data.annotation_description}
@@ -279,11 +279,11 @@ export const Details = ({ annotationId, onClose, rerunOnMount = false, onRerunCo
                       </Box>
                       <Box
                         component="pre"
-                        sx={{
+                        sx={(theme) => ({
                           m: 0,
                           p: 1.5,
                           backgroundColor: "background.paper",
-                          borderRadius: 1,
+                          borderRadius: theme.radius.control,
                           border: "1px solid",
                           borderColor: "divider",
                           fontSize: 12,
@@ -292,7 +292,7 @@ export const Details = ({ annotationId, onClose, rerunOnMount = false, onRerunCo
                           maxHeight: 200,
                           whiteSpace: "pre-wrap",
                           wordBreak: "break-word",
-                        }}
+                        })}
                       >
                         {variable.value}
                       </Box>

@@ -102,6 +102,7 @@ export default defineConfig([
       "src/features/task-tour/components/CertificateDialog.tsx",
     ],
     rules: {
+      "theme/no-shape-literals": "error",
       "theme/no-typography-palette-path": "error",
       "no-restricted-syntax": ["error", ...HARDCODED_STYLES],
     },

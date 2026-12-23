@@ -1,6 +1,7 @@
 import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutlineOutlined";
 import ErrorOutlineIcon from "@mui/icons-material/ErrorOutlineOutlined";
 import { Box, Button, Chip, CircularProgress, keyframes, Paper, Table, Tooltip, Typography } from "@mui/material";
+import type { Theme } from "@mui/material/styles";
 import ReactMarkdown from "react-markdown";
 import { useNavigate } from "react-router";
 import remarkGfm from "remark-gfm";
@@ -80,6 +81,12 @@ function SetDefaultModelButton() {
   );
 }
 
+/** Rounded like a panel, except the corner next to its sender. */
+const bubbleRadius = ({ radius }: Theme, side: "left" | "right") =>
+  side === "right"
+    ? `${radius.panel} ${radius.panel} ${radius.mark} ${radius.panel}`
+    : `${radius.panel} ${radius.panel} ${radius.panel} ${radius.mark}`;
+
 export function ChatMessage({ message }: ChatMessageProps) {
   const isUser = message.role === "user";
 
@@ -98,15 +105,15 @@ export function ChatMessage({ message }: ChatMessageProps) {
     >
       <Paper
         elevation={0}
-        sx={{
+        sx={(theme) => ({
           px: 2,
           py: 1.5,
           maxWidth: "80%",
           bgcolor: isUser ? "primary.main" : "action.hover",
           color: isUser ? "primary.contrastText" : "text.primary",
-          borderRadius: isUser ? "12px 12px 2px 12px" : "12px 12px 12px 2px",
+          borderRadius: bubbleRadius(theme, isUser ? "right" : "left"),
           wordBreak: "break-word",
-        }}
+        })}
       >
         {isUser ? (
           <Typography variant="body2">{message.content}</Typography>
@@ -168,7 +175,7 @@ const bounce = keyframes`
 export function ThinkingIndicator() {
   return (
     <Box sx={{ display: "flex", justifyContent: "flex-start", mb: 1.5 }}>
-      <Paper elevation={0} sx={{ px: 2, py: 1.5, bgcolor: "action.hover", borderRadius: "12px 12px 12px 2px" }}>
+      <Paper elevation={0} sx={(theme) => ({ px: 2, py: 1.5, bgcolor: "action.hover", borderRadius: bubbleRadius(theme, "left") })}>
         <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
           {[0, 1, 2].map((i) => (
             <Box

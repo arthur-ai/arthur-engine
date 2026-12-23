@@ -144,13 +144,13 @@ export const EvaluatorAccordionList = ({ evals, taskId, onExpandToFullScreen, on
               disableGutters
               square
               elevation={0}
-              sx={{
+              sx={(theme) => ({
                 border: "1px solid",
                 borderColor: "divider",
-                borderRadius: 2,
+                borderRadius: theme.radius.card,
                 "&:before": { display: "none" },
                 overflow: "hidden",
-              }}
+              })}
             >
               <AccordionSummary
                 expandIcon={<ExpandMoreIcon />}
@@ -282,7 +282,7 @@ export const EvaluatorAccordionList = ({ evals, taskId, onExpandToFullScreen, on
           <DialogContentText>
             Are you sure you want to delete <strong>{evalToDelete}</strong>?
           </DialogContentText>
-          <Box sx={{ mt: 2, p: 2, bgcolor: "warning.light", borderRadius: 1, opacity: 0.85 }}>
+          <Box sx={(theme) => ({ mt: 2, p: 2, bgcolor: "warning.light", borderRadius: theme.radius.control, opacity: 0.85 })}>
             <Typography variant="body2">
               <strong>Warning:</strong> This will permanently delete the evaluator and its entire version history. Any continuous evals using this
               evaluator will also be affected. This action cannot be undone.

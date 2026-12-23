@@ -65,13 +65,13 @@ export const TryItOutFormWizardAboutStep = withForm({
                                   }}
                                 >
                                   <Box
-                                    sx={{
+                                    sx={(theme) => ({
                                       width: 10,
                                       height: 10,
-                                      borderRadius: "999px",
+                                      borderRadius: theme.radius.pill,
                                       backgroundColor: opt.dot,
                                       flexShrink: 0,
-                                    }}
+                                    })}
                                   />
                                   <Box sx={{ flex: 1 }}>{opt.label}</Box>
                                   {selected && <CheckIcon sx={{ fontSize: 14, color: "primary.main" }} />}
@@ -146,7 +146,7 @@ export const TryItOutFormWizardAboutStep = withForm({
                       disabled={!isValid}
                       disableElevation
                       endIcon={<ArrowForwardIcon sx={{ fontSize: 16 }} />}
-                      sx={{ textTransform: "none", fontSize: 14, fontWeight: 600, borderRadius: 2, px: 2.5 }}
+                      sx={(theme) => ({ textTransform: "none", fontSize: 14, fontWeight: 600, borderRadius: theme.radius.card, px: 2.5 })}
                     >
                       Continue
                     </Button>

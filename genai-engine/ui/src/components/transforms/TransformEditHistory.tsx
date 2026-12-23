@@ -81,7 +81,8 @@ export const TransformEditHistory: React.FC<TransformEditHistoryProps> = ({ tran
                   alignItems: "center",
                   justifyContent: "center",
                   backgroundColor: "primary.50",
-                  borderRadius: 0.75,
+                  // eslint-disable-next-line theme/no-shape-literals -- between two corners of the scale; used only here
+                  borderRadius: "3px",
                   px: 0.75,
                 }}
               >

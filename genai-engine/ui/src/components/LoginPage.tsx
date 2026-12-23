@@ -68,10 +68,10 @@ export const LoginPage: React.FC = () => {
       >
         <Box sx={{ width: "100%", maxWidth: 420, textAlign: "center" }}>
           <Box
-            sx={{
+            sx={(theme) => ({
               width: 56,
               height: 56,
-              borderRadius: "999px",
+              borderRadius: theme.radius.pill,
               backgroundColor: "background.paper",
               border: "1px solid",
               borderColor: "divider",
@@ -80,7 +80,7 @@ export const LoginPage: React.FC = () => {
               mx: "auto",
               mb: 2.5,
               color: "text.secondary",
-            }}
+            })}
           >
             <VpnKeyOutlinedIcon sx={{ fontSize: 28 }} />
           </Box>
@@ -113,17 +113,17 @@ export const LoginPage: React.FC = () => {
           <Box
             component="form"
             onSubmit={handleSubmit}
-            sx={{
+            sx={(theme) => ({
               backgroundColor: "background.paper",
               border: "1px solid",
               borderColor: "divider",
-              borderRadius: 3,
+              borderRadius: theme.radius.panel,
               p: 3.5,
               textAlign: "left",
               display: "flex",
               flexDirection: "column",
               gap: 2,
-            }}
+            })}
           >
             <TextField
               id="token"
@@ -144,7 +144,7 @@ export const LoginPage: React.FC = () => {
                       <VpnKeyOutlinedIcon sx={{ fontSize: 16, color: "text.disabled" }} />
                     </InputAdornment>
                   ),
-                  sx: { fontSize: 14, borderRadius: 2, backgroundColor: "background.paper" },
+                  sx: (theme) => ({ fontSize: 14, borderRadius: theme.radius.card, backgroundColor: "background.paper" }),
                 },
               }}
             />
@@ -167,7 +167,7 @@ export const LoginPage: React.FC = () => {
               size="large"
               disableElevation
               disabled={isSubmitting || !token.trim()}
-              sx={{ textTransform: "none", fontSize: 15, fontWeight: 600, borderRadius: 2, py: 1.25 }}
+              sx={(theme) => ({ textTransform: "none", fontSize: 15, fontWeight: 600, borderRadius: theme.radius.card, py: 1.25 })}
             >
               {isSubmitting ? (
                 <Stack

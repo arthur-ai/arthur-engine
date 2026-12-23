@@ -33,19 +33,19 @@ export function ChatbotDrawer({ taskId, open, onClose }: ChatbotDrawerProps) {
       {open && (
         <Paper
           elevation={8}
-          sx={{
+          sx={(theme) => ({
             position: "fixed",
             bottom: 16,
             left: SIDEBAR_CLEARANCE_PX,
             width: 380,
             height: 560,
             // Above page content, below modal drawers and dialogs: their focus trap would pull focus out of the panel.
-            zIndex: (theme) => theme.zIndex.fab,
+            zIndex: theme.zIndex.fab,
             display: "flex",
             flexDirection: "column",
-            borderRadius: 3,
+            borderRadius: theme.radius.panel,
             overflow: "hidden",
-          }}
+          })}
         >
           <ChatPanel
             messages={messages}

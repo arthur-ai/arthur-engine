@@ -101,7 +101,7 @@ export const EvaluateView = () => {
           <Suspense
             fallback={
               <Box sx={{ p: 3 }}>
-                <Skeleton variant="rectangular" height="50%" sx={{ borderRadius: 1 }} />
+                <Skeleton variant="rectangular" height="50%" sx={(theme) => ({ borderRadius: theme.radius.control })} />
               </Box>
             }
           >

@@ -183,13 +183,13 @@ const TransformDetailView = ({ transform, versionData, isVersionLoading, version
               {variables.map((variable, idx) => (
                 <Box
                   key={idx}
-                  sx={{
+                  sx={(theme) => ({
                     p: 2,
                     backgroundColor: "action.hover",
-                    borderRadius: 1,
+                    borderRadius: theme.radius.control,
                     border: "1px solid",
                     borderColor: "divider",
-                  }}
+                  })}
                 >
                   <Typography
                     variant="body2"
@@ -231,16 +231,16 @@ const TransformDetailView = ({ transform, versionData, isVersionLoading, version
           </Typography>
           <Box
             component="pre"
-            sx={{
+            sx={(theme) => ({
               backgroundColor: "background.paper",
               p: 2,
-              borderRadius: 1,
+              borderRadius: theme.radius.control,
               overflow: "auto",
               fontSize: 12,
               border: 1,
               borderColor: "divider",
               m: 0,
-            }}
+            })}
           >
             {JSON.stringify(definition, null, 2)}
           </Box>

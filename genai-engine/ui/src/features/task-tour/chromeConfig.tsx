@@ -34,7 +34,7 @@ const SECTIONS: TourChromeSection[] = TASK_TOUR_SECTIONS.map((section, index) =>
         src={section.intro.hero.src}
         alt={section.intro.hero.alt}
         loading="lazy"
-        sx={{ display: "block", width: section.intro.hero.width, maxWidth: "100%", height: "auto", borderRadius: 2 }}
+        sx={(theme) => ({ display: "block", width: section.intro.hero?.width, maxWidth: "100%", height: "auto", borderRadius: theme.radius.card })}
       />
     ) : undefined,
     diagram: section.intro.showFlywheel ? <ADLCFlywheel /> : undefined,

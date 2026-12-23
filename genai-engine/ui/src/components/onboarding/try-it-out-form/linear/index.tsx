@@ -113,16 +113,16 @@ export const TryItOutFormLinear: React.FC<TryItOutFormProps> = ({ onBack, onSubm
           void form.handleSubmit();
         }}
         elevation={0}
-        sx={{
+        sx={(theme) => ({
           border: "1px solid",
           borderColor: "divider",
-          borderRadius: 3,
+          borderRadius: theme.radius.panel,
           p: 3.5,
           mt: 1,
           display: "flex",
           flexDirection: "column",
           gap: 2.25,
-        }}
+        })}
       >
         <Stack direction="row" spacing={1.5}>
           <form.AppField name="firstName">
@@ -272,13 +272,13 @@ export const TryItOutFormLinear: React.FC<TryItOutFormProps> = ({ onBack, onSubm
                             }}
                           >
                             <Box
-                              sx={{
+                              sx={(theme) => ({
                                 width: 10,
                                 height: 10,
-                                borderRadius: "999px",
+                                borderRadius: theme.radius.pill,
                                 backgroundColor: opt.dot,
                                 flexShrink: 0,
-                              }}
+                              })}
                             />
                             <Box sx={{ flex: 1 }}>{opt.label}</Box>
                             {selected && <CheckIcon sx={{ fontSize: 14, color: "primary.main" }} />}
@@ -428,7 +428,7 @@ export const TryItOutFormLinear: React.FC<TryItOutFormProps> = ({ onBack, onSubm
               disableElevation
               endIcon={<ArrowForwardIcon sx={{ fontSize: 16 }} />}
               fullWidth
-              sx={{ textTransform: "none", fontSize: 15, fontWeight: 600, borderRadius: 2, mt: 0.5 }}
+              sx={(theme) => ({ textTransform: "none", fontSize: 15, fontWeight: 600, borderRadius: theme.radius.card, mt: 0.5 })}
             >
               Start the demo
             </Button>
