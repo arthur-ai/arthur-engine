@@ -23,9 +23,9 @@ export const DatasetLoadingState: React.FC<DatasetLoadingStateProps> = ({ type, 
         {message && (
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+            })}
           >
             {message}
           </Typography>

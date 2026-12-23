@@ -51,7 +51,7 @@ export const TransformEditHistory: React.FC<TransformEditHistoryProps> = ({ tran
 
   if (versions.length === 0) {
     return (
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1, py: 2, color: "text.secondary" }}>
+      <Box sx={(theme) => ({ display: "flex", alignItems: "center", gap: 1, py: 2, color: theme.palette.text.secondary })}>
         <HistoryIcon fontSize="small" />
         <Typography variant="body2">No edit history yet</Typography>
       </Box>
@@ -73,36 +73,37 @@ export const TransformEditHistory: React.FC<TransformEditHistoryProps> = ({ tran
           >
             <Box sx={{ display: "flex", alignItems: "flex-start", gap: 1.5, flex: 1, minWidth: 0 }}>
               <Box
-                sx={{
+                sx={(theme) => ({
                   mt: 0.25,
                   minWidth: 28,
                   height: 20,
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  backgroundColor: "primary.50",
-                  borderRadius: 0.75,
+                  backgroundColor: theme.palette.primary[50],
+                  // eslint-disable-next-line theme/no-shape-literals -- between two corners of the scale; used only here
+                  borderRadius: "3px",
                   px: 0.75,
-                }}
+                })}
               >
-                <Typography variant="caption" sx={{ fontWeight: 600, color: "primary.main", lineHeight: 1 }}>
+                <Typography variant="caption" sx={(theme) => ({ fontWeight: 600, color: theme.palette.primary.main, lineHeight: 1 })}>
                   v{version.version_number}
                 </Typography>
               </Box>
               <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography variant="body2" sx={{ fontWeight: 500, color: "text.primary" }}>
+                <Typography variant="body2" sx={(theme) => ({ fontWeight: 500, color: theme.palette.text.primary })}>
                   {summarizeChange(version)}
                 </Typography>
               </Box>
             </Box>
             <Typography
               variant="caption"
-              sx={{
-                color: "text.secondary",
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
                 whiteSpace: "nowrap",
                 ml: 2,
                 flexShrink: 0,
-              }}
+              })}
             >
               {formatTimestamp(version.created_at)}
             </Typography>

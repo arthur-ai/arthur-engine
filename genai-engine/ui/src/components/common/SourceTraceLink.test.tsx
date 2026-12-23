@@ -1,8 +1,9 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SourceTraceLink, traceDeepLinkPath } from "./SourceTraceLink";
+
+import { cleanup, fireEvent, render, screen } from "@/test/render";
 
 afterEach(cleanup);
 

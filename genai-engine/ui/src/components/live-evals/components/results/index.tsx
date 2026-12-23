@@ -95,13 +95,13 @@ export const Results = () => {
       <Stack
         direction="row"
         spacing={2}
-        sx={{
+        sx={(theme) => ({
           alignItems: "center",
           p: 2,
           borderBottom: "1px solid",
-          borderColor: "divider",
-          backgroundColor: "background.paper",
-        }}
+          borderColor: theme.palette.divider,
+          backgroundColor: theme.palette.background.paper,
+        })}
       >
         <TextField
           size="small"

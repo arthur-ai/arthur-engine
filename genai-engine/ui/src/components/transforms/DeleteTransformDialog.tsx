@@ -75,17 +75,17 @@ const DeleteTransformDialog: React.FC<DeleteTransformDialogProps> = ({ transform
       <DialogTitle sx={{ textAlign: "center", pb: 1 }}>
         <Box sx={{ display: "flex", justifyContent: "center", mb: 2 }}>
           <Box
-            sx={{
+            sx={(theme) => ({
               width: 48,
               height: 48,
               borderRadius: "50%",
-              bgcolor: "error.light",
+              bgcolor: theme.palette.error.light,
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-            }}
+            })}
           >
-            <WarningIcon sx={{ color: "error.main", fontSize: 24 }} />
+            <WarningIcon sx={(theme) => ({ color: theme.palette.error.main, fontSize: 24 })} />
           </Box>
         </Box>
         {isLoading ? "Delete Transform" : hasDependents ? "Cannot Delete Transform" : "Delete Transform"}
@@ -119,9 +119,9 @@ const DeleteTransformDialog: React.FC<DeleteTransformDialogProps> = ({ transform
 
             <Typography
               variant="body2"
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               Remove these references before deleting this transform.
             </Typography>
@@ -129,10 +129,10 @@ const DeleteTransformDialog: React.FC<DeleteTransformDialogProps> = ({ transform
         ) : (
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
               textAlign: "center",
-            }}
+            })}
           >
             Are you sure you want to delete this transform? This action cannot be undone.
           </Typography>

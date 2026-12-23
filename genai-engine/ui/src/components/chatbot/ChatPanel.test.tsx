@@ -1,9 +1,9 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ChatPanel } from "./ChatPanel";
 
 import { dispatchTaskTourFormPrefill } from "@/features/task-tour/formPrefill";
+import { act, cleanup, fireEvent, render, screen } from "@/test/render";
 
 Element.prototype.scrollIntoView = vi.fn();
 

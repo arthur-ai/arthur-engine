@@ -84,7 +84,16 @@ export const RagExperimentsListView: React.FC<RagExperimentsListViewProps> = ({ 
     <>
       <Box className="w-full grid overflow-hidden" style={{ height: getContentHeight(), gridTemplateRows: "auto 1fr" }}>
         {onRegisterCreate ? (
-          <Box sx={{ px: 3, pt: 2, pb: 2, borderBottom: 1, borderColor: "divider", backgroundColor: "background.paper" }}>
+          <Box
+            sx={(theme) => ({
+              px: 3,
+              pt: 2,
+              pb: 2,
+              borderBottom: 1,
+              borderColor: theme.palette.divider,
+              backgroundColor: theme.palette.background.paper,
+            })}
+          >
             <TextField
               placeholder="Search experiments by name, description, or dataset..."
               value={searchText}
@@ -103,7 +112,10 @@ export const RagExperimentsListView: React.FC<RagExperimentsListViewProps> = ({ 
             />
           </Box>
         ) : (
-          <Box className="px-6 pt-6 pb-4 border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900">
+          <Box
+            className="px-6 pt-6 pb-4 border-b"
+            sx={(theme) => ({ borderColor: theme.palette.divider, backgroundColor: theme.palette.background.paper })}
+          >
             <RagExperimentsViewHeader onCreateExperiment={handleCreateExperiment} searchValue={searchText} onSearchChange={handleSearchChange} />
           </Box>
         )}
@@ -111,12 +123,16 @@ export const RagExperimentsListView: React.FC<RagExperimentsListViewProps> = ({ 
         <Box className="overflow-auto min-h-0">
           {showLoading && (
             <Box className="flex items-center justify-center h-full">
-              <p className="text-gray-600">Loading experiments...</p>
+              <Box component="p" sx={(theme) => ({ color: theme.palette.text.secondary })}>
+                Loading experiments...
+              </Box>
             </Box>
           )}
           {showError && (
             <Box className="flex items-center justify-center h-full">
-              <p className="text-red-600">{error.message}</p>
+              <Box component="p" sx={(theme) => ({ color: theme.palette.error.main })}>
+                {error.message}
+              </Box>
             </Box>
           )}
           {showEmptyState && <RagExperimentsEmptyState onCreateExperiment={handleCreateExperiment} />}

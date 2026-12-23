@@ -21,6 +21,7 @@ import {
   Alert,
   Stack,
 } from "@mui/material";
+import type { Theme } from "@mui/material/styles";
 import { isAxiosError } from "axios";
 import { useSnackbar } from "notistack";
 import React, { useState } from "react";
@@ -151,30 +152,30 @@ export const ModelProviders: React.FC = () => {
     <>
       <Stack sx={{ height: getContentHeight() }}>
         <Box
-          sx={{
+          sx={(theme) => ({
             px: 3,
             pt: 3,
             pb: 2,
             borderBottom: 1,
-            borderColor: "divider",
-            backgroundColor: "background.paper",
-          }}
+            borderColor: theme.palette.divider,
+            backgroundColor: theme.palette.background.paper,
+          })}
         >
           <Typography
             variant="h5"
-            sx={{
-              color: "text.primary",
+            sx={(theme) => ({
+              color: theme.palette.text.primary,
               fontWeight: 600,
-            }}
+            })}
           >
             Model Providers
           </Typography>
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
               mt: 0.5,
-            }}
+            })}
           >
             Manage and configure model providers to use LLM features
           </Typography>
@@ -222,9 +223,9 @@ export const ModelProviders: React.FC = () => {
                         <TableCell colSpan={3} align="center">
                           <Typography
                             variant="body2"
-                            sx={{
-                              color: "text.secondary",
-                            }}
+                            sx={(theme) => ({
+                              color: theme.palette.text.secondary,
+                            })}
                           >
                             No model providers found
                           </Typography>
@@ -299,17 +300,17 @@ export const ModelProviders: React.FC = () => {
             }}
           >
             <Box
-              sx={{
+              sx={(theme) => ({
                 width: 48,
                 height: 48,
                 borderRadius: "50%",
-                bgcolor: "error.light",
+                bgcolor: theme.palette.error.light,
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-              }}
+              })}
             >
-              <Warning sx={{ color: "error.main", fontSize: 24 }} />
+              <Warning sx={(theme) => ({ color: theme.palette.error.main, fontSize: 24 })} />
             </Box>
           </Box>
           Delete Model Provider
@@ -358,17 +359,17 @@ export const ModelProviders: React.FC = () => {
             }}
           >
             <Box
-              sx={{
+              sx={(theme) => ({
                 width: 48,
                 height: 48,
                 borderRadius: "50%",
-                bgcolor: "primary.light",
+                bgcolor: theme.palette.primary.light,
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-              }}
+              })}
             >
-              <Edit sx={{ color: "primary.main", fontSize: 24 }} />
+              <Edit sx={(theme) => ({ color: theme.palette.primary.main, fontSize: 24 })} />
             </Box>
           </Box>
           Configure {getProviderDisplayName(editModal.provider?.provider || "")}
@@ -402,11 +403,11 @@ const getProviderDisplayName = (provider: string): string => {
   return displayNames[provider] || provider.charAt(0).toUpperCase() + provider.slice(1);
 };
 
-const darkModeInvertSx = {
+const darkModeInvertSx = (theme: Theme) => ({
   width: 20,
   height: 20,
-  filter: (theme: { palette: { mode: string } }) => (theme.palette.mode === "dark" ? "invert(1)" : "none"),
-};
+  filter: theme.palette.mode === "dark" ? "invert(1)" : "none",
+});
 
 const getProviderIcon = (provider: string) => {
   const iconMap: Record<string, React.ReactElement> = {
@@ -418,7 +419,7 @@ const getProviderIcon = (provider: string) => {
     hosted_vllm: <img src="/logos/model_providers/vllm-logo.svg" alt="vLLM" style={{ width: 20, height: 20 }} />,
     azure: <img src="/logos/model_providers/azure-logo.svg" alt="Azure" style={{ width: 20, height: 20 }} />,
   };
-  return iconMap[provider] || <SmartToy sx={{ color: "primary.main" }} />;
+  return iconMap[provider] || <SmartToy sx={(theme) => ({ color: theme.palette.primary.main })} />;
 };
 
 const getStatusBadge = (enabled: boolean) => {
@@ -428,11 +429,11 @@ const getStatusBadge = (enabled: boolean) => {
         label="Enabled"
         size="small"
         variant="filled"
-        sx={{
-          backgroundColor: "primary.main",
-          color: "white",
+        sx={(theme) => ({
+          backgroundColor: theme.palette.primary.main,
+          color: theme.palette.primary.contrastText,
           "& .MuiChip-label": { fontWeight: "medium" },
-        }}
+        })}
       />
     );
   } else {
@@ -441,11 +442,11 @@ const getStatusBadge = (enabled: boolean) => {
         label="Disabled"
         size="small"
         variant="outlined"
-        sx={{
-          borderColor: "grey.400",
-          color: "grey.600",
+        sx={(theme) => ({
+          borderColor: theme.palette.grey[400],
+          color: theme.palette.grey[600],
           "& .MuiChip-label": { fontWeight: "medium" },
-        }}
+        })}
       />
     );
   }

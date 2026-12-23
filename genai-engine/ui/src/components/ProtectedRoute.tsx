@@ -1,3 +1,4 @@
+import CircularProgress from "@mui/material/CircularProgress";
 import React from "react";
 import { Navigate } from "react-router";
 
@@ -16,7 +17,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, adminO
   if (isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+        <CircularProgress size={32} />
       </div>
     );
   }

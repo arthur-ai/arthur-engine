@@ -57,15 +57,15 @@ export const RagView = () => {
     <Box sx={{ width: "100%", height: getContentHeight(), display: "flex", flexDirection: "column", overflow: "hidden" }}>
       {/* Dynamic header */}
       <Box
-        sx={{
+        sx={(theme) => ({
           px: 3,
           pt: 3,
           pb: 2,
-          backgroundColor: "background.paper",
+          backgroundColor: theme.palette.background.paper,
           borderBottom: 1,
-          borderColor: "divider",
+          borderColor: theme.palette.divider,
           flexShrink: 0,
-        }}
+        })}
       >
         <Stack
           direction="row"
@@ -77,19 +77,19 @@ export const RagView = () => {
           <Box>
             <Typography
               variant="h5"
-              sx={{
+              sx={(theme) => ({
                 fontWeight: 600,
-                color: "text.primary",
-              }}
+                color: theme.palette.text.primary,
+              })}
             >
               {TAB_TITLES[activeTab]}
             </Typography>
             <Typography
               variant="body2"
-              sx={{
-                color: "text.secondary",
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
                 mt: 0.5,
-              }}
+              })}
             >
               {TAB_SUBTITLES[activeTab]}
             </Typography>
@@ -101,8 +101,13 @@ export const RagView = () => {
       </Box>
 
       {/* Tabs */}
-      <Box sx={{ backgroundColor: "background.paper", borderBottom: 1, borderColor: "divider", flexShrink: 0 }}>
-        <Tabs value={activeTab} onChange={(_e, val: TabValue) => setActiveTab(val)} variant="fullWidth" sx={{ backgroundColor: "background.paper" }}>
+      <Box sx={(theme) => ({ backgroundColor: theme.palette.background.paper, borderBottom: 1, borderColor: theme.palette.divider, flexShrink: 0 })}>
+        <Tabs
+          value={activeTab}
+          onChange={(_e, val: TabValue) => setActiveTab(val)}
+          variant="fullWidth"
+          sx={(theme) => ({ backgroundColor: theme.palette.background.paper })}
+        >
           <Tab label="Notebooks" value="rag-notebooks" />
           <Tab label="Experiments" value="rag-experiments" />
           <Tab label="Configurations" value="rag-configurations" />

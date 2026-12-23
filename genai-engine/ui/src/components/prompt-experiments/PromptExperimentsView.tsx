@@ -149,13 +149,13 @@ export const PromptExperimentsView: React.FC<PromptExperimentsViewProps> = ({ on
       <Box className="w-full grid overflow-hidden" style={{ height: getContentHeight(), gridTemplateRows: "auto 1fr" }}>
         {onRegisterCreate ? (
           <Box
-            sx={{
+            sx={(theme) => ({
               px: 3,
               py: 2,
               borderBottom: 1,
-              borderColor: "divider",
-              backgroundColor: "background.paper",
-            }}
+              borderColor: theme.palette.divider,
+              backgroundColor: theme.palette.background.paper,
+            })}
           >
             <TextField
               placeholder="Search experiments by name, description, prompt, or dataset..."
@@ -175,7 +175,10 @@ export const PromptExperimentsView: React.FC<PromptExperimentsViewProps> = ({ on
             />
           </Box>
         ) : (
-          <Box className="px-6 pt-6 pb-4 border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900">
+          <Box
+            className="px-6 pt-6 pb-4 border-b"
+            sx={(theme) => ({ borderColor: theme.palette.divider, backgroundColor: theme.palette.background.paper })}
+          >
             <PromptExperimentsViewHeader
               onCreateExperiment={handleCreateExperiment}
               onCreateFromExisting={handleCreateFromExisting}
@@ -190,9 +193,9 @@ export const PromptExperimentsView: React.FC<PromptExperimentsViewProps> = ({ on
             <Box className="flex items-center justify-center h-full">
               <Typography
                 variant="body2"
-                sx={{
-                  color: "text.secondary",
-                }}
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
+                })}
               >
                 Loading experiments...
               </Typography>
@@ -201,9 +204,9 @@ export const PromptExperimentsView: React.FC<PromptExperimentsViewProps> = ({ on
             <Box className="flex items-center justify-center h-full">
               <Typography
                 variant="body2"
-                sx={{
-                  color: "error.main",
-                }}
+                sx={(theme) => ({
+                  color: theme.palette.error.main,
+                })}
               >
                 {error.message}
               </Typography>
@@ -234,9 +237,9 @@ export const PromptExperimentsView: React.FC<PromptExperimentsViewProps> = ({ on
             </Typography>
             <Typography
               variant="body2"
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               Choose an experiment to use as a template. All settings will be copied to your new experiment.
             </Typography>
@@ -289,10 +292,10 @@ export const PromptExperimentsView: React.FC<PromptExperimentsViewProps> = ({ on
                 <Box className="py-8 text-center">
                   <Typography
                     variant="body2"
-                    sx={{
-                      color: "text.secondary",
+                    sx={(theme) => ({
+                      color: theme.palette.text.secondary,
                       fontStyle: "italic",
-                    }}
+                    })}
                   >
                     {experiments.length === 0 ? "No experiments available to clone." : "No experiments match your search."}
                   </Typography>
@@ -301,20 +304,20 @@ export const PromptExperimentsView: React.FC<PromptExperimentsViewProps> = ({ on
             }
 
             return (
-              <List sx={{ py: 0, border: 1, borderColor: "divider", borderRadius: 1 }}>
+              <List sx={(theme) => ({ py: 0, border: 1, borderColor: theme.palette.divider, borderRadius: theme.radius.control })}>
                 {filteredExperiments.map((experiment, index) => (
                   <React.Fragment key={experiment.id}>
                     {index > 0 && <Divider />}
                     <ListItem disablePadding>
                       <ListItemButton
                         onClick={() => handleSelectExistingExperiment(experiment)}
-                        sx={{
+                        sx={(theme) => ({
                           py: 2,
                           px: 2,
                           "&:hover": {
-                            backgroundColor: "action.hover",
+                            backgroundColor: theme.palette.action.hover,
                           },
-                        }}
+                        })}
                       >
                         <ListItemText
                           disableTypography
@@ -331,10 +334,10 @@ export const PromptExperimentsView: React.FC<PromptExperimentsViewProps> = ({ on
                               {experiment.description && (
                                 <Typography
                                   variant="body2"
-                                  sx={{
-                                    color: "text.secondary",
+                                  sx={(theme) => ({
+                                    color: theme.palette.text.secondary,
                                     mb: 1,
-                                  }}
+                                  })}
                                 >
                                   {experiment.description}
                                 </Typography>
@@ -344,9 +347,9 @@ export const PromptExperimentsView: React.FC<PromptExperimentsViewProps> = ({ on
                                   <Typography
                                     variant="caption"
                                     className="mr-2"
-                                    sx={{
-                                      color: "text.secondary",
-                                    }}
+                                    sx={(theme) => ({
+                                      color: theme.palette.text.secondary,
+                                    })}
                                   >
                                     <strong>Prompts:</strong>
                                   </Typography>
@@ -355,31 +358,31 @@ export const PromptExperimentsView: React.FC<PromptExperimentsViewProps> = ({ on
                                       key={idx}
                                       label={config.type === "saved" ? `${config.name} (v${config.version})` : config.auto_name || "Unsaved Prompt"}
                                       size="small"
-                                      sx={{
+                                      sx={(theme) => ({
                                         height: "20px",
                                         fontSize: "0.688rem",
-                                        backgroundColor: (theme) =>
+                                        backgroundColor:
                                           config.type === "saved" ? alpha(theme.palette.info.main, 0.12) : alpha(theme.palette.warning.main, 0.12),
-                                        borderColor: config.type === "saved" ? "primary.main" : "warning.main",
-                                      }}
+                                        borderColor: config.type === "saved" ? theme.palette.primary.main : theme.palette.warning.main,
+                                      })}
                                     />
                                   ))}
                                 </Box>
                                 <Box className="flex gap-4 text-sm">
                                   <Typography
                                     variant="caption"
-                                    sx={{
-                                      color: "text.secondary",
-                                    }}
+                                    sx={(theme) => ({
+                                      color: theme.palette.text.secondary,
+                                    })}
                                   >
                                     <strong>Rows:</strong> {experiment.total_rows}
                                   </Typography>
                                   {experiment.total_cost && (
                                     <Typography
                                       variant="caption"
-                                      sx={{
-                                        color: "text.secondary",
-                                      }}
+                                      sx={(theme) => ({
+                                        color: theme.palette.text.secondary,
+                                      })}
                                     >
                                       <strong>Cost:</strong> {formatCost(parseFloat(experiment.total_cost), currency)}
                                     </Typography>

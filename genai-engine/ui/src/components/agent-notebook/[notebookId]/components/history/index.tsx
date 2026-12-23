@@ -42,11 +42,11 @@ export const History = ({ notebookId }: Props) => {
       }}
     >
       <Stack
-        sx={{
+        sx={(theme) => ({
           p: 2,
           borderBottom: 1,
-          borderColor: "divider",
-        }}
+          borderColor: theme.palette.divider,
+        })}
       >
         <Stack
           direction="row"
@@ -89,18 +89,18 @@ const HistoryContent = ({ notebookId }: { notebookId: string }) => {
           >
             <Typography
               variant="body2"
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               No experiments yet
             </Typography>
             <Typography
               variant="caption"
               className="mt-1"
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               Run your first experiment to see it here
             </Typography>
@@ -123,7 +123,7 @@ const HistoryContent = ({ notebookId }: { notebookId: string }) => {
           rowsPerPage={rowsPerPage}
           onRowsPerPageChange={handleRowsPerPageChange}
           rowsPerPageOptions={[5, 10, 25, 50]}
-          sx={{ borderTop: 1, borderColor: "divider" }}
+          sx={(theme) => ({ borderTop: 1, borderColor: theme.palette.divider })}
         />
       )}
     </>
@@ -137,7 +137,13 @@ const HistoryItem = ({ item, onOpenChange }: { item: AgenticExperimentSummary; o
   const progress = item.total_rows > 0 ? Math.round((item.completed_rows / item.total_rows) * 100) : 0;
 
   return (
-    <Accordion.Item key={item.id} value={item.id} onOpenChange={onOpenChange} className="border-b border-gray-200">
+    <Accordion.Item
+      key={item.id}
+      value={item.id}
+      onOpenChange={onOpenChange}
+      className="border-b"
+      render={<Box sx={(theme) => ({ borderColor: theme.palette.divider })} />}
+    >
       <Accordion.Header>
         <Accordion.Trigger render={<ListItemButton className="px-0" />}>
           <ListItemText
@@ -153,9 +159,9 @@ const HistoryItem = ({ item, onOpenChange }: { item: AgenticExperimentSummary; o
               <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: 0.5 }}>
                 <Typography
                   variant="caption"
-                  sx={{
-                    color: "text.secondary",
-                  }}
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
+                  })}
                 >
                   {formatRelativeTime(item.created_at, timezone, { hour12: !use24Hour })}
                 </Typography>
@@ -168,11 +174,8 @@ const HistoryItem = ({ item, onOpenChange }: { item: AgenticExperimentSummary; o
         render={
           <Stack
             direction="column"
-            className="bg-gray-100 dark:bg-gray-800 border-t border-gray-200"
-            sx={{
-              gap: 1,
-              p: 2,
-            }}
+            className="border-t"
+            sx={(theme) => ({ backgroundColor: theme.palette.action.hover, borderColor: theme.palette.divider, gap: 1, p: 2 })}
           />
         }
       >
@@ -189,31 +192,31 @@ const HistoryItem = ({ item, onOpenChange }: { item: AgenticExperimentSummary; o
             >
               <Typography
                 variant="caption"
-                sx={{
-                  color: "text.secondary",
-                }}
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
+                })}
               >
                 Progress
               </Typography>
               <Typography
                 variant="caption"
-                sx={{
-                  color: "text.secondary",
-                }}
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
+                })}
               >
                 {item.completed_rows} / {item.total_rows} rows
               </Typography>
             </Stack>
-            <LinearProgress variant="determinate" value={progress} sx={{ height: 6, borderRadius: 3 }} />
+            <LinearProgress variant="determinate" value={progress} sx={(theme) => ({ height: 6, borderRadius: theme.radius.panel })} />
           </Box>
         )}
         <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 1, mb: 2 }}>
           <Box>
             <Typography
               variant="caption"
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               Dataset
             </Typography>
@@ -224,9 +227,9 @@ const HistoryItem = ({ item, onOpenChange }: { item: AgenticExperimentSummary; o
           <Box>
             <Typography
               variant="caption"
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               Total Rows
             </Typography>
@@ -238,9 +241,9 @@ const HistoryItem = ({ item, onOpenChange }: { item: AgenticExperimentSummary; o
             <Box>
               <Typography
                 variant="caption"
-                sx={{
-                  color: "text.secondary",
-                }}
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
+                })}
               >
                 Total Cost
               </Typography>

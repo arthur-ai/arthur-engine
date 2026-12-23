@@ -87,13 +87,13 @@ export const RuleCard: React.FC<RuleCardProps> = ({ rule, onToggle, onDelete, is
               }}
             >
               <Tooltip title={rule.name}>
-                <Typography variant="subtitle2" sx={{ fontWeight: 600, color: "text.primary", flex: 1, minWidth: 0 }} noWrap>
+                <Typography variant="subtitle2" sx={(theme) => ({ fontWeight: 600, color: theme.palette.text.primary, flex: 1, minWidth: 0 })} noWrap>
                   {rule.name}
                 </Typography>
               </Tooltip>
               {isModified && (
                 <Tooltip title="Unsaved change">
-                  <Box sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: "warning.main", flexShrink: 0 }} />
+                  <Box sx={(theme) => ({ width: 8, height: 8, borderRadius: "50%", bgcolor: theme.palette.warning.main, flexShrink: 0 })} />
                 </Tooltip>
               )}
             </Stack>
@@ -104,13 +104,13 @@ export const RuleCard: React.FC<RuleCardProps> = ({ rule, onToggle, onDelete, is
                 alignItems: "center",
               }}
             >
-              <Typography variant="caption" sx={{ color: "text.secondary" }}>
+              <Typography variant="caption" sx={(theme) => ({ color: theme.palette.text.secondary })}>
                 {meta?.label ?? rule.type}
               </Typography>
-              <Typography variant="caption" sx={{ color: "text.disabled" }}>
+              <Typography variant="caption" sx={(theme) => ({ color: theme.palette.text.disabled })}>
                 •
               </Typography>
-              <Typography variant="caption" sx={{ color: "text.secondary" }}>
+              <Typography variant="caption" sx={(theme) => ({ color: theme.palette.text.secondary })}>
                 {rule.apply_to_prompt && rule.apply_to_response
                   ? "prompt + response"
                   : rule.apply_to_prompt
@@ -123,12 +123,12 @@ export const RuleCard: React.FC<RuleCardProps> = ({ rule, onToggle, onDelete, is
             {summary &&
               (summary.tooltip ? (
                 <Tooltip title={<Box sx={{ whiteSpace: "pre-wrap" }}>{summary.tooltip}</Box>}>
-                  <Typography variant="caption" sx={{ color: "text.secondary", display: "block" }} noWrap>
+                  <Typography variant="caption" sx={(theme) => ({ color: theme.palette.text.secondary, display: "block" })} noWrap>
                     {summary.text}
                   </Typography>
                 </Tooltip>
               ) : (
-                <Typography variant="caption" sx={{ color: "text.secondary", display: "block" }} noWrap>
+                <Typography variant="caption" sx={(theme) => ({ color: theme.palette.text.secondary, display: "block" })} noWrap>
                   {summary.text}
                 </Typography>
               ))}

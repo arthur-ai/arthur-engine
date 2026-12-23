@@ -1,3 +1,4 @@
+import type { SvgIconComponent } from "@mui/icons-material";
 import BalanceOutlinedIcon from "@mui/icons-material/BalanceOutlined";
 import PrecisionManufacturingOutlinedIcon from "@mui/icons-material/PrecisionManufacturingOutlined";
 import Box from "@mui/material/Box";
@@ -18,7 +19,7 @@ interface CreateEvalTypeModalProps {
   onSelectType: (type: EvalKind) => void;
 }
 
-const TYPE_OPTIONS: { kind: EvalKind; label: string; description: string; Icon: React.ElementType }[] = [
+const TYPE_OPTIONS: { kind: EvalKind; label: string; description: string; Icon: SvgIconComponent }[] = [
   {
     kind: "llm",
     label: "LLM Evaluator",
@@ -40,19 +41,19 @@ const CreateEvalTypeModal = ({ open, onClose, onSelectType }: CreateEvalTypeModa
       <DialogContent>
         <Typography
           variant="body2"
-          sx={{
-            color: "text.secondary",
+          sx={(theme) => ({
+            color: theme.palette.text.secondary,
             mb: 2,
-          }}
+          })}
         >
           Choose the type of evaluator to create.
         </Typography>
         <Box sx={{ display: "flex", flexDirection: "column", gap: 2, pb: 1 }}>
           {TYPE_OPTIONS.map(({ kind, label, description, Icon }) => (
-            <Card key={kind} variant="outlined" sx={{ "&:hover": { borderColor: "primary.main" } }}>
+            <Card key={kind} variant="outlined" sx={(theme) => ({ "&:hover": { borderColor: theme.palette.primary.main } })}>
               <CardActionArea onClick={() => onSelectType(kind)} sx={{ p: 0 }}>
                 <CardContent sx={{ display: "flex", alignItems: "flex-start", gap: 2 }}>
-                  <Icon sx={{ fontSize: 36, color: "primary.main", mt: 0.5 }} />
+                  <Icon sx={(theme) => ({ fontSize: 36, color: theme.palette.primary.main, mt: 0.5 })} />
                   <Box>
                     <Typography
                       variant="subtitle1"
@@ -64,9 +65,9 @@ const CreateEvalTypeModal = ({ open, onClose, onSelectType }: CreateEvalTypeModa
                     </Typography>
                     <Typography
                       variant="body2"
-                      sx={{
-                        color: "text.secondary",
-                      }}
+                      sx={(theme) => ({
+                        color: theme.palette.text.secondary,
+                      })}
                     >
                       {description}
                     </Typography>

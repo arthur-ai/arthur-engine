@@ -60,9 +60,9 @@ export const SubmitButton = withForm({
             >
               <Typography
                 variant="body2"
-                sx={{
-                  color: "text.secondary",
-                }}
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
+                })}
               >
                 These values are passed directly to the execution thread and are not stored in the database.
               </Typography>

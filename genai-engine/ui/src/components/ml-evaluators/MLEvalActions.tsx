@@ -54,7 +54,7 @@ export const MLEvalActions = ({ evalName, evalType, onEdit }: Props) => {
             <ListItemText primary="Edit" />
           </MenuItem>
         )}
-        <MenuItem onClick={handleDelete} sx={{ color: "error.main" }}>
+        <MenuItem onClick={handleDelete} sx={(theme) => ({ color: theme.palette.error.main })}>
           <ListItemIcon>
             <DeleteIcon fontSize="small" color="error" />
           </ListItemIcon>

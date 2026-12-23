@@ -1,10 +1,10 @@
-import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import PromptsTable from "./PromptsTable";
 
 import { TOUR_IDS } from "@/features/task-tour/selectors";
 import type { LLMGetAllMetadataResponse } from "@/lib/api-client/api-client";
+import { render, screen } from "@/test/render";
 
 vi.mock("@arthur/shared-components", () => ({
   DATE_FORMAT_12H_TIMEZONE: "",

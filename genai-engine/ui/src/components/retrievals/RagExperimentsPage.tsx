@@ -202,9 +202,9 @@ const RagExperimentsContent: React.FC = () => {
         <CircularProgress />
         <Typography
           variant="body2"
-          sx={{
-            color: "text.secondary",
-          }}
+          sx={(theme) => ({
+            color: theme.palette.text.secondary,
+          })}
         >
           Loading notebook...
         </Typography>
@@ -225,17 +225,17 @@ const RagExperimentsContent: React.FC = () => {
           p: 4,
         }}
       >
-        <ErrorOutlineIcon sx={{ fontSize: 64, color: "text.secondary" }} />
-        <Typography variant="h5" sx={{ fontWeight: 600, color: "text.primary" }}>
+        <ErrorOutlineIcon sx={(theme) => ({ fontSize: 64, color: theme.palette.text.secondary })} />
+        <Typography variant="h5" sx={(theme) => ({ fontWeight: 600, color: theme.palette.text.primary })}>
           Notebook Not Found
         </Typography>
         <Typography
           variant="body1"
-          sx={{
-            color: "text.secondary",
+          sx={(theme) => ({
+            color: theme.palette.text.secondary,
             textAlign: "center",
             maxWidth: 400,
-          }}
+          })}
         >
           The notebook you're looking for doesn't exist or may have been deleted.
         </Typography>
@@ -247,10 +247,7 @@ const RagExperimentsContent: React.FC = () => {
   }
 
   return (
-    <Box
-      className="flex flex-col"
-      sx={{ height: getContentHeight(), backgroundColor: (theme) => (theme.palette.mode === "dark" ? "background.default" : "#f1f5f9") }}
-    >
+    <Box className="flex flex-col" sx={(theme) => ({ height: getContentHeight(), backgroundColor: theme.palette.background.default })}>
       <RagExperimentsHeader
         onManageProviders={handleManageProviders}
         onRunExperiment={handleOpenExperimentModal}

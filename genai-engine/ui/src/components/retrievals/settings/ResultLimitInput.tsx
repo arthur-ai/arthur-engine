@@ -1,3 +1,4 @@
+import Box from "@mui/material/Box";
 import React from "react";
 
 interface ResultLimitInputProps {
@@ -21,20 +22,31 @@ export const ResultLimitInput: React.FC<ResultLimitInputProps> = React.memo(({ l
 
   return (
     <div>
-      <label htmlFor="limit" className="block text-sm font-medium text-gray-900 dark:text-gray-100 mb-2">
+      <Box component="label" htmlFor="limit" className="block text-sm font-medium mb-2" sx={(theme) => ({ color: theme.palette.text.primary })}>
         Result Limit
-      </label>
-      <input
+      </Box>
+      <Box
+        component="input"
         type="number"
         id="limit"
         min="1"
         max="100"
         value={limit}
         onChange={handleLimitChange}
-        className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm text-gray-900 dark:text-gray-100 dark:bg-gray-800 focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+        className="w-full px-3 py-2 border focus:outline-none"
+        sx={(theme) => ({
+          color: theme.palette.text.primary,
+          backgroundColor: theme.palette.background.paper,
+          borderColor: theme.palette.divider,
+          "&:focus": { borderColor: theme.palette.primary.main },
+          boxShadow: theme.shadow.subtle,
+          borderRadius: theme.radius.callout,
+        })}
         disabled={isExecuting}
       />
-      <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Maximum number of results to return (1-100)</p>
+      <Box component="p" className="mt-1 text-xs" sx={(theme) => ({ color: theme.palette.text.secondary })}>
+        Maximum number of results to return (1-100)
+      </Box>
     </div>
   );
 });

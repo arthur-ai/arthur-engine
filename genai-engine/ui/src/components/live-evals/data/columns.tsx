@@ -44,13 +44,13 @@ export const createColumns = ({ onEdit, timezone, use24Hour }: { onEdit: (id: st
           <Tooltip title={description} className="w-min">
             <Typography
               variant="body2"
-              sx={{
-                color: "text.secondary",
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
                 overflow: "hidden",
                 textOverflow: "ellipsis",
                 whiteSpace: "nowrap",
                 maxWidth: 200,
-              }}
+              })}
             >
               {description}
             </Typography>
@@ -70,9 +70,9 @@ export const createColumns = ({ onEdit, timezone, use24Hour }: { onEdit: (id: st
           return (
             <Typography
               variant="body2"
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               {getValue()}
             </Typography>
@@ -94,7 +94,7 @@ export const createColumns = ({ onEdit, timezone, use24Hour }: { onEdit: (id: st
       header: "ID",
       cell: ({ getValue }) => {
         const id = getValue();
-        return <CopyableChip label={id} sx={{ fontFamily: "monospace" }} />;
+        return <CopyableChip label={id} sx={(theme) => ({ fontFamily: theme.typography.fontFamilyMonospace })} />;
       },
     }),
     columnHelper.display({

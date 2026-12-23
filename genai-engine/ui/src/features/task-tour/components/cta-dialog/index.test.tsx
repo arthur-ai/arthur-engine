@@ -1,9 +1,9 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CtaDialog } from ".";
 
 import { track } from "@/services/analytics";
+import { cleanup, fireEvent, render, screen } from "@/test/render";
 
 vi.mock("@/services/analytics", async (importActual) => {
   const actual = await importActual<typeof import("@/services/analytics")>();

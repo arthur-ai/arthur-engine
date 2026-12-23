@@ -1,3 +1,4 @@
+import Box from "@mui/material/Box";
 import React, { Suspense, lazy, useState } from "react";
 import { useParams, useNavigate, useLocation, Outlet } from "react-router";
 
@@ -85,7 +86,7 @@ const TaskLayoutContent: React.FC = () => {
   };
 
   return (
-    <div className="h-screen bg-gray-50 dark:bg-gray-950 flex flex-col overflow-hidden">
+    <Box className="h-screen flex flex-col overflow-hidden" sx={(theme) => ({ backgroundColor: theme.palette.background.default })}>
       {showChatbot && <ChatbotDrawer taskId={taskId} open={chatbotOpen} onClose={() => setChatbotOpen(false)} />}
       <div className="flex flex-1 overflow-hidden">
         <SidebarNavigation
@@ -132,6 +133,6 @@ const TaskLayoutContent: React.FC = () => {
           </main>
         )}
       </div>
-    </div>
+    </Box>
   );
 };

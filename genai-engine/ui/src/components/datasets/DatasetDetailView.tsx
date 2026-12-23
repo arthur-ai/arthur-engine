@@ -395,16 +395,16 @@ const DatasetDetailViewContent: React.FC<DatasetDetailViewContentProps> = ({ dat
           >
             <Box sx={{ textAlign: "center", p: 3 }}>
               <Box
-                sx={{
+                sx={(theme) => ({
                   fontWeight: 600,
                   fontSize: "1.25rem",
-                  color: "text.primary",
+                  color: theme.palette.text.primary,
                   mb: 1,
-                }}
+                })}
               >
                 No columns defined
               </Box>
-              <Box sx={{ color: "text.secondary", mb: 2 }}>
+              <Box sx={(theme) => ({ color: theme.palette.text.secondary, mb: 2 })}>
                 Start by adding columns to define your dataset structure.
                 <br />
                 Click "Configure Columns" to get started.
@@ -438,11 +438,11 @@ const DatasetDetailViewContent: React.FC<DatasetDetailViewContentProps> = ({ dat
 
         {state.rows.length > 0 && (
           <Box
-            sx={{
+            sx={(theme) => ({
               borderTop: 1,
-              borderColor: "divider",
-              backgroundColor: "background.paper",
-            }}
+              borderColor: theme.palette.divider,
+              backgroundColor: theme.palette.background.paper,
+            })}
           >
             <TablePagination
               component="div"

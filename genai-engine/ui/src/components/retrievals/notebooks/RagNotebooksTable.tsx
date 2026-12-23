@@ -133,10 +133,10 @@ const RagNotebooksTable: React.FC<RagNotebooksTableProps> = ({
                 <TableCell>
                   <Typography
                     variant="body2"
-                    sx={{
-                      color: "text.secondary",
+                    sx={(theme) => ({
+                      color: theme.palette.text.secondary,
                       maxWidth: 400,
-                    }}
+                    })}
                   >
                     {notebook.description || "—"}
                   </Typography>
@@ -150,9 +150,9 @@ const RagNotebooksTable: React.FC<RagNotebooksTableProps> = ({
                   ) : (
                     <Typography
                       variant="body2"
-                      sx={{
-                        color: "text.secondary",
-                      }}
+                      sx={(theme) => ({
+                        color: theme.palette.text.secondary,
+                      })}
                     >
                       No runs
                     </Typography>
@@ -161,9 +161,9 @@ const RagNotebooksTable: React.FC<RagNotebooksTableProps> = ({
                 <TableCell>
                   <Typography
                     variant="body2"
-                    sx={{
-                      color: "text.secondary",
-                    }}
+                    sx={(theme) => ({
+                      color: theme.palette.text.secondary,
+                    })}
                   >
                     {new Date(notebook.updated_at).toLocaleString()}
                   </Typography>
@@ -221,7 +221,7 @@ const RagNotebooksTable: React.FC<RagNotebooksTableProps> = ({
           <DialogContentText id="delete-rag-notebook-dialog-description">
             Are you sure you want to delete <strong>{notebookToDelete?.name}</strong>?
           </DialogContentText>
-          <Box sx={{ mt: 2, p: 2, bgcolor: "info.lighter", borderRadius: 1 }}>
+          <Box sx={(theme) => ({ mt: 2, p: 2, bgcolor: theme.palette.info[50], borderRadius: theme.radius.control })}>
             <strong>Note:</strong> Experiments created from this notebook will be preserved but will no longer be linked to the notebook.
           </Box>
         </DialogContent>

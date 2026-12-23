@@ -15,11 +15,11 @@ export const ExperimentHttpTemplate = ({ experimentId }: Props) => {
       <Paper variant="outlined" sx={{ p: 2 }}>
         <Typography
           variant="h6"
-          sx={{
-            color: "text.primary",
+          sx={(theme) => ({
+            color: theme.palette.text.primary,
             fontWeight: "bold",
             mb: 2,
-          }}
+          })}
         >
           Endpoint
         </Typography>
@@ -32,11 +32,11 @@ export const ExperimentHttpTemplate = ({ experimentId }: Props) => {
     <Paper variant="outlined" sx={{ p: 2 }}>
       <Typography
         variant="h6"
-        sx={{
-          color: "text.primary",
+        sx={(theme) => ({
+          color: theme.palette.text.primary,
           fontWeight: "bold",
           mb: 2,
-        }}
+        })}
       >
         Endpoint
       </Typography>
@@ -47,17 +47,17 @@ export const ExperimentHttpTemplate = ({ experimentId }: Props) => {
       >
         <Typography
           variant="body2"
-          sx={{
-            color: "text.secondary",
-          }}
+          sx={(theme) => ({
+            color: theme.palette.text.secondary,
+          })}
         >
           <span className="font-bold">Name:</span> {experiment.http_template.endpoint_name}
         </Typography>
         <Typography
           variant="body2"
-          sx={{
-            color: "text.secondary",
-          }}
+          sx={(theme) => ({
+            color: theme.palette.text.secondary,
+          })}
         >
           <span className="font-bold">URL:</span> {experiment.http_template.endpoint_url}
         </Typography>
@@ -69,10 +69,10 @@ export const ExperimentHttpTemplate = ({ experimentId }: Props) => {
           >
             <Typography
               variant="body2"
-              sx={{
-                color: "text.secondary",
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
                 fontWeight: "bold",
-              }}
+              })}
             >
               Headers:
             </Typography>
@@ -82,10 +82,10 @@ export const ExperimentHttpTemplate = ({ experimentId }: Props) => {
                   key={index}
                   component="li"
                   variant="body2"
-                  sx={{
-                    color: "text.secondary",
-                    fontFamily: "monospace",
-                  }}
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
+                    fontFamily: theme.typography.fontFamilyMonospace,
+                  })}
                 >
                   {header.name}: {header.value}
                 </Typography>
@@ -101,10 +101,10 @@ export const ExperimentHttpTemplate = ({ experimentId }: Props) => {
           >
             <Typography
               variant="body2"
-              sx={{
-                color: "text.secondary",
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
                 fontWeight: "bold",
-              }}
+              })}
             >
               Request Body:
             </Typography>

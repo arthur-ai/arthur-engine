@@ -101,50 +101,50 @@ export const TryItOutFormWizard: React.FC<TryItOutFormProps> = ({ onBack, onSubm
       <Button
         onClick={() => goBack(0)}
         startIcon={<ArrowBackIcon sx={{ fontSize: 16 }} />}
-        sx={{
+        sx={(theme) => ({
           textTransform: "none",
           fontSize: 13,
           fontWeight: 500,
-          color: "text.secondary",
+          color: theme.palette.text.secondary,
           p: 0,
           mb: 2.5,
           minWidth: 0,
-          "&:hover": { backgroundColor: "transparent", color: "text.primary" },
-        }}
+          "&:hover": { backgroundColor: "transparent", color: theme.palette.text.primary },
+        })}
       >
         Back
       </Button>
 
       <Typography
         component="h1"
-        sx={{
+        sx={(theme) => ({
           fontSize: 22,
           fontWeight: 700,
-          color: "text.primary",
+          color: theme.palette.text.primary,
           letterSpacing: "-0.01em",
           lineHeight: 1.25,
           mb: 1,
-        }}
+        })}
       >
         Try Arthur Engine
       </Typography>
-      <Typography sx={{ fontSize: 14, color: "text.secondary", lineHeight: 1.55, mb: 3 }}>
+      <Typography sx={(theme) => ({ fontSize: 14, color: theme.palette.text.secondary, lineHeight: 1.55, mb: 3 })}>
         Tell us who you are and we&apos;ll spin up a demo task scoped just to you.
       </Typography>
 
       <Paper
         elevation={0}
-        sx={{
+        sx={(theme) => ({
           border: "1px solid",
-          borderColor: "divider",
-          borderRadius: "12px",
+          borderColor: theme.palette.divider,
+          borderRadius: theme.radius.panel,
           p: 3.5,
           mt: 1,
           display: "flex",
           flexDirection: "column",
           gap: 2.25,
           overflow: "hidden",
-        }}
+        })}
       >
         <Stepper activeStep={step} alternativeLabel sx={{ mb: 1 }}>
           {STEP_LABELS.map((label, i) => (

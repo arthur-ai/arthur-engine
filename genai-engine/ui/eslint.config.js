@@ -8,6 +8,8 @@ import pluginQuery from "@tanstack/eslint-plugin-query";
 import { defineConfig, globalIgnores } from "eslint/config";
 import prettier from "eslint-config-prettier";
 
+import themePlugin from "./eslint/theme-plugin.js";
+
 export default defineConfig([
   globalIgnores(["dist", ".pnp.*", ".yarn"]),
   ...pluginQuery.configs["flat/recommended"],
@@ -20,6 +22,7 @@ export default defineConfig([
     },
     plugins: {
       "import-x": importPlugin,
+      theme: themePlugin,
       // eslint-plugin-react-hooks v7 moved its flat configs under `configs.flat`, so
       // `configs["recommended-latest"]` is now an eslintrc-style config that flat config
       // rejects. Register the plugin directly instead.
@@ -58,6 +61,29 @@ export default defineConfig([
           },
         },
       ],
+    },
+  },
+  {
+    // Colors, fonts, corners and shadows come from src/theme/tokens.ts through the theme, so light and dark mode stay in one place.
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: [
+      "**/*.test.{ts,tsx}",
+      "src/lib/api-client/**",
+      // Where the values are defined.
+      "src/theme/tokens.ts",
+      // Artwork with fixed colors, the same in light and dark mode.
+      "src/components/common/ArthurLogo.tsx",
+      "src/features/task-tour/components/arthur-seal/**",
+      "src/features/task-tour/components/CertificateDialog.tsx",
+    ],
+    rules: {
+      "theme/no-color-literals": "error",
+      "theme/no-font-literals": "error",
+      "theme/no-palette-paths": "error",
+      "theme/no-shape-literals": "error",
+      "theme/no-tailwind-colors": "error",
+      "theme/no-typography-palette-path": "error",
+      "theme/single-sx-callback": "error",
     },
   },
 ]);

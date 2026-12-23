@@ -11,7 +11,7 @@ type Props = {
 const EvalSummaryCard = ({ summary }: { summary: AgenticEvalResultSummaries }) => {
   const { passCount, totalCount } = getEvalCounts(summary);
   const percentage = totalCount > 0 ? (passCount / totalCount) * 100 : 0;
-  const barColor = `${getRateColor(percentage)}.main`;
+  const rateColor = getRateColor(percentage);
 
   return (
     <Paper variant="outlined" sx={{ p: 2 }}>
@@ -31,18 +31,18 @@ const EvalSummaryCard = ({ summary }: { summary: AgenticEvalResultSummaries }) =
           <Typography
             variant="subtitle2"
             className="truncate"
-            sx={{
+            sx={(theme) => ({
               fontWeight: 600,
-              color: "text.primary",
-            }}
+              color: theme.palette.text.primary,
+            })}
           >
             {summary.eval_name} (v{summary.eval_version})
           </Typography>
           <Typography
             variant="caption"
-            sx={{
-              color: "text.secondary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+            })}
           >
             {percentage.toFixed(0)}%
           </Typography>
@@ -51,14 +51,18 @@ const EvalSummaryCard = ({ summary }: { summary: AgenticEvalResultSummaries }) =
         <LinearProgress
           variant="determinate"
           value={percentage}
-          sx={{ height: 8, borderRadius: 1, "& .MuiLinearProgress-bar": { backgroundColor: barColor } }}
+          sx={(theme) => ({
+            height: 8,
+            borderRadius: theme.radius.control,
+            "& .MuiLinearProgress-bar": { backgroundColor: theme.palette[rateColor].main },
+          })}
         />
 
         <Typography
           variant="caption"
-          sx={{
-            color: "text.secondary",
-          }}
+          sx={(theme) => ({
+            color: theme.palette.text.secondary,
+          })}
         >
           {passCount} / {totalCount} test cases passed
         </Typography>
@@ -83,10 +87,10 @@ export const ExperimentEvalSummary = ({ experiment }: Props) => {
     >
       <Typography
         variant="h6"
-        sx={{
-          color: "text.primary",
+        sx={(theme) => ({
+          color: theme.palette.text.primary,
           fontWeight: "bold",
-        }}
+        })}
       >
         Overall Eval Performance
       </Typography>
@@ -95,10 +99,10 @@ export const ExperimentEvalSummary = ({ experiment }: Props) => {
         <Paper variant="outlined" sx={{ p: 2 }}>
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
               fontStyle: "italic",
-            }}
+            })}
           >
             Eval performance will be shown when the experiment finishes executing test cases.
           </Typography>

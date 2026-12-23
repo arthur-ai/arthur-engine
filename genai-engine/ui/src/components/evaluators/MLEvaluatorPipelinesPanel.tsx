@@ -36,13 +36,13 @@ export const MLEvaluatorPipelinesPanel = ({ taskId, evalName, pipelines }: MLEva
           px: 3,
         }}
       >
-        <LiveTvOutlinedIcon sx={{ fontSize: 40, color: "text.secondary" }} />
+        <LiveTvOutlinedIcon sx={(theme) => ({ fontSize: 40, color: theme.palette.text.secondary })} />
         <Typography
           variant="body2"
-          sx={{
-            color: "text.secondary",
+          sx={(theme) => ({
+            color: theme.palette.text.secondary,
             textAlign: "center",
-          }}
+          })}
         >
           No continuous evals yet. Add one to start running this evaluator automatically on incoming traces.
         </Typography>
@@ -57,7 +57,7 @@ export const MLEvaluatorPipelinesPanel = ({ taskId, evalName, pipelines }: MLEva
     <Box>
       <Table size="small">
         <TableHead>
-          <TableRow sx={{ bgcolor: "action.hover" }}>
+          <TableRow sx={(theme) => ({ bgcolor: theme.palette.action.hover })}>
             <TableCell sx={{ fontWeight: 600, py: 1 }}>Continuous Eval</TableCell>
             <TableCell sx={{ fontWeight: 600, py: 1 }}>Status</TableCell>
             <TableCell sx={{ fontWeight: 600, py: 1 }}>Description</TableCell>
@@ -91,22 +91,22 @@ export const MLEvaluatorPipelinesPanel = ({ taskId, evalName, pipelines }: MLEva
                   <Typography
                     variant="body2"
                     title={ce.description}
-                    sx={{
-                      color: "text.secondary",
+                    sx={(theme) => ({
+                      color: theme.palette.text.secondary,
                       overflow: "hidden",
                       textOverflow: "ellipsis",
                       whiteSpace: "nowrap",
                       maxWidth: 180,
-                    }}
+                    })}
                   >
                     {ce.description}
                   </Typography>
                 ) : (
                   <Typography
                     variant="body2"
-                    sx={{
-                      color: "text.disabled",
-                    }}
+                    sx={(theme) => ({
+                      color: theme.palette.text.disabled,
+                    })}
                   >
                     —
                   </Typography>
@@ -125,10 +125,10 @@ export const MLEvaluatorPipelinesPanel = ({ taskId, evalName, pipelines }: MLEva
               <TableCell>
                 <Typography
                   variant="caption"
-                  sx={{
-                    color: "text.secondary",
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
                     whiteSpace: "nowrap",
-                  }}
+                  })}
                 >
                   {formatDateInTimezone(ce.created_at, timezone, { hour12: !use24Hour })}
                 </Typography>
@@ -142,7 +142,7 @@ export const MLEvaluatorPipelinesPanel = ({ taskId, evalName, pipelines }: MLEva
         </TableBody>
       </Table>
 
-      <Box sx={{ p: 1.5, borderTop: "1px solid", borderColor: "divider" }}>
+      <Box sx={(theme) => ({ p: 1.5, borderTop: "1px solid", borderColor: theme.palette.divider })}>
         <Button variant="outlined" size="small" startIcon={<AddIcon />} onClick={handleAddContinuousEval}>
           Continuous Eval
         </Button>

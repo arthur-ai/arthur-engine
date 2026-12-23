@@ -75,9 +75,9 @@ export const ConfigVersionsDrawer: React.FC<ConfigVersionsDrawerProps> = ({ open
             <Typography
               variant="body2"
               gutterBottom
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               {config.description}
             </Typography>
@@ -85,9 +85,9 @@ export const ConfigVersionsDrawer: React.FC<ConfigVersionsDrawerProps> = ({ open
           <Typography
             variant="body2"
             gutterBottom
-            sx={{
-              color: "text.secondary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+            })}
           >
             Latest Version: {config.latest_version_number}
           </Typography>
@@ -95,7 +95,9 @@ export const ConfigVersionsDrawer: React.FC<ConfigVersionsDrawerProps> = ({ open
           {isLoading ? (
             <div className="p-8 text-center">Loading versions...</div>
           ) : versions.length === 0 ? (
-            <div className="p-8 text-center text-gray-500">No versions available.</div>
+            <Box className="p-8 text-center" sx={(theme) => ({ color: theme.palette.text.secondary })}>
+              No versions available.
+            </Box>
           ) : (
             <>
               <Table size="small">

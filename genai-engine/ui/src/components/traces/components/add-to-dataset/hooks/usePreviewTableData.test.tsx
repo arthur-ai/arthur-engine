@@ -1,9 +1,10 @@
-import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { TracesTable } from "../../TracesTable";
 
 import { usePreviewTableData } from "./usePreviewTableData";
+
+import { render, screen } from "@/test/render";
 
 const Preview = () => {
   const { table } = usePreviewTableData([

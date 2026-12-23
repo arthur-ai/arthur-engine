@@ -386,13 +386,13 @@ const EvalFormModal = ({ open, onClose, onSubmit, isLoading = false }: EvalFormM
                             <Typography
                               variant="caption"
                               component="span"
-                              sx={{
-                                color: "text.disabled",
+                              sx={(theme) => ({
+                                color: theme.palette.text.disabled,
                                 fontSize: "0.75rem",
                                 fontWeight: 400,
                                 fontStyle: "italic",
                                 display: "inline",
-                              }}
+                              })}
                             >
                               {option.attribution}
                             </Typography>
@@ -453,7 +453,13 @@ const EvalFormModal = ({ open, onClose, onSubmit, isLoading = false }: EvalFormM
                     onChange={handleProviderChange}
                     disabled={providerDisabled || isLoading}
                     renderInput={(params) => (
-                      <TextField {...params} label="Select Provider" variant="outlined" size="small" sx={{ backgroundColor: "background.paper" }} />
+                      <TextField
+                        {...params}
+                        label="Select Provider"
+                        variant="outlined"
+                        size="small"
+                        sx={(theme) => ({ backgroundColor: theme.palette.background.paper })}
+                      />
                     )}
                   />
                 </Tooltip>
@@ -471,7 +477,13 @@ const EvalFormModal = ({ open, onClose, onSubmit, isLoading = false }: EvalFormM
                   onChange={handleModelChange}
                   disabled={modelDisabled || isLoading}
                   renderInput={(params) => (
-                    <TextField {...params} label="Select Model" variant="outlined" size="small" sx={{ backgroundColor: "background.paper" }} />
+                    <TextField
+                      {...params}
+                      label="Select Model"
+                      variant="outlined"
+                      size="small"
+                      sx={(theme) => ({ backgroundColor: theme.palette.background.paper })}
+                    />
                   )}
                 />
               </FormControl>

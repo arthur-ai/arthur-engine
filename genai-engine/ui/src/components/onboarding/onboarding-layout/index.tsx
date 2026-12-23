@@ -12,12 +12,12 @@ type OnboardingLayoutProps = {
 
 export const OnboardingLayout: React.FC<OnboardingLayoutProps> = ({ variant = "default", contentMaxWidth = 520, children }) => (
   <Box
-    sx={{
+    sx={(theme) => ({
       position: "relative",
-      backgroundColor: "background.default",
+      backgroundColor: theme.palette.background.default,
       overflow: "hidden",
       minHeight: "100vh",
-    }}
+    })}
   >
     {variant === "landing" && (
       <>

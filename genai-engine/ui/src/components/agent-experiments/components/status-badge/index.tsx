@@ -38,7 +38,7 @@ export const StatusBadge = ({ status }: Props) => {
         backgroundColor: alpha(color, 0.12),
         width: "fit-content",
         border: `1px solid ${alpha(color, 0.4)}`,
-        borderRadius: 1,
+        borderRadius: theme.radius.control,
         whiteSpace: "nowrap",
       }}
     >

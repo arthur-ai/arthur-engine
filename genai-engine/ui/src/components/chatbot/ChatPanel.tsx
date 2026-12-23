@@ -74,11 +74,11 @@ export function ChatPanel({
         {messages.length === 0 && (
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
               textAlign: "center",
               mt: 4,
-            }}
+            })}
           >
             {emptyStateText}
           </Typography>

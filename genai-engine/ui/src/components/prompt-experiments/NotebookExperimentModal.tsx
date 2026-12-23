@@ -807,7 +807,7 @@ export const NotebookExperimentModal: React.FC<NotebookExperimentModalProps> = (
       />
 
       {/* Prompt Selection */}
-      <Box sx={{ border: 1, borderColor: "divider", borderRadius: 1, p: 2 }}>
+      <Box sx={(theme) => ({ border: 1, borderColor: theme.palette.divider, borderRadius: theme.radius.control, p: 2 })}>
         <Box className="flex items-center gap-2 mb-2">
           <Typography variant="subtitle1" className="font-semibold">
             Prompt Versions *
@@ -818,11 +818,11 @@ export const NotebookExperimentModal: React.FC<NotebookExperimentModalProps> = (
             placement="right"
           >
             <InfoOutlinedIcon
-              sx={{
+              sx={(theme) => ({
                 fontSize: 18,
-                color: "text.secondary",
+                color: theme.palette.text.secondary,
                 cursor: "help",
-              }}
+              })}
             />
           </Tooltip>
         </Box>
@@ -845,7 +845,7 @@ export const NotebookExperimentModal: React.FC<NotebookExperimentModalProps> = (
 
         {selectedPromptName && (
           <Box className="mb-3">
-            <Typography variant="body2" className="text-gray-600 dark:text-gray-400 mb-2">
+            <Typography variant="body2" className="mb-2" sx={(theme) => ({ color: theme.palette.text.secondary })}>
               Select versions to include (click to toggle):
             </Typography>
             {loadingPromptVersions ? (
@@ -910,14 +910,14 @@ export const NotebookExperimentModal: React.FC<NotebookExperimentModalProps> = (
         )}
 
         {errors.promptVersions && (
-          <Typography variant="caption" className="text-red-600 mt-2">
+          <Typography variant="caption" className="mt-2" sx={(theme) => ({ color: theme.palette.error.main })}>
             {errors.promptVersions}
           </Typography>
         )}
       </Box>
 
       {/* Dataset Selection */}
-      <Box sx={{ border: 1, borderColor: "divider", borderRadius: 1, p: 2 }}>
+      <Box sx={(theme) => ({ border: 1, borderColor: theme.palette.divider, borderRadius: theme.radius.control, p: 2 })}>
         <Box className="flex items-center gap-2 mb-2">
           <Typography variant="subtitle1" className="font-semibold">
             Dataset *
@@ -928,11 +928,11 @@ export const NotebookExperimentModal: React.FC<NotebookExperimentModalProps> = (
             placement="right"
           >
             <InfoOutlinedIcon
-              sx={{
+              sx={(theme) => ({
                 fontSize: 18,
-                color: "text.secondary",
+                color: theme.palette.text.secondary,
                 cursor: "help",
-              }}
+              })}
             />
           </Tooltip>
         </Box>
@@ -961,7 +961,7 @@ export const NotebookExperimentModal: React.FC<NotebookExperimentModalProps> = (
                 <Box>
                   <Typography variant="body2">{option.name}</Typography>
                   {option.description && (
-                    <Typography variant="caption" className="text-gray-600 dark:text-gray-400">
+                    <Typography variant="caption" sx={(theme) => ({ color: theme.palette.text.secondary })}>
                       {option.description}
                     </Typography>
                   )}
@@ -1001,14 +1001,14 @@ export const NotebookExperimentModal: React.FC<NotebookExperimentModalProps> = (
         </Box>
 
         {(errors.datasetId || errors.datasetVersion) && (
-          <Typography variant="caption" className="text-red-600">
+          <Typography variant="caption" sx={(theme) => ({ color: theme.palette.error.main })}>
             {errors.datasetId || errors.datasetVersion}
           </Typography>
         )}
       </Box>
 
       {/* Evaluator Selection */}
-      <Box sx={{ border: 1, borderColor: "divider", borderRadius: 1, p: 2 }}>
+      <Box sx={(theme) => ({ border: 1, borderColor: theme.palette.divider, borderRadius: theme.radius.control, p: 2 })}>
         <Box className="flex items-center gap-2 mb-2">
           <Typography variant="subtitle1" className="font-semibold">
             Evaluators *
@@ -1019,11 +1019,11 @@ export const NotebookExperimentModal: React.FC<NotebookExperimentModalProps> = (
             placement="right"
           >
             <InfoOutlinedIcon
-              sx={{
+              sx={(theme) => ({
                 fontSize: 18,
-                color: "text.secondary",
+                color: theme.palette.text.secondary,
                 cursor: "help",
-              }}
+              })}
             />
           </Tooltip>
         </Box>
@@ -1103,7 +1103,7 @@ export const NotebookExperimentModal: React.FC<NotebookExperimentModalProps> = (
               {currentEvaluatorName &&
                 currentEvaluatorVersion &&
                 formData.evaluators.some((e) => e.name === currentEvaluatorName && e.version === currentEvaluatorVersion) && (
-                  <Typography variant="caption" className="text-red-600 ml-3 mt-1">
+                  <Typography variant="caption" className="ml-3 mt-1" sx={(theme) => ({ color: theme.palette.error.main })}>
                     This version has already been added
                   </Typography>
                 )}
@@ -1126,14 +1126,14 @@ export const NotebookExperimentModal: React.FC<NotebookExperimentModalProps> = (
         </Box>
 
         {errors.evaluators && (
-          <Typography variant="caption" className="text-red-600 mt-2">
+          <Typography variant="caption" className="mt-2" sx={(theme) => ({ color: theme.palette.error.main })}>
             {errors.evaluators}
           </Typography>
         )}
       </Box>
 
       {errors.general && (
-        <Typography variant="body2" className="text-red-600">
+        <Typography variant="body2" sx={(theme) => ({ color: theme.palette.error.main })}>
           {errors.general}
         </Typography>
       )}
@@ -1142,7 +1142,7 @@ export const NotebookExperimentModal: React.FC<NotebookExperimentModalProps> = (
 
   const renderPromptVariableMappingStep = () => (
     <Box className="flex flex-col gap-4 mt-2">
-      <Typography variant="body1" className="text-gray-700 dark:text-gray-300">
+      <Typography variant="body1" sx={(theme) => ({ color: theme.palette.text.secondary })}>
         Map each prompt variable to a dataset column. Variables that match column names exactly have been auto-filled.
       </Typography>
 
@@ -1151,7 +1151,7 @@ export const NotebookExperimentModal: React.FC<NotebookExperimentModalProps> = (
           <CircularProgress />
         </Box>
       ) : promptVariables.length === 0 ? (
-        <Typography variant="body2" className="text-gray-600 dark:text-gray-400 italic">
+        <Typography variant="body2" className="italic" sx={(theme) => ({ color: theme.palette.text.secondary })}>
           No variables found for this prompt.
         </Typography>
       ) : (
@@ -1199,21 +1199,22 @@ export const NotebookExperimentModal: React.FC<NotebookExperimentModalProps> = (
     return (
       <Box className="flex flex-col gap-4 mt-2">
         <Box>
-          <Typography variant="body2" className="text-gray-500 dark:text-gray-400 mb-1">
+          <Typography variant="body2" className="mb-1" sx={(theme) => ({ color: theme.palette.text.secondary })}>
             Evaluator {evalIndex + 1} of {formData.evaluators.length}
           </Typography>
-          <Typography variant="body1" className="text-gray-700 dark:text-gray-300 mb-2">
+          <Typography variant="body1" className="mb-2" sx={(theme) => ({ color: theme.palette.text.secondary })}>
             Map each variable for{" "}
-            <strong
+            <Box
+              component="strong"
               onClick={() => loadEvaluatorInstructions(evaluator.name, evaluator.version)}
-              style={{
+              sx={(theme) => ({
                 cursor: "pointer",
                 textDecoration: "underline",
-                color: "#2563eb",
-              }}
+                color: theme.palette.primary.main,
+              })}
             >
               {evaluator.name} (v{evaluator.version})
-            </strong>{" "}
+            </Box>{" "}
             to either a dataset column or the experiment output.
           </Typography>
           <Box
@@ -1221,14 +1222,14 @@ export const NotebookExperimentModal: React.FC<NotebookExperimentModalProps> = (
               p: 1.5,
               bgcolor: alpha(theme.palette.info.main, 0.08),
               border: `1px solid ${alpha(theme.palette.info.main, 0.3)}`,
-              borderRadius: 1,
+              borderRadius: theme.radius.control,
             })}
           >
-            <Typography variant="body2" sx={{ color: "text.primary" }}>
+            <Typography variant="body2" sx={(theme) => ({ color: theme.palette.text.primary })}>
               <strong>Dataset Column:</strong> Use this when the evaluator needs information from your test data (e.g., expected answers, reference
               text, ground truth labels).
             </Typography>
-            <Typography variant="body2" sx={{ color: "text.primary", mt: 0.5 }}>
+            <Typography variant="body2" sx={(theme) => ({ color: theme.palette.text.primary, mt: 0.5 })}>
               <strong>Experiment Output:</strong> Use this when the evaluator needs to assess the prompt's generated response (e.g., to check
               accuracy, relevance, or quality of the output).
             </Typography>
@@ -1240,7 +1241,7 @@ export const NotebookExperimentModal: React.FC<NotebookExperimentModalProps> = (
             <CircularProgress />
           </Box>
         ) : evalVars.length === 0 ? (
-          <Typography variant="body2" className="text-gray-600 dark:text-gray-400 italic">
+          <Typography variant="body2" className="italic" sx={(theme) => ({ color: theme.palette.text.secondary })}>
             No variables found for this evaluator.
           </Typography>
         ) : (
@@ -1250,7 +1251,7 @@ export const NotebookExperimentModal: React.FC<NotebookExperimentModalProps> = (
               const sourceType = mapping?.sourceType || "dataset_column";
 
               return (
-                <Box key={varName} sx={{ border: 1, borderColor: "divider", borderRadius: 1, p: 1.5 }}>
+                <Box key={varName} sx={(theme) => ({ border: 1, borderColor: theme.palette.divider, borderRadius: theme.radius.control, p: 1.5 })}>
                   <Box className="flex items-center justify-between mb-3">
                     <Typography variant="subtitle2" sx={{ fontWeight: 500 }}>
                       {varName} *
@@ -1348,8 +1349,15 @@ export const NotebookExperimentModal: React.FC<NotebookExperimentModalProps> = (
                       </FormControl>
                     </Box>
                   ) : (
-                    <Box className="p-3 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded">
-                      <Typography variant="body2" className="text-gray-600 dark:text-gray-400 italic">
+                    <Box
+                      className="p-3 border"
+                      sx={(theme) => ({
+                        backgroundColor: theme.palette.action.hover,
+                        borderColor: theme.palette.divider,
+                        borderRadius: theme.radius.control,
+                      })}
+                    >
+                      <Typography variant="body2" className="italic" sx={(theme) => ({ color: theme.palette.text.secondary })}>
                         This variable will receive the full output from the prompt execution.
                       </Typography>
                     </Box>
@@ -1442,12 +1450,15 @@ export const NotebookExperimentModal: React.FC<NotebookExperimentModalProps> = (
             </Box>
           ) : selectedEvalInstructions ? (
             <Box
-              className="whitespace-pre-wrap font-mono text-sm p-4 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded"
-              sx={{
+              className="whitespace-pre-wrap font-mono text-sm p-4 border"
+              sx={(theme) => ({
+                backgroundColor: theme.palette.action.hover,
+                borderColor: theme.palette.divider,
                 maxHeight: "70vh",
                 overflowY: "auto",
                 overflowX: "auto",
-              }}
+                borderRadius: theme.radius.control,
+              })}
             >
               {selectedEvalInstructions.instructions || "No instructions available for this evaluator."}
             </Box>

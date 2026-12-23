@@ -1,3 +1,4 @@
+import Box from "@mui/material/Box";
 import React, { useCallback, useRef, useEffect } from "react";
 
 interface ResizableSplitterProps {
@@ -97,25 +98,30 @@ const ResizableSplitter = ({ onResize, minTopRatio, minBottomRatio }: ResizableS
   }, [handleMouseMove, handleMouseUp]);
 
   return (
-    <div
+    <Box
       ref={splitterRef}
       onMouseDown={handleMouseDown}
-      className="group cursor-row-resize bg-gray-200 dark:bg-gray-600 hover:bg-gray-400 dark:hover:bg-gray-500 hover:shadow-sm active:bg-gray-500 dark:active:bg-gray-400 transition-all"
-      style={{
+      className="cursor-row-resize transition-all"
+      sx={(theme) => ({
+        backgroundColor: theme.palette.divider,
+        "&:hover": { backgroundColor: theme.palette.text.disabled, boxShadow: theme.shadow.subtle },
+        "&:active": { backgroundColor: theme.palette.text.secondary },
+        "&:hover > *": { opacity: 1, backgroundColor: theme.palette.text.primary },
         height: "4px",
         width: "100%",
         marginTop: "4px",
         marginBottom: "4px",
         position: "relative",
         zIndex: 10,
-      }}
+      })}
       role="separator"
       aria-orientation="horizontal"
       aria-label="Resize messages and response sections"
     >
-      <div
-        className="transition-all group-hover:opacity-100 group-hover:bg-gray-600 dark:group-hover:bg-gray-300 bg-gray-500 dark:bg-gray-400"
-        style={{
+      <Box
+        className="transition-all"
+        sx={(theme) => ({
+          backgroundColor: theme.palette.text.secondary,
           position: "absolute",
           top: "calc(50% - 1.5px)",
           left: "50%",
@@ -123,11 +129,12 @@ const ResizableSplitter = ({ onResize, minTopRatio, minBottomRatio }: ResizableS
           width: "40px",
           height: "1px",
           opacity: 0.9,
-        }}
+        })}
       />
-      <div
-        className="transition-all group-hover:opacity-100 group-hover:bg-gray-600 dark:group-hover:bg-gray-300 bg-gray-500 dark:bg-gray-400"
-        style={{
+      <Box
+        className="transition-all"
+        sx={(theme) => ({
+          backgroundColor: theme.palette.text.secondary,
           position: "absolute",
           top: "calc(50% + 1.5px)",
           left: "50%",
@@ -135,9 +142,9 @@ const ResizableSplitter = ({ onResize, minTopRatio, minBottomRatio }: ResizableS
           width: "40px",
           height: "1px",
           opacity: 0.9,
-        }}
+        })}
       />
-    </div>
+    </Box>
   );
 };
 

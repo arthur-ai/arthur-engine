@@ -85,15 +85,15 @@ export const SyntheticDataCanvas: React.FC<SyntheticDataCanvasProps> = ({
       >
         {/* Left panel - Chat */}
         <Box
-          sx={{
+          sx={(theme) => ({
             width: "40%",
             minWidth: 300,
             maxWidth: 500,
             display: "flex",
             flexDirection: "column",
             borderRight: 1,
-            borderColor: "divider",
-          }}
+            borderColor: theme.palette.divider,
+          })}
         >
           <SyntheticDataChat conversation={conversation} isLoading={isLoading} onSendMessage={onSendMessage} />
         </Box>
@@ -128,13 +128,13 @@ export const SyntheticDataCanvas: React.FC<SyntheticDataCanvasProps> = ({
       {/* Footer with actions */}
       <Divider />
       <Box
-        sx={{
+        sx={(theme) => ({
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
           p: 2,
-          bgcolor: "background.default",
-        }}
+          bgcolor: theme.palette.background.default,
+        })}
       >
         <Button startIcon={<ArrowBack />} onClick={onBack} disabled={isLoading} variant="outlined">
           Back to Configure

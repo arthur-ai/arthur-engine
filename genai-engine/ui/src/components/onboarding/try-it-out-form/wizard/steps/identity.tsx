@@ -32,10 +32,13 @@ export const TryItOutFormWizardIdentityStep = withForm({
           >
             <Stack spacing={2.25}>
               <Box>
-                <Typography component="h2" sx={{ fontSize: 18, fontWeight: 700, color: "text.primary", lineHeight: 1.3, mb: 0.5 }}>
+                <Typography
+                  component="h2"
+                  sx={(theme) => ({ fontSize: 18, fontWeight: 700, color: theme.palette.text.primary, lineHeight: 1.3, mb: 0.5 })}
+                >
                   {heading.title}
                 </Typography>
-                <Typography sx={{ fontSize: 13, color: "text.secondary", lineHeight: 1.5 }}>{heading.subtitle}</Typography>
+                <Typography sx={(theme) => ({ fontSize: 13, color: theme.palette.text.secondary, lineHeight: 1.5 })}>{heading.subtitle}</Typography>
               </Box>
 
               <Stack direction="row" spacing={1.5}>
@@ -57,7 +60,7 @@ export const TryItOutFormWizardIdentityStep = withForm({
                         fullWidth
                         slotProps={{
                           input: {
-                            startAdornment: <PersonIcon sx={{ fontSize: 16, color: "text.disabled", mr: 1 }} />,
+                            startAdornment: <PersonIcon sx={(theme) => ({ fontSize: 16, color: theme.palette.text.disabled, mr: 1 })} />,
                           },
                         }}
                         sx={textFieldSx}
@@ -106,7 +109,7 @@ export const TryItOutFormWizardIdentityStep = withForm({
                       fullWidth
                       slotProps={{
                         input: {
-                          startAdornment: <EmailIcon sx={{ fontSize: 16, color: "text.disabled", mr: 1 }} />,
+                          startAdornment: <EmailIcon sx={(theme) => ({ fontSize: 16, color: theme.palette.text.disabled, mr: 1 })} />,
                         },
                       }}
                       sx={textFieldSx}
@@ -166,7 +169,7 @@ export const TryItOutFormWizardIdentityStep = withForm({
                   onClick={onBack}
                   variant="text"
                   startIcon={<ArrowBackIcon sx={{ fontSize: 16 }} />}
-                  sx={{ textTransform: "none", fontSize: 14, fontWeight: 500, color: "text.secondary" }}
+                  sx={(theme) => ({ textTransform: "none", fontSize: 14, fontWeight: 500, color: theme.palette.text.secondary })}
                 >
                   Back
                 </Button>
@@ -180,7 +183,7 @@ export const TryItOutFormWizardIdentityStep = withForm({
                       disabled={!isValid}
                       disableElevation
                       endIcon={<ArrowForwardIcon sx={{ fontSize: 16 }} />}
-                      sx={{ textTransform: "none", fontSize: 14, fontWeight: 600, borderRadius: "8px", px: 2.5 }}
+                      sx={(theme) => ({ textTransform: "none", fontSize: 14, fontWeight: 600, borderRadius: theme.radius.card, px: 2.5 })}
                     >
                       Continue
                     </Button>

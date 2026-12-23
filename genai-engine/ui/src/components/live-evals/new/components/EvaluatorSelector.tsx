@@ -159,10 +159,10 @@ export const EvaluatorSelector = withFieldGroup({
           >
             <Typography
               variant="h6"
-              sx={{
-                color: "text.primary",
+              sx={(theme) => ({
+                color: theme.palette.text.primary,
                 fontWeight: "bold",
-              }}
+              })}
             >
               Evaluator
             </Typography>

@@ -1,11 +1,11 @@
 import { AnnotationCell } from "@arthur/shared-components/traces";
-import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAnnotationCellOptions } from "./useTraceAnnotationActions";
 
 import { dispatchTourEvent, TASK_TOUR_EVENTS } from "@/features/task-tour/tourEvents";
+import { fireEvent, render, screen } from "@/test/render";
 
 vi.mock("@/hooks/useTask", () => ({ useTask: () => ({ task: { id: "task-id" } }) }));
 

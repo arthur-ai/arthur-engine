@@ -34,14 +34,14 @@ export const Header = withForm({
 
     return (
       <Box
-        sx={{
+        sx={(theme) => ({
           px: 3,
           pt: 3,
           pb: 2,
           borderBottom: 1,
-          borderColor: "divider",
-          backgroundColor: "background.paper",
-        }}
+          borderColor: theme.palette.divider,
+          backgroundColor: theme.palette.background.paper,
+        })}
       >
         <Stack
           direction="row"
@@ -62,7 +62,7 @@ export const Header = withForm({
               variant="text"
               startIcon={<ArrowBackIcon />}
               color="inherit"
-              sx={{ color: "text.primary", mb: 2 }}
+              sx={(theme) => ({ color: theme.palette.text.primary, mb: 2 })}
             >
               Back to Notebooks
             </Button>
@@ -85,7 +85,7 @@ export const Header = withForm({
                   }}
                   isPending={updateMutation.isPending}
                   typographyVariant="h6"
-                  typographySx={{ fontWeight: 600, color: "text.primary" }}
+                  typographySx={(theme) => ({ fontWeight: 600, color: theme.palette.text.primary })}
                 />
                 {edited && (
                   <Chip
@@ -109,9 +109,9 @@ export const Header = withForm({
 
               <Typography
                 variant="body2"
-                sx={{
-                  color: "text.secondary",
-                }}
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
+                })}
               >
                 {notebook.description}
               </Typography>
@@ -123,25 +123,25 @@ export const Header = withForm({
               >
                 <Typography
                   variant="body2"
-                  sx={{
-                    color: "text.secondary",
-                  }}
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
+                  })}
                 >
                   <span className="font-bold">Created:</span> {formatDateInTimezone(notebook?.created_at, timezone, { hour12: !use24Hour })}
                 </Typography>
                 <Typography
                   variant="body2"
-                  sx={{
-                    color: "text.secondary",
-                  }}
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
+                  })}
                 >
                   <span className="font-bold">Updated:</span> {formatDateInTimezone(notebook.updated_at, timezone, { hour12: !use24Hour })}
                 </Typography>
                 <Typography
                   variant="body2"
-                  sx={{
-                    color: "text.secondary",
-                  }}
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
+                  })}
                 >
                   <span className="font-bold">Runs:</span>{" "}
                   <MuiLink component={Link} to={`?show=history`}>

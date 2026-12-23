@@ -1,13 +1,18 @@
 import { alpha, type Theme } from "@mui/material/styles";
 import type { AnyFieldApi } from "@tanstack/react-form";
 
-export const labelSx = { fontSize: 13, fontWeight: 500, color: "text.primary" };
-export const sectionLabelSx = { fontSize: 13, fontWeight: 600, color: "text.primary" };
+export const labelSx = (theme: Theme) => ({ fontSize: 13, fontWeight: 500, color: theme.palette.text.primary });
+export const sectionLabelSx = (theme: Theme) => ({
+  fontSize: 13,
+  fontWeight: 600,
+  color: theme.palette.text.primary,
+  "&.Mui-focused": { color: theme.palette.text.primary },
+});
 
-export const textFieldSx = {
-  "& .MuiOutlinedInput-root": { borderRadius: "8px", fontSize: 14 },
+export const textFieldSx = (theme: Theme) => ({
+  "& .MuiOutlinedInput-root": { borderRadius: theme.radius.card, fontSize: 14 },
   "& .MuiOutlinedInput-input": { py: "10px" },
-};
+});
 
 export const radioCardSx = (selected: boolean) => (theme: Theme) => ({
   m: 0,
@@ -15,7 +20,7 @@ export const radioCardSx = (selected: boolean) => (theme: Theme) => ({
   py: 1.25,
   width: "100%",
   border: "1px solid",
-  borderRadius: "8px",
+  borderRadius: theme.radius.card,
   borderColor: selected ? theme.palette.primary.main : theme.palette.divider,
   backgroundColor: selected ? alpha(theme.palette.primary.main, 0.08) : theme.palette.background.paper,
   cursor: "pointer",
@@ -29,7 +34,7 @@ export const chipSx = (selected: boolean) => (theme: Theme) => ({
   fontWeight: 500,
   height: "auto",
   py: 0.875,
-  borderRadius: "999px",
+  borderRadius: theme.radius.pill,
   backgroundColor: selected ? alpha(theme.palette.primary.main, 0.08) : theme.palette.background.paper,
   color: selected ? theme.palette.primary.main : theme.palette.text.primary,
   borderColor: selected ? theme.palette.primary.main : theme.palette.divider,

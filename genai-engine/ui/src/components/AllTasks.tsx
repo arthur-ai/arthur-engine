@@ -164,7 +164,7 @@ export const AllTasks: React.FC = () => {
             value={inactiveDays}
             onChange={(e) => setInactiveDays(e.target.value as InactiveDays)}
             disableUnderline
-            sx={{ fontSize: "0.875rem", color: "text.secondary" }}
+            sx={(theme) => ({ fontSize: "0.875rem", color: theme.palette.text.secondary })}
           >
             <MenuItem value={0}>All time</MenuItem>
             <MenuItem value={7}>Active in last 7 days</MenuItem>
@@ -186,15 +186,15 @@ export const AllTasks: React.FC = () => {
           }}
         >
           {hideSystemTasks ? (
-            <VisibilityOffIcon sx={{ fontSize: 16, color: "text.disabled" }} />
+            <VisibilityOffIcon sx={(theme) => ({ fontSize: 16, color: theme.palette.text.disabled })} />
           ) : (
-            <VisibilityIcon sx={{ fontSize: 16, color: "text.disabled" }} />
+            <VisibilityIcon sx={(theme) => ({ fontSize: 16, color: theme.palette.text.disabled })} />
           )}
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+            })}
           >
             {hideSystemTasks ? "System tasks hidden" : "System tasks visible"}
           </Typography>
@@ -209,20 +209,20 @@ export const AllTasks: React.FC = () => {
 
   return (
     <>
-      <div className="min-h-screen bg-gray-50 dark:bg-gray-950">
+      <Box className="min-h-screen" sx={(theme) => ({ backgroundColor: theme.palette.background.default })}>
         {/* Header */}
-        <header className="bg-white dark:bg-gray-900 shadow">
+        <Box component="header" sx={(theme) => ({ backgroundColor: theme.palette.background.paper, boxShadow: theme.shadow.subtle })}>
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="flex justify-between items-center py-3">
               <div className="flex flex-col items-start">
-                <ArthurLogo className="size-6 text-black dark:text-white" />
+                <ArthurLogo className="size-6" />
               </div>
               <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
                 <SettingsMenuButton />
               </Box>
             </div>
           </div>
-        </header>
+        </Box>
 
         {/* Main Content */}
         <main className="max-w-7xl mx-auto py-3 sm:px-6 lg:px-8">
@@ -237,18 +237,18 @@ export const AllTasks: React.FC = () => {
               <Box sx={{ textAlign: "center", py: 6 }}>
                 <Typography
                   variant="h6"
-                  sx={{
-                    color: "text.secondary",
-                  }}
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
+                  })}
                 >
                   No tasks found
                 </Typography>
                 <Typography
                   variant="body2"
-                  sx={{
-                    color: "text.disabled",
+                  sx={(theme) => ({
+                    color: theme.palette.text.disabled,
                     mb: 4,
-                  }}
+                  })}
                 >
                   Get started by creating your first agent task.
                 </Typography>
@@ -260,7 +260,7 @@ export const AllTasks: React.FC = () => {
                 <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", mb: 2 }}>
                   <Box>
                     <Typography variant="h6">Tasks ({totalCount})</Typography>
-                    <Typography variant="body2" sx={{ color: "text.secondary", mt: 0.5 }}>
+                    <Typography variant="body2" sx={(theme) => ({ color: theme.palette.text.secondary, mt: 0.5 })}>
                       {filteredTasks.length < tasks.length
                         ? `Showing ${filteredTasks.length} of ${tasks.length} loaded`
                         : "Click on any task to open the toolkit"}
@@ -295,18 +295,18 @@ export const AllTasks: React.FC = () => {
                         alignItems: "center",
                       }}
                     >
-                      <ShowChartIcon sx={{ fontSize: 16, color: "text.disabled" }} />
+                      <ShowChartIcon sx={(theme) => ({ fontSize: 16, color: theme.palette.text.disabled })} />
                       <Typography
                         variant="body2"
-                        sx={{
-                          color: "text.secondary",
-                        }}
+                        sx={(theme) => ({
+                          color: theme.palette.text.secondary,
+                        })}
                       >
                         Metrics from last 7 days
                       </Typography>
                     </Stack>
                     <Tooltip title="View archived tasks">
-                      <IconButton size="small" onClick={() => setArchivedDialogOpen(true)} sx={{ color: "text.disabled" }}>
+                      <IconButton size="small" onClick={() => setArchivedDialogOpen(true)} sx={(theme) => ({ color: theme.palette.text.disabled })}>
                         <InventoryIcon sx={{ fontSize: 16 }} />
                       </IconButton>
                     </Tooltip>
@@ -318,17 +318,17 @@ export const AllTasks: React.FC = () => {
                   <Box sx={{ textAlign: "center", py: 6 }}>
                     <Typography
                       variant="h6"
-                      sx={{
-                        color: "text.secondary",
-                      }}
+                      sx={(theme) => ({
+                        color: theme.palette.text.secondary,
+                      })}
                     >
                       No tasks match &quot;{debouncedSearchQuery}&quot;
                     </Typography>
                     <Typography
                       variant="body2"
-                      sx={{
-                        color: "text.disabled",
-                      }}
+                      sx={(theme) => ({
+                        color: theme.palette.text.disabled,
+                      })}
                     >
                       Try a different search term.
                     </Typography>
@@ -337,9 +337,9 @@ export const AllTasks: React.FC = () => {
                   <Box sx={{ textAlign: "center", py: 6 }}>
                     <Typography
                       variant="h6"
-                      sx={{
-                        color: "text.secondary",
-                      }}
+                      sx={(theme) => ({
+                        color: theme.palette.text.secondary,
+                      })}
                     >
                       {inactiveDays === 0
                         ? "No tasks found"
@@ -350,9 +350,9 @@ export const AllTasks: React.FC = () => {
                     {inactiveDays !== 0 && inactiveDays !== "archived" && (
                       <Typography
                         variant="body2"
-                        sx={{
-                          color: "text.disabled",
-                        }}
+                        sx={(theme) => ({
+                          color: theme.palette.text.disabled,
+                        })}
                       >
                         Try expanding the time range or selecting &quot;All time&quot;.
                       </Typography>
@@ -391,9 +391,9 @@ export const AllTasks: React.FC = () => {
                   <Box sx={{ textAlign: "center", py: 2 }}>
                     <Typography
                       variant="caption"
-                      sx={{
-                        color: "text.disabled",
-                      }}
+                      sx={(theme) => ({
+                        color: theme.palette.text.disabled,
+                      })}
                     >
                       All {totalCount} tasks loaded
                     </Typography>
@@ -422,7 +422,7 @@ export const AllTasks: React.FC = () => {
                     alignItems: "center",
                   }}
                 >
-                  <InventoryIcon sx={{ fontSize: 20, color: "text.secondary" }} />
+                  <InventoryIcon sx={(theme) => ({ fontSize: 20, color: theme.palette.text.secondary })} />
                   <Typography variant="h6">Archived Tasks</Typography>
                   {!isLoadingArchived && archivedTasks.length > 0 && (
                     <Chip
@@ -438,10 +438,10 @@ export const AllTasks: React.FC = () => {
                 </Stack>
                 <Typography
                   variant="body2"
-                  sx={{
-                    color: "text.secondary",
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
                     mt: 0.5,
-                  }}
+                  })}
                 >
                   Unarchive a task to restore it to your active list
                 </Typography>
@@ -460,20 +460,20 @@ export const AllTasks: React.FC = () => {
               <Alert severity="error">Failed to load archived tasks. Please check your authentication.</Alert>
             ) : filteredArchivedTasks.length === 0 ? (
               <Box sx={{ textAlign: "center", py: 6 }}>
-                <InventoryIcon sx={{ fontSize: 40, color: "text.disabled", mb: 1 }} />
+                <InventoryIcon sx={(theme) => ({ fontSize: 40, color: theme.palette.text.disabled, mb: 1 })} />
                 <Typography
                   variant="h6"
-                  sx={{
-                    color: "text.secondary",
-                  }}
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
+                  })}
                 >
                   No archived tasks
                 </Typography>
                 <Typography
                   variant="body2"
-                  sx={{
-                    color: "text.disabled",
-                  }}
+                  sx={(theme) => ({
+                    color: theme.palette.text.disabled,
+                  })}
                 >
                   Tasks you archive will appear here. Unarchive any task to restore it.
                 </Typography>
@@ -501,9 +501,9 @@ export const AllTasks: React.FC = () => {
                   <Box sx={{ textAlign: "center", py: 2 }}>
                     <Typography
                       variant="caption"
-                      sx={{
-                        color: "text.disabled",
-                      }}
+                      sx={(theme) => ({
+                        color: theme.palette.text.disabled,
+                      })}
                     >
                       All {archivedTotalCount} archived tasks loaded
                     </Typography>
@@ -523,7 +523,7 @@ export const AllTasks: React.FC = () => {
           }}
           onCancel={() => setShowCreateForm(false)}
         />
-      </div>
+      </Box>
     </>
   );
 };

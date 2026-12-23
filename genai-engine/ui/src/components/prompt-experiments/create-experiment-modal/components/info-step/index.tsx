@@ -181,13 +181,13 @@ const PromptSelector = withForm({
 
     return (
       <Stack
-        sx={{
+        sx={(theme) => ({
           gap: 2,
           border: 1,
-          borderColor: "divider",
-          borderRadius: 1,
+          borderColor: theme.palette.divider,
+          borderRadius: theme.radius.control,
           p: 2,
-        }}
+        })}
       >
         <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
           Prompt Versions
@@ -283,13 +283,13 @@ const DatasetSelector = withForm({
 
     return (
       <Stack
-        sx={{
+        sx={(theme) => ({
           gap: 2,
           border: 1,
-          borderColor: "divider",
-          borderRadius: 1,
+          borderColor: theme.palette.divider,
+          borderRadius: theme.radius.control,
           p: 2,
-        }}
+        })}
       >
         <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
           Dataset
@@ -371,13 +371,13 @@ const DatasetRowFilterSection = withForm({
 
     return (
       <Stack
-        sx={{
+        sx={(theme) => ({
           gap: 2,
           border: 1,
-          borderColor: "divider",
-          borderRadius: 1,
+          borderColor: theme.palette.divider,
+          borderRadius: theme.radius.control,
           p: 2,
-        }}
+        })}
       >
         <Stack
           direction="row"
@@ -398,14 +398,14 @@ const DatasetRowFilterSection = withForm({
             </Typography>
             <Typography
               variant="caption"
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               (Optional)
             </Typography>
             <Tooltip title="Filter which dataset rows to include. Only rows matching ALL conditions will be used." arrow placement="right">
-              <InfoOutlinedIcon sx={{ fontSize: 16, color: "text.secondary", cursor: "help" }} />
+              <InfoOutlinedIcon sx={(theme) => ({ fontSize: 16, color: theme.palette.text.secondary, cursor: "help" })} />
             </Tooltip>
           </Stack>
         </Stack>
@@ -514,13 +514,13 @@ const EvaluatorsSelector = ({
   return (
     <>
       <Stack
-        sx={{
+        sx={(theme) => ({
           gap: 2,
           border: 1,
-          borderColor: "divider",
-          borderRadius: 1,
+          borderColor: theme.palette.divider,
+          borderRadius: theme.radius.control,
           p: 2,
-        }}
+        })}
       >
         <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
           Evaluators

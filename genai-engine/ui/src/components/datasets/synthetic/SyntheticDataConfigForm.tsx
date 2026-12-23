@@ -211,10 +211,10 @@ export const SyntheticDataConfigForm: React.FC<SyntheticDataConfigFormProps> = (
         </Typography>
         <Typography
           variant="body2"
-          sx={{
-            color: "text.secondary",
+          sx={(theme) => ({
+            color: theme.palette.text.secondary,
             mb: 2,
-          }}
+          })}
         >
           Describe what each column contains to guide realistic data generation
         </Typography>
@@ -314,10 +314,10 @@ export const SyntheticDataConfigForm: React.FC<SyntheticDataConfigFormProps> = (
         />
         <Typography
           variant="body2"
-          sx={{
-            color: "text.secondary",
+          sx={(theme) => ({
+            color: theme.palette.text.secondary,
             ml: 4,
-          }}
+          })}
         >
           {editExisting
             ? "Existing dataset rows will be loaded into the canvas for editing and synthetic generation will update them"

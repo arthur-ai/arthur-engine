@@ -186,26 +186,26 @@ export const TraceContentSkeleton = () => {
       <Stack
         direction="row"
         spacing={2}
-        sx={{
+        sx={(theme) => ({
           justifyContent: "space-between",
           alignItems: "center",
           px: 4,
           py: 2,
-          backgroundColor: "action.hover",
+          backgroundColor: theme.palette.action.hover,
           borderBottom: "1px solid",
-          borderColor: "divider",
-        }}
+          borderColor: theme.palette.divider,
+        })}
       >
         <Stack direction="column" spacing={1}>
           <Skeleton variant="text" width={100} height={20} />
           <Skeleton variant="text" width={200} height={32} />
         </Stack>
 
-        <Skeleton variant="rounded" width={200} height={32} sx={{ borderRadius: 16 }} />
+        <Skeleton variant="rounded" width={200} height={32} sx={(theme) => ({ borderRadius: theme.radius.pill })} />
       </Stack>
 
       <Box sx={{ flexGrow: 1, p: 4 }}>
-        <Skeleton variant="rectangular" height="100%" sx={{ borderRadius: 1 }} />
+        <Skeleton variant="rectangular" height="100%" sx={(theme) => ({ borderRadius: theme.radius.control })} />
       </Box>
     </Stack>
   );

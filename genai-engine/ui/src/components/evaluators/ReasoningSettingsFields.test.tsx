@@ -1,9 +1,10 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { CLAUDE_HAIKU_4_5, CLAUDE_SONNET_5_5, GPT_4O_MINI, GPT_5_MINI } from "./reasoningOptionsFixtures.test-utils";
 import { EMPTY_REASONING_SETTINGS } from "./reasoningSettings";
 import ReasoningSettingsFields from "./ReasoningSettingsFields";
+
+import { fireEvent, render, screen, within } from "@/test/render";
 
 const optionNames = (comboboxName: string) => {
   fireEvent.mouseDown(screen.getByRole("combobox", { name: comboboxName }));

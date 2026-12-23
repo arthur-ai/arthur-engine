@@ -1,7 +1,7 @@
 import { withFieldGroup } from "@arthur/shared-components/traces";
 import AddIcon from "@mui/icons-material/Add";
 import DeleteIcon from "@mui/icons-material/Delete";
-import { Autocomplete, Button, Divider, IconButton, Paper, Stack, TextField, Typography } from "@mui/material";
+import { Autocomplete, Box, Button, Divider, IconButton, Paper, Stack, TextField, Typography } from "@mui/material";
 import { useStore } from "@tanstack/react-form";
 import z from "zod";
 
@@ -33,18 +33,18 @@ export const DatasetSetup = withFieldGroup({
         <Stack>
           <Typography
             variant="body2"
-            sx={{
-              color: "text.primary",
+            sx={(theme) => ({
+              color: theme.palette.text.primary,
               fontWeight: "bold",
-            }}
+            })}
           >
             Select Dataset
           </Typography>
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+            })}
           >
             Choose the dataset and version for this experiment.
           </Typography>
@@ -138,18 +138,18 @@ const DatasetRowFilters = withFieldGroup({
               <Stack>
                 <Typography
                   variant="body2"
-                  sx={{
-                    color: "text.primary",
+                  sx={(theme) => ({
+                    color: theme.palette.text.primary,
                     fontWeight: "bold",
-                  }}
+                  })}
                 >
                   Dataset Row Filters
                 </Typography>
                 <Typography
                   variant="body2"
-                  sx={{
-                    color: "text.secondary",
-                  }}
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
+                  })}
                 >
                   Filter the dataset rows that will be used for this experiment.
                 </Typography>
@@ -213,16 +213,19 @@ const DatasetRowFilters = withFieldGroup({
                   </Stack>
                 ))
               ) : (
-                <div className="flex items-center justify-center py-8 border border-dashed border-neutral-200 rounded-md">
+                <Box
+                  className="flex items-center justify-center py-8 border border-dashed"
+                  sx={(theme) => ({ borderColor: theme.palette.divider, borderRadius: theme.radius.callout })}
+                >
                   <Typography
                     variant="body2"
-                    sx={{
-                      color: "text.secondary",
-                    }}
+                    sx={(theme) => ({
+                      color: theme.palette.text.secondary,
+                    })}
                   >
                     No filters added yet
                   </Typography>
-                </div>
+                </Box>
               )}
             </Stack>
           </>

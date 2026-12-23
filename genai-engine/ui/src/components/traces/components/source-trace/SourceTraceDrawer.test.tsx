@@ -1,5 +1,4 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -7,6 +6,7 @@ import { SourceTraceDrawer } from "./SourceTraceDrawer";
 
 import { traceDeepLinkPath } from "@/components/common/SourceTraceLink";
 import { getTrace } from "@/services/tracing";
+import { cleanup, fireEvent, render, screen } from "@/test/render";
 
 type TestSpan = { span_id: string; span_kind: string; children?: TestSpan[] };
 

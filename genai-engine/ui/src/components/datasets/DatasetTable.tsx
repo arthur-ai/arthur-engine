@@ -131,24 +131,24 @@ export const DatasetTable: React.FC<DatasetTableProps> = ({
   return (
     <Box
       data-tour-id={TOUR_IDS.datasetTable}
-      sx={{
+      sx={(theme) => ({
         overflow: "auto",
         minHeight: 0,
-        backgroundColor: "background.paper",
-      }}
+        backgroundColor: theme.palette.background.paper,
+      })}
     >
       <Table size="small" stickyHeader>
         <TableHead>
           <TableRow>
             <TableCell
-              sx={{
+              sx={(theme) => ({
                 fontWeight: 600,
                 width: 140,
                 position: "sticky",
                 left: 0,
                 zIndex: 3,
-                boxShadow: (theme) => (theme.palette.mode === "dark" ? "2px 0 4px rgba(0, 0, 0, 0.3)" : "2px 0 4px rgba(0, 0, 0, 0.1)"),
-              }}
+                boxShadow: theme.shadow.stickyLeft,
+              })}
             >
               Row ID
             </TableCell>
@@ -181,15 +181,15 @@ export const DatasetTable: React.FC<DatasetTableProps> = ({
               </TableCell>
             ))}
             <TableCell
-              sx={{
+              sx={(theme) => ({
                 fontWeight: 600,
                 minWidth: 100,
                 textAlign: "center",
                 position: "sticky",
                 right: 0,
                 zIndex: 3,
-                boxShadow: (theme) => (theme.palette.mode === "dark" ? "-2px 0 4px rgba(0, 0, 0, 0.3)" : "-2px 0 4px rgba(0, 0, 0, 0.1)"),
-              }}
+                boxShadow: theme.shadow.stickyRight,
+              })}
             >
               Actions
             </TableCell>
@@ -207,9 +207,9 @@ export const DatasetTable: React.FC<DatasetTableProps> = ({
               <TableCell colSpan={columns.length + 2} align="center" sx={{ py: 4 }}>
                 <Typography
                   variant="body2"
-                  sx={{
-                    color: "text.secondary",
-                  }}
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
+                  })}
                 >
                   {searchQuery ? "No matching rows" : emptyMessage || "No data yet. Click 'Add Row' to get started."}
                 </Typography>

@@ -198,16 +198,19 @@ const ManagementButtons = ({ prompt, setSavePromptOpen }: ManagementButtonsProps
           aria-label="save"
           data-tour-id={TOUR_IDS.playgroundSavePrompt}
           onClick={handleSavePromptOpen}
-          sx={{
+          sx={(theme) => ({
             ...(needsSave && {
-              backgroundColor: "warning.main",
+              backgroundColor: theme.palette.warning.main,
               "&:hover": {
-                backgroundColor: "warning.dark",
+                backgroundColor: theme.palette.warning.dark,
               },
             }),
-          }}
+          })}
         >
-          <SaveIcon sx={{ color: needsSave ? "white" : undefined }} color={needsSave ? undefined : "primary"} />
+          <SaveIcon
+            sx={(theme) => ({ color: needsSave ? theme.palette.warning.contrastText : undefined })}
+            color={needsSave ? undefined : "primary"}
+          />
         </IconButton>
       </Tooltip>
       <Tooltip title="Delete Prompt" placement="top-start" arrow>

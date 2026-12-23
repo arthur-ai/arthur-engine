@@ -32,7 +32,7 @@ const TagFilterControls: React.FC<TagFilterControlsProps> = ({
 
   return (
     <Box
-      sx={{
+      sx={(theme) => ({
         display: "flex",
         alignItems: "center",
         gap: 1,
@@ -40,11 +40,11 @@ const TagFilterControls: React.FC<TagFilterControlsProps> = ({
         py: 1.5,
         flexWrap: "wrap",
         borderBottom: 1,
-        borderColor: "divider",
-        backgroundColor: "background.paper",
-      }}
+        borderColor: theme.palette.divider,
+        backgroundColor: theme.palette.background.paper,
+      })}
     >
-      <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, color: "text.secondary", mr: 0.5 }}>
+      <Box sx={(theme) => ({ display: "flex", alignItems: "center", gap: 0.5, color: theme.palette.text.secondary, mr: 0.5 })}>
         <FilterListIcon sx={{ fontSize: 18 }} />
         <Typography variant="caption" sx={{ fontWeight: 600, whiteSpace: "nowrap" }}>
           Filter by tag:
@@ -76,7 +76,12 @@ const TagFilterControls: React.FC<TagFilterControlsProps> = ({
 
       {hasActiveFilters && (
         <Tooltip title="Clear all tag filters">
-          <IconButton size="small" onClick={onClearAll} sx={{ ml: 0.5, color: "text.secondary" }} aria-label="Clear tag filters">
+          <IconButton
+            size="small"
+            onClick={onClearAll}
+            sx={(theme) => ({ ml: 0.5, color: theme.palette.text.secondary })}
+            aria-label="Clear tag filters"
+          >
             <ClearIcon sx={{ fontSize: 16 }} />
           </IconButton>
         </Tooltip>

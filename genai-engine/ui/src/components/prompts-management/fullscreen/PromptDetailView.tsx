@@ -322,9 +322,9 @@ const PromptDetailView = ({
             <Box>
               <Typography
                 variant="caption"
-                sx={{
-                  color: "text.secondary",
-                }}
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
+                })}
               >
                 Model Provider
               </Typography>
@@ -335,9 +335,9 @@ const PromptDetailView = ({
             <Box>
               <Typography
                 variant="caption"
-                sx={{
-                  color: "text.secondary",
-                }}
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
+                })}
               >
                 Model Name
               </Typography>
@@ -348,9 +348,9 @@ const PromptDetailView = ({
             <Box>
               <Typography
                 variant="caption"
-                sx={{
-                  color: "text.secondary",
-                }}
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
+                })}
               >
                 Created At
               </Typography>
@@ -362,13 +362,13 @@ const PromptDetailView = ({
               <Box>
                 <Typography
                   variant="caption"
-                  sx={{
-                    color: "text.secondary",
-                  }}
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
+                  })}
                 >
                   Deleted At
                 </Typography>
-                <Typography variant="body1" sx={{ fontWeight: 500, color: "error.main" }}>
+                <Typography variant="body1" sx={(theme) => ({ fontWeight: 500, color: theme.palette.error.main })}>
                   {formatDateInTimezone(promptData.deleted_at, timezone, { hour12: !use24Hour })}
                 </Typography>
               </Box>
@@ -377,10 +377,10 @@ const PromptDetailView = ({
               <Box>
                 <Typography
                   variant="caption"
-                  sx={{
-                    color: "text.secondary",
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
                     display: "block",
-                  }}
+                  })}
                 >
                   Configuration
                 </Typography>
@@ -470,11 +470,11 @@ const PromptDetailView = ({
           </Typography>
           <Typography
             variant="caption"
-            sx={{
-              color: "text.secondary",
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
               mb: 2,
               display: "block",
-            }}
+            })}
           >
             Production status and tags to easily identify your prompts.
           </Typography>
@@ -540,16 +540,16 @@ const PromptDetailView = ({
         <DialogContent>
           <Box
             component="pre"
-            sx={{
-              backgroundColor: "action.hover",
+            sx={(theme) => ({
+              backgroundColor: theme.palette.action.hover,
               p: 2,
-              borderRadius: 1,
+              borderRadius: theme.radius.control,
               overflow: "auto",
               fontSize: "0.875rem",
-              fontFamily: "monospace",
+              fontFamily: theme.typography.fontFamilyMonospace,
               maxHeight: 500,
               m: 0,
-            }}
+            })}
           >
             {promptData?.config ? JSON.stringify(promptData.config, null, 2) : "No configuration available"}
           </Box>

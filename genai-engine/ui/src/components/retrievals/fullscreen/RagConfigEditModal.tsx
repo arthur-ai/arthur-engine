@@ -113,25 +113,27 @@ export const RagConfigEditModal: React.FC<RagConfigEditModalProps> = ({
             <Box>
               <Typography
                 variant="subtitle2"
-                sx={{
-                  color: "text.secondary",
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
                   mb: 1,
-                }}
+                })}
               >
                 Collection
               </Typography>
               <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                <select
+                <Box
+                  component="select"
                   value={effectiveCollection?.identifier ?? ""}
                   onChange={handleCollectionChange}
                   disabled={isLoadingCollections}
-                  style={{
+                  sx={(theme) => ({
                     width: "100%",
                     padding: "8px 12px",
-                    borderRadius: 4,
-                    border: "1px solid #ccc",
+                    borderRadius: theme.radius.control,
+                    border: 1,
+                    borderColor: theme.palette.divider,
                     fontSize: "0.875rem",
-                  }}
+                  })}
                 >
                   {isLoadingCollections ? (
                     <option value="">Loading collections...</option>
@@ -147,7 +149,7 @@ export const RagConfigEditModal: React.FC<RagConfigEditModalProps> = ({
                       ))}
                     </>
                   )}
-                </select>
+                </Box>
                 {isLoadingCollections && <CircularProgress size={20} />}
               </Box>
             </Box>
@@ -156,42 +158,44 @@ export const RagConfigEditModal: React.FC<RagConfigEditModalProps> = ({
             <Box>
               <Typography
                 variant="subtitle2"
-                sx={{
-                  color: "text.secondary",
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
                   mb: 1,
-                }}
+                })}
               >
                 Search Method
               </Typography>
-              <select
+              <Box
+                component="select"
                 value={searchMethod}
                 onChange={handleMethodChange}
-                style={{
+                sx={(theme) => ({
                   width: "100%",
                   padding: "8px 12px",
-                  borderRadius: 4,
-                  border: "1px solid #ccc",
+                  borderRadius: theme.radius.control,
+                  border: 1,
+                  borderColor: theme.palette.divider,
                   fontSize: "0.875rem",
-                }}
+                })}
               >
                 <option value="nearText">Near Text (Vector)</option>
                 <option value="bm25">BM25 (Keyword)</option>
                 <option value="hybrid">Hybrid</option>
-              </select>
+              </Box>
             </Box>
 
             {/* Search Settings */}
             <Box>
               <Typography
                 variant="subtitle2"
-                sx={{
-                  color: "text.secondary",
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
                   mb: 1,
-                }}
+                })}
               >
                 Search Settings
               </Typography>
-              <Box sx={{ p: 2, bgcolor: "action.hover", borderRadius: 1 }}>
+              <Box sx={(theme) => ({ p: 2, bgcolor: theme.palette.action.hover, borderRadius: theme.radius.control })}>
                 <SearchSettings searchMethod={searchMethod} settings={searchSettings} onSettingsChange={setSearchSettings} isExecuting={false} />
               </Box>
             </Box>

@@ -1,10 +1,10 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PromptsView } from "./PromptsView";
 
 import { TOUR_IDS } from "@/features/task-tour/selectors";
 import { dispatchTourEvent, refreshTaskTourTarget, TASK_TOUR_EVENTS } from "@/features/task-tour/tourEvents";
+import { cleanup, fireEvent, render, screen, waitFor } from "@/test/render";
 
 const mocks = vi.hoisted(() => ({
   createExperiment: vi.fn(),

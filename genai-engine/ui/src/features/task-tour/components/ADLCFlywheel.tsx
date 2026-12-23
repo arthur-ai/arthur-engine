@@ -10,13 +10,13 @@ import adlcFlywheelSrc from "../content/assets/adlc-flywheel.png";
 export function ADLCFlywheel() {
   return (
     <Box
-      sx={{
+      sx={(theme) => ({
         display: "inline-flex",
         justifyContent: "center",
-        bgcolor: "common.black",
-        borderRadius: 2,
+        bgcolor: theme.palette.common.black,
+        borderRadius: theme.radius.card,
         overflow: "hidden",
-      }}
+      })}
     >
       <Box
         component="img"

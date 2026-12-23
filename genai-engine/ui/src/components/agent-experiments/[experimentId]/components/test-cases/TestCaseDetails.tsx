@@ -71,9 +71,9 @@ const HeaderSection = ({
       >
         <Typography
           variant="body2"
-          sx={{
-            color: "text.secondary",
-          }}
+          sx={(theme) => ({
+            color: theme.palette.text.secondary,
+          })}
         >
           Status:
         </Typography>
@@ -89,9 +89,9 @@ const HeaderSection = ({
       >
         <Typography
           variant="body2"
-          sx={{
-            color: "text.secondary",
-          }}
+          sx={(theme) => ({
+            color: theme.palette.text.secondary,
+          })}
         >
           Total Cost:
         </Typography>
@@ -115,9 +115,9 @@ const HeaderSection = ({
     >
       <Typography
         variant="body2"
-        sx={{
-          color: "text.secondary",
-        }}
+        sx={(theme) => ({
+          color: theme.palette.text.secondary,
+        })}
       >
         Dataset Row ID:
       </Typography>
@@ -147,10 +147,10 @@ const VariableTile = ({ name, value }: { name: string; value: string }) => (
     <Typography
       variant="caption"
       className="uppercase"
-      sx={{
-        color: "text.secondary",
+      sx={(theme) => ({
+        color: theme.palette.text.secondary,
         fontWeight: 600,
-      }}
+      })}
     >
       {name}
     </Typography>
@@ -180,10 +180,10 @@ const RequestSection = ({ url, headers, body }: { url: string; headers: Record<s
     >
       <Typography
         variant="body2"
-        sx={{
-          color: "text.secondary",
+        sx={(theme) => ({
+          color: theme.palette.text.secondary,
           fontWeight: 500,
-        }}
+        })}
       >
         URL:
       </Typography>
@@ -209,10 +209,10 @@ const RequestSection = ({ url, headers, body }: { url: string; headers: Record<s
               >
                 <Typography
                   variant="body2"
-                  sx={{
+                  sx={(theme) => ({
                     fontWeight: 600,
-                    color: "text.secondary",
-                  }}
+                    color: theme.palette.text.secondary,
+                  })}
                 >
                   {key}:
                 </Typography>
@@ -225,10 +225,10 @@ const RequestSection = ({ url, headers, body }: { url: string; headers: Record<s
         ) : (
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
               fontStyle: "italic",
-            }}
+            })}
           >
             No headers
           </Typography>
@@ -274,10 +274,10 @@ const ResponseSection = ({ output, taskId }: { output: AgenticTestCase["agentic_
             >
               <Typography
                 variant="body2"
-                sx={{
-                  color: "text.secondary",
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
                   fontWeight: 500,
-                }}
+                })}
               >
                 Status Code:
               </Typography>
@@ -294,10 +294,10 @@ const ResponseSection = ({ output, taskId }: { output: AgenticTestCase["agentic_
               >
                 <Typography
                   variant="body2"
-                  sx={{
-                    color: "text.secondary",
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
                     fontWeight: 500,
-                  }}
+                  })}
                 >
                   Trace ID:
                 </Typography>
@@ -309,7 +309,7 @@ const ResponseSection = ({ output, taskId }: { output: AgenticTestCase["agentic_
                     rel="noopener noreferrer"
                     sx={{ display: "flex", alignItems: "center", gap: 0.5, textDecoration: "none", "&:hover": { textDecoration: "underline" } }}
                   >
-                    <Typography variant="body2" sx={{ fontFamily: "monospace" }}>
+                    <Typography variant="body2" sx={(theme) => ({ fontFamily: theme.typography.fontFamilyMonospace })}>
                       {output.trace_id}
                     </Typography>
                     <OpenInNewIcon sx={{ fontSize: 14 }} />
@@ -329,10 +329,10 @@ const ResponseSection = ({ output, taskId }: { output: AgenticTestCase["agentic_
         <Paper variant="outlined" className="p-4">
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
               fontStyle: "italic",
-            }}
+            })}
           >
             No response available yet
           </Typography>
@@ -406,12 +406,12 @@ const EvalCard = ({ evalItem }: { evalItem: EvalExecution }) => {
         </Stack>
 
         {hasResults && eval_results.explanation && (
-          <Paper variant="outlined" className="p-3 bg-gray-50 dark:bg-gray-800">
+          <Paper variant="outlined" className="p-3">
             <Typography
               variant="body2"
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               <strong>Explanation:</strong> {eval_results.explanation}
             </Typography>
@@ -435,10 +435,10 @@ const EvalCard = ({ evalItem }: { evalItem: EvalExecution }) => {
 const SectionTitle = ({ children }: { children: React.ReactNode }) => (
   <Typography
     variant="subtitle1"
-    sx={{
+    sx={(theme) => ({
       fontWeight: 700,
-      color: "text.primary",
-    }}
+      color: theme.palette.text.primary,
+    })}
   >
     {children}
   </Typography>
@@ -459,19 +459,19 @@ const CollapsibleSection = ({ label, defaultOpen, children }: { label: string; d
     <Collapsible.Trigger className="group cursor-pointer">
       <Stack
         direction="row"
-        sx={{
+        sx={(theme) => ({
           gap: 1,
           alignItems: "center",
-          color: "text.primary",
-        }}
+          color: theme.palette.text.primary,
+        })}
       >
         <KeyboardArrowRightIcon fontSize="small" className="group-data-panel-open:rotate-90 transition-transform duration-75" />
         <Typography
           variant="body2"
-          sx={{
-            color: "text.primary",
+          sx={(theme) => ({
+            color: theme.palette.text.primary,
             fontWeight: 600,
-          }}
+          })}
         >
           {label}
         </Typography>

@@ -79,16 +79,16 @@ export const MessageAttachments: React.FC<MessageAttachmentsProps> = ({ attachme
         return (
           <Box
             key={draft.id}
-            sx={{
+            sx={(theme) => ({
               position: "relative",
               width: 72,
               height: 72,
-              borderRadius: 1,
+              borderRadius: theme.radius.control,
               overflow: "hidden",
               border: 1,
-              borderColor: "divider",
-              backgroundColor: "background.paper",
-            }}
+              borderColor: theme.palette.divider,
+              backgroundColor: theme.palette.background.paper,
+            })}
           >
             <Box
               component="img"
@@ -101,13 +101,13 @@ export const MessageAttachments: React.FC<MessageAttachmentsProps> = ({ attachme
                 aria-label="remove image"
                 size="small"
                 onClick={() => handleRemove(draft.id)}
-                sx={{
+                sx={(theme) => ({
                   position: "absolute",
                   top: 2,
                   right: 2,
-                  backgroundColor: "background.paper",
-                  "&:hover": { backgroundColor: "action.hover" },
-                }}
+                  backgroundColor: theme.palette.background.paper,
+                  "&:hover": { backgroundColor: theme.palette.action.hover },
+                })}
               >
                 <DeleteIcon fontSize="small" color="error" />
               </IconButton>

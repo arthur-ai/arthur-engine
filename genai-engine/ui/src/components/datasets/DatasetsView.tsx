@@ -109,26 +109,26 @@ export const DatasetsView: React.FC = () => {
       }}
     >
       <Box
-        sx={{
+        sx={(theme) => ({
           px: 3,
           pt: 3,
           pb: 2,
           borderBottom: 1,
-          borderColor: "divider",
-          backgroundColor: "background.paper",
-        }}
+          borderColor: theme.palette.divider,
+          backgroundColor: theme.palette.background.paper,
+        })}
       >
         <DatasetsViewHeader onCreateDataset={handleOpenCreate} />
       </Box>
       <Box
-        sx={{
+        sx={(theme) => ({
           px: 3,
           pt: 2,
           pb: 2,
           borderBottom: 1,
-          borderColor: "divider",
-          backgroundColor: "background.paper",
-        }}
+          borderColor: theme.palette.divider,
+          backgroundColor: theme.palette.background.paper,
+        })}
       >
         <DatasetsSearchBar
           value={search.searchQuery}
@@ -176,13 +176,13 @@ export const DatasetsView: React.FC = () => {
 
       {datasets.length > 0 && (
         <Box
-          sx={{
+          sx={(theme) => ({
             borderTop: 1,
-            borderColor: "divider",
-            backgroundColor: "background.paper",
+            borderColor: theme.palette.divider,
+            backgroundColor: theme.palette.background.paper,
             display: "flex",
             justifyContent: "flex-end",
-          }}
+          })}
         >
           <TablePagination
             component="div"

@@ -1,4 +1,3 @@
-import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { PromptType } from "../types";
@@ -6,6 +5,7 @@ import type { PromptType } from "../types";
 import ManagementButtons from "./ManagementButtons";
 
 import { TOUR_IDS } from "@/features/task-tour/selectors";
+import { render, screen } from "@/test/render";
 
 vi.mock("../PromptsPlaygroundContext", () => ({
   usePromptContext: () => ({

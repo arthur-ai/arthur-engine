@@ -381,10 +381,10 @@ export const ContinuousEvalStepper = ({
       >
         <Typography
           variant="h6"
-          sx={{
+          sx={(theme) => ({
             fontWeight: "bold",
-            color: "text.primary",
-          }}
+            color: theme.palette.text.primary,
+          })}
         >
           New Continuous Eval
         </Typography>
@@ -408,7 +408,7 @@ export const ContinuousEvalStepper = ({
                   Select Evaluator
                 </Typography>
                 <Tooltip title="Choose the evaluator that will run on each incoming trace. The evaluator defines the scoring criteria (e.g., hallucination, toxicity) and the variables it needs as input.">
-                  <HelpOutlineIcon sx={{ fontSize: 18, color: "text.secondary", cursor: "help" }} />
+                  <HelpOutlineIcon sx={(theme) => ({ fontSize: 18, color: theme.palette.text.secondary, cursor: "help" })} />
                 </Tooltip>
               </Stack>
             </StepLabel>
@@ -462,7 +462,7 @@ export const ContinuousEvalStepper = ({
                   Map to traces
                 </Typography>
                 <Tooltip title="Define how to extract data from each trace for the evaluator. Map each evaluator variable to a specific span and attribute path so the eval knows where to find its inputs.">
-                  <HelpOutlineIcon sx={{ fontSize: 18, color: "text.secondary", cursor: "help" }} />
+                  <HelpOutlineIcon sx={(theme) => ({ fontSize: 18, color: theme.palette.text.secondary, cursor: "help" })} />
                 </Tooltip>
               </Stack>
             </StepLabel>
@@ -517,7 +517,7 @@ export const ContinuousEvalStepper = ({
         </Stepper>
       </Stack>
 
-      <Box sx={{ p: 2, borderTop: 1, borderColor: "divider", mt: "auto" }}>
+      <Box sx={(theme) => ({ p: 2, borderTop: 1, borderColor: theme.palette.divider, mt: "auto" })}>
         <form.Subscribe selector={(state) => [state.canSubmit, state.isSubmitting]}>
           {([, isSubmitting]) => {
             const canSubmitForm = isEvaluatorSelected && activeStep === 1 && (transformMode === "create" ? canSubmitCreate : canSubmitSelect);
@@ -621,13 +621,13 @@ const InlineTransformCreator = ({
           return (
             <Box
               key={idx}
-              sx={{
+              sx={(theme) => ({
                 p: 2,
                 border: "1px solid",
-                borderColor: isPicking ? "primary.main" : "divider",
-                borderRadius: 1,
-                backgroundColor: isPicking ? "primary.50" : "action.hover",
-              }}
+                borderColor: isPicking ? theme.palette.primary.main : theme.palette.divider,
+                borderRadius: theme.radius.control,
+                backgroundColor: isPicking ? theme.palette.primary[50] : theme.palette.action.hover,
+              })}
             >
               <Stack
                 direction="row"
@@ -701,18 +701,21 @@ const InlineTransformCreator = ({
                   fullWidth
                 />
                 {variable.previewValue && (
-                  <Paper variant="outlined" sx={{ p: 1, backgroundColor: "action.hover" }}>
+                  <Paper variant="outlined" sx={(theme) => ({ p: 1, backgroundColor: theme.palette.action.hover })}>
                     <Typography
                       variant="caption"
-                      sx={{
-                        color: "text.secondary",
+                      sx={(theme) => ({
+                        color: theme.palette.text.secondary,
                         display: "block",
                         mb: 0.5,
-                      }}
+                      })}
                     >
                       Preview
                     </Typography>
-                    <Typography variant="body2" sx={{ fontFamily: "monospace", fontSize: "0.75rem", wordBreak: "break-all" }}>
+                    <Typography
+                      variant="body2"
+                      sx={(theme) => ({ fontFamily: theme.typography.fontFamilyMonospace, fontSize: "0.75rem", wordBreak: "break-all" })}
+                    >
                       {variable.previewValue.length > 200 ? variable.previewValue.slice(0, 200) + "..." : variable.previewValue}
                     </Typography>
                   </Paper>

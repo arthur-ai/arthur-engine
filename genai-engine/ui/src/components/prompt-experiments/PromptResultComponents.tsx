@@ -1,6 +1,7 @@
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import OpenInFullIcon from "@mui/icons-material/OpenInFull";
 import { Box, IconButton, Typography, Dialog, DialogTitle, DialogContent, DialogActions, Button, Tooltip } from "@mui/material";
+import type { Theme } from "@mui/material/styles";
 import React, { useState } from "react";
 
 interface Message {
@@ -8,40 +9,47 @@ interface Message {
   content: string;
 }
 
+interface RoleStyles {
+  backgroundColor: (theme: Theme) => string;
+  borderColor: (theme: Theme) => string;
+  label: string;
+  labelColor: (theme: Theme) => string;
+}
+
 interface MessageDisplayProps {
   message: Message;
 }
 
 export const MessageDisplay: React.FC<MessageDisplayProps> = ({ message }) => {
-  const getRoleStyles = (role: Message["role"]) => {
+  const getRoleStyles = (role: Message["role"]): RoleStyles => {
     switch (role) {
       case "system":
         return {
-          bg: "bg-gray-100 dark:bg-gray-800",
-          border: "border-gray-300 dark:border-gray-600",
+          backgroundColor: (theme) => theme.palette.action.hover,
+          borderColor: (theme) => theme.palette.divider,
           label: "System",
-          labelColor: "text-gray-700 dark:text-gray-300",
+          labelColor: (theme) => theme.palette.text.secondary,
         };
       case "user":
         return {
-          bg: "bg-blue-50 dark:bg-blue-900/20",
-          border: "border-blue-200 dark:border-blue-800",
+          backgroundColor: (theme) => theme.palette.primary[50],
+          borderColor: (theme) => theme.palette.primary[200],
           label: "User",
-          labelColor: "text-blue-700 dark:text-blue-400",
+          labelColor: (theme) => theme.palette.primary.dark,
         };
       case "assistant":
         return {
-          bg: "bg-green-50 dark:bg-green-900/20",
-          border: "border-green-200 dark:border-green-800",
+          backgroundColor: (theme) => theme.palette.success[50],
+          borderColor: (theme) => theme.palette.success[200],
           label: "Assistant",
-          labelColor: "text-green-700 dark:text-green-400",
+          labelColor: (theme) => theme.palette.success.main,
         };
       default:
         return {
-          bg: "bg-gray-50 dark:bg-gray-800",
-          border: "border-gray-200 dark:border-gray-700",
+          backgroundColor: (theme) => theme.palette.action.hover,
+          borderColor: (theme) => theme.palette.divider,
           label: role,
-          labelColor: "text-gray-700 dark:text-gray-300",
+          labelColor: (theme) => theme.palette.text.secondary,
         };
     }
   };
@@ -49,11 +57,14 @@ export const MessageDisplay: React.FC<MessageDisplayProps> = ({ message }) => {
   const styles = getRoleStyles(message.role);
 
   return (
-    <Box className={`p-3 ${styles.bg} border ${styles.border} rounded mb-2`}>
-      <Typography variant="caption" className={`font-semibold ${styles.labelColor} block mb-1`}>
+    <Box
+      className="p-3 border mb-2"
+      sx={(theme) => ({ backgroundColor: styles.backgroundColor(theme), borderColor: styles.borderColor(theme), borderRadius: theme.radius.control })}
+    >
+      <Typography variant="caption" className="font-semibold block mb-1" sx={(theme) => ({ color: styles.labelColor(theme) })}>
         {styles.label}
       </Typography>
-      <Typography variant="body2" className="whitespace-pre-wrap text-gray-900 dark:text-gray-100">
+      <Typography variant="body2" className="whitespace-pre-wrap" sx={(theme) => ({ color: theme.palette.text.primary })}>
         {message.content}
       </Typography>
     </Box>
@@ -79,26 +90,25 @@ export const VariableTile: React.FC<VariableTileProps> = ({ variableName, value 
   return (
     <>
       <Box
-        className="p-3 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded relative"
+        className="p-3 border relative"
         onClick={isTruncated ? () => setIsModalOpen(true) : undefined}
-        sx={{
+        sx={(theme) => ({
+          backgroundColor: theme.palette.action.hover,
+          borderColor: theme.palette.divider,
           cursor: isTruncated ? "pointer" : "default",
           minWidth: 0,
           overflow: "hidden",
-        }}
+          borderRadius: theme.radius.control,
+        })}
       >
-        <Typography variant="caption" className="font-medium text-gray-700 dark:text-gray-300">
+        <Typography variant="caption" className="font-medium" sx={(theme) => ({ color: theme.palette.text.secondary })}>
           {variableName}:
         </Typography>
         <Box className="flex items-start gap-1 mt-1" sx={{ minWidth: 0 }}>
           <Typography
             variant="body2"
-            className="text-gray-900 dark:text-gray-100 flex-1"
-            sx={{
-              wordBreak: "break-word",
-              overflowWrap: "break-word",
-              minWidth: 0,
-            }}
+            className="flex-1"
+            sx={(theme) => ({ color: theme.palette.text.primary, wordBreak: "break-word", overflowWrap: "break-word", minWidth: 0 })}
           >
             {displayValue}
           </Typography>
@@ -131,7 +141,7 @@ export const VariableTile: React.FC<VariableTileProps> = ({ variableName, value 
               <Typography variant="h6" gutterBottom>
                 {variableName}
               </Typography>
-              <Typography variant="caption" className="text-gray-600 dark:text-gray-400">
+              <Typography variant="caption" sx={(theme) => ({ color: theme.palette.text.secondary })}>
                 {value.length.toLocaleString()} characters
               </Typography>
             </Box>
@@ -139,10 +149,10 @@ export const VariableTile: React.FC<VariableTileProps> = ({ variableName, value 
               size="small"
               onClick={handleCopy}
               title="Copy to clipboard"
-              sx={{
-                "&:hover": { color: "primary.main" },
+              sx={(theme) => ({
+                "&:hover": { color: theme.palette.primary.main },
                 flexShrink: 0,
-              }}
+              })}
             >
               <ContentCopyIcon fontSize="small" />
             </IconButton>
@@ -151,10 +161,10 @@ export const VariableTile: React.FC<VariableTileProps> = ({ variableName, value 
 
         <DialogContent dividers>
           <Box
-            sx={{
+            sx={(theme) => ({
               p: 2,
-              bgcolor: "background.default",
-              borderRadius: 1,
+              bgcolor: theme.palette.background.default,
+              borderRadius: theme.radius.control,
               fontSize: "0.875rem",
               whiteSpace: "pre-wrap",
               wordBreak: "break-word",
@@ -162,9 +172,9 @@ export const VariableTile: React.FC<VariableTileProps> = ({ variableName, value 
               maxHeight: "60vh",
               overflow: "auto",
               border: 1,
-              borderColor: "divider",
+              borderColor: theme.palette.divider,
               lineHeight: 1.6,
-            }}
+            })}
           >
             {value}
           </Box>

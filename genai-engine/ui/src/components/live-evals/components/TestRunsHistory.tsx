@@ -55,7 +55,7 @@ function createTestRunColumns({ timezone, use24Hour, onDelete }: { timezone: str
     testRunColumnHelper.accessor("passed_count", {
       header: "Passed",
       Cell: ({ cell, row }) => (
-        <Typography variant="body2" color={cell.getValue() > 0 ? "success.main" : "text.secondary"}>
+        <Typography variant="body2" color={cell.getValue() > 0 ? "success" : "textSecondary"}>
           {cell.getValue()}/{row.original.total_count}
         </Typography>
       ),
@@ -63,7 +63,7 @@ function createTestRunColumns({ timezone, use24Hour, onDelete }: { timezone: str
     testRunColumnHelper.accessor("failed_count", {
       header: "Failed",
       Cell: ({ cell }) => (
-        <Typography variant="body2" color={cell.getValue() > 0 ? "error.main" : "text.secondary"}>
+        <Typography variant="body2" color={cell.getValue() > 0 ? "error" : "textSecondary"}>
           {cell.getValue()}
         </Typography>
       ),
@@ -71,7 +71,7 @@ function createTestRunColumns({ timezone, use24Hour, onDelete }: { timezone: str
     testRunColumnHelper.accessor("error_count", {
       header: "Errors",
       Cell: ({ cell }) => (
-        <Typography variant="body2" color={cell.getValue() > 0 ? "error.main" : "text.secondary"}>
+        <Typography variant="body2" color={cell.getValue() > 0 ? "error" : "textSecondary"}>
           {cell.getValue()}
         </Typography>
       ),
@@ -142,7 +142,9 @@ function TestRunResultsModal({
     () => [
       resultColumnHelper.accessor("trace_id", {
         header: "Trace ID",
-        Cell: ({ cell }) => <CopyableChip label={cell.getValue()} sx={{ fontFamily: "monospace", fontSize: "0.75rem" }} />,
+        Cell: ({ cell }) => (
+          <CopyableChip label={cell.getValue()} sx={(theme) => ({ fontFamily: theme.typography.fontFamilyMonospace, fontSize: "0.75rem" })} />
+        ),
       }),
       resultColumnHelper.accessor("run_status", {
         header: "Status",
@@ -270,9 +272,9 @@ function TestRunResultsModal({
             >
               <Typography
                 variant="caption"
-                sx={{
-                  color: "text.secondary",
-                }}
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
+                })}
               >
                 {displayTestRun.completed_count} / {displayTestRun.total_count} completed
               </Typography>
@@ -280,7 +282,7 @@ function TestRunResultsModal({
             <LinearProgress
               variant="determinate"
               value={displayTestRun.total_count > 0 ? (displayTestRun.completed_count / displayTestRun.total_count) * 100 : 0}
-              sx={{ borderRadius: 1, height: 6 }}
+              sx={(theme) => ({ borderRadius: theme.radius.control, height: 6 })}
             />
           </Box>
         )}

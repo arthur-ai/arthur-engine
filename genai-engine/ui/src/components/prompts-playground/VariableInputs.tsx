@@ -4,6 +4,7 @@ import Divider from "@mui/material/Divider";
 import IconButton from "@mui/material/IconButton";
 import Paper from "@mui/material/Paper";
 import Stack from "@mui/material/Stack";
+import { alpha } from "@mui/material/styles";
 import TextField from "@mui/material/TextField";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
@@ -68,7 +69,7 @@ const VariableInputs = () => {
     <Box>
       <Typography variant="body2" sx={{ mb: 1 }}>
         Variables allow you to create reusable templates by using double curly braces like{" "}
-        <Box component="span" sx={{ fontFamily: "monospace", fontWeight: 600 }}>
+        <Box component="span" sx={(theme) => ({ fontFamily: theme.typography.fontFamilyMonospace, fontWeight: 600 })}>
           {"{{variable}}"}
         </Box>
         .
@@ -114,12 +115,12 @@ const VariableInputs = () => {
         </Stack>
         <Typography
           variant="caption"
-          sx={{
-            color: "text.secondary",
+          sx={(theme) => ({
+            color: theme.palette.text.secondary,
             display: "block",
             textAlign: "center",
             mb: 1,
-          }}
+          })}
         >
           Fill in the values for your prompt variables below
         </Typography>
@@ -139,14 +140,14 @@ const VariableInputs = () => {
         {variables.length === 0 ? (
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
               padding: 2,
               textAlign: "center",
-            }}
+            })}
           >
             There are no variables present in any of your prompts. Add a variable like{" "}
-            <Box component="span" sx={{ fontFamily: "monospace", fontWeight: 600 }}>
+            <Box component="span" sx={(theme) => ({ fontFamily: theme.typography.fontFamilyMonospace, fontWeight: 600 })}>
               {"{{variable_name}}"}
             </Box>{" "}
             in one of your prompts to manage it here.
@@ -178,21 +179,21 @@ const VariableInputs = () => {
                   fullWidth
                   disabled={isMapped}
                   helperText={helperText}
-                  sx={{
+                  sx={(theme) => ({
                     "& .MuiInputBase-input.Mui-disabled": {
-                      WebkitTextFillColor: "text.disabled",
-                      color: "text.disabled",
+                      WebkitTextFillColor: theme.palette.text.disabled,
+                      color: theme.palette.text.disabled,
                     },
                     "& .MuiInputLabel-root.Mui-disabled": {
-                      color: "text.disabled",
+                      color: theme.palette.text.disabled,
                     },
                     ...(isMissing && {
                       "& .MuiInputLabel-root": {
                         fontWeight: 600,
-                        color: "text.primary",
+                        color: theme.palette.text.primary,
                       },
                     }),
-                  }}
+                  })}
                 />
               );
             })}
@@ -203,24 +204,21 @@ const VariableInputs = () => {
       {/* Scroll indicator gradient */}
       {showScrollIndicator && (
         <Box
-          sx={{
+          sx={(theme) => ({
             position: "absolute",
             bottom: 0,
             left: 0,
             right: 0,
             height: "40px",
-            background: (theme) =>
-              theme.palette.mode === "dark"
-                ? "linear-gradient(to top, rgba(18,18,18,0.95) 0%, rgba(18,18,18,0) 100%)"
-                : "linear-gradient(to top, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0) 100%)",
+            background: `linear-gradient(to top, ${alpha(theme.palette.background.paper, 0.95)} 0%, ${alpha(theme.palette.background.paper, 0)} 100%)`,
             pointerEvents: "none",
             display: "flex",
             alignItems: "flex-end",
             justifyContent: "center",
             paddingBottom: 1,
-          }}
+          })}
         >
-          <Typography variant="caption" sx={{ color: "text.secondary", fontWeight: "bold" }}>
+          <Typography variant="caption" sx={(theme) => ({ color: theme.palette.text.secondary, fontWeight: "bold" })}>
             ↓ Scroll for more ↓
           </Typography>
         </Box>

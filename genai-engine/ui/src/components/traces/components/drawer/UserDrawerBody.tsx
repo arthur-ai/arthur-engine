@@ -45,15 +45,15 @@ export const UserDrawerBody = ({ user, timeRange, onTimeRangeChange, taskId, onR
     <Stack spacing={0} sx={{ height: "100%" }}>
       <Stack
         direction="row"
-        sx={{
+        sx={(theme) => ({
           justifyContent: "space-between",
           alignItems: "center",
           px: 4,
           py: 2,
-          backgroundColor: "action.hover",
+          backgroundColor: theme.palette.action.hover,
           borderBottom: "1px solid",
-          borderColor: "divider",
-        }}
+          borderColor: theme.palette.divider,
+        })}
       >
         <Stack
           direction="column"
@@ -63,18 +63,18 @@ export const UserDrawerBody = ({ user, timeRange, onTimeRangeChange, taskId, onR
         >
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+            })}
           >
             User Details
           </Typography>
           <Typography
             variant="h5"
-            sx={{
-              color: "text.primary",
+            sx={(theme) => ({
+              color: theme.palette.text.primary,
               fontWeight: "bold",
-            }}
+            })}
           >
             {user.user_id}
           </Typography>
@@ -232,9 +232,9 @@ const UserTracesTable = ({ ids, taskId, onRowClick }: UserTableProps) => {
         <TracesEmptyState title="No traces found">
           <Typography
             variant="body1"
-            sx={{
-              color: "text.secondary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+            })}
           >
             Try adjusting your search query
           </Typography>
@@ -294,9 +294,9 @@ const UserSessionsTable = ({ ids, taskId, onRowClick }: UserTableProps) => {
     <TracesEmptyState title="No sessions found">
       <Typography
         variant="body1"
-        sx={{
-          color: "text.secondary",
-        }}
+        sx={(theme) => ({
+          color: theme.palette.text.secondary,
+        })}
       >
         Try adjusting your search query
       </Typography>

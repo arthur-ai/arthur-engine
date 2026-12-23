@@ -104,15 +104,15 @@ const NavigationHeader = ({ selectedSpan, navigationPath, onGoBack }: Navigation
   return (
     <Stack
       direction="row"
-      sx={{
+      sx={(theme) => ({
         alignItems: "center",
         justifyContent: "flex-start",
         gap: 1,
         borderBottom: "1px solid",
-        borderColor: "divider",
+        borderColor: theme.palette.divider,
         p: 1,
-        backgroundColor: "action.hover",
-      }}
+        backgroundColor: theme.palette.action.hover,
+      })}
     >
       <IconButton size="small" onClick={onGoBack}>
         <ArrowBackIcon sx={{ fontSize: 16 }} />
@@ -225,9 +225,9 @@ const SpanList = ({ spans, onSelectSpan }: SpanListProps) => {
                   </Typography>
                   <Typography
                     variant="caption"
-                    sx={{
-                      color: "text.secondary",
-                    }}
+                    sx={(theme) => ({
+                      color: theme.palette.text.secondary,
+                    })}
                   >
                     {kind}
                     {model ? ` · ${model}` : ""}
@@ -236,9 +236,9 @@ const SpanList = ({ spans, onSelectSpan }: SpanListProps) => {
                     <Typography
                       variant="caption"
                       noWrap
-                      sx={{
-                        color: "text.disabled",
-                      }}
+                      sx={(theme) => ({
+                        color: theme.palette.text.disabled,
+                      })}
                     >
                       {contentPreview}
                     </Typography>
@@ -272,11 +272,11 @@ const AttributeList = ({ attributes, getAttributeValue, onSelectValue, onNavigat
             variant="text"
             color="primary"
             onClick={(e) => onNavigateToAttribute(e, "*")}
-            sx={{
+            sx={(theme) => ({
               ...listButtonSx,
               backgroundColor: "transparent",
-              "&:hover": { backgroundColor: "action.hover" },
-            }}
+              "&:hover": { backgroundColor: theme.palette.action.hover },
+            })}
           >
             <Stack
               direction="row"
@@ -295,7 +295,7 @@ const AttributeList = ({ attributes, getAttributeValue, onSelectValue, onNavigat
                   gap: 1,
                 }}
               >
-                <SelectAllIcon sx={{ fontSize: 18, color: "primary.main" }} />
+                <SelectAllIcon sx={(theme) => ({ fontSize: 18, color: theme.palette.primary.main })} />
                 <Chip label="All items (*)" size="small" color="primary" variant="outlined" />
               </Stack>
               <IconButton size="small" onClick={(e) => onNavigateToAttribute(e, "*")}>
@@ -319,13 +319,13 @@ const AttributeList = ({ attributes, getAttributeValue, onSelectValue, onNavigat
               variant="text"
               color="primary"
               onClick={() => onSelectValue(attribute)}
-              sx={{
+              sx={(theme) => ({
                 ...listButtonSx,
-                backgroundColor: isSelected ? "action.selected" : "transparent",
+                backgroundColor: isSelected ? theme.palette.action.selected : "transparent",
                 "&:hover": {
-                  backgroundColor: isSelected ? "action.selected" : "action.hover",
+                  backgroundColor: isSelected ? theme.palette.action.selected : theme.palette.action.hover,
                 },
-              }}
+              })}
             >
               <Stack
                 direction="row"
@@ -340,17 +340,17 @@ const AttributeList = ({ attributes, getAttributeValue, onSelectValue, onNavigat
                 <Stack>
                   <Typography
                     variant="body2"
-                    sx={{
-                      color: "text.primary",
-                    }}
+                    sx={(theme) => ({
+                      color: theme.palette.text.primary,
+                    })}
                   >
                     {attribute}
                   </Typography>
                   <Typography
                     variant="caption"
-                    sx={{
-                      color: "text.secondary",
-                    }}
+                    sx={(theme) => ({
+                      color: theme.palette.text.secondary,
+                    })}
                   >
                     {typeof value}
                   </Typography>

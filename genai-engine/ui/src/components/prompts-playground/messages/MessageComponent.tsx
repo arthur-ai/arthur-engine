@@ -306,7 +306,7 @@ const Message: React.FC<MessageComponentProps> = ({ id, parentId, role, defaultC
             variant="outlined"
             size="small"
             fullWidth
-            sx={{ backgroundColor: "background.paper" }}
+            sx={(theme) => ({ backgroundColor: theme.palette.background.paper })}
           />
         </Box>
       )}
@@ -316,20 +316,20 @@ const Message: React.FC<MessageComponentProps> = ({ id, parentId, role, defaultC
             {toolCallDrafts.map((draft, index) => (
               <Box
                 key={index}
-                sx={{
+                sx={(theme) => ({
                   border: 1,
-                  borderColor: "divider",
-                  borderRadius: 1,
+                  borderColor: theme.palette.divider,
+                  borderRadius: theme.radius.control,
                   p: 1.5,
-                  backgroundColor: "background.paper",
-                }}
+                  backgroundColor: theme.palette.background.paper,
+                })}
               >
                 <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 1 }}>
                   <Typography
                     variant="caption"
-                    sx={{
-                      color: "text.secondary",
-                    }}
+                    sx={(theme) => ({
+                      color: theme.palette.text.secondary,
+                    })}
                   >
                     Tool Call {index + 1}
                   </Typography>
@@ -348,7 +348,10 @@ const Message: React.FC<MessageComponentProps> = ({ id, parentId, role, defaultC
                     variant="outlined"
                     size="small"
                     fullWidth
-                    sx={{ backgroundColor: "background.paper", "& .MuiInputBase-input": { fontSize: "0.8125rem", fontFamily: "monospace" } }}
+                    sx={(theme) => ({
+                      backgroundColor: theme.palette.background.paper,
+                      "& .MuiInputBase-input": { fontSize: "0.8125rem", fontFamily: theme.typography.fontFamilyMonospace },
+                    })}
                   />
                   <TextField
                     label="Function name"
@@ -358,7 +361,10 @@ const Message: React.FC<MessageComponentProps> = ({ id, parentId, role, defaultC
                     variant="outlined"
                     size="small"
                     fullWidth
-                    sx={{ backgroundColor: "background.paper", "& .MuiInputBase-input": { fontSize: "0.8125rem", fontFamily: "monospace" } }}
+                    sx={(theme) => ({
+                      backgroundColor: theme.palette.background.paper,
+                      "& .MuiInputBase-input": { fontSize: "0.8125rem", fontFamily: theme.typography.fontFamilyMonospace },
+                    })}
                   />
                   <HighlightedInputComponent
                     value={draft.arguments}

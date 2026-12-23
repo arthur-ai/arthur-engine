@@ -189,16 +189,16 @@ const Notebooks: React.FC<NotebooksProps> = ({ onRegisterCreate }) => {
               py: 8,
             }}
           >
-            <MenuBookOutlinedIcon sx={{ fontSize: 64, color: "text.secondary", mb: 2 }} />
-            <Typography variant="h5" gutterBottom sx={{ fontWeight: 500, color: "text.primary" }}>
+            <MenuBookOutlinedIcon sx={(theme) => ({ fontSize: 64, color: theme.palette.text.secondary, mb: 2 })} />
+            <Typography variant="h5" gutterBottom sx={(theme) => ({ fontWeight: 500, color: theme.palette.text.primary })}>
               No notebooks yet
             </Typography>
             <Typography
               variant="body1"
-              sx={{
-                color: "text.secondary",
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
                 mb: 3,
-              }}
+              })}
             >
               Get started by creating your first notebook
             </Typography>
@@ -222,13 +222,13 @@ const Notebooks: React.FC<NotebooksProps> = ({ onRegisterCreate }) => {
 
       {notebooks.length > 0 && (
         <Box
-          sx={{
+          sx={(theme) => ({
             borderTop: 1,
-            borderColor: "divider",
-            backgroundColor: "background.paper",
+            borderColor: theme.palette.divider,
+            backgroundColor: theme.palette.background.paper,
             display: "flex",
             justifyContent: "flex-end",
-          }}
+          })}
         >
           <TablePagination
             component="div"

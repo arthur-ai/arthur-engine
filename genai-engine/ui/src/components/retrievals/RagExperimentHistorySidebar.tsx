@@ -26,6 +26,7 @@ import { useDisplaySettings } from "@/contexts/DisplaySettingsContext";
 import { useRagNotebookHistoryWithPolling } from "@/hooks/useRagNotebooks";
 import type { RagExperimentSummary } from "@/lib/api-client/api-client";
 import { getStatusChipSx } from "@/utils/statusChipStyles";
+import { toSxArray } from "@/utils/sx";
 
 interface RagExperimentHistorySidebarProps {
   open: boolean;
@@ -86,32 +87,36 @@ const ExperimentItem: React.FC<ExperimentItemProps> = ({ experiment, isExpanded,
                 <Typography variant="body2" sx={{ fontWeight: 500, flex: 1, overflow: "hidden", textOverflow: "ellipsis" }}>
                   {experiment.name}
                 </Typography>
-                <Chip label={experiment.status} size="small" sx={{ ...getStatusChipSx(experiment.status), fontSize: "0.7rem", height: 20 }} />
+                <Chip
+                  label={experiment.status}
+                  size="small"
+                  sx={[...toSxArray(getStatusChipSx(experiment.status)), { fontSize: "0.7rem", height: 20 }]}
+                />
               </Box>
             }
             secondary={
               <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: 0.5 }}>
                 <Typography
                   variant="caption"
-                  sx={{
-                    color: "text.secondary",
-                  }}
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
+                  })}
                 >
                   {formatRelativeTime(experiment.created_at, timezone)}
                 </Typography>
                 <Typography
                   variant="caption"
-                  sx={{
-                    color: "text.secondary",
-                  }}
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
+                  })}
                 >
                   •
                 </Typography>
                 <Typography
                   variant="caption"
-                  sx={{
-                    color: "text.secondary",
-                  }}
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
+                  })}
                 >
                   {experiment.rag_configs?.length || 0} configs
                 </Typography>
@@ -122,29 +127,29 @@ const ExperimentItem: React.FC<ExperimentItemProps> = ({ experiment, isExpanded,
       </ListItem>
 
       <Collapse in={isExpanded} timeout="auto" unmountOnExit>
-        <Box sx={{ px: 2, pb: 2, backgroundColor: "action.hover" }}>
+        <Box sx={(theme) => ({ px: 2, pb: 2, backgroundColor: theme.palette.action.hover })}>
           {/* Progress bar for running experiments */}
           {isRunning && (
             <Box sx={{ mb: 2 }}>
               <Box sx={{ display: "flex", justifyContent: "space-between", mb: 0.5 }}>
                 <Typography
                   variant="caption"
-                  sx={{
-                    color: "text.secondary",
-                  }}
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
+                  })}
                 >
                   Progress
                 </Typography>
                 <Typography
                   variant="caption"
-                  sx={{
-                    color: "text.secondary",
-                  }}
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
+                  })}
                 >
                   {experiment.completed_rows} / {experiment.total_rows} rows
                 </Typography>
               </Box>
-              <LinearProgress variant="determinate" value={progress} sx={{ height: 6, borderRadius: 3 }} />
+              <LinearProgress variant="determinate" value={progress} sx={(theme) => ({ height: 6, borderRadius: theme.radius.panel })} />
             </Box>
           )}
 
@@ -153,9 +158,9 @@ const ExperimentItem: React.FC<ExperimentItemProps> = ({ experiment, isExpanded,
             <Box>
               <Typography
                 variant="caption"
-                sx={{
-                  color: "text.secondary",
-                }}
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
+                })}
               >
                 Dataset
               </Typography>
@@ -166,9 +171,9 @@ const ExperimentItem: React.FC<ExperimentItemProps> = ({ experiment, isExpanded,
             <Box>
               <Typography
                 variant="caption"
-                sx={{
-                  color: "text.secondary",
-                }}
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
+                })}
               >
                 Total Rows
               </Typography>
@@ -180,9 +185,9 @@ const ExperimentItem: React.FC<ExperimentItemProps> = ({ experiment, isExpanded,
               <Box>
                 <Typography
                   variant="caption"
-                  sx={{
-                    color: "text.secondary",
-                  }}
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
+                  })}
                 >
                   Total Cost
                 </Typography>
@@ -198,11 +203,11 @@ const ExperimentItem: React.FC<ExperimentItemProps> = ({ experiment, isExpanded,
             <Box sx={{ mb: 2 }}>
               <Typography
                 variant="caption"
-                sx={{
-                  color: "text.secondary",
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
                   display: "block",
                   mb: 0.5,
-                }}
+                })}
               >
                 RAG Configurations
               </Typography>
@@ -265,14 +270,14 @@ export const RagExperimentHistorySidebar: React.FC<RagExperimentHistorySidebarPr
     >
       {/* Header */}
       <Box
-        sx={{
+        sx={(theme) => ({
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
           p: 2,
           borderBottom: 1,
-          borderColor: "divider",
-        }}
+          borderColor: theme.palette.divider,
+        })}
       >
         <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
           <HistoryIcon color="primary" />
@@ -297,9 +302,9 @@ export const RagExperimentHistorySidebar: React.FC<RagExperimentHistorySidebarPr
         <Box sx={{ p: 3, textAlign: "center" }}>
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+            })}
           >
             Save your notebook to track experiment history.
           </Typography>
@@ -315,9 +320,9 @@ export const RagExperimentHistorySidebar: React.FC<RagExperimentHistorySidebarPr
           </Typography>
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+            })}
           >
             Click "Run Experiment" to create your first experiment from this notebook.
           </Typography>
@@ -341,22 +346,22 @@ export const RagExperimentHistorySidebar: React.FC<RagExperimentHistorySidebarPr
       {/* Running indicator */}
       {hasRunningExperiments && (
         <Box
-          sx={{
+          sx={(theme) => ({
             p: 2,
             borderTop: 1,
-            borderColor: "divider",
-            backgroundColor: "primary.50",
+            borderColor: theme.palette.divider,
+            backgroundColor: theme.palette.primary[50],
             display: "flex",
             alignItems: "center",
             gap: 1,
-          }}
+          })}
         >
           <CircularProgress size={16} />
           <Typography
             variant="caption"
-            sx={{
-              color: "primary.main",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.primary.main,
+            })}
           >
             Experiment in progress...
           </Typography>

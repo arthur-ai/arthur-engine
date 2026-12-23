@@ -18,15 +18,15 @@ export const SessionDrawerBody = ({ session }: SessionDrawerBodyProps) => {
     <Stack spacing={0} sx={{ height: "100%" }}>
       <Stack
         direction="row"
-        sx={{
+        sx={(theme) => ({
           justifyContent: "space-between",
           alignItems: "center",
           px: 4,
           py: 2,
-          backgroundColor: "action.hover",
+          backgroundColor: theme.palette.action.hover,
           borderBottom: "1px solid",
-          borderColor: "divider",
-        }}
+          borderColor: theme.palette.divider,
+        })}
       >
         <Stack
           direction="column"
@@ -36,18 +36,18 @@ export const SessionDrawerBody = ({ session }: SessionDrawerBodyProps) => {
         >
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+            })}
           >
             Session Details
           </Typography>
           <Typography
             variant="h5"
-            sx={{
-              color: "text.primary",
+            sx={(theme) => ({
+              color: theme.palette.text.primary,
               fontWeight: "bold",
-            }}
+            })}
           >
             {session.session_id}
           </Typography>
@@ -72,10 +72,10 @@ export const SessionDrawerBody = ({ session }: SessionDrawerBodyProps) => {
         </Stack>
         <Typography
           variant="body1"
-          sx={{
-            color: "text.primary",
+          sx={(theme) => ({
+            color: theme.palette.text.primary,
             my: 0,
-          }}
+          })}
         >
           <strong>{session.count} trace(s)</strong> in this session
         </Typography>

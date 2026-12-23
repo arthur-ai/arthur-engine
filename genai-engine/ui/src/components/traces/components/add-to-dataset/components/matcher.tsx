@@ -60,7 +60,7 @@ export const Matcher = withFieldGroup({
             gap: 1.5,
             px: 2,
             py: 1,
-            borderRadius: 1,
+            borderRadius: theme.radius.control,
             backgroundColor: config.backgroundColor,
             border: `1px solid ${config.borderColor}`,
           };
@@ -82,9 +82,9 @@ export const Matcher = withFieldGroup({
         >
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+            })}
           >
             Column match:
           </Typography>
@@ -127,12 +127,12 @@ export const Matcher = withFieldGroup({
             >
               <Typography
                 variant="caption"
-                sx={{
-                  color: "text.secondary",
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
                   cursor: "help",
                   textDecoration: "underline",
                   textDecorationStyle: "dotted",
-                }}
+                })}
               >
                 ({matchingNames.join(", ")})
               </Typography>
@@ -171,7 +171,7 @@ export const Matcher = withFieldGroup({
                 return {
                   px: 0.5,
                   py: 0,
-                  borderRadius: 1,
+                  borderRadius: theme.radius.control,
                   backgroundColor: alpha(theme.palette.mode === "dark" ? config.color : config.borderColor, 0.3),
                   color: config.color,
                 };

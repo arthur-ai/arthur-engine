@@ -153,9 +153,9 @@ export const CreateRuleDialog: React.FC<CreateRuleDialogProps> = ({ open, onClos
         return (
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+            })}
           >
             No additional configuration required for this rule type.
           </Typography>
@@ -236,7 +236,7 @@ export const CreateRuleDialog: React.FC<CreateRuleDialogProps> = ({ open, onClos
             fullWidth
             disabled={submitting}
             helperText='Each example: {"example": string, "result": boolean}. result=true means the example is sensitive data.'
-            sx={{ "& .MuiInputBase-input": { fontFamily: "monospace", fontSize: 13 } }}
+            sx={(theme) => ({ "& .MuiInputBase-input": { fontFamily: theme.typography.fontFamilyMonospace, fontSize: 13 } })}
           />
         );
     }
@@ -263,9 +263,9 @@ export const CreateRuleDialog: React.FC<CreateRuleDialogProps> = ({ open, onClos
 
             <Typography
               variant="caption"
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               {meta.description}
             </Typography>

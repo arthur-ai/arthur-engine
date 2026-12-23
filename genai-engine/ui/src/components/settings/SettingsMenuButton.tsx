@@ -144,15 +144,15 @@ export const SettingsMenuButton: React.FC = () => {
       <IconButton
         aria-label="settings"
         onClick={(e) => setMenuAnchorEl(e.currentTarget)}
-        sx={{
-          bgcolor: "background.paper",
+        sx={(theme) => ({
+          bgcolor: theme.palette.background.paper,
           border: 1,
-          borderColor: "divider",
-          borderRadius: "4px",
+          borderColor: theme.palette.divider,
+          borderRadius: theme.radius.control,
           padding: "8px",
           width: "40px",
           height: "40px",
-        }}
+        })}
       >
         <Badge variant="dot" color="warning" invisible={!rateNeedsAttention} data-testid="settings-rate-warning">
           <SettingsIcon />

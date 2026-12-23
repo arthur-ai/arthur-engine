@@ -254,10 +254,10 @@ const EvalEditModal = ({
               />
               <Typography
                 variant="caption"
-                sx={{
-                  color: "text.secondary",
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
                   mt: 0.5,
-                }}
+                })}
               >
                 Eval name cannot be changed. Saving will create a new version.
               </Typography>
@@ -296,7 +296,13 @@ const EvalEditModal = ({
                     onChange={handleProviderChange}
                     disabled={providerDisabled || isLoading}
                     renderInput={(params) => (
-                      <TextField {...params} label="Select Provider" variant="outlined" size="small" sx={{ backgroundColor: "background.paper" }} />
+                      <TextField
+                        {...params}
+                        label="Select Provider"
+                        variant="outlined"
+                        size="small"
+                        sx={(theme) => ({ backgroundColor: theme.palette.background.paper })}
+                      />
                     )}
                   />
                 </Tooltip>
@@ -314,7 +320,13 @@ const EvalEditModal = ({
                   onChange={handleModelChange}
                   disabled={modelDisabled || isLoading}
                   renderInput={(params) => (
-                    <TextField {...params} label="Select Model" variant="outlined" size="small" sx={{ backgroundColor: "background.paper" }} />
+                    <TextField
+                      {...params}
+                      label="Select Model"
+                      variant="outlined"
+                      size="small"
+                      sx={(theme) => ({ backgroundColor: theme.palette.background.paper })}
+                    />
                   )}
                 />
               </FormControl>

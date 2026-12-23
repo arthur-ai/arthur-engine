@@ -1,14 +1,16 @@
 import { Box, Card, CardContent, Divider, Skeleton, Stack, Typography } from "@mui/material";
 
+import type { MetricName } from "@/theme/mui-theme";
+
 export interface ChartCardProps {
   icon: React.ReactNode;
   title: string;
-  iconColor: string;
+  metric: MetricName;
   isLoading: boolean;
   children: React.ReactNode;
 }
 
-export const ChartCard = ({ icon, title, iconColor, isLoading, children }: ChartCardProps) => {
+export const ChartCard = ({ icon, title, metric, isLoading, children }: ChartCardProps) => {
   return (
     <Card variant="outlined">
       <Box sx={{ px: 3, py: 2 }}>
@@ -19,20 +21,22 @@ export const ChartCard = ({ icon, title, iconColor, isLoading, children }: Chart
             alignItems: "center",
           }}
         >
-          <Box sx={{ color: iconColor, display: "flex", alignItems: "center", fontSize: 18 }}>{icon}</Box>
+          <Box sx={(theme) => ({ color: theme.palette.metrics[metric].main, display: "flex", alignItems: "center", fontSize: 18 })}>{icon}</Box>
           <Typography
             variant="subtitle1"
-            sx={{
+            sx={(theme) => ({
               fontWeight: 600,
-              color: "text.primary",
-            }}
+              color: theme.palette.text.primary,
+            })}
           >
             {title}
           </Typography>
         </Stack>
       </Box>
       <Divider />
-      <CardContent sx={{ p: 3 }}>{isLoading ? <Skeleton variant="rectangular" height={256} sx={{ borderRadius: 1 }} /> : children}</CardContent>
+      <CardContent sx={{ p: 3 }}>
+        {isLoading ? <Skeleton variant="rectangular" height={256} sx={(theme) => ({ borderRadius: theme.radius.control })} /> : children}
+      </CardContent>
     </Card>
   );
 };

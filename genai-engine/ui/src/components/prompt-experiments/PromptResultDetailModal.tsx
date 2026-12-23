@@ -5,6 +5,7 @@ import CloseIcon from "@mui/icons-material/Close";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import SaveAltIcon from "@mui/icons-material/SaveAlt";
 import { Alert, Box, IconButton, Snackbar, Typography, Chip, Modal, Button, Dialog, DialogTitle, DialogContent, DialogActions } from "@mui/material";
+import type { Theme } from "@mui/material/styles";
 import React, { useState } from "react";
 
 import { MessageDisplay, VariableTile } from "./PromptResultComponents";
@@ -66,8 +67,8 @@ export const PromptResultDetailModal: React.FC<PromptResultDetailModalProps> = (
     showSnackbar("Dataset updated successfully. New version created.", "success");
   };
 
-  const getEvalChipSx = (isPass: boolean) => {
-    const color = isPass ? "success.main" : "error.main";
+  const getEvalChipSx = (isPass: boolean) => (theme: Theme) => {
+    const color = isPass ? theme.palette.success.main : theme.palette.error.main;
     return {
       backgroundColor: "transparent",
       color: color,
@@ -77,10 +78,10 @@ export const PromptResultDetailModal: React.FC<PromptResultDetailModalProps> = (
     };
   };
 
-  const getPendingChipSx = () => ({
+  const getPendingChipSx = (theme: Theme) => ({
     backgroundColor: "transparent",
-    color: "text.secondary",
-    borderColor: "text.secondary",
+    color: theme.palette.text.secondary,
+    borderColor: theme.palette.text.secondary,
     borderWidth: 1,
     borderStyle: "solid",
   });
@@ -107,25 +108,26 @@ export const PromptResultDetailModal: React.FC<PromptResultDetailModalProps> = (
 
   return (
     <Modal open={open} onClose={onClose} aria-labelledby="prompt-result-detail-modal">
-      <Box className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[90vw] max-w-6xl max-h-[90vh] bg-white dark:bg-gray-900 rounded-lg shadow-xl overflow-auto">
+      <Box
+        className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[90vw] max-w-6xl max-h-[90vh] overflow-auto"
+        sx={(theme) => ({ backgroundColor: theme.palette.background.paper, boxShadow: theme.shadow.modal, borderRadius: theme.radius.card })}
+      >
         {/* Modal Header */}
-        <Box className="sticky top-0 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-700 px-6 py-4 flex justify-between items-center z-10">
+        <Box
+          className="sticky top-0 border-b px-6 py-4 flex justify-between items-center z-10"
+          sx={(theme) => ({ backgroundColor: theme.palette.background.paper, borderColor: theme.palette.divider })}
+        >
           <Box className="flex items-center gap-3">
             {onPrevious && (
-              <IconButton onClick={onPrevious} size="small" disabled={currentIndex <= 0} className="hover:bg-gray-100 dark:hover:bg-gray-800">
+              <IconButton onClick={onPrevious} size="small" disabled={currentIndex <= 0}>
                 <ArrowBackIcon />
               </IconButton>
             )}
-            <Typography variant="h6" className="font-semibold text-gray-900 dark:text-gray-100">
+            <Typography variant="h6" className="font-semibold" sx={(theme) => ({ color: theme.palette.text.primary })}>
               Result {currentIndex + 1} of {totalCount} - {promptName} (v{promptVersion})
             </Typography>
             {onNext && (
-              <IconButton
-                onClick={onNext}
-                size="small"
-                disabled={currentIndex >= totalCount - 1}
-                className="hover:bg-gray-100 dark:hover:bg-gray-800"
-              >
+              <IconButton onClick={onNext} size="small" disabled={currentIndex >= totalCount - 1}>
                 <ArrowForwardIcon />
               </IconButton>
             )}
@@ -139,7 +141,17 @@ export const PromptResultDetailModal: React.FC<PromptResultDetailModalProps> = (
         <Box className="p-6">
           {/* Input Variables Section */}
           <Box className="mb-6">
-            <Typography variant="h6" sx={{ fontWeight: 700, mb: 2, pb: 1, borderBottom: 2, borderColor: "divider", color: "text.primary" }}>
+            <Typography
+              variant="h6"
+              sx={(theme) => ({
+                fontWeight: 700,
+                mb: 2,
+                pb: 1,
+                borderBottom: 2,
+                borderColor: theme.palette.divider,
+                color: theme.palette.text.primary,
+              })}
+            >
               Input Variables
             </Typography>
             <Box className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -151,13 +163,23 @@ export const PromptResultDetailModal: React.FC<PromptResultDetailModalProps> = (
 
           {/* Messages: Rendered Prompt and Output */}
           <Box className="mb-6">
-            <Typography variant="h6" sx={{ fontWeight: 700, mb: 2, pb: 1, borderBottom: 2, borderColor: "divider", color: "text.primary" }}>
+            <Typography
+              variant="h6"
+              sx={(theme) => ({
+                fontWeight: 700,
+                mb: 2,
+                pb: 1,
+                borderBottom: 2,
+                borderColor: theme.palette.divider,
+                color: theme.palette.text.primary,
+              })}
+            >
               Messages
             </Typography>
             <Box className="grid grid-cols-2 gap-4">
               {/* Rendered Prompt Messages */}
               <Box>
-                <Typography variant="subtitle2" sx={{ fontWeight: 500, color: "text.secondary", mb: 1 }}>
+                <Typography variant="subtitle2" sx={(theme) => ({ fontWeight: 500, color: theme.palette.text.secondary, mb: 1 })}>
                   Input Messages:
                 </Typography>
                 <Box className="max-h-96 overflow-auto">
@@ -168,15 +190,15 @@ export const PromptResultDetailModal: React.FC<PromptResultDetailModalProps> = (
                     } catch {
                       return (
                         <Box
-                          sx={{
+                          sx={(theme) => ({
                             p: 1.5,
-                            backgroundColor: "action.hover",
+                            backgroundColor: theme.palette.action.hover,
                             border: 1,
-                            borderColor: "divider",
-                            borderRadius: 1,
-                          }}
+                            borderColor: theme.palette.divider,
+                            borderRadius: theme.radius.control,
+                          })}
                         >
-                          <Typography variant="body2" sx={{ whiteSpace: "pre-wrap", color: "text.primary" }}>
+                          <Typography variant="body2" sx={(theme) => ({ whiteSpace: "pre-wrap", color: theme.palette.text.primary })}>
                             {renderedPrompt}
                           </Typography>
                         </Box>
@@ -189,7 +211,7 @@ export const PromptResultDetailModal: React.FC<PromptResultDetailModalProps> = (
               {/* Output */}
               <Box>
                 <Box className="flex items-center justify-between mb-2">
-                  <Typography variant="subtitle2" sx={{ fontWeight: 500, color: "text.secondary" }}>
+                  <Typography variant="subtitle2" sx={(theme) => ({ fontWeight: 500, color: theme.palette.text.secondary })}>
                     Output Message:
                   </Typography>
                   {canUpdateDataset && (
@@ -209,8 +231,15 @@ export const PromptResultDetailModal: React.FC<PromptResultDetailModalProps> = (
                     <>
                       {output.content && <MessageDisplay message={{ role: "assistant", content: output.content }} />}
                       {output.tool_calls && output.tool_calls.length > 0 && (
-                        <Box className="mt-2 p-2 bg-purple-50 dark:bg-purple-900/20 border border-purple-200 dark:border-purple-800 rounded">
-                          <Typography variant="caption" className="font-medium text-purple-700 dark:text-purple-400">
+                        <Box
+                          className="mt-2 p-2 border"
+                          sx={(theme) => ({
+                            backgroundColor: theme.palette.secondary[50],
+                            borderColor: theme.palette.secondary[200],
+                            borderRadius: theme.radius.control,
+                          })}
+                        >
+                          <Typography variant="caption" className="font-medium" sx={(theme) => ({ color: theme.palette.secondary.main })}>
                             Tool Calls: {output.tool_calls.length}
                           </Typography>
                         </Box>
@@ -218,15 +247,15 @@ export const PromptResultDetailModal: React.FC<PromptResultDetailModalProps> = (
                     </>
                   ) : (
                     <Box
-                      sx={{
+                      sx={(theme) => ({
                         p: 1.5,
-                        backgroundColor: "action.hover",
+                        backgroundColor: theme.palette.action.hover,
                         border: 1,
-                        borderColor: "divider",
-                        borderRadius: 1,
-                      }}
+                        borderColor: theme.palette.divider,
+                        borderRadius: theme.radius.control,
+                      })}
                     >
-                      <Typography variant="body2" sx={{ color: "text.secondary", fontStyle: "italic" }}>
+                      <Typography variant="body2" sx={(theme) => ({ color: theme.palette.text.secondary, fontStyle: "italic" })}>
                         No output available
                       </Typography>
                     </Box>
@@ -239,15 +268,33 @@ export const PromptResultDetailModal: React.FC<PromptResultDetailModalProps> = (
           {/* Evals */}
           {evals.length > 0 && (
             <Box>
-              <Typography variant="h6" sx={{ fontWeight: 700, mb: 2, pb: 1, borderBottom: 2, borderColor: "divider", color: "text.primary" }}>
+              <Typography
+                variant="h6"
+                sx={(theme) => ({
+                  fontWeight: 700,
+                  mb: 2,
+                  pb: 1,
+                  borderBottom: 2,
+                  borderColor: theme.palette.divider,
+                  color: theme.palette.text.primary,
+                })}
+              >
                 Evaluations
               </Typography>
               <Box className="space-y-2">
                 {evals.map((evalItem, evalIndex) => (
-                  <Box key={evalIndex} className="p-3 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded">
+                  <Box
+                    key={evalIndex}
+                    className="p-3 border"
+                    sx={(theme) => ({
+                      backgroundColor: theme.palette.primary[50],
+                      borderColor: theme.palette.primary[200],
+                      borderRadius: theme.radius.control,
+                    })}
+                  >
                     <Box className="flex items-center justify-between mb-2">
                       <Box className="flex items-center gap-2">
-                        <Typography variant="body2" className="font-medium text-gray-900 dark:text-gray-100">
+                        <Typography variant="body2" className="font-medium" sx={(theme) => ({ color: theme.palette.text.primary })}>
                           {evalItem.eval_name} v{evalItem.eval_version}
                         </Typography>
                         {evalItem.eval_results ? (
@@ -264,7 +311,7 @@ export const PromptResultDetailModal: React.FC<PromptResultDetailModalProps> = (
                             />
                           </>
                         ) : (
-                          <Chip label="Pending" size="small" sx={getPendingChipSx()} />
+                          <Chip label="Pending" size="small" sx={getPendingChipSx} />
                         )}
                       </Box>
                       {onViewEvalInputs && (
@@ -274,7 +321,7 @@ export const PromptResultDetailModal: React.FC<PromptResultDetailModalProps> = (
                       )}
                     </Box>
                     {evalItem.eval_results?.explanation && (
-                      <Typography variant="body2" className="text-gray-700 dark:text-gray-300 mt-1">
+                      <Typography variant="body2" className="mt-1" sx={(theme) => ({ color: theme.palette.text.secondary })}>
                         {evalItem.eval_results.explanation}
                       </Typography>
                     )}
@@ -320,7 +367,7 @@ export const EvalInputsDialog: React.FC<EvalInputsDialogProps> = ({ open, onClos
           <Typography variant="h6">
             Evaluation Inputs: {evalExecution?.eval_name} v{evalExecution?.eval_version}
           </Typography>
-          <IconButton size="small" onClick={onClose} sx={{ color: "text.secondary" }}>
+          <IconButton size="small" onClick={onClose} sx={(theme) => ({ color: theme.palette.text.secondary })}>
             <CloseIcon />
           </IconButton>
         </Box>
@@ -333,7 +380,7 @@ export const EvalInputsDialog: React.FC<EvalInputsDialogProps> = ({ open, onClos
             ))}
           </Box>
         ) : (
-          <Typography variant="body2" className="text-gray-600 dark:text-gray-400 italic">
+          <Typography variant="body2" className="italic" sx={(theme) => ({ color: theme.palette.text.secondary })}>
             No input variables for this evaluation.
           </Typography>
         )}

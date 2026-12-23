@@ -58,16 +58,25 @@ export default function ExperimentConfigDrawer({
       open={open}
       onClose={onClose}
       variant="temporary"
-      sx={{
-        zIndex: (theme) => theme.zIndex.drawer + 2,
+      sx={(theme) => ({
+        zIndex: theme.zIndex.drawer + 2,
         "& .MuiDrawer-paper": {
           width: 480,
           boxSizing: "border-box",
         },
-      }}
+      })}
     >
       <Box sx={{ height: "100%", display: "flex", flexDirection: "column" }}>
-        <Box sx={{ p: 2, display: "flex", alignItems: "center", justifyContent: "space-between", borderBottom: 1, borderColor: "divider" }}>
+        <Box
+          sx={(theme) => ({
+            p: 2,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            borderBottom: 1,
+            borderColor: theme.palette.divider,
+          })}
+        >
           <Typography variant="h6">Experiment Configuration</Typography>
           <IconButton onClick={onClose} size="small">
             <ChevronLeftIcon />
@@ -80,7 +89,7 @@ export default function ExperimentConfigDrawer({
               {!notebookId && experimentConfig.id && (
                 <>
                   <Box>
-                    <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 1, color: "text.secondary" }}>
+                    <Typography variant="subtitle2" sx={(theme) => ({ fontWeight: 600, mb: 1, color: theme.palette.text.secondary })}>
                       EXPERIMENT
                     </Typography>
                     <Box sx={{ pl: 2, display: "flex", alignItems: "center", gap: 1 }}>
@@ -90,14 +99,14 @@ export default function ExperimentConfigDrawer({
                       <IconButton
                         size="small"
                         onClick={() => navigate(`/tasks/${task?.id}/prompt-experiments/${experimentConfig.id}`)}
-                        sx={{
+                        sx={(theme) => ({
                           padding: 0.5,
-                          color: "text.disabled",
+                          color: theme.palette.text.disabled,
                           "&:hover": {
-                            color: "text.secondary",
-                            backgroundColor: "action.hover",
+                            color: theme.palette.text.secondary,
+                            backgroundColor: theme.palette.action.hover,
                           },
-                        }}
+                        })}
                       >
                         <OpenInNewIcon sx={{ fontSize: "0.875rem" }} />
                       </IconButton>
@@ -109,7 +118,7 @@ export default function ExperimentConfigDrawer({
               )}
 
               <Box>
-                <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 1, color: "text.secondary" }}>
+                <Typography variant="subtitle2" sx={(theme) => ({ fontWeight: 600, mb: 1, color: theme.palette.text.secondary })}>
                   DATASET
                 </Typography>
                 <Box sx={{ pl: 2 }}>
@@ -125,21 +134,21 @@ export default function ExperimentConfigDrawer({
                             navigate(`/tasks/${task.id}/datasets/${experimentConfig.dataset_ref.id}`);
                           }
                         }}
-                        sx={{
+                        sx={(theme) => ({
                           padding: 0.5,
-                          color: "text.disabled",
+                          color: theme.palette.text.disabled,
                           "&:hover": {
-                            color: "text.secondary",
-                            backgroundColor: "action.hover",
+                            color: theme.palette.text.secondary,
+                            backgroundColor: theme.palette.action.hover,
                           },
-                        }}
+                        })}
                       >
                         <OpenInNewIcon sx={{ fontSize: "0.875rem" }} />
                       </IconButton>
                     )}
                   </Box>
                   {experimentConfig.dataset_ref?.version && (
-                    <Typography variant="body2" sx={{ color: "text.secondary", fontSize: "0.813rem" }}>
+                    <Typography variant="body2" sx={(theme) => ({ color: theme.palette.text.secondary, fontSize: "0.813rem" })}>
                       Version {experimentConfig.dataset_ref.version}
                     </Typography>
                   )}
@@ -151,21 +160,21 @@ export default function ExperimentConfigDrawer({
               {experimentConfig.prompt_variable_mapping && experimentConfig.prompt_variable_mapping.length > 0 && (
                 <>
                   <Box>
-                    <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 1.5, color: "text.secondary" }}>
+                    <Typography variant="subtitle2" sx={(theme) => ({ fontWeight: 600, mb: 1.5, color: theme.palette.text.secondary })}>
                       PROMPT VARIABLE MAPPINGS
                     </Typography>
                     <Stack spacing={1}>
                       {experimentConfig.prompt_variable_mapping.map((mapping: PromptVariableMappingOutput, idx: number) => (
                         <Box
                           key={idx}
-                          sx={{
-                            backgroundColor: (theme) => (theme.palette.mode === "dark" ? alpha(theme.palette.primary.main, 0.12) : "primary.50"),
+                          sx={(theme) => ({
+                            backgroundColor: theme.palette.primary[50],
                             borderLeft: "3px solid",
-                            borderLeftColor: "primary.main",
+                            borderLeftColor: theme.palette.primary.main,
                             px: 1.5,
                             py: 1,
-                            borderRadius: 0.5,
-                          }}
+                            borderRadius: theme.radius.mark,
+                          })}
                         >
                           <Typography
                             variant="body2"
@@ -180,7 +189,14 @@ export default function ExperimentConfigDrawer({
                               {mapping.variable_name}
                             </Box>
                             {" → Dataset column: "}
-                            <Box component="span" sx={{ fontFamily: "monospace", fontWeight: 600, color: "primary.dark" }}>
+                            <Box
+                              component="span"
+                              sx={(theme) => ({
+                                fontFamily: theme.typography.fontFamilyMonospace,
+                                fontWeight: 600,
+                                color: theme.palette.primary.dark,
+                              })}
+                            >
                               {mapping.source?.dataset_column?.name}
                             </Box>
                           </Typography>
@@ -195,7 +211,7 @@ export default function ExperimentConfigDrawer({
               {experimentConfig.eval_list && experimentConfig.eval_list.length > 0 && (
                 <>
                   <Box>
-                    <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 1.5, color: "text.secondary" }}>
+                    <Typography variant="subtitle2" sx={(theme) => ({ fontWeight: 600, mb: 1.5, color: theme.palette.text.secondary })}>
                       EVAL VARIABLE MAPPINGS
                     </Typography>
                     <Stack spacing={2}>
@@ -204,21 +220,21 @@ export default function ExperimentConfigDrawer({
                           <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, mb: 1 }}>
                             <Typography variant="body2" sx={{ fontWeight: 600, fontSize: "0.813rem" }}>
                               {evalRef.name}{" "}
-                              <Box component="span" sx={{ fontWeight: 400, color: "text.secondary" }}>
+                              <Box component="span" sx={(theme) => ({ fontWeight: 400, color: theme.palette.text.secondary })}>
                                 (v{evalRef.version})
                               </Box>
                             </Typography>
                             <IconButton
                               size="small"
                               onClick={() => navigate(`/tasks/${task?.id}/evaluators/${encodeURIComponent(evalRef.name)}`)}
-                              sx={{
+                              sx={(theme) => ({
                                 padding: 0.25,
-                                color: "text.disabled",
+                                color: theme.palette.text.disabled,
                                 "&:hover": {
-                                  color: "text.secondary",
-                                  backgroundColor: "action.hover",
+                                  color: theme.palette.text.secondary,
+                                  backgroundColor: theme.palette.action.hover,
                                 },
-                              }}
+                              })}
                             >
                               <OpenInNewIcon sx={{ fontSize: "0.75rem" }} />
                             </IconButton>
@@ -229,21 +245,14 @@ export default function ExperimentConfigDrawer({
                               return (
                                 <Box
                                   key={mapIdx}
-                                  sx={{
-                                    backgroundColor: (theme) =>
-                                      theme.palette.mode === "dark"
-                                        ? isDatasetColumn
-                                          ? alpha(theme.palette.primary.main, 0.12)
-                                          : alpha(theme.palette.warning.main, 0.12)
-                                        : isDatasetColumn
-                                          ? "primary.50"
-                                          : "warning.50",
+                                  sx={(theme) => ({
+                                    backgroundColor: isDatasetColumn ? theme.palette.primary[50] : theme.palette.warning[50],
                                     borderLeft: "3px solid",
-                                    borderLeftColor: isDatasetColumn ? "primary.main" : "warning.main",
+                                    borderLeftColor: isDatasetColumn ? theme.palette.primary.main : theme.palette.warning.main,
                                     px: 1.5,
                                     py: 1,
-                                    borderRadius: 0.5,
-                                  }}
+                                    borderRadius: theme.radius.mark,
+                                  })}
                                 >
                                   <Typography
                                     variant="body2"
@@ -261,7 +270,14 @@ export default function ExperimentConfigDrawer({
                                     {isDatasetColumn && mapping.source?.type === "dataset_column" ? (
                                       <>
                                         Dataset column:{" "}
-                                        <Box component="span" sx={{ fontFamily: "monospace", fontWeight: 600, color: "primary.dark" }}>
+                                        <Box
+                                          component="span"
+                                          sx={(theme) => ({
+                                            fontFamily: theme.typography.fontFamilyMonospace,
+                                            fontWeight: 600,
+                                            color: theme.palette.primary.dark,
+                                          })}
+                                        >
                                           {mapping.source.dataset_column?.name}
                                         </Box>
                                       </>
@@ -272,7 +288,14 @@ export default function ExperimentConfigDrawer({
                                           <>
                                             {" "}
                                             (path:{" "}
-                                            <Box component="span" sx={{ fontFamily: "monospace", fontWeight: 600, color: "warning.dark" }}>
+                                            <Box
+                                              component="span"
+                                              sx={(theme) => ({
+                                                fontFamily: theme.typography.fontFamilyMonospace,
+                                                fontWeight: 600,
+                                                color: theme.palette.warning.dark,
+                                              })}
+                                            >
                                               {mapping.source.experiment_output.json_path}
                                             </Box>
                                             )
@@ -295,7 +318,7 @@ export default function ExperimentConfigDrawer({
 
               {runs.length > 0 && (
                 <Box>
-                  <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 1.5, color: "text.secondary" }}>
+                  <Typography variant="subtitle2" sx={(theme) => ({ fontWeight: 600, mb: 1.5, color: theme.palette.text.secondary })}>
                     EXPERIMENT HISTORY ({runs.length})
                   </Typography>
                   <Stack spacing={1}>
@@ -310,33 +333,33 @@ export default function ExperimentConfigDrawer({
                       return (
                         <Box
                           key={idx}
-                          sx={{
+                          sx={(theme) => ({
                             border: "1px solid",
-                            borderColor: "divider",
-                            borderRadius: 1,
+                            borderColor: theme.palette.divider,
+                            borderRadius: theme.radius.control,
                             overflow: "hidden",
-                            backgroundColor: (theme) =>
+                            backgroundColor:
                               theme.palette.mode === "dark"
                                 ? isCompleted
                                   ? alpha(theme.palette.success.main, 0.08)
                                   : isFailed
                                     ? alpha(theme.palette.error.main, 0.08)
-                                    : "background.paper"
+                                    : theme.palette.background.paper
                                 : isCompleted
-                                  ? "success.50"
+                                  ? theme.palette.success[50]
                                   : isFailed
-                                    ? "error.50"
-                                    : "background.paper",
-                          }}
+                                    ? theme.palette.error[50]
+                                    : theme.palette.background.paper,
+                          })}
                         >
                           <Box
                             onClick={() => onExpandRun(run.id)}
-                            sx={{
+                            sx={(theme) => ({
                               px: 1.5,
                               py: 1,
                               cursor: "pointer",
-                              "&:hover": { backgroundColor: "action.hover" },
-                            }}
+                              "&:hover": { backgroundColor: theme.palette.action.hover },
+                            })}
                           >
                             <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 0.5 }}>
                               <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
@@ -353,31 +376,31 @@ export default function ExperimentConfigDrawer({
                               </Box>
                               <Box
                                 component="span"
-                                sx={{
+                                sx={(theme) => ({
                                   fontSize: "0.688rem",
                                   px: 0.75,
                                   py: 0.25,
-                                  borderRadius: 0.5,
+                                  borderRadius: theme.radius.mark,
                                   backgroundColor: isCompleted
-                                    ? "success.main"
+                                    ? theme.palette.success.main
                                     : isFailed
-                                      ? "error.main"
+                                      ? theme.palette.error.main
                                       : isRunning
-                                        ? "warning.main"
-                                        : "text.secondary",
-                                  color: "common.white",
+                                        ? theme.palette.warning.main
+                                        : theme.palette.text.secondary,
+                                  color: theme.palette.common.white,
                                   fontWeight: 600,
                                   textTransform: "uppercase",
-                                }}
+                                })}
                               >
                                 {run.status}
                               </Box>
                             </Box>
-                            <Typography variant="body2" sx={{ fontSize: "0.75rem", color: "text.secondary" }}>
+                            <Typography variant="body2" sx={(theme) => ({ fontSize: "0.75rem", color: theme.palette.text.secondary })}>
                               {run.completed_rows}/{run.total_rows} completed • {run.failed_rows} failed • {completionRate.toFixed(1)}% done
                             </Typography>
                             {run.total_cost && (
-                              <Typography variant="body2" sx={{ fontSize: "0.75rem", color: "text.secondary", mt: 0.25 }}>
+                              <Typography variant="body2" sx={(theme) => ({ fontSize: "0.75rem", color: theme.palette.text.secondary, mt: 0.25 })}>
                                 Cost: {formatCost(parseFloat(run.total_cost), currency)}
                               </Typography>
                             )}
@@ -385,14 +408,14 @@ export default function ExperimentConfigDrawer({
 
                           {isExpanded && details?.summary_results?.prompt_eval_summaries && (
                             <Box
-                              sx={{
+                              sx={(theme) => ({
                                 borderTop: "1px solid",
-                                borderColor: "divider",
+                                borderColor: theme.palette.divider,
                                 px: 1.5,
                                 py: 1.5,
-                                backgroundColor: (theme) =>
+                                backgroundColor:
                                   theme.palette.mode === "dark" ? alpha(theme.palette.common.white, 0.02) : alpha(theme.palette.common.black, 0.02),
-                              }}
+                              })}
                             >
                               <Stack spacing={1.5}>
                                 {details.summary_results.prompt_eval_summaries.map((promptSummary: PromptEvalResultSummaries, pIdx: number) => (
@@ -400,7 +423,7 @@ export default function ExperimentConfigDrawer({
                                     <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, mb: 0.75 }}>
                                       <Typography variant="body2" sx={{ fontWeight: 600, fontSize: "0.75rem" }}>
                                         {promptSummary.prompt_name}{" "}
-                                        <Box component="span" sx={{ fontWeight: 400, color: "text.secondary" }}>
+                                        <Box component="span" sx={(theme) => ({ fontWeight: 400, color: theme.palette.text.secondary })}>
                                           (v{promptSummary.prompt_version})
                                         </Box>
                                       </Typography>
@@ -414,14 +437,14 @@ export default function ExperimentConfigDrawer({
                                             );
                                           }
                                         }}
-                                        sx={{
+                                        sx={(theme) => ({
                                           padding: 0.25,
-                                          color: "text.disabled",
+                                          color: theme.palette.text.disabled,
                                           "&:hover": {
-                                            color: "text.secondary",
-                                            backgroundColor: "action.hover",
+                                            color: theme.palette.text.secondary,
+                                            backgroundColor: theme.palette.action.hover,
                                           },
-                                        }}
+                                        })}
                                       >
                                         <OpenInNewIcon sx={{ fontSize: "0.65rem" }} />
                                       </IconButton>
@@ -432,7 +455,10 @@ export default function ExperimentConfigDrawer({
                                         return (
                                           <Box key={eIdx} sx={{ pl: 1 }}>
                                             <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 0.25 }}>
-                                              <Typography variant="caption" sx={{ fontSize: "0.688rem", color: "text.secondary" }}>
+                                              <Typography
+                                                variant="caption"
+                                                sx={(theme) => ({ fontSize: "0.688rem", color: theme.palette.text.secondary })}
+                                              >
                                                 {evalResult.eval_name} (v{evalResult.eval_version})
                                               </Typography>
                                               <Typography variant="caption" sx={{ fontSize: "0.688rem", fontWeight: 600 }}>
@@ -458,9 +484,9 @@ export default function ExperimentConfigDrawer({
           ) : (
             <Typography
               variant="body2"
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               No configuration data available
             </Typography>

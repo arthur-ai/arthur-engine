@@ -105,9 +105,9 @@ export const NewEndpointDialogContent = () => {
             </Stack>
             <Typography
               variant="body2"
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               Use <code>{"{{variable}}"}</code> placeholders in header names or values for dynamic dataset values.
             </Typography>
@@ -141,9 +141,9 @@ export const NewEndpointDialogContent = () => {
                       </form.Field>
                       <Typography
                         variant="body2"
-                        sx={{
-                          color: "text.secondary",
-                        }}
+                        sx={(theme) => ({
+                          color: theme.palette.text.secondary,
+                        })}
                       >
                         :
                       </Typography>
@@ -184,9 +184,9 @@ export const NewEndpointDialogContent = () => {
             </Typography>
             <Typography
               variant="body2"
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               Define the request body as a string. Use <code>{"{{variable}}"}</code> placeholders for dynamic dataset values. The body will be sent
               as-is after variable substitution.

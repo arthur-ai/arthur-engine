@@ -137,9 +137,9 @@ export const GuardrailsView: React.FC = () => {
           </Typography>
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+            })}
           >
             Configure deterministic rules that validate prompts and responses for this task, and test them live.
           </Typography>

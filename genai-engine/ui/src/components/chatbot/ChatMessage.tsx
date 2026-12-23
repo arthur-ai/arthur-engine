@@ -1,6 +1,7 @@
 import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutlineOutlined";
 import ErrorOutlineIcon from "@mui/icons-material/ErrorOutlineOutlined";
 import { Box, Button, Chip, CircularProgress, keyframes, Paper, Table, Tooltip, Typography } from "@mui/material";
+import type { Theme } from "@mui/material/styles";
 import ReactMarkdown from "react-markdown";
 import { useNavigate } from "react-router";
 import remarkGfm from "remark-gfm";
@@ -25,9 +26,9 @@ function ApiToolCallChip({ payload }: { payload: ApiToolCallPayload }) {
   return (
     <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1, pl: 0.5, minWidth: 0 }}>
       {success ? (
-        <CheckCircleOutlineIcon sx={{ fontSize: 14, color: "success.main", flexShrink: 0 }} />
+        <CheckCircleOutlineIcon sx={(theme) => ({ fontSize: 14, color: theme.palette.success.main, flexShrink: 0 })} />
       ) : (
-        <ErrorOutlineIcon sx={{ fontSize: 14, color: "error.main", flexShrink: 0 }} />
+        <ErrorOutlineIcon sx={(theme) => ({ fontSize: 14, color: theme.palette.error.main, flexShrink: 0 })} />
       )}
       <Tooltip title={fullLabel} placement="top">
         <Chip
@@ -35,12 +36,12 @@ function ApiToolCallChip({ payload }: { payload: ApiToolCallPayload }) {
           size="small"
           variant="outlined"
           color={success ? "success" : "error"}
-          sx={{
-            fontFamily: "monospace",
+          sx={(theme) => ({
+            fontFamily: theme.typography.fontFamilyMonospace,
             fontSize: "0.7rem",
             maxWidth: "100%",
             "& .MuiChip-label": { overflow: "hidden", textOverflow: "ellipsis" },
-          }}
+          })}
         />
       </Tooltip>
     </Box>
@@ -52,19 +53,19 @@ function WikiToolCallChip({ payload }: { payload: WikiToolCallPayload }) {
   const label = `${payload.name}(${arg})`;
   return (
     <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1, pl: 0.5, minWidth: 0 }}>
-      <CheckCircleOutlineIcon sx={{ fontSize: 14, color: "success.main", flexShrink: 0 }} />
+      <CheckCircleOutlineIcon sx={(theme) => ({ fontSize: 14, color: theme.palette.success.main, flexShrink: 0 })} />
       <Tooltip title={label} placement="top">
         <Chip
           label={label}
           size="small"
           variant="outlined"
           color="success"
-          sx={{
-            fontFamily: "monospace",
+          sx={(theme) => ({
+            fontFamily: theme.typography.fontFamilyMonospace,
             fontSize: "0.7rem",
             maxWidth: "100%",
             "& .MuiChip-label": { overflow: "hidden", textOverflow: "ellipsis" },
-          }}
+          })}
         />
       </Tooltip>
     </Box>
@@ -79,6 +80,12 @@ function SetDefaultModelButton() {
     </Button>
   );
 }
+
+/** Rounded like a panel, except the corner next to its sender. */
+const bubbleRadius = ({ radius }: Theme, side: "left" | "right") =>
+  side === "right"
+    ? `${radius.panel} ${radius.panel} ${radius.mark} ${radius.panel}`
+    : `${radius.panel} ${radius.panel} ${radius.panel} ${radius.mark}`;
 
 export function ChatMessage({ message }: ChatMessageProps) {
   const isUser = message.role === "user";
@@ -98,15 +105,15 @@ export function ChatMessage({ message }: ChatMessageProps) {
     >
       <Paper
         elevation={0}
-        sx={{
+        sx={(theme) => ({
           px: 2,
           py: 1.5,
           maxWidth: "80%",
-          bgcolor: isUser ? "primary.main" : "action.hover",
-          color: isUser ? "primary.contrastText" : "text.primary",
-          borderRadius: isUser ? "12px 12px 2px 12px" : "12px 12px 12px 2px",
+          bgcolor: isUser ? theme.palette.primary.main : theme.palette.action.hover,
+          color: isUser ? theme.palette.primary.contrastText : theme.palette.text.primary,
+          borderRadius: bubbleRadius(theme, isUser ? "right" : "left"),
           wordBreak: "break-word",
-        }}
+        })}
       >
         {isUser ? (
           <Typography variant="body2">{message.content}</Typography>
@@ -114,17 +121,17 @@ export function ChatMessage({ message }: ChatMessageProps) {
           <Typography
             variant="body2"
             component="div"
-            sx={{
+            sx={(theme) => ({
               "& th, & td": {
                 border: "1px solid",
-                borderColor: "divider",
+                borderColor: theme.palette.divider,
                 px: 1,
                 py: 0.5,
                 maxWidth: 400,
                 whiteSpace: "normal",
                 wordBreak: "break-word",
               },
-            }}
+            })}
           >
             <ReactMarkdown
               remarkPlugins={[remarkGfm]}
@@ -155,7 +162,12 @@ export function ToolCallIndicator({ toolCall }: ToolCallIndicatorProps) {
   return (
     <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1.5, pl: 0.5 }}>
       <CircularProgress size={14} />
-      <Chip label={label} size="small" variant="outlined" sx={{ fontFamily: "monospace", fontSize: "0.7rem" }} />
+      <Chip
+        label={label}
+        size="small"
+        variant="outlined"
+        sx={(theme) => ({ fontFamily: theme.typography.fontFamilyMonospace, fontSize: "0.7rem" })}
+      />
     </Box>
   );
 }
@@ -168,19 +180,19 @@ const bounce = keyframes`
 export function ThinkingIndicator() {
   return (
     <Box sx={{ display: "flex", justifyContent: "flex-start", mb: 1.5 }}>
-      <Paper elevation={0} sx={{ px: 2, py: 1.5, bgcolor: "action.hover", borderRadius: "12px 12px 12px 2px" }}>
+      <Paper elevation={0} sx={(theme) => ({ px: 2, py: 1.5, bgcolor: theme.palette.action.hover, borderRadius: bubbleRadius(theme, "left") })}>
         <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
           {[0, 1, 2].map((i) => (
             <Box
               key={i}
-              sx={{
+              sx={(theme) => ({
                 width: 6,
                 height: 6,
                 borderRadius: "50%",
-                bgcolor: "text.secondary",
+                bgcolor: theme.palette.text.secondary,
                 animation: `${bounce} 1.2s ease-in-out infinite`,
                 animationDelay: `${i * 0.2}s`,
-              }}
+              })}
             />
           ))}
         </Box>

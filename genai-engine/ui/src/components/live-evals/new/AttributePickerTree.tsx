@@ -3,6 +3,7 @@ import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import CloseIcon from "@mui/icons-material/Close";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { Box, Button, Collapse, IconButton, Stack, Tooltip, Typography } from "@mui/material";
+import type { Theme } from "@mui/material/styles";
 import { Fragment, useState } from "react";
 
 type AttributePickerTreeProps = {
@@ -18,14 +19,14 @@ export const AttributePickerTree = ({ rawData, variableName, selectedPath, onSel
     <Stack sx={{ height: "100%" }}>
       <Stack
         direction="row"
-        sx={{
+        sx={(theme) => ({
           alignItems: "center",
           justifyContent: "space-between",
           px: 2,
           py: 1.5,
           borderBottom: 1,
-          borderColor: "divider",
-        }}
+          borderColor: theme.palette.divider,
+        })}
       >
         <Stack>
           <Typography
@@ -38,9 +39,9 @@ export const AttributePickerTree = ({ rawData, variableName, selectedPath, onSel
           </Typography>
           <Typography
             variant="caption"
-            sx={{
-              color: "text.secondary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+            })}
           >
             Click any key to select it as the attribute path
           </Typography>
@@ -50,14 +51,14 @@ export const AttributePickerTree = ({ rawData, variableName, selectedPath, onSel
         </Button>
       </Stack>
       <Box
-        sx={{
+        sx={(theme) => ({
           flex: 1,
           overflow: "auto",
           px: 2,
           py: 1,
-          fontFamily: "monospace",
+          fontFamily: theme.typography.fontFamilyMonospace,
           fontSize: "0.8rem",
-        }}
+        })}
       >
         <JsonNode data={rawData} path="" selectedPath={selectedPath} onSelectPath={onSelectPath} level={0} />
       </Box>
@@ -114,17 +115,17 @@ const JsonNode = ({ data, path, selectedPath, onSelectPath, level, label, isLast
       <Fragment>
         <Stack
           direction="row"
-          sx={{
+          sx={(theme) => ({
             alignItems: "center",
             pl: `${indent}px`,
             minHeight: 24,
 
             ...(isSelected && {
-              backgroundColor: "primary.50",
+              backgroundColor: theme.palette.primary[50],
               borderLeft: 2,
-              borderColor: "primary.main",
+              borderColor: theme.palette.primary.main,
             }),
-          }}
+          })}
         >
           <IconButton size="small" onClick={() => setOpen(!open)} sx={{ p: 0, mr: 0.5 }}>
             {open ? <ExpandMoreIcon sx={{ fontSize: 16 }} /> : <ChevronRightIcon sx={{ fontSize: 16 }} />}
@@ -134,16 +135,16 @@ const JsonNode = ({ data, path, selectedPath, onSelectPath, level, label, isLast
               <Box
                 component="span"
                 onClick={() => onSelectPath(path)}
-                sx={{
+                sx={(theme) => ({
                   cursor: "pointer",
-                  "&:hover": { backgroundColor: "action.hover", borderRadius: 0.5 },
+                  "&:hover": { backgroundColor: theme.palette.action.hover, borderRadius: theme.radius.mark },
                   px: 0.5,
                   display: "inline-flex",
                   alignItems: "center",
                   gap: 0.5,
-                }}
+                })}
               >
-                <Box component="span" sx={{ color: "info.main" }}>
+                <Box component="span" sx={(theme) => ({ color: theme.palette.info.main })}>
                   &quot;{label}&quot;
                 </Box>
                 <span>: {"{"}</span>
@@ -200,17 +201,17 @@ const JsonNode = ({ data, path, selectedPath, onSelectPath, level, label, isLast
       <Fragment>
         <Stack
           direction="row"
-          sx={{
+          sx={(theme) => ({
             alignItems: "center",
             pl: `${indent}px`,
             minHeight: 24,
 
             ...(isSelected && {
-              backgroundColor: "primary.50",
+              backgroundColor: theme.palette.primary[50],
               borderLeft: 2,
-              borderColor: "primary.main",
+              borderColor: theme.palette.primary.main,
             }),
-          }}
+          })}
         >
           <IconButton size="small" onClick={() => setOpen(!open)} sx={{ p: 0, mr: 0.5 }}>
             {open ? <ExpandMoreIcon sx={{ fontSize: 16 }} /> : <ChevronRightIcon sx={{ fontSize: 16 }} />}
@@ -220,16 +221,16 @@ const JsonNode = ({ data, path, selectedPath, onSelectPath, level, label, isLast
               <Box
                 component="span"
                 onClick={() => onSelectPath(path)}
-                sx={{
+                sx={(theme) => ({
                   cursor: "pointer",
-                  "&:hover": { backgroundColor: "action.hover", borderRadius: 0.5 },
+                  "&:hover": { backgroundColor: theme.palette.action.hover, borderRadius: theme.radius.mark },
                   px: 0.5,
                   display: "inline-flex",
                   alignItems: "center",
                   gap: 0.5,
-                }}
+                })}
               >
-                <Box component="span" sx={{ color: "info.main" }}>
+                <Box component="span" sx={(theme) => ({ color: theme.palette.info.main })}>
                   &quot;{label}&quot;
                 </Box>
                 <span>
@@ -237,9 +238,9 @@ const JsonNode = ({ data, path, selectedPath, onSelectPath, level, label, isLast
                   <Typography
                     component="span"
                     variant="caption"
-                    sx={{
-                      color: "text.secondary",
-                    }}
+                    sx={(theme) => ({
+                      color: theme.palette.text.secondary,
+                    })}
                   >
                     {data.length} items
                   </Typography>
@@ -305,33 +306,33 @@ const ClickableKey = ({ label, path, isSelected, onSelect, indent, valuePreview,
   return (
     <Stack
       direction="row"
-      sx={{
+      sx={(theme) => ({
         alignItems: "baseline",
         pl: `${indent + 24}px`,
         minHeight: 24,
 
         ...(isSelected && {
-          backgroundColor: "primary.50",
+          backgroundColor: theme.palette.primary[50],
           borderLeft: 2,
-          borderColor: "primary.main",
+          borderColor: theme.palette.primary.main,
         }),
-      }}
+      })}
     >
       {label !== undefined && path !== "" ? (
         <Tooltip title={`Select "${path}"`} placement="right">
           <Box
             component="span"
             onClick={() => onSelect(path)}
-            sx={{
+            sx={(theme) => ({
               cursor: "pointer",
-              "&:hover": { backgroundColor: "action.hover", borderRadius: 0.5 },
+              "&:hover": { backgroundColor: theme.palette.action.hover, borderRadius: theme.radius.mark },
               px: 0.5,
               display: "inline-flex",
               alignItems: "center",
               gap: 0.5,
-            }}
+            })}
           >
-            <Box component="span" sx={{ color: "info.main" }}>
+            <Box component="span" sx={(theme) => ({ color: theme.palette.info.main })}>
               &quot;{label}&quot;
             </Box>
             <span>: </span>
@@ -353,14 +354,18 @@ const ClickableKey = ({ label, path, isSelected, onSelect, indent, valuePreview,
 const JsonValue = ({ value, type }: { value: string; type?: string }) => {
   const truncated = value.length > 120 ? value.slice(0, 120) + (type === "string" ? '..."' : "...") : value;
 
-  let color = "text.primary";
-  if (type === "string") color = "success.main";
-  else if (type === "number") color = "warning.main";
-  else if (type === "boolean") color = "info.main";
-  else if (value === "null") color = "text.secondary";
+  const getColor = ({ palette }: Theme) => {
+    if (type === "string") return palette.success.main;
+    if (type === "number") return palette.warning.main;
+    if (type === "boolean") return palette.info.main;
+    return value === "null" ? palette.text.secondary : palette.text.primary;
+  };
 
   return (
-    <Typography component="span" sx={{ color, fontFamily: "monospace", fontSize: "0.8rem", wordBreak: "break-all" }}>
+    <Typography
+      component="span"
+      sx={(theme) => ({ color: getColor(theme), fontFamily: theme.typography.fontFamilyMonospace, fontSize: "0.8rem", wordBreak: "break-all" })}
+    >
       {truncated}
     </Typography>
   );

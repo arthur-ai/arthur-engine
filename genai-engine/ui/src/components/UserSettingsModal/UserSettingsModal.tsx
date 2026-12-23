@@ -16,6 +16,7 @@ import InputLabel from "@mui/material/InputLabel";
 import MenuItem from "@mui/material/MenuItem";
 import Select, { type SelectChangeEvent } from "@mui/material/Select";
 import Stack from "@mui/material/Stack";
+import type { Theme } from "@mui/material/styles";
 import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
@@ -27,29 +28,29 @@ import type { UserSettingsModalProps } from "./types";
 
 import type { SupportedCurrency } from "@/lib/api-client/api-client";
 
-const METHOD_COLORS: Record<string, string> = {
-  GET: "info.main",
-  POST: "success.main",
-  PUT: "warning.main",
-  PATCH: "primary.main",
-  DELETE: "error.main",
+const METHOD_COLORS: Record<string, (theme: Theme) => string> = {
+  GET: (theme) => theme.palette.info.main,
+  POST: (theme) => theme.palette.success.main,
+  PUT: (theme) => theme.palette.warning.main,
+  PATCH: (theme) => theme.palette.primary.main,
+  DELETE: (theme) => theme.palette.error.main,
 };
 
 function MethodChip({ method, compact = false }: { method: string; compact?: boolean }) {
-  const color = METHOD_COLORS[method.toUpperCase()] ?? "text.secondary";
+  const methodColor = METHOD_COLORS[method.toUpperCase()];
   return (
     <Chip
       label={method.toUpperCase()}
       size="small"
-      sx={{
-        bgcolor: color,
-        color: "common.white",
+      sx={(theme) => ({
+        bgcolor: methodColor?.(theme) ?? theme.palette.text.secondary,
+        color: theme.palette.common.white,
         fontWeight: 700,
         fontSize: compact ? "0.55rem" : "0.65rem",
         height: compact ? 16 : 20,
         minWidth: compact ? 40 : 52,
         "& .MuiChip-label": { px: 0.75, py: 0, display: "flex", alignItems: "center" },
-      }}
+      })}
     />
   );
 }
@@ -186,10 +187,10 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
             <Divider sx={{ my: 2 }} />
             <Typography
               variant="subtitle2"
-              sx={{
-                color: "text.secondary",
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
                 mb: 1,
-              }}
+              })}
             >
               Application
             </Typography>
@@ -207,7 +208,7 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
                   </MenuItem>
                 ))}
               </Select>
-              <Typography variant="caption" sx={{ mt: 1, display: "block", color: "text.secondary" }}>
+              <Typography variant="caption" sx={(theme) => ({ mt: 1, display: "block", color: theme.palette.text.secondary })}>
                 Traces older than this many days are automatically deleted.
               </Typography>
             </FormControl>
@@ -227,14 +228,14 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
             <Divider sx={{ my: 2 }} />
             <Typography
               variant="subtitle2"
-              sx={{
-                color: "text.secondary",
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
                 mb: 1,
-              }}
+              })}
             >
               AI features
             </Typography>
-            <Typography variant="body2" sx={{ color: "text.secondary" }}>
+            <Typography variant="body2" sx={(theme) => ({ color: theme.palette.text.secondary })}>
               Arthur&apos;s AI features run on the default model set on the Model Providers page.
             </Typography>
             {defaultModelLabel ? (
@@ -274,10 +275,10 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
               <Box sx={{ mt: 2 }}>
                 <Typography
                   variant="subtitle2"
-                  sx={{
-                    color: "text.secondary",
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
                     mb: 1,
-                  }}
+                  })}
                 >
                   Blocked Endpoints
                 </Typography>

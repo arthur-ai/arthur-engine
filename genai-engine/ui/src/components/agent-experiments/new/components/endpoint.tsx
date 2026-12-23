@@ -85,12 +85,20 @@ export const EndpointSetup = withFieldGroup({
                   </Typography>
                   <Typography
                     variant="body2"
-                    sx={{
-                      color: "text.secondary",
-                    }}
+                    sx={(theme) => ({
+                      color: theme.palette.text.secondary,
+                    })}
                   >
                     Add custom HTTP headers. Use{" "}
-                    <Box component="code" sx={{ color: "primary.main", bgcolor: "action.hover", px: 0.5, borderRadius: 0.5 }}>{`{{ variable }}`}</Box>{" "}
+                    <Box
+                      component="code"
+                      sx={(theme) => ({
+                        color: theme.palette.primary.main,
+                        bgcolor: theme.palette.action.hover,
+                        px: 0.5,
+                        borderRadius: theme.radius.mark,
+                      })}
+                    >{`{{ variable }}`}</Box>{" "}
                     for dynamic values.
                   </Typography>
                 </Stack>
@@ -141,10 +149,10 @@ export const EndpointSetup = withFieldGroup({
                       </group.AppField>
                       <Typography
                         variant="body2"
-                        sx={{
-                          color: "text.secondary",
+                        sx={(theme) => ({
+                          color: theme.palette.text.secondary,
                           mb: 3,
-                        }}
+                        })}
                       >
                         :
                       </Typography>
@@ -174,21 +182,21 @@ export const EndpointSetup = withFieldGroup({
                   ))
                 ) : (
                   <Box
-                    sx={{
+                    sx={(theme) => ({
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
                       py: 4,
                       border: "1px dashed",
-                      borderColor: "divider",
-                      borderRadius: 1,
-                    }}
+                      borderColor: theme.palette.divider,
+                      borderRadius: theme.radius.control,
+                    })}
                   >
                     <Typography
                       variant="body2"
-                      sx={{
-                        color: "text.secondary",
-                      }}
+                      sx={(theme) => ({
+                        color: theme.palette.text.secondary,
+                      })}
                     >
                       No headers added yet
                     </Typography>
@@ -212,10 +220,10 @@ export const EndpointSetup = withFieldGroup({
               <Stack
                 component={Paper}
                 variant="outlined"
-                sx={{
+                sx={(theme) => ({
                   p: 2,
-                  borderColor: hasErrors ? "error.main" : "divider",
-                }}
+                  borderColor: hasErrors ? theme.palette.error.main : theme.palette.divider,
+                })}
               >
                 <Stack>
                   <Typography
@@ -228,12 +236,20 @@ export const EndpointSetup = withFieldGroup({
                   </Typography>
                   <Typography
                     variant="body2"
-                    sx={{
-                      color: "text.secondary",
-                    }}
+                    sx={(theme) => ({
+                      color: theme.palette.text.secondary,
+                    })}
                   >
                     Define the request body as a string. Use{" "}
-                    <Box component="code" sx={{ color: "primary.main", bgcolor: "action.hover", px: 0.5, borderRadius: 0.5 }}>{`{{ variable }}`}</Box>{" "}
+                    <Box
+                      component="code"
+                      sx={(theme) => ({
+                        color: theme.palette.primary.main,
+                        bgcolor: theme.palette.action.hover,
+                        px: 0.5,
+                        borderRadius: theme.radius.mark,
+                      })}
+                    >{`{{ variable }}`}</Box>{" "}
                     placeholders for dataset values. The body will be sent as-is after variable substitution.
                   </Typography>
                 </Stack>

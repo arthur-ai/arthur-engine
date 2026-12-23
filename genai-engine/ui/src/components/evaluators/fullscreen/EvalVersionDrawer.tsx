@@ -106,7 +106,7 @@ const EvalVersionDrawer = ({
       anchor="left"
       open={open}
       onClose={onClose}
-      sx={{
+      sx={(theme) => ({
         width: 400,
         flexShrink: 0,
         position: "relative",
@@ -118,10 +118,10 @@ const EvalVersionDrawer = ({
           zIndex: "auto",
           height: "100%",
           borderRight: "1px solid",
-          borderColor: "divider",
+          borderColor: theme.palette.divider,
           overflow: "visible",
         },
-      }}
+      })}
     >
       <Box data-tour-id={TOUR_IDS.evaluatorDetailVersions} sx={{ p: 2, display: "flex", flexDirection: "column", height: "100%" }}>
         <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 2 }}>
@@ -158,9 +158,9 @@ const EvalVersionDrawer = ({
           <Box sx={{ p: 2, textAlign: "center" }}>
             <Typography
               variant="body2"
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               Loading versions...
             </Typography>
@@ -179,9 +179,9 @@ const EvalVersionDrawer = ({
           <Box sx={{ p: 2, textAlign: "center" }}>
             <Typography
               variant="body2"
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               No versions found
             </Typography>
@@ -216,27 +216,27 @@ const EvalVersionDrawer = ({
                     selected={isSelected}
                     onClick={() => !isDeleted && handleVersionClick(version.version)}
                     disabled={isDeleted}
-                    sx={{
-                      backgroundColor: isSelected ? "action.selected" : "transparent",
+                    sx={(theme) => ({
+                      backgroundColor: isSelected ? theme.palette.action.selected : "transparent",
                       "&:hover": {
-                        backgroundColor: isDeleted ? "transparent" : "action.hover",
+                        backgroundColor: isDeleted ? "transparent" : theme.palette.action.hover,
                       },
                       "&.Mui-disabled": {
                         opacity: 1,
                       },
                       cursor: isDeleted ? "not-allowed" : "pointer",
-                    }}
+                    })}
                   >
                     <ListItemText
                       primary={
                         <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, flexWrap: "wrap" }}>
                           <Typography
                             variant="body2"
-                            sx={{
+                            sx={(theme) => ({
                               fontWeight: 500,
-                              color: isDeleted ? "text.disabled" : "text.primary",
+                              color: isDeleted ? theme.palette.text.disabled : theme.palette.text.primary,
                               textDecoration: isDeleted ? "line-through" : "none",
-                            }}
+                            })}
                           >
                             Version {version.version}
                           </Typography>
@@ -262,9 +262,9 @@ const EvalVersionDrawer = ({
                           <Typography
                             variant="caption"
                             component="span"
-                            sx={{
-                              color: isDeleted ? "text.disabled" : "text.secondary",
-                            }}
+                            sx={(theme) => ({
+                              color: isDeleted ? theme.palette.text.disabled : theme.palette.text.secondary,
+                            })}
                           >
                             {version.model_provider && version.model_name
                               ? `${version.model_provider} / ${version.model_name}`
@@ -273,11 +273,11 @@ const EvalVersionDrawer = ({
                           <Typography
                             variant="caption"
                             component="span"
-                            sx={{
+                            sx={(theme) => ({
                               display: "block",
                               mt: 0.5,
-                              color: isDeleted ? "text.disabled" : "text.secondary",
-                            }}
+                              color: isDeleted ? theme.palette.text.disabled : theme.palette.text.secondary,
+                            })}
                           >
                             {formatDateInTimezone(version.created_at, timezone, { hour12: !use24Hour })}
                           </Typography>
@@ -285,11 +285,11 @@ const EvalVersionDrawer = ({
                             <Typography
                               variant="caption"
                               component="span"
-                              sx={{
+                              sx={(theme) => ({
                                 display: "block",
                                 mt: 0.5,
-                                color: "text.disabled",
-                              }}
+                                color: theme.palette.text.disabled,
+                              })}
                             >
                               Deleted at: {formatDateInTimezone(version.deleted_at, timezone, { hour12: !use24Hour })}
                             </Typography>
@@ -301,7 +301,7 @@ const EvalVersionDrawer = ({
                       <IconButton
                         size="small"
                         onClick={(e) => handleDeleteClick(e, version.version)}
-                        sx={{ color: "error.main" }}
+                        sx={(theme) => ({ color: theme.palette.error.main })}
                         aria-label="Delete version"
                       >
                         <DeleteIcon fontSize="small" />
@@ -326,7 +326,7 @@ const EvalVersionDrawer = ({
           <DialogContentText id="delete-version-dialog-description">
             Are you sure you want to delete <strong>Version {versionToDelete}</strong> of <strong>{evalName}</strong>?
           </DialogContentText>
-          <Box sx={{ mt: 2, p: 2, bgcolor: "warning.lighter", borderRadius: 1 }}>
+          <Box sx={(theme) => ({ mt: 2, p: 2, bgcolor: theme.palette.warning[50], borderRadius: theme.radius.control })}>
             <strong>Warning:</strong> This version and all of its contents will be deleted. This action cannot be undone.
           </Box>
         </DialogContent>

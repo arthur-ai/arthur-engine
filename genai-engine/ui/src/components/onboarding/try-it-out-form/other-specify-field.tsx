@@ -26,7 +26,7 @@ export const OtherSpecifyField: React.FC<{ field: AnyFieldApi; placeholder: stri
       helperText={showError ? "Please specify" : empty ? "Required" : undefined}
       size="small"
       fullWidth
-      sx={{ ...textFieldSx, mt: -1 }}
+      sx={[textFieldSx, { mt: -1 }]}
     />
   );
 };

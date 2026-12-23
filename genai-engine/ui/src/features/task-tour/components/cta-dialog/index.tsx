@@ -33,19 +33,23 @@ export function CtaDialog({ open, onDismiss }: CtaDialogProps) {
       maxWidth="sm"
       fullWidth
       aria-labelledby="task-tour-cta-title"
-      slotProps={{ paper: { sx: { borderRadius: 3, position: "relative", overflow: "hidden", display: "flex", flexDirection: "column" } } }}
+      slotProps={{
+        paper: {
+          sx: (theme) => ({ borderRadius: theme.radius.panel, position: "relative", overflow: "hidden", display: "flex", flexDirection: "column" }),
+        },
+      }}
     >
       <IconButton
         size="small"
         onClick={onDismiss}
         aria-label="Dismiss call to action"
-        sx={{
+        sx={(theme) => ({
           position: "absolute",
           top: 12,
           right: 12,
-          color: "text.secondary",
-          "&:hover": { color: "text.primary", bgcolor: "action.hover" },
-        }}
+          color: theme.palette.text.secondary,
+          "&:hover": { color: theme.palette.text.primary, bgcolor: theme.palette.action.hover },
+        })}
       >
         <CloseIcon sx={{ fontSize: 18 }} />
       </IconButton>
@@ -72,9 +76,9 @@ export function CtaDialog({ open, onDismiss }: CtaDialogProps) {
           <Stack spacing={1.5} sx={{ maxWidth: 420, textAlign: "left" }}>
             <Typography
               variant="body2"
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               If you found this exercise useful and have a need to build strongly performant and production-ready agents, book time on my calendar.
               We’ve helped many teams, from scrappy startups to large Fortune 100 companies, by providing the tools and techniques to ensure
@@ -82,19 +86,19 @@ export function CtaDialog({ open, onDismiss }: CtaDialogProps) {
             </Typography>
             <Typography
               variant="body2"
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               Look forward to chatting.
             </Typography>
             <Typography
               variant="subtitle2"
-              sx={{
-                color: "text.secondary",
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
                 textAlign: "right",
                 fontStyle: "italic",
-              }}
+              })}
             >
               — {CTO_NAME}
             </Typography>
@@ -102,16 +106,16 @@ export function CtaDialog({ open, onDismiss }: CtaDialogProps) {
 
           {/* Frames the primary "Book a time" action; a calendar embed can drop in here later. */}
           <Box
-            sx={{
+            sx={(theme) => ({
               width: "100%",
               maxWidth: 420,
               border: 1,
-              borderColor: "divider",
-              borderRadius: 2,
-              bgcolor: "action.hover",
+              borderColor: theme.palette.divider,
+              borderRadius: theme.radius.card,
+              bgcolor: theme.palette.action.hover,
               px: 3,
               py: 3,
-            }}
+            })}
           >
             <Button
               variant="contained"

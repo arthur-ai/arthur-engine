@@ -19,7 +19,7 @@ import {
   DialogActions,
   Stack,
 } from "@mui/material";
-import { alpha } from "@mui/material/styles";
+import { alpha, type Theme } from "@mui/material/styles";
 import React, { useEffect, useState } from "react";
 
 import { getRagConfigDisplayName, type RagConfig } from "./utils";
@@ -73,7 +73,7 @@ const DatasetRowSection: React.FC<DatasetRowSectionProps> = ({ datasetId, versio
           p: 2,
           backgroundColor: alpha(theme.palette.error.main, 0.08),
           border: `1px solid ${alpha(theme.palette.error.main, 0.3)}`,
-          borderRadius: 1,
+          borderRadius: theme.radius.control,
         })}
       >
         <Typography color="error" variant="body2">
@@ -90,31 +90,31 @@ const DatasetRowSection: React.FC<DatasetRowSectionProps> = ({ datasetId, versio
       {rowData.data.map((item, index) => (
         <Box
           key={index}
-          sx={{
+          sx={(theme) => ({
             p: 1.5,
-            backgroundColor: "action.hover",
-            borderRadius: 1,
+            backgroundColor: theme.palette.action.hover,
+            borderRadius: theme.radius.control,
             border: "1px solid",
-            borderColor: "divider",
-          }}
+            borderColor: theme.palette.divider,
+          })}
         >
           <Typography
             variant="subtitle2"
-            sx={{
-              color: "text.secondary",
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
               fontWeight: 600,
               mb: 0.5,
-            }}
+            })}
           >
             {item.column_name}
           </Typography>
           <Typography
             variant="body2"
-            sx={{
-              color: "text.primary",
+            sx={(theme) => ({
+              color: theme.palette.text.primary,
               whiteSpace: "pre-wrap",
               wordBreak: "break-word",
-            }}
+            })}
           >
             {item.column_value}
           </Typography>
@@ -148,33 +148,33 @@ const EvalInputsDialog: React.FC<EvalInputsDialogProps> = ({ open, onClose, eval
           {evalExecution.eval_input_variables.map((variable, index) => (
             <Box
               key={index}
-              sx={{
+              sx={(theme) => ({
                 p: 1.5,
-                backgroundColor: "action.hover",
-                borderRadius: 1,
+                backgroundColor: theme.palette.action.hover,
+                borderRadius: theme.radius.control,
                 border: "1px solid",
-                borderColor: "divider",
-              }}
+                borderColor: theme.palette.divider,
+              })}
             >
               <Typography
                 variant="subtitle2"
-                sx={{
-                  color: "text.secondary",
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
                   fontWeight: 600,
                   mb: 0.5,
-                }}
+                })}
               >
                 {variable.variable_name}
               </Typography>
               <Typography
                 variant="body2"
-                sx={{
-                  color: "text.primary",
+                sx={(theme) => ({
+                  color: theme.palette.text.primary,
                   whiteSpace: "pre-wrap",
                   wordBreak: "break-word",
-                  fontFamily: "monospace",
+                  fontFamily: theme.typography.fontFamilyMonospace,
                   fontSize: "0.875rem",
-                }}
+                })}
               >
                 {variable.value}
               </Typography>
@@ -189,8 +189,8 @@ const EvalInputsDialog: React.FC<EvalInputsDialogProps> = ({ open, onClose, eval
   );
 };
 
-const getEvalChipSx = (isPass: boolean) => {
-  const color = isPass ? "success.main" : "error.main";
+const getEvalChipSx = (isPass: boolean) => (theme: Theme) => {
+  const color = isPass ? theme.palette.success.main : theme.palette.error.main;
   return {
     backgroundColor: "transparent",
     color: color,
@@ -200,10 +200,10 @@ const getEvalChipSx = (isPass: boolean) => {
   };
 };
 
-const getPendingChipSx = () => ({
+const getPendingChipSx = (theme: Theme) => ({
   backgroundColor: "transparent",
-  color: "text.secondary",
-  borderColor: "text.secondary",
+  color: theme.palette.text.secondary,
+  borderColor: theme.palette.text.secondary,
   borderWidth: 1,
   borderStyle: "solid",
 });
@@ -277,12 +277,18 @@ export const RagTestCaseDetailModal: React.FC<RagTestCaseDetailModalProps> = ({
       <Modal open={open} onClose={onClose} aria-labelledby="rag-test-case-detail-modal">
         <Box
           className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[95vw] max-w-7xl max-h-[90vh] overflow-auto"
-          sx={{ backgroundColor: "background.paper", borderRadius: 2, boxShadow: 24 }}
+          sx={(theme) => ({ backgroundColor: theme.palette.background.paper, borderRadius: theme.radius.card, boxShadow: 24 })}
         >
           {/* Modal Header */}
           <Box
             className="sticky top-0 flex justify-between items-center z-10"
-            sx={{ backgroundColor: "background.paper", borderBottom: "1px solid", borderColor: "divider", px: 3, py: 2 }}
+            sx={(theme) => ({
+              backgroundColor: theme.palette.background.paper,
+              borderBottom: "1px solid",
+              borderColor: theme.palette.divider,
+              px: 3,
+              py: 2,
+            })}
           >
             <Box className="flex items-center gap-3">
               <IconButton onClick={onPrevious} size="small" disabled={currentIndex <= 0}>
@@ -290,10 +296,10 @@ export const RagTestCaseDetailModal: React.FC<RagTestCaseDetailModalProps> = ({
               </IconButton>
               <Typography
                 variant="h6"
-                sx={{
-                  color: "text.primary",
+                sx={(theme) => ({
+                  color: theme.palette.text.primary,
                   fontWeight: 600,
-                }}
+                })}
               >
                 Test Case {currentIndex + 1} of {totalCount}
               </Typography>
@@ -320,14 +326,14 @@ export const RagTestCaseDetailModal: React.FC<RagTestCaseDetailModalProps> = ({
             <Box className="mb-6">
               <Typography
                 variant="h6"
-                sx={{
-                  color: "text.primary",
+                sx={(theme) => ({
+                  color: theme.palette.text.primary,
                   fontWeight: 700,
                   mb: 2,
                   pb: 1,
                   borderBottom: "2px solid",
-                  borderColor: "divider",
-                }}
+                  borderColor: theme.palette.divider,
+                })}
               >
                 Dataset Row
               </Typography>
@@ -338,14 +344,14 @@ export const RagTestCaseDetailModal: React.FC<RagTestCaseDetailModalProps> = ({
             <Box>
               <Typography
                 variant="h6"
-                sx={{
-                  color: "text.primary",
+                sx={(theme) => ({
+                  color: theme.palette.text.primary,
                   fontWeight: 700,
                   mb: 2,
                   pb: 1,
                   borderBottom: "2px solid",
-                  borderColor: "divider",
-                }}
+                  borderColor: theme.palette.divider,
+                })}
               >
                 RAG Results
               </Typography>
@@ -382,10 +388,10 @@ export const RagTestCaseDetailModal: React.FC<RagTestCaseDetailModalProps> = ({
                         <Box className="flex items-center gap-2">
                           <Typography
                             variant="h6"
-                            sx={{
-                              color: "info.main",
+                            sx={(theme) => ({
+                              color: theme.palette.info.main,
                               fontWeight: 600,
-                            }}
+                            })}
                           >
                             {displayName}
                           </Typography>
@@ -408,21 +414,29 @@ export const RagTestCaseDetailModal: React.FC<RagTestCaseDetailModalProps> = ({
                         <Box className="mb-4">
                           <Typography
                             variant="subtitle2"
-                            sx={{
-                              color: "text.secondary",
+                            sx={(theme) => ({
+                              color: theme.palette.text.secondary,
                               fontWeight: 500,
                               mb: 1,
-                            }}
+                            })}
                           >
                             Query Text:
                           </Typography>
-                          <Box sx={{ p: 1.5, backgroundColor: "action.hover", border: "1px solid", borderColor: "divider", borderRadius: 1 }}>
+                          <Box
+                            sx={(theme) => ({
+                              p: 1.5,
+                              backgroundColor: theme.palette.action.hover,
+                              border: "1px solid",
+                              borderColor: theme.palette.divider,
+                              borderRadius: theme.radius.control,
+                            })}
+                          >
                             <Typography
                               variant="body2"
-                              sx={{
-                                color: "text.primary",
+                              sx={(theme) => ({
+                                color: theme.palette.text.primary,
                                 whiteSpace: "pre-wrap",
-                              }}
+                              })}
                             >
                               {ragResult.query_text}
                             </Typography>
@@ -433,11 +447,11 @@ export const RagTestCaseDetailModal: React.FC<RagTestCaseDetailModalProps> = ({
                         <Box className="mb-4">
                           <Typography
                             variant="subtitle2"
-                            sx={{
-                              color: "text.secondary",
+                            sx={(theme) => ({
+                              color: theme.palette.text.secondary,
                               fontWeight: 500,
                               mb: 1,
-                            }}
+                            })}
                           >
                             Retrieved Documents:
                           </Typography>
@@ -450,13 +464,21 @@ export const RagTestCaseDetailModal: React.FC<RagTestCaseDetailModalProps> = ({
                               searchMethod={searchMethod}
                             />
                           ) : (
-                            <Box sx={{ p: 1.5, backgroundColor: "action.hover", border: "1px solid", borderColor: "divider", borderRadius: 1 }}>
+                            <Box
+                              sx={(theme) => ({
+                                p: 1.5,
+                                backgroundColor: theme.palette.action.hover,
+                                border: "1px solid",
+                                borderColor: theme.palette.divider,
+                                borderRadius: theme.radius.control,
+                              })}
+                            >
                               <Typography
                                 variant="body2"
-                                sx={{
-                                  color: "text.secondary",
+                                sx={(theme) => ({
+                                  color: theme.palette.text.secondary,
                                   fontStyle: "italic",
-                                }}
+                                })}
                               >
                                 No results available yet
                               </Typography>
@@ -469,11 +491,11 @@ export const RagTestCaseDetailModal: React.FC<RagTestCaseDetailModalProps> = ({
                           <Box>
                             <Typography
                               variant="subtitle2"
-                              sx={{
-                                color: "text.secondary",
+                              sx={(theme) => ({
+                                color: theme.palette.text.secondary,
                                 fontWeight: 500,
                                 mb: 1,
-                              }}
+                              })}
                             >
                               Evaluations:
                             </Typography>
@@ -485,17 +507,17 @@ export const RagTestCaseDetailModal: React.FC<RagTestCaseDetailModalProps> = ({
                                     p: 1.5,
                                     backgroundColor: alpha(theme.palette.info.main, 0.08),
                                     border: `1px solid ${alpha(theme.palette.info.main, 0.3)}`,
-                                    borderRadius: 1,
+                                    borderRadius: theme.radius.control,
                                   })}
                                 >
                                   <Box className="flex items-center justify-between mb-2">
                                     <Box className="flex items-center gap-2">
                                       <Typography
                                         variant="body2"
-                                        sx={{
-                                          color: "text.primary",
+                                        sx={(theme) => ({
+                                          color: theme.palette.text.primary,
                                           fontWeight: 500,
-                                        }}
+                                        })}
                                       >
                                         {evalItem.eval_name} v{evalItem.eval_version}
                                       </Typography>
@@ -513,7 +535,7 @@ export const RagTestCaseDetailModal: React.FC<RagTestCaseDetailModalProps> = ({
                                           />
                                         </>
                                       ) : (
-                                        <Chip label="Pending" size="small" sx={getPendingChipSx()} />
+                                        <Chip label="Pending" size="small" sx={getPendingChipSx} />
                                       )}
                                     </Box>
                                     <Button
@@ -528,10 +550,10 @@ export const RagTestCaseDetailModal: React.FC<RagTestCaseDetailModalProps> = ({
                                   {evalItem.eval_results?.explanation && (
                                     <Typography
                                       variant="body2"
-                                      sx={{
-                                        color: "text.secondary",
+                                      sx={(theme) => ({
+                                        color: theme.palette.text.secondary,
                                         mt: 0.5,
-                                      }}
+                                      })}
                                     >
                                       {evalItem.eval_results.explanation}
                                     </Typography>

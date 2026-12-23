@@ -1,3 +1,4 @@
+import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
@@ -77,9 +78,9 @@ export const CreateTaskForm: React.FC<CreateTaskFormProps> = ({ onTaskCreated, o
         <FormLabel htmlFor="taskName">
           <Typography
             variant="body1"
-            sx={{
-              color: "text.primary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.primary,
+            })}
           >
             Task Name
           </Typography>
@@ -96,23 +97,36 @@ export const CreateTaskForm: React.FC<CreateTaskFormProps> = ({ onTaskCreated, o
       </div>
 
       {error && (
-        <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-md p-3">
-          <p className="text-sm text-red-800 dark:text-red-300">{error}</p>
-        </div>
+        <Box
+          className="border p-3"
+          sx={(theme) => ({ backgroundColor: theme.palette.error[50], borderColor: theme.palette.error[200], borderRadius: theme.radius.callout })}
+        >
+          <Box component="p" className="text-sm" sx={(theme) => ({ color: theme.palette.error.main })}>
+            {error}
+          </Box>
+        </Box>
       )}
 
-      <div className="p-3 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-md">
-        <p className="text-sm text-blue-900 dark:text-blue-200">
+      <Box
+        className="p-3 border"
+        sx={(theme) => ({ backgroundColor: theme.palette.primary[50], borderColor: theme.palette.primary[200], borderRadius: theme.radius.callout })}
+      >
+        <Box component="p" className="text-sm" sx={(theme) => ({ color: theme.palette.primary.dark })}>
           <span className="font-medium">Note:</span> This will create an agentic task that can be used for AI agent experiments and evaluations.
-        </p>
-      </div>
+        </Box>
+      </Box>
     </div>
   );
 
   if (embedded) {
     return (
-      <div className="bg-white dark:bg-gray-900 rounded-lg shadow-md p-6 max-w-md mx-auto">
-        <h3 className="text-lg font-medium text-black dark:text-white mb-4">Create New Agent Task</h3>
+      <Box
+        className="p-6 max-w-md mx-auto"
+        sx={(theme) => ({ backgroundColor: theme.palette.background.paper, boxShadow: theme.shadow.raised, borderRadius: theme.radius.card })}
+      >
+        <Box component="h3" className="text-lg font-medium mb-4" sx={(theme) => ({ color: theme.palette.text.primary })}>
+          Create New Agent Task
+        </Box>
         <form onSubmit={handleSubmit}>
           {formContent}
           <div className="flex space-x-3 mt-4">
@@ -126,7 +140,7 @@ export const CreateTaskForm: React.FC<CreateTaskFormProps> = ({ onTaskCreated, o
             </Button>
           </div>
         </form>
-      </div>
+      </Box>
     );
   }
 

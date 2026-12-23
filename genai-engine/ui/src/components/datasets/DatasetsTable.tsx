@@ -120,12 +120,12 @@ export const DatasetsTable: React.FC<DatasetsTableProps> = ({ datasets, sortOrde
                   onRowClick(dataset);
                 }}
                 data-tour-id={rowIndex === 0 ? TOUR_IDS.datasetsFirstRow : undefined}
-                sx={{
+                sx={(theme) => ({
                   cursor: "pointer",
                   "&:hover": {
-                    backgroundColor: "action.hover",
+                    backgroundColor: theme.palette.action.hover,
                   },
-                }}
+                })}
               >
                 <TableCell component="th" scope="row">
                   <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
@@ -143,7 +143,7 @@ export const DatasetsTable: React.FC<DatasetsTableProps> = ({ datasets, sortOrde
                     )}
                   </Box>
                   {dataset.description && (
-                    <Box component="span" sx={{ fontSize: "0.875rem", color: "text.secondary" }}>
+                    <Box component="span" sx={(theme) => ({ fontSize: "0.875rem", color: theme.palette.text.secondary })}>
                       {dataset.description}
                     </Box>
                   )}
@@ -159,13 +159,18 @@ export const DatasetsTable: React.FC<DatasetsTableProps> = ({ datasets, sortOrde
                           e.stopPropagation();
                           onEdit(dataset);
                         }}
-                        sx={{ color: "primary.main" }}
+                        sx={(theme) => ({ color: theme.palette.primary.main })}
                         aria-label="Edit dataset"
                       >
                         <EditIcon fontSize="small" />
                       </IconButton>
                     )}
-                    <IconButton size="small" onClick={(e) => handleDeleteClick(e, dataset)} sx={{ color: "error.main" }} aria-label="Delete dataset">
+                    <IconButton
+                      size="small"
+                      onClick={(e) => handleDeleteClick(e, dataset)}
+                      sx={(theme) => ({ color: theme.palette.error.main })}
+                      aria-label="Delete dataset"
+                    >
                       <DeleteIcon fontSize="small" />
                     </IconButton>
                   </Box>
@@ -182,7 +187,7 @@ export const DatasetsTable: React.FC<DatasetsTableProps> = ({ datasets, sortOrde
           <DialogContentText id="delete-dialog-description">
             Are you sure you want to delete <strong>{datasetToDelete?.name}</strong>?
           </DialogContentText>
-          <Box sx={{ mt: 2, p: 2, bgcolor: "warning.lighter", borderRadius: 1 }}>
+          <Box sx={(theme) => ({ mt: 2, p: 2, bgcolor: theme.palette.warning[50], borderRadius: theme.radius.control })}>
             <strong>Warning:</strong> This will permanently delete the dataset and its entire version history. This action cannot be undone.
           </Box>
         </DialogContent>

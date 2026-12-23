@@ -76,7 +76,13 @@ export default function PlaygroundHeader({
   };
 
   return (
-    <Container component="div" maxWidth={false} disableGutters className="p-2 mt-1 shrink-0" sx={{ backgroundColor: "background.default" }}>
+    <Container
+      component="div"
+      maxWidth={false}
+      disableGutters
+      className="p-2 mt-1 shrink-0"
+      sx={(theme) => ({ backgroundColor: theme.palette.background.default })}
+    >
       <Stack
         direction="row"
         spacing={2}
@@ -104,7 +110,7 @@ export default function PlaygroundHeader({
                 startIcon={<ArrowBackIcon />}
                 color="inherit"
                 onClick={() => navigate(`/tasks/${task?.id}/prompts`)}
-                sx={{ color: "text.primary" }}
+                sx={(theme) => ({ color: theme.palette.text.primary })}
               >
                 Back to Notebooks
               </Button>
@@ -132,19 +138,19 @@ export default function PlaygroundHeader({
                           <SaveIcon />
                         )
                       }
-                      sx={{
+                      sx={(theme) => ({
                         minWidth: "auto",
                         px: 1.5,
                         py: 0.5,
                         fontSize: "0.75rem",
                         textTransform: "none",
-                        color: saveStatus === "saved" ? "success.main" : undefined,
-                        borderColor: saveStatus === "saved" ? "success.main" : undefined,
+                        color: saveStatus === "saved" ? theme.palette.success.main : undefined,
+                        borderColor: saveStatus === "saved" ? theme.palette.success.main : undefined,
                         "&.Mui-disabled": {
-                          color: saveStatus === "saved" ? "success.main" : undefined,
-                          borderColor: saveStatus === "saved" ? "success.main" : undefined,
+                          color: saveStatus === "saved" ? theme.palette.success.main : undefined,
+                          borderColor: saveStatus === "saved" ? theme.palette.success.main : undefined,
                         },
-                      }}
+                      })}
                     >
                       {saveStatus === "saved" ? "Saved" : saveStatus === "saving" ? "Saving..." : "Save"}
                     </Button>
@@ -155,7 +161,7 @@ export default function PlaygroundHeader({
                   onSave={onSaveRename}
                   isPending={isRenamePending}
                   fallbackText="Notebook"
-                  typographySx={{ fontWeight: 600, color: "text.primary" }}
+                  typographySx={(theme) => ({ fontWeight: 600, color: theme.palette.text.primary })}
                 />
               </Box>
             </Stack>

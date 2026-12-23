@@ -105,7 +105,9 @@ export const RagExperimentsTable: React.FC<RagExperimentsTableProps> = ({
                   <Box className="font-medium">{experiment.name}</Box>
                 </TableCell>
                 <TableCell>
-                  <Box className="text-sm text-gray-600">{experiment.description || "-"}</Box>
+                  <Box className="text-sm" sx={(theme) => ({ color: theme.palette.text.secondary })}>
+                    {experiment.description || "-"}
+                  </Box>
                 </TableCell>
                 <TableCell>
                   <Box className="flex flex-wrap gap-1">
@@ -115,10 +117,10 @@ export const RagExperimentsTable: React.FC<RagExperimentsTableProps> = ({
                         label={formatRagConfigName(config)}
                         size="small"
                         variant="outlined"
-                        sx={{
-                          backgroundColor: config.type === "saved" ? "primary.50" : "warning.50",
-                          borderColor: config.type === "saved" ? "primary.200" : "warning.200",
-                        }}
+                        sx={(theme) => ({
+                          backgroundColor: config.type === "saved" ? theme.palette.primary[50] : theme.palette.warning[50],
+                          borderColor: config.type === "saved" ? theme.palette.primary[200] : theme.palette.warning[200],
+                        })}
                       />
                     ))}
                   </Box>

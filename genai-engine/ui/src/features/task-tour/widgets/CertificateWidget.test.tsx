@@ -1,5 +1,4 @@
 import { createTourEngine, TourProvider } from "@arthur/shared-components/tour";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -8,6 +7,7 @@ import { storeRecipientName } from "../recipientName";
 import { CertificateWidget } from "./CertificateWidget";
 
 import { track } from "@/services/analytics";
+import { cleanup, fireEvent, render, screen, waitFor } from "@/test/render";
 
 vi.mock("@arthur/shared-components", () => ({
   downloadFile: vi.fn(),

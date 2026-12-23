@@ -45,18 +45,18 @@ export const RequestTimeMapper = withForm({
         <Stack>
           <Typography
             variant="body2"
-            sx={{
-              color: "text.primary",
+            sx={(theme) => ({
+              color: theme.palette.text.primary,
               fontWeight: "bold",
-            }}
+            })}
           >
             Request Time Parameters
           </Typography>
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+            })}
           >
             Map request time parameters to the template variables used in your endpoint configuration. These are not saved in the database, they are
             passed directly to the execution thread.

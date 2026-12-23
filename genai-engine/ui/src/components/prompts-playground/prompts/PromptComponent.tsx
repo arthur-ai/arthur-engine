@@ -4,6 +4,7 @@ import BuildIcon from "@mui/icons-material/Build";
 import CodeIcon from "@mui/icons-material/Code";
 import Alert from "@mui/material/Alert";
 import Badge from "@mui/material/Badge";
+import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Container from "@mui/material/Container";
 import IconButton from "@mui/material/IconButton";
@@ -102,7 +103,11 @@ const Prompt = ({ prompt, useIconOnlyMode: useIconOnlyModeProp, highlightCost = 
   }, []);
 
   return (
-    <div ref={outerRef} className="h-full shadow-md rounded-lg p-1 bg-gray-200 dark:bg-gray-800 flex flex-col">
+    <Box
+      ref={outerRef}
+      className="h-full p-1 flex flex-col"
+      sx={(theme) => ({ backgroundColor: theme.palette.action.selected, boxShadow: theme.shadow.raised, borderRadius: theme.radius.card })}
+    >
       <Container component="div" ref={containerRef} className="p-1 mt-1 flex flex-col h-full" maxWidth="lg" disableGutters>
         <div className="flex justify-between items-center gap-1 mb-2 shrink-0">
           <div className="flex justify-start items-center gap-1 min-w-0">
@@ -234,7 +239,7 @@ const Prompt = ({ prompt, useIconOnlyMode: useIconOnlyModeProp, highlightCost = 
       <Snackbar {...snackbarProps}>
         <Alert {...alertProps} />
       </Snackbar>
-    </div>
+    </Box>
   );
 };
 

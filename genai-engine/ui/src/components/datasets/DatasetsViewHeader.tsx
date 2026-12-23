@@ -21,19 +21,19 @@ export const DatasetsViewHeader: React.FC<DatasetsViewHeaderProps> = ({ onCreate
       <Box>
         <Typography
           variant="h5"
-          sx={{
+          sx={(theme) => ({
             fontWeight: 600,
-            color: "text.primary",
-          }}
+            color: theme.palette.text.primary,
+          })}
         >
           Datasets
         </Typography>
         <Typography
           variant="body2"
-          sx={{
-            color: "text.secondary",
+          sx={(theme) => ({
+            color: theme.palette.text.secondary,
             mt: 0.5,
-          }}
+          })}
         >
           Manage and organize your training and evaluation datasets
         </Typography>

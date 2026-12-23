@@ -161,12 +161,12 @@ export const SessionsFilterModal = () => {
 
           {/* Action Buttons - Sticky at bottom */}
           <Box
-            sx={{
+            sx={(theme) => ({
               p: 2,
               borderTop: "1px solid",
-              borderColor: "divider",
-              backgroundColor: "background.paper",
-            }}
+              borderColor: theme.palette.divider,
+              backgroundColor: theme.palette.background.paper,
+            })}
           >
             <Stack
               direction="row"

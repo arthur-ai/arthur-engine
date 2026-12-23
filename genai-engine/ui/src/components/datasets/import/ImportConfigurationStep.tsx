@@ -41,23 +41,23 @@ export const ImportConfigurationStep: React.FC<ImportConfigurationStepProps> = (
     <>
       <Typography
         variant="body2"
-        sx={{
-          color: "text.secondary",
-        }}
+        sx={(theme) => ({
+          color: theme.palette.text.secondary,
+        })}
       >
         {CSV_IMPORT_MESSAGES.info.uploadInstructions}
       </Typography>
 
       <Box
-        sx={{
+        sx={(theme) => ({
           border: 2,
           borderStyle: "dashed",
-          borderColor: "divider",
-          borderRadius: 1,
+          borderColor: theme.palette.divider,
+          borderRadius: theme.radius.control,
           p: 3,
           textAlign: "center",
-          backgroundColor: "background.default",
-        }}
+          backgroundColor: theme.palette.background.default,
+        })}
       >
         <input type="file" accept=".csv,.txt" onChange={onFileChange} style={{ display: "none" }} id="csv-upload-input" disabled={isAutoDetecting} />
         <label htmlFor="csv-upload-input">
@@ -76,13 +76,13 @@ export const ImportConfigurationStep: React.FC<ImportConfigurationStepProps> = (
                 label={CSV_IMPORT_MESSAGES.info.configAutoDetected}
                 color="success"
                 size="small"
-                sx={{
+                sx={(theme) => ({
                   mt: 1,
-                  backgroundColor: "background.paper",
-                  color: "text.primary",
+                  backgroundColor: theme.palette.background.paper,
+                  color: theme.palette.text.primary,
                   border: 1,
-                  borderColor: "divider",
-                }}
+                  borderColor: theme.palette.divider,
+                })}
               />
             )}
           </Box>
@@ -198,9 +198,9 @@ export const ImportConfigurationStep: React.FC<ImportConfigurationStepProps> = (
 
       <Typography
         variant="caption"
-        sx={{
-          color: "text.secondary",
-        }}
+        sx={(theme) => ({
+          color: theme.palette.text.secondary,
+        })}
       >
         {CSV_IMPORT_MESSAGES.info.importNote(MAX_DATASET_ROWS)}
       </Typography>

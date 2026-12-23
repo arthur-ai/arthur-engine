@@ -96,12 +96,12 @@ const NotebookDetailModal: React.FC<NotebookDetailModalProps> = ({ open, noteboo
           <Stack spacing={3}>
             {/* Metadata Section */}
             <Box>
-              <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 2, color: "text.secondary" }}>
+              <Typography variant="subtitle2" sx={(theme) => ({ fontWeight: 600, mb: 2, color: theme.palette.text.secondary })}>
                 METADATA
               </Typography>
               <Stack spacing={1.5}>
                 <Box>
-                  <Typography variant="caption" sx={{ color: "text.secondary" }}>
+                  <Typography variant="caption" sx={(theme) => ({ color: theme.palette.text.secondary })}>
                     Name
                   </Typography>
                   <Typography variant="body2" sx={{ fontWeight: 500 }}>
@@ -110,7 +110,7 @@ const NotebookDetailModal: React.FC<NotebookDetailModalProps> = ({ open, noteboo
                 </Box>
                 {notebook.description && (
                   <Box>
-                    <Typography variant="caption" sx={{ color: "text.secondary" }}>
+                    <Typography variant="caption" sx={(theme) => ({ color: theme.palette.text.secondary })}>
                       Description
                     </Typography>
                     <Typography variant="body2">{notebook.description}</Typography>
@@ -118,13 +118,13 @@ const NotebookDetailModal: React.FC<NotebookDetailModalProps> = ({ open, noteboo
                 )}
                 <Box sx={{ display: "flex", gap: 3 }}>
                   <Box>
-                    <Typography variant="caption" sx={{ color: "text.secondary" }}>
+                    <Typography variant="caption" sx={(theme) => ({ color: theme.palette.text.secondary })}>
                       Created
                     </Typography>
                     <Typography variant="body2">{new Date(notebook.created_at).toLocaleString()}</Typography>
                   </Box>
                   <Box>
-                    <Typography variant="caption" sx={{ color: "text.secondary" }}>
+                    <Typography variant="caption" sx={(theme) => ({ color: theme.palette.text.secondary })}>
                       Updated
                     </Typography>
                     <Typography variant="body2">{new Date(notebook.updated_at).toLocaleString()}</Typography>
@@ -137,17 +137,17 @@ const NotebookDetailModal: React.FC<NotebookDetailModalProps> = ({ open, noteboo
 
             {/* Configuration Section */}
             <Box>
-              <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 2, color: "text.secondary" }}>
+              <Typography variant="subtitle2" sx={(theme) => ({ fontWeight: 600, mb: 2, color: theme.palette.text.secondary })}>
                 CONFIGURATION
               </Typography>
 
               {!notebook.state?.prompt_configs && !notebook.state?.dataset_ref && !notebook.state?.eval_list ? (
                 <Typography
                   variant="body2"
-                  sx={{
-                    color: "text.secondary",
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
                     fontStyle: "italic",
-                  }}
+                  })}
                 >
                   No configuration set
                 </Typography>
@@ -156,7 +156,7 @@ const NotebookDetailModal: React.FC<NotebookDetailModalProps> = ({ open, noteboo
                   {/* Prompts */}
                   {notebook.state?.prompt_configs && notebook.state.prompt_configs.length > 0 && (
                     <Box>
-                      <Typography variant="caption" sx={{ color: "text.secondary", mb: 0.5, display: "block" }}>
+                      <Typography variant="caption" sx={(theme) => ({ color: theme.palette.text.secondary, mb: 0.5, display: "block" })}>
                         Prompts ({notebook.state.prompt_configs.length})
                       </Typography>
                       <Stack
@@ -173,24 +173,7 @@ const NotebookDetailModal: React.FC<NotebookDetailModalProps> = ({ open, noteboo
                               key={idx}
                               label={config.type === "saved" ? `${config.name} (v${config.version})` : config.auto_name || "Unsaved Prompt"}
                               size="small"
-                              sx={(theme) => ({
-                                backgroundColor:
-                                  config.type === "saved"
-                                    ? theme.palette.mode === "dark"
-                                      ? "rgba(33, 150, 243, 0.15)"
-                                      : "#e3f2fd"
-                                    : theme.palette.mode === "dark"
-                                      ? "rgba(255, 152, 0, 0.15)"
-                                      : "#fff3e0",
-                                borderColor:
-                                  config.type === "saved"
-                                    ? theme.palette.mode === "dark"
-                                      ? "rgba(33, 150, 243, 0.5)"
-                                      : "#2196f3"
-                                    : theme.palette.mode === "dark"
-                                      ? "rgba(255, 152, 0, 0.5)"
-                                      : "#ff9800",
-                              })}
+                              sx={(theme) => ({ backgroundColor: config.type === "saved" ? theme.palette.primary[50] : theme.palette.warning[50] })}
                               onClick={
                                 config.type === "saved"
                                   ? () => {
@@ -218,7 +201,7 @@ const NotebookDetailModal: React.FC<NotebookDetailModalProps> = ({ open, noteboo
                   {/* Dataset */}
                   {notebook.state?.dataset_ref && (
                     <Box>
-                      <Typography variant="caption" sx={{ color: "text.secondary", mb: 0.5, display: "block" }}>
+                      <Typography variant="caption" sx={(theme) => ({ color: theme.palette.text.secondary, mb: 0.5, display: "block" })}>
                         Dataset
                       </Typography>
                       <Chip
@@ -228,10 +211,7 @@ const NotebookDetailModal: React.FC<NotebookDetailModalProps> = ({ open, noteboo
                             : notebook.state.dataset_ref.name || notebook.state.dataset_ref.id
                         }
                         size="small"
-                        sx={(theme) => ({
-                          backgroundColor: theme.palette.mode === "dark" ? "rgba(233, 30, 99, 0.15)" : "#fce4ec",
-                          borderColor: theme.palette.mode === "dark" ? "rgba(233, 30, 99, 0.5)" : "#e91e63",
-                        })}
+                        sx={(theme) => ({ backgroundColor: theme.palette.secondary[50] })}
                         onClick={
                           notebook.state.dataset_ref.id
                             ? () => {
@@ -256,7 +236,7 @@ const NotebookDetailModal: React.FC<NotebookDetailModalProps> = ({ open, noteboo
                   {/* Evaluators */}
                   {notebook.state?.eval_list && notebook.state.eval_list.length > 0 && (
                     <Box>
-                      <Typography variant="caption" sx={{ color: "text.secondary", mb: 0.5, display: "block" }}>
+                      <Typography variant="caption" sx={(theme) => ({ color: theme.palette.text.secondary, mb: 0.5, display: "block" })}>
                         Evaluators ({notebook.state.eval_list.length})
                       </Typography>
                       <Stack
@@ -272,10 +252,7 @@ const NotebookDetailModal: React.FC<NotebookDetailModalProps> = ({ open, noteboo
                             key={idx}
                             label={`${evalRef.name} (v${evalRef.version})`}
                             size="small"
-                            sx={(theme) => ({
-                              backgroundColor: theme.palette.mode === "dark" ? "rgba(76, 175, 80, 0.15)" : "#e8f5e9",
-                              borderColor: theme.palette.mode === "dark" ? "rgba(76, 175, 80, 0.5)" : "#4caf50",
-                            })}
+                            sx={(theme) => ({ backgroundColor: theme.palette.success[50] })}
                             onClick={() => {
                               navigate(`/tasks/${taskId}/evaluators/${encodeURIComponent(evalRef.name)}/versions/${evalRef.version}`);
                               onClose();
@@ -294,17 +271,17 @@ const NotebookDetailModal: React.FC<NotebookDetailModalProps> = ({ open, noteboo
                   {/* Variable Mappings */}
                   {notebook.state?.prompt_variable_mapping && notebook.state.prompt_variable_mapping.length > 0 && (
                     <Box>
-                      <Typography variant="caption" sx={{ color: "text.secondary", mb: 0.5, display: "block" }}>
+                      <Typography variant="caption" sx={(theme) => ({ color: theme.palette.text.secondary, mb: 0.5, display: "block" })}>
                         Variable Mappings ({notebook.state.prompt_variable_mapping.length})
                       </Typography>
                       <Stack spacing={0.5}>
                         {notebook.state.prompt_variable_mapping.map((mapping: PromptVariableMappingOutput, idx: number) => (
                           <Typography key={idx} variant="body2" sx={{ fontSize: "0.813rem" }}>
-                            <Box component="span" sx={{ fontWeight: 600, fontFamily: "monospace" }}>
+                            <Box component="span" sx={(theme) => ({ fontWeight: 600, fontFamily: theme.typography.fontFamilyMonospace })}>
                               {mapping.variable_name}
                             </Box>
                             {" → "}
-                            <Box component="span" sx={{ color: "text.secondary" }}>
+                            <Box component="span" sx={(theme) => ({ color: theme.palette.text.secondary })}>
                               {mapping.source?.dataset_column?.name || "Unknown"}
                             </Box>
                           </Typography>
@@ -321,15 +298,15 @@ const NotebookDetailModal: React.FC<NotebookDetailModalProps> = ({ open, noteboo
             {/* Experiment History Section */}
             <Box>
               <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 2 }}>
-                <Typography variant="subtitle2" sx={{ fontWeight: 600, color: "text.secondary" }}>
+                <Typography variant="subtitle2" sx={(theme) => ({ fontWeight: 600, color: theme.palette.text.secondary })}>
                   EXPERIMENT HISTORY (Recent 10)
                 </Typography>
                 {experiments.length > 0 && (
                   <Typography
                     variant="caption"
-                    sx={{
-                      color: "text.secondary",
-                    }}
+                    sx={(theme) => ({
+                      color: theme.palette.text.secondary,
+                    })}
                   >
                     {experiments.length} experiment{experiments.length !== 1 ? "s" : ""}
                   </Typography>
@@ -343,11 +320,11 @@ const NotebookDetailModal: React.FC<NotebookDetailModalProps> = ({ open, noteboo
               ) : experiments.length === 0 ? (
                 <Typography
                   variant="body2"
-                  sx={{
-                    color: "text.secondary",
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
                     fontStyle: "italic",
                     py: 2,
-                  }}
+                  })}
                 >
                   No experiments run yet
                 </Typography>

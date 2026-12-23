@@ -18,41 +18,41 @@ export const LandingHero: React.FC<LandingHeroProps> = ({ onTry, onLogin }) => {
     <>
       <Typography
         component="div"
-        sx={{
+        sx={(theme) => ({
           fontSize: 12,
           fontWeight: 600,
-          color: "secondary.main",
+          color: theme.palette.secondary.main,
           letterSpacing: "0.06em",
           textTransform: "uppercase",
           mb: 1.5,
-        }}
+        })}
       >
         Welcome
       </Typography>
 
       <Typography
         component="h1"
-        sx={{
+        sx={(theme) => ({
           fontSize: 32,
           fontWeight: 700,
-          color: "text.primary",
+          color: theme.palette.text.primary,
           letterSpacing: "-0.02em",
           lineHeight: 1.15,
           mb: 1.5,
           textWrap: "balance",
-        }}
+        })}
       >
         Get started with the Arthur Evaluation Engine
       </Typography>
 
       <Typography
-        sx={{
+        sx={(theme) => ({
           fontSize: 15,
-          color: "text.secondary",
+          color: theme.palette.text.secondary,
           lineHeight: 1.55,
           mb: 3.5,
           textWrap: "pretty",
-        }}
+        })}
       >
         Observability, evals, and guardrails for production LLM agents. Pick a path below.
       </Typography>
@@ -86,12 +86,12 @@ export const LandingHero: React.FC<LandingHeroProps> = ({ onTry, onLogin }) => {
 
       <Typography
         component="div"
-        sx={{
+        sx={(theme) => ({
           mt: 3.5,
           textAlign: "center",
           fontSize: 12,
-          color: "text.disabled",
-        }}
+          color: theme.palette.text.disabled,
+        })}
       >
         By continuing you agree to Arthur&apos;s{" "}
         <Link
@@ -99,7 +99,7 @@ export const LandingHero: React.FC<LandingHeroProps> = ({ onTry, onLogin }) => {
           target="_blank"
           rel="noopener noreferrer"
           underline="always"
-          sx={{ color: "text.secondary", fontWeight: 500 }}
+          sx={(theme) => ({ color: theme.palette.text.secondary, fontWeight: 500 })}
         >
           Terms
         </Link>{" "}
@@ -109,7 +109,7 @@ export const LandingHero: React.FC<LandingHeroProps> = ({ onTry, onLogin }) => {
           target="_blank"
           rel="noopener noreferrer"
           underline="always"
-          sx={{ color: "text.secondary", fontWeight: 500 }}
+          sx={(theme) => ({ color: theme.palette.text.secondary, fontWeight: 500 })}
         >
           Privacy Policy
         </Link>

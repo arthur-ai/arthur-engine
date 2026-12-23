@@ -16,9 +16,9 @@ export const RagProvidersLoadingState: React.FC = () => {
       <CircularProgress />
       <Typography
         variant="body1"
-        sx={{
-          color: "text.secondary",
-        }}
+        sx={(theme) => ({
+          color: theme.palette.text.secondary,
+        })}
       >
         Loading RAG providers...
       </Typography>

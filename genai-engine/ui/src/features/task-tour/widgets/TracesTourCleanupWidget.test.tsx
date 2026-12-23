@@ -1,9 +1,10 @@
 import { createTourEngine, TourProvider } from "@arthur/shared-components/tour";
-import { render } from "@testing-library/react";
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TracesTourCleanupWidget } from "./TracesTourCleanupWidget";
+
+import { render } from "@/test/render";
 
 const setDrawerTarget = vi.hoisted(() => vi.fn());
 

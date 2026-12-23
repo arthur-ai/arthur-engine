@@ -1,10 +1,10 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SyntheticDataModal } from "./SyntheticDataModal";
 
 import { TOUR_IDS } from "@/features/task-tour/selectors";
 import { dispatchTourEvent, refreshTaskTourTarget, TASK_TOUR_EVENTS } from "@/features/task-tour/tourActions";
+import { cleanup, fireEvent, render, screen, waitFor } from "@/test/render";
 
 const syntheticSession = vi.hoisted(() => ({
   addRow: vi.fn(),

@@ -208,15 +208,15 @@ const OutputField = ({ promptId, running, runResponse, responseFormat, dialogOpe
           ) : null}
           <Box
             className="flex items-center"
-            sx={{
+            sx={(theme) => ({
               ...(highlightCost && runResponse?.cost
                 ? {
-                    backgroundColor: (theme) => alpha(theme.palette.warning.light, theme.palette.mode === "dark" ? 0.2 : 0.4),
-                    borderRadius: 1,
+                    backgroundColor: alpha(theme.palette.warning.light, theme.palette.mode === "dark" ? 0.2 : 0.4),
+                    borderRadius: theme.radius.control,
                     padding: "4px 8px",
                   }
                 : {}),
-            }}
+            })}
           >
             <Tooltip title="Cost">
               <AttachMoneyIcon />

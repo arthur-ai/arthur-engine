@@ -237,28 +237,28 @@ export const ConfigureColumnsModal: React.FC<ConfigureColumnsModalProps> = ({
                   {columns.length === 0 ? (
                     <Typography
                       variant="body2"
-                      sx={{
-                        color: "text.secondary",
+                      sx={(theme) => ({
+                        color: theme.palette.text.secondary,
                         py: 2,
                         textAlign: "center",
-                      }}
+                      })}
                     >
                       No columns yet. Add your first column below.
                     </Typography>
                   ) : (
-                    <List sx={{ width: "100%", bgcolor: "background.paper" }}>
+                    <List sx={(theme) => ({ width: "100%", bgcolor: theme.palette.background.paper })}>
                       {columns.map((column, index) => (
                         <ListItem
                           key={index}
-                          sx={{
+                          sx={(theme) => ({
                             border: 1,
-                            borderColor: "divider",
-                            borderRadius: 1,
+                            borderColor: theme.palette.divider,
+                            borderRadius: theme.radius.control,
                             mb: 1,
                             display: "flex",
                             alignItems: "center",
                             gap: 1,
-                          }}
+                          })}
                         >
                           {editingIndex === index ? (
                             <EditingColumnRow
@@ -290,20 +290,20 @@ export const ConfigureColumnsModal: React.FC<ConfigureColumnsModalProps> = ({
           </form.Field>
         </DialogContent>
         <Box
-          sx={{
+          sx={(theme) => ({
             display: "flex",
             flexDirection: "column",
             gap: 1.5,
             position: "sticky",
             bottom: 0,
-            backgroundColor: "background.paper",
+            backgroundColor: theme.palette.background.paper,
             borderTop: 1,
-            borderColor: "divider",
+            borderColor: theme.palette.divider,
             zIndex: 1,
             px: 3,
             pt: 2,
             pb: 2,
-          }}
+          })}
         >
           <Box sx={{ display: "flex", gap: 1, alignItems: "flex-start" }}>
             <TextField
@@ -342,9 +342,9 @@ export const ConfigureColumnsModal: React.FC<ConfigureColumnsModalProps> = ({
               label={
                 <Typography
                   variant="body2"
-                  sx={{
-                    color: "text.secondary",
-                  }}
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
+                  })}
                 >
                   Apply defaults to existing rows ({existingRowCount} row
                   {existingRowCount !== 1 ? "s" : ""})
@@ -445,10 +445,10 @@ const DisplayColumnRow: React.FC<DisplayColumnRowProps> = ({ column, defaultConf
     <Box sx={{ display: "flex", alignItems: "center", gap: 1, pl: 1 }}>
       <Typography
         variant="body2"
-        sx={{
-          color: "text.secondary",
+        sx={(theme) => ({
+          color: theme.palette.text.secondary,
           minWidth: 60,
-        }}
+        })}
       >
         Default:
       </Typography>

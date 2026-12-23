@@ -1,4 +1,3 @@
-import { render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -6,6 +5,7 @@ import { AddToDatasetDrawer } from "./Drawer";
 
 import { TOUR_IDS } from "@/features/task-tour/selectors";
 import { dispatchTourEvent, refreshTaskTourTarget, TASK_TOUR_EVENTS } from "@/features/task-tour/tourEvents";
+import { render, screen, waitFor } from "@/test/render";
 
 const mutationState = vi.hoisted(() => ({
   options: null as null | {

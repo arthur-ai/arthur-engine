@@ -331,16 +331,16 @@ export const AddToDatasetDrawer = ({ traceId, open: openProp, defaultOpen = fals
               alignItems: "center",
               px: 4,
               py: 2,
-              backgroundColor: (theme) => (theme.palette.mode === "dark" ? "grey.800" : "grey.100"),
+              backgroundColor: theme.palette.mode === "dark" ? theme.palette.grey[800] : theme.palette.grey[100],
               borderBottom: "1px solid",
-              borderColor: "divider",
+              borderColor: theme.palette.divider,
             }}
           >
             <Stack direction="column" spacing={0}>
               <Typography
                 variant="h5"
                 sx={{
-                  color: "text.primary",
+                  color: theme.palette.text.primary,
                   fontWeight: "bold",
                 }}
               >
@@ -349,7 +349,7 @@ export const AddToDatasetDrawer = ({ traceId, open: openProp, defaultOpen = fals
               <Typography
                 variant="body2"
                 sx={{
-                  color: "text.secondary",
+                  color: theme.palette.text.secondary,
                 }}
               >
                 Select a span and drill down through its keys to extract data. The live preview shows the current value.

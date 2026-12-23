@@ -1,3 +1,4 @@
+import Box from "@mui/material/Box";
 import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -192,11 +193,11 @@ function App() {
                       <TraceViewerProviders>
                         <OutOfCreditsProvider>
                           <Router>
-                            <div className="min-h-screen bg-gray-50 dark:bg-gray-950">
+                            <Box className="min-h-screen" sx={(theme) => ({ backgroundColor: theme.palette.background.default })}>
                               <EngineConfigGate>
                                 <AppRoutes />
                               </EngineConfigGate>
-                            </div>
+                            </Box>
                           </Router>
                           <OutOfCreditsDialog />
                         </OutOfCreditsProvider>

@@ -46,9 +46,9 @@ export const CellContentModal: React.FC<CellContentModalProps> = ({ open, onClos
               </Typography>
               <Typography
                 variant="caption"
-                sx={{
-                  color: "text.secondary",
-                }}
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
+                })}
               >
                 {charCount.toLocaleString()} characters
               </Typography>
@@ -57,10 +57,10 @@ export const CellContentModal: React.FC<CellContentModalProps> = ({ open, onClos
               size="small"
               onClick={handleCopy}
               title="Copy to clipboard"
-              sx={{
-                "&:hover": { color: "primary.main" },
+              sx={(theme) => ({
+                "&:hover": { color: theme.palette.primary.main },
                 flexShrink: 0,
-              }}
+              })}
             >
               <ContentCopyIcon fontSize="small" />
             </IconButton>
@@ -69,10 +69,10 @@ export const CellContentModal: React.FC<CellContentModalProps> = ({ open, onClos
 
         <DialogContent dividers>
           <Box
-            sx={{
+            sx={(theme) => ({
               p: 2,
-              bgcolor: "background.default",
-              borderRadius: 1,
+              bgcolor: theme.palette.background.default,
+              borderRadius: theme.radius.control,
               fontSize: "0.875rem",
               whiteSpace: "pre-wrap",
               wordBreak: "break-word",
@@ -80,9 +80,9 @@ export const CellContentModal: React.FC<CellContentModalProps> = ({ open, onClos
               maxHeight: "60vh",
               overflow: "auto",
               border: 1,
-              borderColor: "divider",
+              borderColor: theme.palette.divider,
               lineHeight: 1.6,
-            }}
+            })}
           >
             {fullValue}
           </Box>

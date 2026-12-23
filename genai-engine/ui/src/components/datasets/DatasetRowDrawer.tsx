@@ -49,22 +49,22 @@ export const DatasetRowDrawer: React.FC<DatasetRowDrawerProps> = ({
       <Stack direction="column" sx={{ height: "100%" }}>
         <Stack
           direction="row"
-          sx={{
+          sx={(theme) => ({
             alignItems: "center",
             justifyContent: "space-between",
             px: 2,
             py: 1.5,
             borderBottom: 1,
-            borderColor: "divider",
-            backgroundColor: "background.paper",
-          }}
+            borderColor: theme.palette.divider,
+            backgroundColor: theme.palette.background.paper,
+          })}
         >
           <Typography
             variant="subtitle1"
-            sx={{
+            sx={(theme) => ({
               fontWeight: 600,
-              color: "text.primary",
-            }}
+              color: theme.palette.text.primary,
+            })}
           >
             Dataset Row Data
           </Typography>

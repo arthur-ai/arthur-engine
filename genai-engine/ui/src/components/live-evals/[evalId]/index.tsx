@@ -144,14 +144,14 @@ export const LiveEvalDetail = () => {
     <Stack sx={{ height: getContentHeight() }}>
       {/* Header */}
       <Box
-        sx={{
+        sx={(theme) => ({
           px: 3,
           pt: 3,
           pb: 2,
           borderBottom: 1,
-          borderColor: "divider",
-          backgroundColor: "background.paper",
-        }}
+          borderColor: theme.palette.divider,
+          backgroundColor: theme.palette.background.paper,
+        })}
       >
         <Stack
           direction="row"
@@ -173,10 +173,10 @@ export const LiveEvalDetail = () => {
             >
               <Typography
                 variant="h5"
-                sx={{
+                sx={(theme) => ({
                   fontWeight: "bold",
-                  color: "text.primary",
-                }}
+                  color: theme.palette.text.primary,
+                })}
               >
                 {liveEval.name}
               </Typography>
@@ -184,9 +184,9 @@ export const LiveEvalDetail = () => {
             </Stack>
             <Typography
               variant="body2"
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               {liveEval.description}
             </Typography>
@@ -207,12 +207,15 @@ export const LiveEvalDetail = () => {
                 alignItems: "center",
               }}
             >
-              <CopyableChip label={evalId ?? liveEval.id} sx={{ fontFamily: "monospace", fontSize: "0.75rem" }} />
+              <CopyableChip
+                label={evalId ?? liveEval.id}
+                sx={(theme) => ({ fontFamily: theme.typography.fontFamilyMonospace, fontSize: "0.75rem" })}
+              />
               <Typography
                 variant="body2"
-                sx={{
-                  color: "text.secondary",
-                }}
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
+                })}
               >
                 Created {formatDateInTimezone(liveEval.created_at, timezone, { hour12: !use24Hour })}
               </Typography>
@@ -245,11 +248,11 @@ export const LiveEvalDetail = () => {
               >
                 <Typography
                   variant="caption"
-                  sx={{
-                    color: "text.secondary",
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
                     textTransform: "uppercase",
                     letterSpacing: 0.5,
-                  }}
+                  })}
                 >
                   Evaluator
                 </Typography>
@@ -291,11 +294,11 @@ export const LiveEvalDetail = () => {
               <Stack spacing={0.5}>
                 <Typography
                   variant="caption"
-                  sx={{
-                    color: "text.secondary",
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
                     textTransform: "uppercase",
                     letterSpacing: 0.5,
-                  }}
+                  })}
                 >
                   Transform
                 </Typography>
@@ -345,13 +348,23 @@ export const LiveEvalDetail = () => {
                       {liveEval.transform_variable_mapping?.map((mapping) => (
                         <TableRow key={mapping.eval_variable}>
                           <TableCell>
-                            <Chip label={mapping.eval_variable} size="small" variant="outlined" sx={{ fontFamily: "monospace" }} />
+                            <Chip
+                              label={mapping.eval_variable}
+                              size="small"
+                              variant="outlined"
+                              sx={(theme) => ({ fontFamily: theme.typography.fontFamilyMonospace })}
+                            />
                           </TableCell>
                           <TableCell sx={{ textAlign: "center" }}>
                             <ArrowForwardIcon fontSize="small" color="action" />
                           </TableCell>
                           <TableCell>
-                            <Chip label={mapping.transform_variable} size="small" variant="outlined" sx={{ fontFamily: "monospace" }} />
+                            <Chip
+                              label={mapping.transform_variable}
+                              size="small"
+                              variant="outlined"
+                              sx={(theme) => ({ fontFamily: theme.typography.fontFamilyMonospace })}
+                            />
                           </TableCell>
                         </TableRow>
                       ))}
@@ -365,11 +378,11 @@ export const LiveEvalDetail = () => {
           {/* Tabs */}
           <Stack
             direction="row"
-            sx={{
+            sx={(theme) => ({
               alignItems: "center",
               borderBottom: 1,
-              borderColor: "divider",
-            }}
+              borderColor: theme.palette.divider,
+            })}
           >
             <Tabs value={activeTab} onChange={(_, value) => setActiveTab(value)} sx={{ flex: 1 }}>
               <Tab label="Evaluated Traces" value="traces" />
@@ -383,7 +396,7 @@ export const LiveEvalDetail = () => {
           {/* Tab content */}
           {activeTab === "traces" && (
             <Paper variant="outlined" sx={{ overflow: "hidden" }}>
-              <Box sx={{ px: 3, py: 2, borderBottom: 1, borderColor: "divider" }}>
+              <Box sx={(theme) => ({ px: 3, py: 2, borderBottom: 1, borderColor: theme.palette.divider })}>
                 <Stack
                   direction="row"
                   sx={{
@@ -402,9 +415,9 @@ export const LiveEvalDetail = () => {
                     </Typography>
                     <Typography
                       variant="caption"
-                      sx={{
-                        color: "text.secondary",
-                      }}
+                      sx={(theme) => ({
+                        color: theme.palette.text.secondary,
+                      })}
                     >
                       Real-time evaluation results as traces are processed
                     </Typography>

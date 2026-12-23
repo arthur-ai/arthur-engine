@@ -33,19 +33,19 @@ export function ChatbotDrawer({ taskId, open, onClose }: ChatbotDrawerProps) {
       {open && (
         <Paper
           elevation={8}
-          sx={{
+          sx={(theme) => ({
             position: "fixed",
             bottom: 16,
             left: SIDEBAR_CLEARANCE_PX,
             width: 380,
             height: 560,
             // Above page content, below modal drawers and dialogs: their focus trap would pull focus out of the panel.
-            zIndex: (theme) => theme.zIndex.fab,
+            zIndex: theme.zIndex.fab,
             display: "flex",
             flexDirection: "column",
-            borderRadius: 3,
+            borderRadius: theme.radius.panel,
             overflow: "hidden",
-          }}
+          })}
         >
           <ChatPanel
             messages={messages}
@@ -55,15 +55,15 @@ export function ChatbotDrawer({ taskId, open, onClose }: ChatbotDrawerProps) {
             onAbort={abort}
             header={
               <Box
-                sx={{
+                sx={(theme) => ({
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "space-between",
                   px: 2,
                   py: 1.5,
-                  bgcolor: "primary.main",
-                  color: "primary.contrastText",
-                }}
+                  bgcolor: theme.palette.primary.main,
+                  color: theme.palette.primary.contrastText,
+                })}
               >
                 <Typography
                   variant="subtitle1"
@@ -75,11 +75,11 @@ export function ChatbotDrawer({ taskId, open, onClose }: ChatbotDrawerProps) {
                 </Typography>
                 <Box>
                   <Tooltip title="Clear conversation">
-                    <IconButton size="small" onClick={clearConversation} sx={{ mr: 0.5, color: "primary.contrastText" }}>
+                    <IconButton size="small" onClick={clearConversation} sx={(theme) => ({ mr: 0.5, color: theme.palette.primary.contrastText })}>
                       <DeleteOutlineIcon fontSize="small" />
                     </IconButton>
                   </Tooltip>
-                  <IconButton size="small" onClick={onClose} sx={{ color: "primary.contrastText" }}>
+                  <IconButton size="small" onClick={onClose} sx={(theme) => ({ color: theme.palette.primary.contrastText })}>
                     <CloseIcon fontSize="small" />
                   </IconButton>
                 </Box>

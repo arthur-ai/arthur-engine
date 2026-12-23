@@ -58,13 +58,13 @@ export const DatasetTableRow: React.FC<DatasetTableRowProps> = React.memo(
         }
       >
         <TableCell
-          sx={{
+          sx={(theme) => ({
             position: "sticky",
             left: 0,
-            backgroundColor: "background.paper",
+            backgroundColor: theme.palette.background.paper,
             zIndex: 1,
-            boxShadow: (theme) => (theme.palette.mode === "dark" ? "2px 0 4px rgba(0, 0, 0, 0.3)" : "2px 0 4px rgba(0, 0, 0, 0.1)"),
-          }}
+            boxShadow: theme.shadow.stickyLeft,
+          })}
         >
           <Box sx={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 0.25 }}>
             <CopyableChip label={row.id} size="small" sx={{ maxWidth: 120, "& .MuiChip-label": { overflow: "hidden", textOverflow: "ellipsis" } }} />
@@ -85,14 +85,14 @@ export const DatasetTableRow: React.FC<DatasetTableRowProps> = React.memo(
           return <DatasetTableCell key={column} value={value} columnName={column} datasetId={datasetId} />;
         })}
         <TableCell
-          sx={{
+          sx={(theme) => ({
             textAlign: "center",
             position: "sticky",
             right: 0,
-            backgroundColor: "background.paper",
+            backgroundColor: theme.palette.background.paper,
             zIndex: 1,
-            boxShadow: (theme) => (theme.palette.mode === "dark" ? "-2px 0 4px rgba(0, 0, 0, 0.3)" : "-2px 0 4px rgba(0, 0, 0, 0.1)"),
-          }}
+            boxShadow: theme.shadow.stickyRight,
+          })}
         >
           <Box
             sx={{
@@ -120,7 +120,7 @@ export const DatasetTableRow: React.FC<DatasetTableRowProps> = React.memo(
                 e.stopPropagation();
                 onEdit(row);
               }}
-              sx={{ color: "primary.main" }}
+              sx={(theme) => ({ color: theme.palette.primary.main })}
             >
               <EditIcon fontSize="small" />
             </IconButton>
@@ -130,7 +130,7 @@ export const DatasetTableRow: React.FC<DatasetTableRowProps> = React.memo(
                 e.stopPropagation();
                 onDelete(row.id);
               }}
-              sx={{ color: "error.main" }}
+              sx={(theme) => ({ color: theme.palette.error.main })}
             >
               <DeleteIcon fontSize="small" />
             </IconButton>

@@ -48,9 +48,9 @@ export const RagConfigVersionSelector: React.FC<RagConfigVersionSelectorProps> =
               <Typography variant="body1">Version {option.version_number}</Typography>
               <Typography
                 variant="body2"
-                sx={{
-                  color: "text.secondary",
-                }}
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
+                })}
               >
                 {new Date(option.created_at).toLocaleString()}
               </Typography>
@@ -65,7 +65,15 @@ export const RagConfigVersionSelector: React.FC<RagConfigVersionSelectorProps> =
           </Box>
         );
       }}
-      renderInput={(params) => <TextField {...params} label="Version" variant="outlined" size="small" sx={{ backgroundColor: "background.paper" }} />}
+      renderInput={(params) => (
+        <TextField
+          {...params}
+          label="Version"
+          variant="outlined"
+          size="small"
+          sx={(theme) => ({ backgroundColor: theme.palette.background.paper })}
+        />
+      )}
       sx={{ flex: 1, minWidth: 0 }}
     />
   );

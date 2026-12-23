@@ -71,7 +71,7 @@ export const ConfigurationsListView: React.FC<ConfigurationsListViewProps> = ({ 
   return (
     <div className="flex-1">
       <Box
-        sx={{
+        sx={(theme) => ({
           display: "flex",
           flexDirection: "column",
           gap: 2,
@@ -79,28 +79,28 @@ export const ConfigurationsListView: React.FC<ConfigurationsListViewProps> = ({ 
           pt: onRegisterCreate ? 2 : 3,
           pb: 2,
           borderBottom: 1,
-          borderColor: "divider",
-          backgroundColor: "background.paper",
-        }}
+          borderColor: theme.palette.divider,
+          backgroundColor: theme.palette.background.paper,
+        })}
       >
         {!onRegisterCreate && (
           <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <Box>
               <Typography
                 variant="h5"
-                sx={{
+                sx={(theme) => ({
                   fontWeight: 600,
-                  color: "text.primary",
-                }}
+                  color: theme.palette.text.primary,
+                })}
               >
                 RAG Configurations
               </Typography>
               <Typography
                 variant="body2"
-                sx={{
-                  color: "text.secondary",
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
                   mt: 0.5,
-                }}
+                })}
               >
                 Manage your RAG provider configurations
               </Typography>
@@ -133,7 +133,9 @@ export const ConfigurationsListView: React.FC<ConfigurationsListViewProps> = ({ 
 
       <Box>
         {isLoading ? (
-          <div className="p-8 text-center text-gray-500">Loading configurations...</div>
+          <Box className="p-8 text-center" sx={(theme) => ({ color: theme.palette.text.secondary })}>
+            Loading configurations...
+          </Box>
         ) : configs.length === 0 ? (
           <Box
             sx={{
@@ -146,16 +148,16 @@ export const ConfigurationsListView: React.FC<ConfigurationsListViewProps> = ({ 
               py: 8,
             }}
           >
-            <StorageOutlinedIcon sx={{ fontSize: 64, color: "text.secondary", mb: 2 }} />
-            <Typography variant="h5" gutterBottom sx={{ fontWeight: 500, color: "text.primary" }}>
+            <StorageOutlinedIcon sx={(theme) => ({ fontSize: 64, color: theme.palette.text.secondary, mb: 2 })} />
+            <Typography variant="h5" gutterBottom sx={(theme) => ({ fontWeight: 500, color: theme.palette.text.primary })}>
               {searchQuery ? "No configurations found" : "No RAG configurations yet"}
             </Typography>
             <Typography
               variant="body1"
-              sx={{
-                color: "text.secondary",
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
                 mb: 3,
-              }}
+              })}
             >
               {searchQuery ? "Try adjusting your search terms" : "Get started by creating your first RAG configuration"}
             </Typography>

@@ -214,10 +214,10 @@ const RagConfigDetailView = ({
             {config.description && (
               <Typography
                 variant="body2"
-                sx={{
-                  color: "text.secondary",
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
                   maxWidth: 400,
-                }}
+                })}
               >
                 {config.description}
               </Typography>
@@ -225,9 +225,9 @@ const RagConfigDetailView = ({
             <Box sx={{ display: "flex", gap: 0.5, alignItems: "baseline" }}>
               <Typography
                 variant="caption"
-                sx={{
-                  color: "text.secondary",
-                }}
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
+                })}
               >
                 Created:
               </Typography>
@@ -259,10 +259,10 @@ const RagConfigDetailView = ({
           <Box>
             <Typography
               variant="subtitle2"
-              sx={{
-                color: "text.secondary",
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
                 mb: 0.5,
-              }}
+              })}
             >
               Search Method
             </Typography>
@@ -275,10 +275,10 @@ const RagConfigDetailView = ({
           <Box>
             <Typography
               variant="subtitle2"
-              sx={{
-                color: "text.secondary",
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
                 mb: 1.5,
-              }}
+              })}
             >
               Connection
             </Typography>
@@ -294,10 +294,10 @@ const RagConfigDetailView = ({
           <Box>
             <Typography
               variant="subtitle2"
-              sx={{
-                color: "text.secondary",
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
                 mb: 1.5,
-              }}
+              })}
             >
               Parameters
             </Typography>
@@ -319,10 +319,10 @@ const RagConfigDetailView = ({
               <Box>
                 <Typography
                   variant="subtitle2"
-                  sx={{
-                    color: "text.secondary",
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
                     mb: 1.5,
-                  }}
+                  })}
                 >
                   Return Metadata Fields
                 </Typography>
@@ -351,11 +351,11 @@ const RagConfigDetailView = ({
           </Typography>
           <Typography
             variant="caption"
-            sx={{
-              color: "text.secondary",
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
               mb: 2,
               display: "block",
-            }}
+            })}
           >
             Tags to easily identify your configuration versions.
           </Typography>
@@ -367,11 +367,11 @@ const RagConfigDetailView = ({
           </Typography>
           <Typography
             variant="caption"
-            sx={{
-              color: "text.secondary",
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
               mb: 2,
               display: "block",
-            }}
+            })}
           >
             Add a tag to this version
           </Typography>
@@ -441,10 +441,10 @@ const SettingRow: React.FC<SettingRowProps> = ({ label, value }) => (
   <Box sx={{ display: "flex", alignItems: "baseline", gap: 1 }}>
     <Typography
       variant="body2"
-      sx={{
-        color: "text.secondary",
+      sx={(theme) => ({
+        color: theme.palette.text.secondary,
         minWidth: 160,
-      }}
+      })}
     >
       {label}:
     </Typography>

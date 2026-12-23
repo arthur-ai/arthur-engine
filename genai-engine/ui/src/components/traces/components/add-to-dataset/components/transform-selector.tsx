@@ -193,9 +193,9 @@ const SelectorOption = ({ option, columnNames }: { option: TraceTransformRespons
         {option.description && (
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+            })}
           >
             {option.description}
           </Typography>
@@ -217,7 +217,7 @@ const SelectorOption = ({ option, columnNames }: { option: TraceTransformRespons
               alignItems: "center",
               px: 1,
               py: 0.25,
-              borderRadius: 1,
+              borderRadius: theme.radius.control,
               backgroundColor: config.backgroundColor,
               border: `1px solid ${config.borderColor}`,
               color: config.color,
@@ -244,7 +244,7 @@ const SelectorOption = ({ option, columnNames }: { option: TraceTransformRespons
                 alignItems: "center",
                 px: 1,
                 py: 0.25,
-                borderRadius: 1,
+                borderRadius: theme.radius.control,
                 backgroundColor: alpha(config.color, 0.2),
                 color: config.color,
               };

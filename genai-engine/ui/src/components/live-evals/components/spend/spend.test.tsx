@@ -1,10 +1,10 @@
 import { USD } from "@arthur/shared-components";
-import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { ContinuousEvalSpendCards, SpendCards, SpendEstimateLine, SpendEstimateText } from ".";
 
 import type { ContinuousEvalDailySpendEstimate, ContinuousEvalSpendResponse } from "@/lib/api-client/api-client";
+import { render, screen } from "@/test/render";
 
 const estimate: ContinuousEvalDailySpendEstimate = {
   window_days: 7,

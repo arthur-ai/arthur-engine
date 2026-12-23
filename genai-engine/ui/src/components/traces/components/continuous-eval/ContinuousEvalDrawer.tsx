@@ -131,15 +131,15 @@ const ContinuousEvalDrawerContent = ({ traceId, onClose }: { traceId: string; on
     <Stack direction="column" sx={{ height: "100%" }}>
       <Stack
         direction="row"
-        sx={{
+        sx={(theme) => ({
           alignItems: "center",
           justifyContent: "space-between",
           px: 2,
           py: 1,
           borderBottom: 1,
-          borderColor: "divider",
-          backgroundColor: "background.paper",
-        }}
+          borderColor: theme.palette.divider,
+          backgroundColor: theme.palette.background.paper,
+        })}
       >
         <Stack
           direction="row"
@@ -150,19 +150,19 @@ const ContinuousEvalDrawerContent = ({ traceId, onClose }: { traceId: string; on
         >
           <Typography
             variant="subtitle1"
-            sx={{
+            sx={(theme) => ({
               fontWeight: 600,
-              color: "text.primary",
-            }}
+              color: theme.palette.text.primary,
+            })}
           >
             Create Continuous Eval from Trace
           </Typography>
           <Typography
             variant="caption"
-            sx={{
-              color: "text.secondary",
-              fontFamily: "monospace",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+              fontFamily: theme.typography.fontFamilyMonospace,
+            })}
           >
             {traceId}
           </Typography>
@@ -177,26 +177,26 @@ const ContinuousEvalDrawerContent = ({ traceId, onClose }: { traceId: string; on
       <Stack direction="row" sx={{ flex: 1, overflow: "hidden" }}>
         {/* Left column: Span Tree */}
         <Box
-          sx={{
+          sx={(theme) => ({
             width: "25%",
             minWidth: 200,
             borderRight: 1,
-            borderColor: "divider",
+            borderColor: theme.palette.divider,
             overflow: "auto",
             py: 1,
-          }}
+          })}
         >
           <SpanTree spans={trace?.root_spans ?? []} selectedSpanId={selectedSpanId} onSelectSpan={(spanId) => setSelectedSpanId(spanId)} />
         </Box>
 
         {/* Center column: Span Content or Picker */}
         <Box
-          sx={{
+          sx={(theme) => ({
             width: "40%",
             borderRight: 1,
-            borderColor: "divider",
+            borderColor: theme.palette.divider,
             overflow: "auto",
-          }}
+          })}
         >
           {pickerState && selectedSpan ? (
             <AttributePickerTree
@@ -212,9 +212,9 @@ const ContinuousEvalDrawerContent = ({ traceId, onClose }: { traceId: string; on
             <Box sx={{ p: 3 }}>
               <Typography
                 variant="body2"
-                sx={{
-                  color: "text.secondary",
-                }}
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
+                })}
               >
                 Select a span to view its details
               </Typography>
@@ -255,9 +255,9 @@ const SpanContentView = ({ span }: { span: NestedSpanWithMetricsResponse }) => {
       <Box sx={{ p: 3 }}>
         <Typography
           variant="body2"
-          sx={{
-            color: "text.secondary",
-          }}
+          sx={(theme) => ({
+            color: theme.palette.text.secondary,
+          })}
         >
           No details available for this span type.
         </Typography>

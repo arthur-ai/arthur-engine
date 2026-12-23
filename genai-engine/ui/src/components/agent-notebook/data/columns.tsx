@@ -45,7 +45,7 @@ export const createColumns = (timezone: string, use24Hour: boolean) => [
     header: "ID",
     Cell: ({ cell }) => {
       const value = cell.getValue();
-      return <CopyableChip label={value} sx={{ fontFamily: "monospace" }} />;
+      return <CopyableChip label={value} sx={(theme) => ({ fontFamily: theme.typography.fontFamilyMonospace })} />;
     },
   }),
   columnHelper.accessor("latest_run_id", {
@@ -55,7 +55,7 @@ export const createColumns = (timezone: string, use24Hour: boolean) => [
 
       if (!value) return <Typography variant="body2">N/A</Typography>;
 
-      return <CopyableChip label={value} sx={{ fontFamily: "monospace" }} />;
+      return <CopyableChip label={value} sx={(theme) => ({ fontFamily: theme.typography.fontFamilyMonospace })} />;
     },
   }),
 ];

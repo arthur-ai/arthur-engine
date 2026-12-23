@@ -48,9 +48,9 @@ export const DataContentGate = ({ welcomeDismissed, hasData, hasActiveFilters, i
           <TracesEmptyState title={`No ${dataType} found`}>
             <Typography
               variant="body1"
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               Try adjusting your search query
             </Typography>
@@ -74,9 +74,9 @@ export const DataContentGate = ({ welcomeDismissed, hasData, hasActiveFilters, i
     <TracesEmptyState title={`No ${dataType} yet`}>
       <Typography
         variant="body1"
-        sx={{
-          color: "text.secondary",
-        }}
+        sx={(theme) => ({
+          color: theme.palette.text.secondary,
+        })}
       >
         {dataType.charAt(0).toUpperCase() + dataType.slice(1)} will appear here once your application starts sending data
       </Typography>

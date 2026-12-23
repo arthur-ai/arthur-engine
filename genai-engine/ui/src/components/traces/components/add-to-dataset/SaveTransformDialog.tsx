@@ -106,25 +106,25 @@ export function SaveTransformDialog({ open, onClose, columns, onSave }: SaveTran
             <Typography
               variant="caption"
               gutterBottom
-              sx={{
-                color: "text.secondary",
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
                 display: "block",
-              }}
+              })}
             >
               This JSON will be saved and can be reused on future traces
             </Typography>
             <Box
               component="pre"
-              sx={{
-                backgroundColor: "action.hover",
+              sx={(theme) => ({
+                backgroundColor: theme.palette.action.hover,
                 padding: 2,
-                borderRadius: 1,
+                borderRadius: theme.radius.control,
                 overflow: "auto",
                 maxHeight: 300,
                 fontSize: 12,
                 border: "1px solid",
-                borderColor: "divider",
-              }}
+                borderColor: theme.palette.divider,
+              })}
             >
               {JSON.stringify(transformDef, null, 2)}
             </Box>

@@ -47,25 +47,25 @@ export const TransformDetailsModal: React.FC<TransformDetailsModalProps> = ({ op
               Transform ID
             </Typography>
             <Box
-              sx={{
+              sx={(theme) => ({
                 display: "flex",
                 alignItems: "center",
                 gap: 1,
                 p: 1.5,
-                backgroundColor: "action.hover",
-                borderRadius: 1,
+                backgroundColor: theme.palette.action.hover,
+                borderRadius: theme.radius.control,
                 border: "1px solid",
-                borderColor: "divider",
-              }}
+                borderColor: theme.palette.divider,
+              })}
             >
               <Typography
                 variant="body2"
-                sx={{
-                  fontFamily: "monospace",
+                sx={(theme) => ({
+                  fontFamily: theme.typography.fontFamilyMonospace,
                   fontSize: 13,
                   flex: 1,
                   wordBreak: "break-all",
-                }}
+                })}
               >
                 {transform.id}
               </Typography>
@@ -73,9 +73,9 @@ export const TransformDetailsModal: React.FC<TransformDetailsModalProps> = ({ op
                 <IconButton
                   size="small"
                   onClick={handleCopyId}
-                  sx={{
-                    color: copied ? "success.main" : "text.secondary",
-                  }}
+                  sx={(theme) => ({
+                    color: copied ? theme.palette.success.main : theme.palette.text.secondary,
+                  })}
                 >
                   {copied ? <CheckIcon fontSize="small" /> : <ContentCopyIcon fontSize="small" />}
                 </IconButton>
@@ -96,9 +96,9 @@ export const TransformDetailsModal: React.FC<TransformDetailsModalProps> = ({ op
               </Typography>
               <Typography
                 variant="body2"
-                sx={{
-                  color: "text.secondary",
-                }}
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
+                })}
               >
                 {transform.description}
               </Typography>
@@ -119,13 +119,13 @@ export const TransformDetailsModal: React.FC<TransformDetailsModalProps> = ({ op
               {(definition?.variables ?? []).map((variable, idx) => (
                 <Box
                   key={idx}
-                  sx={{
+                  sx={(theme) => ({
                     p: 2,
-                    backgroundColor: "action.hover",
-                    borderRadius: 1,
+                    backgroundColor: theme.palette.action.hover,
+                    borderRadius: theme.radius.control,
                     border: "1px solid",
-                    borderColor: "divider",
-                  }}
+                    borderColor: theme.palette.divider,
+                  })}
                 >
                   <Typography
                     variant="body2"
@@ -137,19 +137,19 @@ export const TransformDetailsModal: React.FC<TransformDetailsModalProps> = ({ op
                   </Typography>
                   <Typography
                     variant="caption"
-                    sx={{
-                      color: "text.secondary",
-                    }}
+                    sx={(theme) => ({
+                      color: theme.palette.text.secondary,
+                    })}
                   >
                     Span: <code>{variable.span_name}</code> → Path: <code>{variable.attribute_path}</code>
                   </Typography>
                   {variable.fallback !== undefined && (
                     <Typography
                       variant="caption"
-                      sx={{
-                        color: "text.secondary",
+                      sx={(theme) => ({
+                        color: theme.palette.text.secondary,
                         display: "block",
-                      }}
+                      })}
                     >
                       Fallback: {JSON.stringify(variable.fallback)}
                     </Typography>
@@ -171,17 +171,17 @@ export const TransformDetailsModal: React.FC<TransformDetailsModalProps> = ({ op
             </Typography>
             <Box
               component="pre"
-              sx={{
-                backgroundColor: "background.paper",
+              sx={(theme) => ({
+                backgroundColor: theme.palette.background.paper,
                 p: 2,
-                borderRadius: 1,
+                borderRadius: theme.radius.control,
                 overflow: "auto",
                 maxHeight: 400,
                 fontSize: 12,
                 border: 1,
-                borderColor: "divider",
+                borderColor: theme.palette.divider,
                 m: 0,
-              }}
+              })}
             >
               {JSON.stringify(definition, null, 2)}
             </Box>

@@ -104,31 +104,31 @@ const Internal = ({ template }: { template?: AgenticExperimentDetail }) => {
       sx={{ height: getContentHeight() }}
     >
       <Box
-        sx={{
+        sx={(theme) => ({
           px: 3,
           pt: 3,
           pb: 2,
           borderBottom: 1,
-          borderColor: "divider",
-          backgroundColor: "background.paper",
-        }}
+          borderColor: theme.palette.divider,
+          backgroundColor: theme.palette.background.paper,
+        })}
       >
         <Stack>
           <Typography
             variant="h5"
-            sx={{
-              color: "text.primary",
+            sx={(theme) => ({
+              color: theme.palette.text.primary,
               fontWeight: "bold",
               mb: 0.5,
-            }}
+            })}
           >
             New Agent Experiment
           </Typography>
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+            })}
           >
             Create a new agent experiment to test and optimize agent-based task execution strategies.
           </Typography>
@@ -148,18 +148,18 @@ const Internal = ({ template }: { template?: AgenticExperimentDetail }) => {
         >
           <Typography
             variant="h6"
-            sx={{
-              color: "text.primary",
+            sx={(theme) => ({
+              color: theme.palette.text.primary,
               fontWeight: "bold",
-            }}
+            })}
           >
             Endpoint Setup
           </Typography>
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+            })}
           >
             Configure the API endpoint that will be called during the experiment.
           </Typography>
@@ -169,18 +169,18 @@ const Internal = ({ template }: { template?: AgenticExperimentDetail }) => {
         <Stack>
           <Typography
             variant="h6"
-            sx={{
-              color: "text.primary",
+            sx={(theme) => ({
+              color: theme.palette.text.primary,
               fontWeight: "bold",
-            }}
+            })}
           >
             Experiment Setup
           </Typography>
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+            })}
           >
             Define the experiment parameters and select your evaluation dataset.
           </Typography>

@@ -86,16 +86,16 @@ const MLEvaluators: React.FC<MLEvaluatorsProps> = ({ isCreateModalOpen: external
       <Box sx={{ flex: 1, overflow: "auto", p: 2 }}>
         {evals.length === 0 ? (
           <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: "100%", py: 8 }}>
-            <PrecisionManufacturingOutlinedIcon sx={{ fontSize: 64, color: "text.secondary", mb: 2 }} />
+            <PrecisionManufacturingOutlinedIcon sx={(theme) => ({ fontSize: 64, color: theme.palette.text.secondary, mb: 2 })} />
             <Typography variant="h5" gutterBottom sx={{ fontWeight: 500 }}>
               No ML evals yet
             </Typography>
             <Typography
               variant="body1"
-              sx={{
-                color: "text.secondary",
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
                 mb: 3,
-              }}
+              })}
             >
               Get started by creating your first ML eval
             </Typography>

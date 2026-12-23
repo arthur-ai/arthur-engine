@@ -1,9 +1,9 @@
-import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DatasetRowDrawer } from "./DatasetRowDrawer";
 
 import type { DatasetVersionRowResponse } from "@/lib/api-client/api-client";
+import { cleanup, render, screen } from "@/test/render";
 
 vi.mock("@/services/analytics", () => ({
   track: vi.fn(),

@@ -1,4 +1,5 @@
 import { Box, Paper, Stack, Typography } from "@mui/material";
+import type { Theme } from "@mui/material/styles";
 
 export interface StatCardProps {
   icon: React.ReactNode;
@@ -8,12 +9,12 @@ export interface StatCardProps {
   color?: "default" | "success" | "error" | "warning" | "info";
 }
 
-const colorMap = {
-  default: "text.secondary",
-  success: "success.main",
-  error: "error.main",
-  warning: "warning.main",
-  info: "info.main",
+const colorMap: Record<NonNullable<StatCardProps["color"]>, (theme: Theme) => string> = {
+  default: (theme) => theme.palette.text.secondary,
+  success: (theme) => theme.palette.success.main,
+  error: (theme) => theme.palette.error.main,
+  warning: (theme) => theme.palette.warning.main,
+  info: (theme) => theme.palette.info.main,
 };
 
 export const StatCard = ({ icon, label, value, subValue, color = "default" }: StatCardProps) => {
@@ -26,34 +27,34 @@ export const StatCard = ({ icon, label, value, subValue, color = "default" }: St
           alignItems: "flex-start",
         }}
       >
-        <Box sx={{ color: colorMap[color], mt: 0.5 }}>{icon}</Box>
+        <Box sx={(theme) => ({ color: colorMap[color](theme), mt: 0.5 })}>{icon}</Box>
         <Stack spacing={0.5}>
           <Typography
             variant="caption"
-            sx={{
-              color: "text.secondary",
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
               textTransform: "uppercase",
               letterSpacing: 0.5,
               fontSize: "0.65rem",
-            }}
+            })}
           >
             {label}
           </Typography>
           <Typography
             variant="h5"
-            color={colorMap[color]}
-            sx={{
+            sx={(theme) => ({
+              color: colorMap[color](theme),
               fontWeight: 600,
-            }}
+            })}
           >
             {value}
           </Typography>
           {subValue && (
             <Typography
               variant="caption"
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               {subValue}
             </Typography>

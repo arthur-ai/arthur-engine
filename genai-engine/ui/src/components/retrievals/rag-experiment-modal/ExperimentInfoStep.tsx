@@ -137,7 +137,7 @@ export const ExperimentInfoStep: React.FC<ExperimentInfoStepProps> = ({
       {/* RAG Configuration Selection */}
       <form.Field name="ragConfigs">
         {(field) => (
-          <Box className="border border-gray-300 rounded p-4">
+          <Box className="border p-4" sx={(theme) => ({ borderColor: theme.palette.divider, borderRadius: theme.radius.control })}>
             <Box className="flex items-center gap-2 mb-2">
               <Typography variant="subtitle1" className="font-semibold">
                 RAG Configurations *
@@ -151,7 +151,7 @@ export const ExperimentInfoStep: React.FC<ExperimentInfoStepProps> = ({
                 arrow
                 placement="right"
               >
-                <InfoOutlinedIcon sx={{ fontSize: 18, color: "text.secondary", cursor: "help" }} />
+                <InfoOutlinedIcon sx={(theme) => ({ fontSize: 18, color: theme.palette.text.secondary, cursor: "help" })} />
               </Tooltip>
             </Box>
 
@@ -221,9 +221,9 @@ export const ExperimentInfoStep: React.FC<ExperimentInfoStepProps> = ({
                 {availableRagConfigs.length === 0 ? (
                   <Typography
                     variant="body2"
-                    sx={{
-                      color: "text.secondary",
-                    }}
+                    sx={(theme) => ({
+                      color: theme.palette.text.secondary,
+                    })}
                   >
                     No configured RAG panels available. Please configure at least one panel with a provider and collection.
                   </Typography>
@@ -256,13 +256,13 @@ export const ExperimentInfoStep: React.FC<ExperimentInfoStepProps> = ({
       </form.Field>
 
       {/* Dataset Selection */}
-      <Box className="border border-gray-300 rounded p-4">
+      <Box className="border p-4" sx={(theme) => ({ borderColor: theme.palette.divider, borderRadius: theme.radius.control })}>
         <Box className="flex items-center gap-2 mb-2">
           <Typography variant="subtitle1" className="font-semibold">
             Dataset *
           </Typography>
           <Tooltip title="Select a dataset containing test queries and expected results." arrow placement="right">
-            <InfoOutlinedIcon sx={{ fontSize: 18, color: "text.secondary", cursor: "help" }} />
+            <InfoOutlinedIcon sx={(theme) => ({ fontSize: 18, color: theme.palette.text.secondary, cursor: "help" })} />
           </Tooltip>
         </Box>
 
@@ -329,7 +329,7 @@ export const ExperimentInfoStep: React.FC<ExperimentInfoStepProps> = ({
       {datasetColumns.length > 0 && (
         <form.Field name="queryColumn">
           {(field) => (
-            <Box className="border border-gray-300 rounded p-4">
+            <Box className="border p-4" sx={(theme) => ({ borderColor: theme.palette.divider, borderRadius: theme.radius.control })}>
               <Box className="flex items-center gap-2 mb-2">
                 <Typography variant="subtitle1" className="font-semibold">
                   Query Column *
@@ -339,7 +339,7 @@ export const ExperimentInfoStep: React.FC<ExperimentInfoStepProps> = ({
                   arrow
                   placement="right"
                 >
-                  <InfoOutlinedIcon sx={{ fontSize: 18, color: "text.secondary", cursor: "help" }} />
+                  <InfoOutlinedIcon sx={(theme) => ({ fontSize: 18, color: theme.palette.text.secondary, cursor: "help" })} />
                 </Tooltip>
               </Box>
 
@@ -367,7 +367,7 @@ export const ExperimentInfoStep: React.FC<ExperimentInfoStepProps> = ({
       {datasetColumns.length > 0 && (
         <form.Field name="datasetRowFilter">
           {(field) => (
-            <Box className="border border-gray-300 rounded p-4">
+            <Box className="border p-4" sx={(theme) => ({ borderColor: theme.palette.divider, borderRadius: theme.radius.control })}>
               <Box className="flex items-center gap-2 mb-2">
                 <Typography variant="subtitle1" className="font-semibold">
                   Dataset Row Filter (Optional)
@@ -377,7 +377,7 @@ export const ExperimentInfoStep: React.FC<ExperimentInfoStepProps> = ({
                   arrow
                   placement="right"
                 >
-                  <InfoOutlinedIcon sx={{ fontSize: 18, color: "text.secondary", cursor: "help" }} />
+                  <InfoOutlinedIcon sx={(theme) => ({ fontSize: 18, color: theme.palette.text.secondary, cursor: "help" })} />
                 </Tooltip>
               </Box>
 
@@ -450,7 +450,7 @@ export const ExperimentInfoStep: React.FC<ExperimentInfoStepProps> = ({
       {/* Evaluator Selection */}
       <form.Field name="evaluators">
         {(field) => (
-          <Box className="border border-gray-300 rounded p-4">
+          <Box className="border p-4" sx={(theme) => ({ borderColor: theme.palette.divider, borderRadius: theme.radius.control })}>
             <Box className="flex items-center gap-2 mb-2">
               <Typography variant="subtitle1" className="font-semibold">
                 Evaluators *
@@ -460,7 +460,7 @@ export const ExperimentInfoStep: React.FC<ExperimentInfoStepProps> = ({
                 arrow
                 placement="right"
               >
-                <InfoOutlinedIcon sx={{ fontSize: 18, color: "text.secondary", cursor: "help" }} />
+                <InfoOutlinedIcon sx={(theme) => ({ fontSize: 18, color: theme.palette.text.secondary, cursor: "help" })} />
               </Tooltip>
             </Box>
 

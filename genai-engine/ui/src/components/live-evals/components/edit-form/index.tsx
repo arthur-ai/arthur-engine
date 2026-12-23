@@ -154,14 +154,14 @@ const EditForm = ({ data, onClose }: { data: ContinuousEvalResponse; onClose: ()
       <DialogTitle sx={{ display: "flex", flexDirection: "row", alignItems: "center", gap: 2 }}>
         <Typography
           variant="h6"
-          sx={{
-            color: "text.primary",
+          sx={(theme) => ({
+            color: theme.palette.text.primary,
             fontWeight: "bold",
-          }}
+          })}
         >
           Edit {data.name}
         </Typography>
-        <CopyableChip label={data.id} sx={{ fontFamily: "monospace" }} />
+        <CopyableChip label={data.id} sx={(theme) => ({ fontFamily: theme.typography.fontFamilyMonospace })} />
       </DialogTitle>
       <DialogContent>
         <Stack
@@ -184,10 +184,10 @@ const EditForm = ({ data, onClose }: { data: ContinuousEvalResponse; onClose: ()
           >
             <Typography
               variant="h6"
-              sx={{
-                color: "text.primary",
+              sx={(theme) => ({
+                color: theme.palette.text.primary,
                 fontWeight: "bold",
-              }}
+              })}
             >
               General Information
             </Typography>
@@ -203,7 +203,7 @@ const EditForm = ({ data, onClose }: { data: ContinuousEvalResponse; onClose: ()
                 <FormControlLabel
                   control={<Switch checked={field.state.value} onChange={(e) => field.handleChange(e.target.checked)} />}
                   label="Enable continuous eval"
-                  slotProps={{ typography: { color: "text.primary" } }}
+                  slotProps={{ typography: { color: "textPrimary" } }}
                 />
               )}
             </form.Field>

@@ -77,7 +77,13 @@ export const LiveEvalActions = ({ config, onEdit }: Props) => {
             </Menu.Item>
             <Menu.Separator render={<Divider sx={{ my: 1 }} />} />
             <Menu.Item
-              render={<ListItemButton sx={{ color: "error.main" }} className="gap-4" onClick={() => deleteContinuousEval.mutate(config.id)} />}
+              render={
+                <ListItemButton
+                  sx={(theme) => ({ color: theme.palette.error.main })}
+                  className="gap-4"
+                  onClick={() => deleteContinuousEval.mutate(config.id)}
+                />
+              }
             >
               <ListItemText primary="Delete" />
               <ListItemIcon sx={{ minWidth: "min-content" }}>

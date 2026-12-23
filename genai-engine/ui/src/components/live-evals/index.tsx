@@ -26,33 +26,33 @@ export const LiveEvals = () => {
       >
         <Stack
           direction="row"
-          sx={{
+          sx={(theme) => ({
             alignItems: "center",
             justifyContent: "space-between",
             px: 3,
             pt: 3,
             pb: 2,
             borderBottom: 1,
-            borderColor: "divider",
-            backgroundColor: "background.paper",
-          }}
+            borderColor: theme.palette.divider,
+            backgroundColor: theme.palette.background.paper,
+          })}
         >
           <Stack>
             <Typography
               variant="h5"
-              sx={{
-                color: "text.primary",
+              sx={(theme) => ({
+                color: theme.palette.text.primary,
                 fontWeight: "bold",
                 mb: 0.5,
-              }}
+              })}
             >
               Continuous Evals
             </Typography>
             <Typography
               variant="body2"
-              sx={{
-                color: "text.secondary",
-              }}
+              sx={(theme) => ({
+                color: theme.palette.text.secondary,
+              })}
             >
               Continuous evals are used to monitor and analyze your model's performance in real-time.
             </Typography>
@@ -65,7 +65,7 @@ export const LiveEvals = () => {
           variant="fullWidth"
           value={activeTab}
           onChange={(_, value) => setActiveTab(value)}
-          sx={{ backgroundColor: "background.paper", borderBottom: 1, borderColor: "divider" }}
+          sx={(theme) => ({ backgroundColor: theme.palette.background.paper, borderBottom: 1, borderColor: theme.palette.divider })}
         >
           <Tab label="Management" value="management" />
           <Tab label="Results" value="results" />
@@ -74,7 +74,7 @@ export const LiveEvals = () => {
           <Suspense
             fallback={
               <Box sx={{ p: 3, flex: 1 }}>
-                <Skeleton variant="rectangular" height="50%" sx={{ borderRadius: 1 }} />
+                <Skeleton variant="rectangular" height="50%" sx={(theme) => ({ borderRadius: theme.radius.control })} />
               </Box>
             }
           >
@@ -87,7 +87,7 @@ export const LiveEvals = () => {
           <Suspense
             fallback={
               <Box sx={{ p: 3, flex: 1 }}>
-                <Skeleton variant="rectangular" height="50%" sx={{ borderRadius: 1 }} />
+                <Skeleton variant="rectangular" height="50%" sx={(theme) => ({ borderRadius: theme.radius.control })} />
               </Box>
             }
           >
@@ -107,16 +107,16 @@ export const LiveEvalsSkeleton = () => {
       {/* Header section */}
       <Stack
         direction="row"
-        sx={{
+        sx={(theme) => ({
           alignItems: "center",
           justifyContent: "space-between",
           px: 3,
           pt: 3,
           pb: 2,
           borderBottom: 1,
-          borderColor: "divider",
-          backgroundColor: "background.paper",
-        }}
+          borderColor: theme.palette.divider,
+          backgroundColor: theme.palette.background.paper,
+        })}
       >
         <Stack>
           <Skeleton variant="text" width={180} height={32} sx={{ mb: 0.5 }} />

@@ -59,13 +59,13 @@ export const ContinuousEvalSpendCards = ({ evalId }: { evalId: string }) => {
 };
 
 export const SpendEstimateText = ({ estimate, currency }: { estimate: ContinuousEvalDailySpendEstimate; currency: DisplayCurrency }) => (
-  <Stack direction="row" sx={{ alignItems: "center", gap: 1, color: "text.secondary" }}>
+  <Stack direction="row" sx={(theme) => ({ alignItems: "center", gap: 1, color: theme.palette.text.secondary })}>
     <PaidOutlinedIcon fontSize="small" />
-    <Typography variant="body2" sx={{ color: "text.secondary" }}>
+    <Typography variant="body2" sx={(theme) => ({ color: theme.palette.text.secondary })}>
       {estimate.estimated_daily_cost != null ? (
         <>
           Estimated{" "}
-          <Typography component="span" variant="body2" sx={{ color: "text.primary", fontWeight: 600 }}>
+          <Typography component="span" variant="body2" sx={(theme) => ({ color: theme.palette.text.primary, fontWeight: 600 })}>
             {formatCost(estimate.estimated_daily_cost, currency)} per day
           </Typography>
           : {describeEstimateFormula(estimate, currency)}
