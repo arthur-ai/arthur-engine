@@ -262,7 +262,7 @@ The container runs as a non-root user. On platforms that mount volumes owned by 
 When running GenAI Engine on ECS via [arthur-genai-engine-ecs-task-definition.yml](../../deployment/cloudformation/genai-engine/arthur-genai-engine-ecs-task-definition.yml), audit logging is opt-in through the `AuditLogEnabled` stack parameter. When enabled, the stack:
 
 - Creates the CloudWatch log group `/arthur/ecs/<namespace>-genai-engine-audit-logs<suffix>`
-- Adds an `audit-log-forwarder` sidecar that runs `tail -F` on `audit.log` and ships each line to that log group
+- Adds an `audit-log-forwarder` sidecar that follows `audit.log` and its rotated files, and ships each line to that log group
 
 The task's `audit-logs` volume is ephemeral, so **CloudWatch is the durable copy on ECS**. The stack always passes `AUDIT_LOG_ENABLED`, `AUDIT_LOG_RETENTION_DAYS` and `AUDIT_LOG_INCLUDE_AI_ACTIVITY` from the parameters below.
 
