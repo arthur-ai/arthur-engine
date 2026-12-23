@@ -154,14 +154,14 @@ const EditForm = ({ data, onClose }: { data: ContinuousEvalResponse; onClose: ()
       <DialogTitle sx={{ display: "flex", flexDirection: "row", alignItems: "center", gap: 2 }}>
         <Typography
           variant="h6"
-          sx={{
-            color: "text.primary",
+          sx={(theme) => ({
+            color: theme.palette.text.primary,
             fontWeight: "bold",
-          }}
+          })}
         >
           Edit {data.name}
         </Typography>
-        <CopyableChip label={data.id} sx={{ fontFamily: "fontFamilyMonospace" }} />
+        <CopyableChip label={data.id} sx={(theme) => ({ fontFamily: theme.typography.fontFamilyMonospace })} />
       </DialogTitle>
       <DialogContent>
         <Stack
@@ -184,10 +184,10 @@ const EditForm = ({ data, onClose }: { data: ContinuousEvalResponse; onClose: ()
           >
             <Typography
               variant="h6"
-              sx={{
-                color: "text.primary",
+              sx={(theme) => ({
+                color: theme.palette.text.primary,
                 fontWeight: "bold",
-              }}
+              })}
             >
               General Information
             </Typography>

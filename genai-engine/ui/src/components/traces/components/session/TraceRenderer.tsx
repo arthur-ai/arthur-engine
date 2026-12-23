@@ -44,7 +44,7 @@ export const TraceRenderer = ({ trace }: Props) => {
         </Tabs.Panel>
       </Tabs.Root>
 
-      <Box className="border-l p-2" sx={{ backgroundColor: "action.hover", borderColor: "divider" }}>
+      <Box className="border-l p-2" sx={(theme) => ({ backgroundColor: theme.palette.action.hover, borderColor: theme.palette.divider })}>
         <Stack
           className="sticky top-2"
           sx={{
@@ -56,9 +56,9 @@ export const TraceRenderer = ({ trace }: Props) => {
             component="button"
             className="group cursor-pointer"
             onClick={onOpenTraceDrawer}
-            sx={{
-              color: "primary.main",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.primary.main,
+            })}
           >
             <Typography
               variant="body2"
@@ -73,9 +73,9 @@ export const TraceRenderer = ({ trace }: Props) => {
 
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+            })}
           >
             {formatDateInTimezone(rootSpan.start_time, timezone)}
           </Typography>
@@ -109,13 +109,13 @@ const MessageBubble = ({ label, content, align }: { label: string; content: stri
     <Stack
       component={Paper}
       variant="outlined"
-      sx={{
+      sx={(theme) => ({
         alignSelf: align === "left" ? "flex-start" : "flex-end",
         gap: 1,
         p: 1,
         maxWidth: "75%",
-        backgroundColor: align === "left" ? (theme) => (theme.palette.mode === "dark" ? "action.hover" : "success.50") : undefined,
-      }}
+        backgroundColor: align === "left" ? (theme.palette.mode === "dark" ? theme.palette.action.hover : theme.palette.success[50]) : undefined,
+      })}
     >
       <Typography
         variant="body2"

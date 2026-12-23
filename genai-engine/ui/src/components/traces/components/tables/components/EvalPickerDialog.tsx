@@ -102,13 +102,13 @@ export const EvalPickerDialog = ({ open, onClose, onSelect }: EvalPickerDialogPr
                 textAlign: "center",
               }}
             >
-              <LiveTvOutlinedIcon sx={{ fontSize: 48, color: "text.secondary", mb: 2 }} />
+              <LiveTvOutlinedIcon sx={(theme) => ({ fontSize: 48, color: theme.palette.text.secondary, mb: 2 })} />
               <Typography
                 variant="body1"
-                sx={{
-                  color: "text.secondary",
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
                   mb: 2,
-                }}
+                })}
               >
                 No continuous evals configured for this task
               </Typography>
@@ -154,9 +154,9 @@ export const EvalPickerDialog = ({ open, onClose, onSelect }: EvalPickerDialogPr
                         <TableCell>
                           <Typography
                             variant="body2"
-                            sx={{
-                              color: "text.secondary",
-                            }}
+                            sx={(theme) => ({
+                              color: theme.palette.text.secondary,
+                            })}
                           >
                             {eval_.llm_eval_name}
                           </Typography>
@@ -172,9 +172,9 @@ export const EvalPickerDialog = ({ open, onClose, onSelect }: EvalPickerDialogPr
                         <TableCell>
                           <Typography
                             variant="body2"
-                            sx={{
-                              color: "text.secondary",
-                            }}
+                            sx={(theme) => ({
+                              color: theme.palette.text.secondary,
+                            })}
                           >
                             {formatDateInTimezone(eval_.created_at, timezone, { hour12: !use24Hour })}
                           </Typography>

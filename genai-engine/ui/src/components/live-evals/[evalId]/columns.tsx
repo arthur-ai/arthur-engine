@@ -24,7 +24,9 @@ export const createColumns = ({
 }) => [
   columnHelper.accessor("trace_id", {
     header: "Trace ID",
-    Cell: ({ cell }) => <CopyableChip label={cell.getValue()} sx={{ fontFamily: "fontFamilyMonospace", fontSize: "0.75rem" }} />,
+    Cell: ({ cell }) => (
+      <CopyableChip label={cell.getValue()} sx={(theme) => ({ fontFamily: theme.typography.fontFamilyMonospace, fontSize: "0.75rem" })} />
+    ),
   }),
   columnHelper.accessor("annotation_score", {
     header: "Score",
@@ -56,9 +58,9 @@ export const createColumns = ({
     Cell: ({ cell }) => (
       <Typography
         variant="body2"
-        sx={{
-          color: "text.secondary",
-        }}
+        sx={(theme) => ({
+          color: theme.palette.text.secondary,
+        })}
       >
         {formatDateInTimezone(cell.getValue(), timezone, { hour12: !use24Hour })}
       </Typography>

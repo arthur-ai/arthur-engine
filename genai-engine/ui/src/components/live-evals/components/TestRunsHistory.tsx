@@ -142,7 +142,9 @@ function TestRunResultsModal({
     () => [
       resultColumnHelper.accessor("trace_id", {
         header: "Trace ID",
-        Cell: ({ cell }) => <CopyableChip label={cell.getValue()} sx={{ fontFamily: "fontFamilyMonospace", fontSize: "0.75rem" }} />,
+        Cell: ({ cell }) => (
+          <CopyableChip label={cell.getValue()} sx={(theme) => ({ fontFamily: theme.typography.fontFamilyMonospace, fontSize: "0.75rem" })} />
+        ),
       }),
       resultColumnHelper.accessor("run_status", {
         header: "Status",
@@ -270,9 +272,9 @@ function TestRunResultsModal({
             >
               <Typography
                 variant="caption"
-                sx={{
-                  color: "text.secondary",
-                }}
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
+                })}
               >
                 {displayTestRun.completed_count} / {displayTestRun.total_count} completed
               </Typography>

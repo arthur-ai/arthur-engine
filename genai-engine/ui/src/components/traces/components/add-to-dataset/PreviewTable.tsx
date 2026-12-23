@@ -39,13 +39,13 @@ export const PreviewTable = withForm({
 
     return (
       <Stack
-        sx={{
+        sx={(theme) => ({
           gap: 1,
           mt: "auto",
-          backgroundColor: (theme) => (theme.palette.mode === "dark" ? "grey.800" : "grey.100"),
+          backgroundColor: theme.palette.mode === "dark" ? theme.palette.grey[800] : theme.palette.grey[100],
           px: 4,
           py: 2,
-        }}
+        })}
       >
         <Stack
           direction={{ sm: "column", md: "row" }}
@@ -57,10 +57,10 @@ export const PreviewTable = withForm({
         >
           <Typography
             variant="body2"
-            sx={{
-              color: "text.primary",
+            sx={(theme) => ({
+              color: theme.palette.text.primary,
               fontWeight: "medium",
-            }}
+            })}
           >
             Preview: 1 row will be added
           </Typography>

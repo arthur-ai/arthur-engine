@@ -228,15 +228,15 @@ const LiveEvalsNewForm = () => {
     >
       <Stack
         direction="row"
-        sx={{
+        sx={(theme) => ({
           alignItems: "center",
           gap: 1,
           px: 2,
           py: 1,
           borderBottom: 1,
-          borderColor: "divider",
-          backgroundColor: "background.paper",
-        }}
+          borderColor: theme.palette.divider,
+          backgroundColor: theme.palette.background.paper,
+        })}
       >
         <Tooltip title="Go back">
           <IconButton onClick={() => navigate(-1)} size="small">
@@ -246,18 +246,18 @@ const LiveEvalsNewForm = () => {
         <Box>
           <Typography
             variant="h5"
-            sx={{
-              color: "text.primary",
+            sx={(theme) => ({
+              color: theme.palette.text.primary,
               fontWeight: "bold",
-            }}
+            })}
           >
             New Continuous Eval
           </Typography>
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+            })}
           >
             Create a new continuous eval to monitor and analyze your model's performance in real-time.
           </Typography>
@@ -274,10 +274,10 @@ const LiveEvalsNewForm = () => {
       >
         <Typography
           variant="h6"
-          sx={{
-            color: "text.primary",
+          sx={(theme) => ({
+            color: theme.palette.text.primary,
             fontWeight: "bold",
-          }}
+          })}
         >
           General Information
         </Typography>
@@ -316,11 +316,11 @@ const LiveEvalsNewForm = () => {
           <Paper variant="outlined" sx={{ p: 2 }}>
             <Typography
               variant="body1"
-              sx={{
-                color: "text.primary",
+              sx={(theme) => ({
+                color: theme.palette.text.primary,
                 fontWeight: "bold",
                 mb: 2,
-              }}
+              })}
             >
               Evaluator Instructions
             </Typography>
@@ -347,7 +347,7 @@ const LiveEvalsNewForm = () => {
         )}
       </Stack>
 
-      <Box sx={{ p: 3, borderTop: 1, borderColor: "divider" }} className="mt-auto w-full">
+      <Box sx={(theme) => ({ p: 3, borderTop: 1, borderColor: theme.palette.divider })} className="mt-auto w-full">
         <form.Subscribe selector={(state) => [state.canSubmit, state.isDirty, state.isSubmitting]}>
           {([canSubmit, isDirty, isSubmitting]) => (
             <Button
@@ -472,10 +472,10 @@ export const TransformSelector = withFieldGroup({
           >
             <Typography
               variant="h6"
-              sx={{
-                color: "text.primary",
+              sx={(theme) => ({
+                color: theme.palette.text.primary,
                 fontWeight: "bold",
-              }}
+              })}
             >
               Transform
             </Typography>

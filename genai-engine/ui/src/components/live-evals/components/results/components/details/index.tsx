@@ -18,6 +18,7 @@ import {
   Paper,
   Typography,
 } from "@mui/material";
+import type { Theme } from "@mui/material/styles";
 
 import { useEval } from "@/components/evaluators/hooks/useEval";
 import { useAnnotation } from "@/components/live-evals/hooks/useAnnotation";
@@ -57,10 +58,10 @@ export const Details = ({ annotationId, onClose, rerunOnMount = false, onRerunCo
     );
   };
 
-  const getScoreColor = (score: number) => {
-    if (score >= 0.8) return "success.main";
-    if (score >= 0.5) return "warning.main";
-    return "error.main";
+  const getScoreColor = (theme: Theme, score: number) => {
+    if (score >= 0.8) return theme.palette.success.main;
+    if (score >= 0.5) return theme.palette.warning.main;
+    return theme.palette.error.main;
   };
 
   const isPending = data?.run_status === "pending";
@@ -114,10 +115,10 @@ export const Details = ({ annotationId, onClose, rerunOnMount = false, onRerunCo
                   <Typography
                     variant="caption"
                     gutterBottom
-                    sx={{
-                      color: "text.secondary",
+                    sx={(theme) => ({
+                      color: theme.palette.text.secondary,
                       display: "block",
-                    }}
+                    })}
                   >
                     Status
                   </Typography>
@@ -130,19 +131,19 @@ export const Details = ({ annotationId, onClose, rerunOnMount = false, onRerunCo
                   <Typography
                     variant="caption"
                     gutterBottom
-                    sx={{
-                      color: "text.secondary",
+                    sx={(theme) => ({
+                      color: theme.palette.text.secondary,
                       display: "block",
-                    }}
+                    })}
                   >
                     Score
                   </Typography>
                   <Typography
                     variant="h5"
-                    sx={{
+                    sx={(theme) => ({
                       fontWeight: 700,
-                      color: getScoreColor(data.annotation_score),
-                    }}
+                      color: getScoreColor(theme, data.annotation_score!),
+                    })}
                   >
                     {data.annotation_score}
                   </Typography>
@@ -154,10 +155,10 @@ export const Details = ({ annotationId, onClose, rerunOnMount = false, onRerunCo
                   <Typography
                     variant="caption"
                     gutterBottom
-                    sx={{
-                      color: "text.secondary",
+                    sx={(theme) => ({
+                      color: theme.palette.text.secondary,
                       display: "block",
-                    }}
+                    })}
                   >
                     Eval Name
                   </Typography>
@@ -185,7 +186,7 @@ export const Details = ({ annotationId, onClose, rerunOnMount = false, onRerunCo
                   variant="outlined"
                   sx={(theme) => ({
                     p: 2,
-                    backgroundColor: "action.hover",
+                    backgroundColor: theme.palette.action.hover,
                     borderRadius: theme.radius.control,
                   })}
                 >
@@ -269,10 +270,10 @@ export const Details = ({ annotationId, onClose, rerunOnMount = false, onRerunCo
                     <Paper
                       key={idx}
                       variant="outlined"
-                      sx={{
+                      sx={(theme) => ({
                         p: 2,
-                        backgroundColor: "action.hover",
-                      }}
+                        backgroundColor: theme.palette.action.hover,
+                      })}
                     >
                       <Box className="flex items-center gap-2 mb-2">
                         <Chip label={variable.name} size="small" color="primary" variant="outlined" sx={{ fontWeight: 500 }} />
@@ -282,12 +283,12 @@ export const Details = ({ annotationId, onClose, rerunOnMount = false, onRerunCo
                         sx={(theme) => ({
                           m: 0,
                           p: 1.5,
-                          backgroundColor: "background.paper",
+                          backgroundColor: theme.palette.background.paper,
                           borderRadius: theme.radius.control,
                           border: "1px solid",
-                          borderColor: "divider",
+                          borderColor: theme.palette.divider,
                           fontSize: 12,
-                          fontFamily: "fontFamilyMonospace",
+                          fontFamily: theme.typography.fontFamilyMonospace,
                           overflow: "auto",
                           maxHeight: 200,
                           whiteSpace: "pre-wrap",
@@ -321,10 +322,10 @@ export const Details = ({ annotationId, onClose, rerunOnMount = false, onRerunCo
                   <Box>
                     <Typography
                       variant="caption"
-                      sx={{
-                        color: "text.secondary",
+                      sx={(theme) => ({
+                        color: theme.palette.text.secondary,
                         display: "block",
-                      }}
+                      })}
                     >
                       Cost
                     </Typography>
@@ -344,10 +345,10 @@ export const Details = ({ annotationId, onClose, rerunOnMount = false, onRerunCo
                   <Box>
                     <Typography
                       variant="caption"
-                      sx={{
-                        color: "text.secondary",
+                      sx={(theme) => ({
+                        color: theme.palette.text.secondary,
                         display: "block",
-                      }}
+                      })}
                     >
                       Created
                     </Typography>
@@ -367,10 +368,10 @@ export const Details = ({ annotationId, onClose, rerunOnMount = false, onRerunCo
                   <Box>
                     <Typography
                       variant="caption"
-                      sx={{
-                        color: "text.secondary",
+                      sx={(theme) => ({
+                        color: theme.palette.text.secondary,
                         display: "block",
-                      }}
+                      })}
                     >
                       Updated
                     </Typography>
@@ -389,10 +390,10 @@ export const Details = ({ annotationId, onClose, rerunOnMount = false, onRerunCo
                   <Typography
                     variant="caption"
                     gutterBottom
-                    sx={{
-                      color: "text.secondary",
+                    sx={(theme) => ({
+                      color: theme.palette.text.secondary,
                       display: "block",
-                    }}
+                    })}
                   >
                     Annotation Type
                   </Typography>
@@ -419,28 +420,28 @@ export const Details = ({ annotationId, onClose, rerunOnMount = false, onRerunCo
                   <Typography
                     variant="caption"
                     gutterBottom
-                    sx={{
-                      color: "text.secondary",
+                    sx={(theme) => ({
+                      color: theme.palette.text.secondary,
                       display: "block",
-                    }}
+                    })}
                   >
                     Annotation ID
                   </Typography>
-                  <CopyableChip label={data.id} sx={{ fontFamily: "fontFamilyMonospace", fontSize: 12 }} />
+                  <CopyableChip label={data.id} sx={(theme) => ({ fontFamily: theme.typography.fontFamilyMonospace, fontSize: 12 })} />
                 </Paper>
 
                 <Paper variant="outlined" sx={{ p: 2 }}>
                   <Typography
                     variant="caption"
                     gutterBottom
-                    sx={{
-                      color: "text.secondary",
+                    sx={(theme) => ({
+                      color: theme.palette.text.secondary,
                       display: "block",
-                    }}
+                    })}
                   >
                     Trace ID
                   </Typography>
-                  <CopyableChip label={data.trace_id} sx={{ fontFamily: "fontFamilyMonospace", fontSize: 12 }} />
+                  <CopyableChip label={data.trace_id} sx={(theme) => ({ fontFamily: theme.typography.fontFamilyMonospace, fontSize: 12 })} />
                 </Paper>
 
                 {data.continuous_eval_id && (
@@ -448,14 +449,17 @@ export const Details = ({ annotationId, onClose, rerunOnMount = false, onRerunCo
                     <Typography
                       variant="caption"
                       gutterBottom
-                      sx={{
-                        color: "text.secondary",
+                      sx={(theme) => ({
+                        color: theme.palette.text.secondary,
                         display: "block",
-                      }}
+                      })}
                     >
                       Continuous Eval ID
                     </Typography>
-                    <CopyableChip label={data.continuous_eval_id} sx={{ fontFamily: "fontFamilyMonospace", fontSize: 12 }} />
+                    <CopyableChip
+                      label={data.continuous_eval_id}
+                      sx={(theme) => ({ fontFamily: theme.typography.fontFamilyMonospace, fontSize: 12 })}
+                    />
                   </Paper>
                 )}
               </Box>
@@ -464,9 +468,9 @@ export const Details = ({ annotationId, onClose, rerunOnMount = false, onRerunCo
         ) : (
           <Typography
             className="text-center py-8"
-            sx={{
-              color: "text.secondary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+            })}
           >
             No annotation data available
           </Typography>

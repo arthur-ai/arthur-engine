@@ -161,18 +161,18 @@ const CreateForm = ({ taskId, onClose }: { taskId: string; onClose: () => void }
       <DialogTitle>
         <Typography
           variant="h6"
-          sx={{
-            color: "text.primary",
+          sx={(theme) => ({
+            color: theme.palette.text.primary,
             fontWeight: "bold",
-          }}
+          })}
         >
           New Continuous Eval
         </Typography>
         <Typography
           variant="body2"
-          sx={{
-            color: "text.secondary",
-          }}
+          sx={(theme) => ({
+            color: theme.palette.text.secondary,
+          })}
         >
           Create a new continuous eval to monitor and analyze your model's performance in real-time.
         </Typography>
@@ -198,10 +198,10 @@ const CreateForm = ({ taskId, onClose }: { taskId: string; onClose: () => void }
           >
             <Typography
               variant="h6"
-              sx={{
-                color: "text.primary",
+              sx={(theme) => ({
+                color: theme.palette.text.primary,
                 fontWeight: "bold",
-              }}
+              })}
             >
               General Information
             </Typography>

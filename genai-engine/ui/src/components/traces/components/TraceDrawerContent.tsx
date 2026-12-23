@@ -186,15 +186,15 @@ export const TraceContentSkeleton = () => {
       <Stack
         direction="row"
         spacing={2}
-        sx={{
+        sx={(theme) => ({
           justifyContent: "space-between",
           alignItems: "center",
           px: 4,
           py: 2,
-          backgroundColor: "action.hover",
+          backgroundColor: theme.palette.action.hover,
           borderBottom: "1px solid",
-          borderColor: "divider",
-        }}
+          borderColor: theme.palette.divider,
+        })}
       >
         <Stack direction="column" spacing={1}>
           <Skeleton variant="text" width={100} height={20} />

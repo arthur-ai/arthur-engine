@@ -82,9 +82,9 @@ export const Matcher = withFieldGroup({
         >
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+            })}
           >
             Column match:
           </Typography>
@@ -127,12 +127,12 @@ export const Matcher = withFieldGroup({
             >
               <Typography
                 variant="caption"
-                sx={{
-                  color: "text.secondary",
+                sx={(theme) => ({
+                  color: theme.palette.text.secondary,
                   cursor: "help",
                   textDecoration: "underline",
                   textDecorationStyle: "dotted",
-                }}
+                })}
               >
                 ({matchingNames.join(", ")})
               </Typography>

@@ -193,9 +193,9 @@ const SelectorOption = ({ option, columnNames }: { option: TraceTransformRespons
         {option.description && (
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+            })}
           >
             {option.description}
           </Typography>

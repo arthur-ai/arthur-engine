@@ -161,9 +161,9 @@ export const Configurator = withForm({
                                 <Typography
                                   variant="caption"
                                   noWrap
-                                  sx={{
-                                    color: "text.secondary",
-                                  }}
+                                  sx={(theme) => ({
+                                    color: theme.palette.text.secondary,
+                                  })}
                                 >
                                   → {option.extractedValue}
                                 </Typography>

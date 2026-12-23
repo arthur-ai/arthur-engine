@@ -86,18 +86,18 @@ export const VariableMappingSection = withFieldGroup({
         <Stack>
           <Typography
             variant="h6"
-            sx={{
-              color: "text.primary",
+            sx={(theme) => ({
+              color: theme.palette.text.primary,
               fontWeight: "bold",
-            }}
+            })}
           >
             Variable Mapping
           </Typography>
           <Typography
             variant="body2"
-            sx={{
-              color: "text.secondary",
-            }}
+            sx={(theme) => ({
+              color: theme.palette.text.secondary,
+            })}
           >
             Map each evaluator variable to a transform variable that will provide its value at runtime.
           </Typography>

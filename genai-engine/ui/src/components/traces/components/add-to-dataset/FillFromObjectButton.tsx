@@ -139,7 +139,7 @@ export function FillFromObjectButton({ spans, columns, onFillColumns }: FillFrom
         <Popover.Portal container={containerRef.current}>
           <Popover.Positioner sideOffset={8} className="z-50">
             <Popover.Popup render={<Paper />} className="min-w-[400px] max-w-[600px]">
-              <Stack sx={{ p: 2, borderBottom: "1px solid", borderColor: "divider" }}>
+              <Stack sx={(theme) => ({ p: 2, borderBottom: "1px solid", borderColor: theme.palette.divider })}>
                 <TextField
                   size="small"
                   placeholder="Search attributes..."
@@ -150,10 +150,10 @@ export function FillFromObjectButton({ spans, columns, onFillColumns }: FillFrom
                 />
                 <Typography
                   variant="caption"
-                  sx={{
-                    color: "text.secondary",
+                  sx={(theme) => ({
+                    color: theme.palette.text.secondary,
                     mt: 1,
-                  }}
+                  })}
                 >
                   {search ? "Showing all matching objects" : "Showing objects with column matches"}
                 </Typography>
@@ -163,11 +163,11 @@ export function FillFromObjectButton({ spans, columns, onFillColumns }: FillFrom
                 {displayedObjects.length === 0 ? (
                   <Typography
                     variant="body2"
-                    sx={{
-                      color: "text.secondary",
+                    sx={(theme) => ({
+                      color: theme.palette.text.secondary,
                       p: 2,
                       textAlign: "center",
-                    }}
+                    })}
                   >
                     {search ? "No objects found matching your search" : "No objects with matching column names found. Try searching."}
                   </Typography>
@@ -210,9 +210,9 @@ export function FillFromObjectButton({ spans, columns, onFillColumns }: FillFrom
                                 {hasMatches && (
                                   <Typography
                                     variant="caption"
-                                    sx={{
-                                      color: "text.secondary",
-                                    }}
+                                    sx={(theme) => ({
+                                      color: theme.palette.text.secondary,
+                                    })}
                                   >
                                     {obj.matchingKeys.slice(0, 3).join(", ")}
                                     {obj.matchingKeys.length > 3 && ` +${obj.matchingKeys.length - 3}`}
@@ -222,9 +222,9 @@ export function FillFromObjectButton({ spans, columns, onFillColumns }: FillFrom
                               {!hasMatches && (
                                 <Typography
                                   variant="caption"
-                                  sx={{
-                                    color: "text.disabled",
-                                  }}
+                                  sx={(theme) => ({
+                                    color: theme.palette.text.disabled,
+                                  })}
                                 >
                                   Keys: {getKeysPreview(obj)}
                                 </Typography>

@@ -42,7 +42,7 @@ export const SourceTraceDrawer = ({ open, onClose, traceId, taskId }: Props) => 
       onClose={onClose}
       anchor="right"
       // Drawers default to zIndex.drawer (1200); some launch sites are inside Modals/Dialogs (1300).
-      sx={{ zIndex: (theme) => theme.zIndex.modal + 1 }}
+      sx={(theme) => ({ zIndex: theme.zIndex.modal + 1 })}
       slotProps={{ paper: { sx: { width: "85%" } } }}
     >
       {open && (
@@ -76,15 +76,15 @@ export const SourceTraceDrawer = ({ open, onClose, traceId, taskId }: Props) => 
 const SourceTraceDrawerHeader = ({ traceId, taskId, onClose }: { traceId: string; taskId: string; onClose: () => void }) => (
   <Stack
     direction="row"
-    sx={{
+    sx={(theme) => ({
       alignItems: "center",
       justifyContent: "space-between",
       px: 2,
       py: 1,
       borderBottom: 1,
-      borderColor: "divider",
-      backgroundColor: "background.paper",
-    }}
+      borderColor: theme.palette.divider,
+      backgroundColor: theme.palette.background.paper,
+    })}
   >
     <Stack
       direction="row"
@@ -95,14 +95,14 @@ const SourceTraceDrawerHeader = ({ traceId, taskId, onClose }: { traceId: string
     >
       <Typography
         variant="subtitle1"
-        sx={{
+        sx={(theme) => ({
           fontWeight: 600,
-          color: "text.primary",
-        }}
+          color: theme.palette.text.primary,
+        })}
       >
         Source trace
       </Typography>
-      <CopyableChip label={traceId} size="small" sx={{ fontFamily: "fontFamilyMonospace" }} />
+      <CopyableChip label={traceId} size="small" sx={(theme) => ({ fontFamily: theme.typography.fontFamilyMonospace })} />
     </Stack>
     <Stack
       direction="row"
@@ -151,7 +151,9 @@ const SourceTraceDrawerContent = ({ traceId }: { traceId: string }) => {
 
   return (
     <Box sx={{ display: "grid", gridTemplateColumns: "2fr 3fr", flex: 1, minHeight: 0, overflow: "hidden" }}>
-      <Box sx={{ borderRight: 1, borderColor: "divider", backgroundColor: "action.hover", overflow: "auto", p: 2 }}>
+      <Box
+        sx={(theme) => ({ borderRight: 1, borderColor: theme.palette.divider, backgroundColor: theme.palette.action.hover, overflow: "auto", p: 2 })}
+      >
         <SpanTree spans={rootSpans} selectedSpanId={selectedSpanId} onSelectSpan={setSelectedSpanId} />
       </Box>
       <Box sx={{ overflow: "auto", p: 2 }}>
@@ -189,10 +191,10 @@ const SourceTraceErrorState = ({ onRetry }: { onRetry: () => void }) => (
   >
     <Typography
       variant="body2"
-      sx={{
-        color: "text.secondary",
+      sx={(theme) => ({
+        color: theme.palette.text.secondary,
         textAlign: "center",
-      }}
+      })}
     >
       This trace could not be loaded. It may have been deleted or expired.
     </Typography>
@@ -206,9 +208,9 @@ const CenteredMessage = ({ children }: { children: React.ReactNode }) => (
   <Box sx={{ display: "flex", justifyContent: "center", alignItems: "center", height: "100%", p: 3 }}>
     <Typography
       variant="body2"
-      sx={{
-        color: "text.secondary",
-      }}
+      sx={(theme) => ({
+        color: theme.palette.text.secondary,
+      })}
     >
       {children}
     </Typography>
