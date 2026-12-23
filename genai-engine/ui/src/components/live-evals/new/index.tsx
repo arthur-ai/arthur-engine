@@ -295,7 +295,7 @@ const LiveEvalsNewForm = () => {
             <FormControlLabel
               control={<Switch checked={field.state.value} onChange={(e) => field.handleChange(e.target.checked)} />}
               label="Enable continuous eval"
-              slotProps={{ typography: { color: "text.primary" } }}
+              slotProps={{ typography: { color: "textPrimary" } }}
             />
           )}
         </form.Field>

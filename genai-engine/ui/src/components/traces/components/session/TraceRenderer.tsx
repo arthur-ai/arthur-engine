@@ -119,7 +119,7 @@ const MessageBubble = ({ label, content, align }: { label: string; content: stri
     >
       <Typography
         variant="body2"
-        color={align === "left" ? "text.primary" : "text.secondary"}
+        color={align === "left" ? "textPrimary" : "textSecondary"}
         sx={{
           textAlign: align,
         }}

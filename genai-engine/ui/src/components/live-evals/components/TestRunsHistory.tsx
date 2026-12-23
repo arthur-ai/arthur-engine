@@ -55,7 +55,7 @@ function createTestRunColumns({ timezone, use24Hour, onDelete }: { timezone: str
     testRunColumnHelper.accessor("passed_count", {
       header: "Passed",
       Cell: ({ cell, row }) => (
-        <Typography variant="body2" color={cell.getValue() > 0 ? "success.main" : "text.secondary"}>
+        <Typography variant="body2" color={cell.getValue() > 0 ? "success" : "textSecondary"}>
           {cell.getValue()}/{row.original.total_count}
         </Typography>
       ),
@@ -63,7 +63,7 @@ function createTestRunColumns({ timezone, use24Hour, onDelete }: { timezone: str
     testRunColumnHelper.accessor("failed_count", {
       header: "Failed",
       Cell: ({ cell }) => (
-        <Typography variant="body2" color={cell.getValue() > 0 ? "error.main" : "text.secondary"}>
+        <Typography variant="body2" color={cell.getValue() > 0 ? "error" : "textSecondary"}>
           {cell.getValue()}
         </Typography>
       ),
@@ -71,7 +71,7 @@ function createTestRunColumns({ timezone, use24Hour, onDelete }: { timezone: str
     testRunColumnHelper.accessor("error_count", {
       header: "Errors",
       Cell: ({ cell }) => (
-        <Typography variant="body2" color={cell.getValue() > 0 ? "error.main" : "text.secondary"}>
+        <Typography variant="body2" color={cell.getValue() > 0 ? "error" : "textSecondary"}>
           {cell.getValue()}
         </Typography>
       ),

@@ -8,6 +8,8 @@ import pluginQuery from "@tanstack/eslint-plugin-query";
 import { defineConfig, globalIgnores } from "eslint/config";
 import prettier from "eslint-config-prettier";
 
+import themePlugin from "./eslint/theme-plugin.js";
+
 const NAMED_COLORS = "white|black|gray|grey|red|orange|yellow|green|teal|blue|purple|pink";
 const TAILWIND_COLORS =
   "slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose";
@@ -46,6 +48,7 @@ export default defineConfig([
     },
     plugins: {
       "import-x": importPlugin,
+      theme: themePlugin,
       // eslint-plugin-react-hooks v7 moved its flat configs under `configs.flat`, so
       // `configs["recommended-latest"]` is now an eslintrc-style config that flat config
       // rejects. Register the plugin directly instead.
@@ -99,6 +102,7 @@ export default defineConfig([
       "src/features/task-tour/components/CertificateDialog.tsx",
     ],
     rules: {
+      "theme/no-typography-palette-path": "error",
       "no-restricted-syntax": ["error", ...HARDCODED_STYLES],
     },
   },

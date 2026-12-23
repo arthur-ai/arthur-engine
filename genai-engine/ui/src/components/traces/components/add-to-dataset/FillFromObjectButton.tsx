@@ -182,7 +182,7 @@ export function FillFromObjectButton({ spans, columns, onFillColumns }: FillFrom
                         </ListItemIcon>
                         <ListItemText
                           primary={
-                            <Typography variant="body2" sx={{ wordBreak: "break-all" }} color={hasMatches ? "text.primary" : "text.secondary"}>
+                            <Typography variant="body2" sx={{ wordBreak: "break-all" }} color={hasMatches ? "textPrimary" : "textSecondary"}>
                               {obj.path ? `${obj.spanName}.${obj.path}` : obj.spanName}
                             </Typography>
                           }

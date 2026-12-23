@@ -41,8 +41,8 @@ export const StatCard = ({ icon, label, value, subValue, color = "default" }: St
           </Typography>
           <Typography
             variant="h5"
-            color={colorMap[color]}
             sx={{
+              color: colorMap[color],
               fontWeight: 600,
             }}
           >
