@@ -31,9 +31,14 @@ from pydantic import SecretStr
 from sqlalchemy import (
     URL,
     Column,
+    Enum,
     MetaData,
+    String,
     Table,
+    Text,
+    Unicode,
     and_,
+    cast,
     create_engine,
     desc,
     inspect,
@@ -42,7 +47,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.engine import Engine
 from sqlalchemy.sql import Select
-from sqlalchemy.sql.elements import BinaryExpression
+from sqlalchemy.sql.elements import ColumnElement
 
 from connectors.connector import Connector
 from tools.schema_interpreters import primary_timestamp_col_name
@@ -55,6 +60,33 @@ from tools.schema_interpreters import primary_timestamp_col_name
 # encryption, so a self-signed server that works on 17 would fail.
 ODBC_DRIVER_18 = "ODBC Driver 18 for SQL Server"
 DRIVER_17_ENCRYPTION_DEFAULTS = ("Encrypt=no", "TrustServerCertificate=yes")
+
+# Oracle rejects a CAST to VARCHAR2 without a length.
+TEXT_CAST_TYPE = String().with_variant(String(4000), "oracle")
+
+LIKE_ESCAPE_CHAR = "/"
+
+
+def _contains_target(col: Column[Any], dialect_name: str) -> ColumnElement[Any]:
+    """Casts only what LIKE and LOWER can't take as is. Casting a plain text column
+    would be lossy: SQL Server turns NVARCHAR characters outside the code page into
+    "?" when cast to VARCHAR."""
+    # Enum subclasses String, but Postgres has no LIKE for native enums.
+    if isinstance(col.type, Enum) or not isinstance(col.type, String):
+        return cast(col, TEXT_CAST_TYPE)
+    # SQL Server's LOWER rejects TEXT, NTEXT and XML.
+    if dialect_name == "mssql" and isinstance(col.type, Text):
+        return cast(col, Unicode())
+    return col
+
+
+def _escape_sql_server_like(text: str) -> str:
+    """SQL Server LIKE also reads "[" as a wildcard, which SQLAlchemy's autoescape
+    leaves alone. Other dialects keep autoescape: Oracle rejects an escape character
+    before anything but "%", "_" or itself."""
+    for special in (LIKE_ESCAPE_CHAR, "%", "_", "["):
+        text = text.replace(special, LIKE_ESCAPE_CHAR + special)
+    return text
 
 
 class ODBCConnector(Connector):
@@ -283,7 +315,7 @@ class ODBCConnector(Connector):
         # Handle type conversion for timestamp columns
         converted_val = self._convert_filter_value(col, val)
 
-        op_handlers: dict[str, Callable[[], BinaryExpression[Any]]] = {
+        op_handlers: dict[str, Callable[[], ColumnElement[bool]]] = {
             "equals": lambda: col == converted_val,
             "not_equals": lambda: col != converted_val,
             "less_than": lambda: col < converted_val,
@@ -296,6 +328,16 @@ class ODBCConnector(Connector):
             "not_in": lambda: col.notin_(
                 converted_val if isinstance(converted_val, list) else [converted_val],
             ),
+            "contains": lambda: self._contains_condition(
+                col,
+                val,
+                self.engine.dialect.name,
+            ),
+            "not_contains": lambda: ~self._contains_condition(
+                col,
+                val,
+                self.engine.dialect.name,
+            ),
         }
 
         handler = op_handlers.get(op.lower())
@@ -304,6 +346,20 @@ class ODBCConnector(Connector):
             return None
 
         return handler()
+
+    @staticmethod
+    def _contains_condition(
+        col: Column[Any],
+        val: Any,
+        dialect_name: str,
+    ) -> ColumnElement[bool]:
+        target = _contains_target(col, dialect_name)
+        if dialect_name == "mssql":
+            return target.icontains(
+                _escape_sql_server_like(str(val)),
+                escape=LIKE_ESCAPE_CHAR,
+            )
+        return target.icontains(str(val), autoescape=True)
 
     def _convert_filter_value(self, col: Column[Any], val: Any) -> Any:
         """Convert filter value to appropriate type based on column type."""

@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Any, Dict, List
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
@@ -26,6 +26,7 @@ from litellm.types.utils import (
     ChatCompletionMessageToolCall,
     Function,
     ModelResponse,
+    Usage,
 )
 from pydantic import Field, create_model
 from sqlalchemy.exc import IntegrityError
@@ -1187,6 +1188,46 @@ async def test_stream_deleted_prompt_spawns_error(
         "event: error\ndata: Cannot stream chat completion for this prompt because it was deleted on"
         in events[0]
     )
+
+
+@pytest.mark.unit_tests
+@pytest.mark.asyncio
+async def test_stream_final_response_reports_cache_tokens():
+    response = ModelResponse(
+        choices=[{"message": {"role": "assistant", "content": "hi"}}],
+        usage=Usage(
+            prompt_tokens=10,
+            completion_tokens=2,
+            total_tokens=12,
+            cache_read_input_tokens=7,
+            cache_creation_input_tokens=3,
+        ),
+    )
+    llm_client = MagicMock()
+    llm_client.acompletion = AsyncMock(return_value=response)
+    llm_client.calculate_cost.return_value = "0.0"
+    prompt = AgenticPrompt(
+        name="cached",
+        messages=[{"role": "user", "content": "hello"}],
+        model_name="claude-sonnet-4-5",
+        model_provider="anthropic",
+        created_at=datetime.now(),
+    )
+
+    events = [
+        event
+        async for event in ChatCompletionService().stream_chat_completion(
+            prompt,
+            llm_client,
+            org_id=DEFAULT_ORG_ID,
+        )
+    ]
+
+    final = AgenticPromptRunResponse.model_validate_json(
+        events[-1].split("data: ", 1)[1],
+    )
+    assert final.cache_read_tokens == 7
+    assert final.cache_write_tokens == 3
 
 
 @pytest.mark.unit_tests

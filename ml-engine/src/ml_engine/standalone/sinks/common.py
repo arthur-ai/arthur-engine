@@ -2,7 +2,7 @@
 
 EVERY EVENT IS SELF-DESCRIBING. A destination indexes events one at a time, so each
 carries its type, a schema version, when it was observed and which source and config
-produced it, alongside the record or outcome itself. The two builders below are the
+produced it, alongside the record or outcome itself. The three builders below are the
 whole event contract; a sink target only frames and delivers what it is given.
 """
 
@@ -13,11 +13,25 @@ from typing import Any, Optional, Protocol, Sequence
 from arthur_client.api_bindings import DiscoverySourceConfigSpec
 from arthur_common.models.agent_discovery_schemas import DiscoveryOutputRecord
 
-from job_executors.discovery_scan import DiscoveryScanOutcome
+from job_executors.discovery_scan import (
+    DiscoveryScanOutcome,
+    NonAgentRecord,
+    RecordClass,
+)
 
 # Bumped when a field changes meaning or goes away; adding one does not.
 EVENT_SCHEMA_VERSION = 1
-DISCOVERED_AGENT_EVENT = "arthur.discovery.agent"
+
+
+def event_type(cls: RecordClass) -> str:
+    """The event type a record of `cls` is sent as. The event holds the record under
+    the class's own name, so `arthur.discovery.mcp_server` carries `mcp_server`."""
+    return f"arthur.discovery.{cls.value}"
+
+
+DISCOVERED_AGENT_EVENT = event_type(RecordClass.AGENT)
+MCP_SERVER_EVENT = event_type(RecordClass.MCP_SERVER)
+AGENT_FRAMEWORK_EVENT = event_type(RecordClass.AGENT_FRAMEWORK)
 SCAN_OUTCOME_EVENT = "arthur.discovery.scan_outcome"
 
 Event = dict[str, Any]
@@ -99,6 +113,31 @@ def discovered_agent_event(
             "config_name": config.name,
         },
         "agent": record.model_dump(mode="json", exclude_none=True),
+    }
+
+
+def non_agent_event(
+    record: NonAgentRecord,
+    config: DiscoverySourceConfigSpec,
+    source_name: str,
+    observed_at: datetime,
+) -> Event:
+    """One discovered MCP server, agent framework, or other thing that is not an agent.
+    An event type per class, so a search for agents, or an alert on a new one, never
+    counts one of these, and a destination can take a class it does not know yet
+    without misreading it as one it does."""
+    cls = record.RECORD_CLASS
+    return {
+        "event_type": event_type(cls),
+        "schema_version": EVENT_SCHEMA_VERSION,
+        "observed_at": observed_at.isoformat(),
+        "source": {
+            "id": config.discovery_source_id,
+            "name": source_name,
+            "vendor": config.vendor,
+            "config_name": config.name,
+        },
+        cls.value: record.model_dump(mode="json", exclude_none=True),
     }
 
 

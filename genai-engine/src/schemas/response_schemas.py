@@ -4,6 +4,7 @@ from typing import Any, Dict, List, Literal, Optional, Union
 from uuid import UUID
 
 from arthur_common.models.common_schemas import VariableTemplateValue
+from arthur_common.models.enums import RateStatus, SupportedCurrency
 from arthur_common.models.llm_model_providers import (
     ModelProvider,
     OpenAIMessage,
@@ -11,7 +12,6 @@ from arthur_common.models.llm_model_providers import (
 )
 from arthur_common.models.response_schemas import (
     AgenticAnnotationResponse,
-    ExternalInference,
     SpanWithMetricsResponse,
     TokenCountCostSchema,
     TraceResponse,
@@ -62,39 +62,39 @@ class DemoTaskSignupResponse(BaseModel):
     api_key: str
 
 
-class DocumentStorageConfigurationResponse(BaseModel):
-    storage_environment: Optional[str] = None
-    bucket_name: Optional[str] = None
-    container_name: Optional[str] = None
-    assumable_role_arn: Optional[str] = None
-
-
 class ApplicationConfigurationResponse(BaseModel):
-    chat_task_id: Optional[str] = None
     default_currency: Optional[str] = None
-    document_storage_configuration: Optional[DocumentStorageConfigurationResponse] = (
-        None
-    )
     max_llm_rules_per_task_count: int
     trace_retention_days: int
     allowed_trace_retention_days: tuple[int, ...] = ()
+    supported_currencies: tuple[SupportedCurrency, ...] = Field(
+        description="The codes default_currency accepts on this engine.",
+    )
 
 
 class DisplaySettingsResponse(BaseModel):
     """Public display settings (e.g. default currency for cost formatting)."""
 
     default_currency: str = "USD"
+    usd_exchange_rate: Optional[float] = Field(
+        default=None,
+        description="Units of default_currency one USD buys. Multiply the USD costs "
+        "in API responses by it to show them in default_currency. None when no rate "
+        "is available; show costs in USD then.",
+    )
+    exchange_rate_updated_at: Optional[datetime] = Field(
+        default=None,
+        description="When usd_exchange_rate was fetched. None for USD, which needs no "
+        "rate, and for a rate the deployment sets.",
+    )
+    rate_status: RateStatus = Field(
+        default=RateStatus.NOT_NEEDED,
+        description="Where usd_exchange_rate came from: not_needed for USD, configured "
+        "when the deployment sets it, current or stale when fetched (stale while "
+        "fetches fail or once it is a day old), unavailable when there is none.",
+    )
     chatbot_enabled: bool = True
     scope_url: str | None = None
-
-
-class ConversationBaseResponse(BaseModel):
-    id: str
-    updated_at: datetime
-
-
-class ConversationResponse(ConversationBaseResponse):
-    inferences: list[ExternalInference]
 
 
 class HealthResponse(BaseModel):
@@ -255,6 +255,16 @@ class SpanMetadataResponse(TokenCountCostSchema):
         None,
         description="Span output value from raw_data.attributes.output.value",
     )
+    tool_name: Optional[str] = Field(
+        None,
+        description="The tool the span ran, from raw_data.attributes tool.name, else "
+        "gen_ai.tool.name; null when neither names one",
+    )
+    status_message: Optional[str] = Field(
+        None,
+        description="Why the span failed: raw_data.status.message, else the message of "
+        "its first exception event; null when it recorded neither",
+    )
     # Note: Excludes raw_data, computed features, and metrics for performance
 
 
@@ -277,8 +287,10 @@ class TraceListResponse(BaseModel):
 
     count: int = Field(description="Total number of traces matching filters")
     display_currency: Optional[str] = Field(
-        None,
-        description="Currency code for cost fields",
+        default="USD",
+        json_schema_extra={"deprecated": True},
+        description="Always USD: cost fields are in USD. To show costs in the "
+        "configured currency, convert them with the rate from /api/v2/display-settings.",
     )
     traces: list[TraceMetadataResponse] = Field(description="List of trace metadata")
 
@@ -306,8 +318,10 @@ class SpanListResponse(BaseModel):
 
     count: int = Field(description="Total number of spans matching filters")
     display_currency: Optional[str] = Field(
-        None,
-        description="Currency code for cost fields",
+        default="USD",
+        json_schema_extra={"deprecated": True},
+        description="Always USD: cost fields are in USD. To show costs in the "
+        "configured currency, convert them with the rate from /api/v2/display-settings.",
     )
     spans: list[SpanMetadataResponse] = Field(description="List of span metadata")
 
@@ -317,8 +331,10 @@ class SessionListResponse(BaseModel):
 
     count: int = Field(description="Total number of sessions matching filters")
     display_currency: Optional[str] = Field(
-        None,
-        description="Currency code for cost fields",
+        default="USD",
+        json_schema_extra={"deprecated": True},
+        description="Always USD: cost fields are in USD. To show costs in the "
+        "configured currency, convert them with the rate from /api/v2/display-settings.",
     )
     sessions: list[SessionMetadataResponse] = Field(
         description="List of session metadata",
@@ -331,8 +347,10 @@ class SessionTracesResponse(BaseModel):
     session_id: str = Field(description="Session identifier")
     count: int = Field(description="Number of traces in this session")
     display_currency: Optional[str] = Field(
-        None,
-        description="Currency code for cost fields",
+        default="USD",
+        json_schema_extra={"deprecated": True},
+        description="Always USD: cost fields are in USD. To show costs in the "
+        "configured currency, convert them with the rate from /api/v2/display-settings.",
     )
     traces: list[TraceResponse] = Field(description="List of full trace trees")
 
@@ -356,8 +374,10 @@ class TraceUserListResponse(BaseModel):
 
     count: int = Field(description="Total number of users matching filters")
     display_currency: Optional[str] = Field(
-        None,
-        description="Currency code for cost fields",
+        default="USD",
+        json_schema_extra={"deprecated": True},
+        description="Always USD: cost fields are in USD. To show costs in the "
+        "configured currency, convert them with the rate from /api/v2/display-settings.",
     )
     users: list[TraceUserMetadataResponse] = Field(description="List of user metadata")
 
@@ -369,6 +389,16 @@ class AgenticPromptRunResponse(BaseModel):
     input_tokens: Optional[int] = None
     output_tokens: Optional[int] = None
     total_tokens: Optional[int] = None
+    cache_read_tokens: Optional[int] = Field(
+        default=None,
+        description="Prompt tokens the provider read from its prompt cache, "
+        "when it reports them.",
+    )
+    cache_write_tokens: Optional[int] = Field(
+        default=None,
+        description="Prompt tokens the provider wrote to its prompt cache, "
+        "when it reports them.",
+    )
 
 
 class ModelProviderResponse(BaseModel):
@@ -398,6 +428,17 @@ class ModelProviderWhitelist(BaseModel):
     )
     catalog: List[str] = Field(
         description="Every model the provider offers, ignoring the whitelist",
+    )
+
+
+class DefaultModelProvider(BaseModel):
+    provider: Optional[ModelProvider] = Field(
+        default=None,
+        description="Provider used wherever no model is named, or null when unset",
+    )
+    model_name: Optional[str] = Field(
+        default=None,
+        description="Model of that provider, or null when unset",
     )
 
 
@@ -447,7 +488,7 @@ class ModelReasoningOptions(BaseModel):
         ),
     )
     thinking: ModelThinkingOptions = Field(
-        description="Thinking settings the model accepts"
+        description="Thinking settings the model accepts",
     )
 
 
@@ -860,6 +901,15 @@ class LLMVersionResponse(BaseModel):
 
 
 class AgenticPromptVersionResponse(LLMVersionResponse):
+    # A prompt may be saved without a model, as the 'empty' placeholder, so the list
+    # of its versions has to be able to say so. The title keeps generated clients
+    # from naming this inline anyOf "ModelProvider".
+    model_provider: Optional[Union[ModelProvider, Literal["empty"]]] = Field(  # type: ignore[assignment]
+        default=None,
+        title="Agentic Prompt Version Model Provider",
+        description="Model provider chosen for this version of the prompt. "
+        "'empty' means no model was chosen and the default model is used.",
+    )
     num_messages: int = Field(description="Number of messages in the prompt")
     num_tools: int = Field(description="Number of tools in the prompt")
 
@@ -1033,7 +1083,13 @@ class SyntheticDataPromptStatus(BaseModel):
     )
     is_placeholder: bool = Field(
         ...,
-        description="True when the prompt uses the empty placeholder model",
+        description="True when the prompt uses the empty placeholder model and no "
+        "default model provider is set",
+    )
+    uses_default_model: bool = Field(
+        default=False,
+        description="True when the prompt uses the empty placeholder, so the model "
+        "shown is the instance's default model provider",
     )
 
 

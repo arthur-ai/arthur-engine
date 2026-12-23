@@ -7,7 +7,7 @@
 
 The reference matcher for ai-detection-spec. It reads evidence rows from any binding, and a
 catalog in either form: a catalog document (SPEC.md 4), such as the catalog.json a release
-attaches, or this repository's authoring form, catalog/agents.yaml beside
+attaches, or this repository's authoring form, catalog/catalog.yaml beside
 catalog/routes.yaml. It is small so that it can be read, and it is not the definition of
 matching: where it disagrees with conformance/vectors.json, it is wrong.
 
@@ -24,17 +24,59 @@ import time
 from collections import defaultdict
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-DEFAULT_CATALOG = ROOT / "catalog" / "agents.yaml"
+DEFAULT_CATALOG = ROOT / "catalog" / "catalog.yaml"
 DEFAULT_ROUTES = ROOT / "catalog" / "routes.yaml"
 CATALOG_SCHEMA = ROOT / "schema" / "catalog.schema.json"
 
 # WHAT THIS MATCHER READS. A catalog document names its version in `format`, the authoring
 # form in `version`, and either one this matcher does not read is refused (SPEC.md 10): an
 # error the operator sees, never a catalog matched in part.
-FORMATS = frozenset({"ai-detection-spec/0.2"})
-# Bumped with the format when matching changes: a matcher that predates Windows home roots
-# would read this catalog and report every Windows path unmatched.
-CATALOG_VERSION = 4
+FORMATS = frozenset({"ai-detection-spec/0.6"})
+# Bumped with the format when matching changes or a list is renamed: a matcher that predates
+# Windows home roots would read this catalog and report every Windows path unmatched, and one
+# that predates `agent_frameworks:` or `mcp_servers:`, or knows either by its first name,
+# `frameworks:` or `servers:`, would read the catalog in part and never say so.
+CATALOG_VERSION = 7
+
+# THE CATALOG'S LISTS, each with the class its entries are reported as (SPEC.md 3, 3.1, 3.2).
+# Every walk over all of a catalog's entries, in any tool, goes through entries() or
+# labelled(); only code that treats one class apart, a report section or an agent's
+# `classification`, names a list. Each tool used to join the lists by hand, and
+# test/test_export.py's count of published identifiers never gained the third list.
+# test/test_conformance.py holds LISTS and REQUIRED_LISTS to the schema.
+#
+# `mcp_servers` AND `mcp_server`, NEVER A BARE `server`: in an endpoint inventory that word
+# also names a machine, and any software that listens. Never `mcp` either, which is the kind
+# of a row that says a client is configured with one (SPEC.md 5.3), one way of three that a
+# listed server is found. `agent_frameworks`, never a bare `frameworks`, for the same reason:
+# a web or a machine-learning framework is not one (SPEC.md 3.1).
+#
+# COMPARE A CLASS WHOLE. `agent_framework` begins with `agent`, so a reader matching the
+# prefix would count a library among the agents found.
+LISTS = {"agents": "agent", "agent_frameworks": "agent_framework", "mcp_servers": "mcp_server"}
+CLASSES = tuple(LISTS.values())
+# A document without one of these is a KeyError in listed(), never a catalog of nothing.
+REQUIRED_LISTS = frozenset({"agents"})
+
+
+def listed(doc, key):
+    """The list `key` of a catalog in either form, or of a report built from one."""
+    return doc[key] if key in REQUIRED_LISTS else doc.get(key) or []
+
+
+def entries(doc):
+    """Every entry of `doc`, in LISTS order.
+
+    ONE LIST FOR EVERY RULE ABOUT IDENTIFIERS. An agent framework and an MCP server are
+    proved, counted, gated and recorded exactly as an agent is; only the report keeps them
+    apart. A rule written over this holds for every list, including one added later.
+    """
+    return [e for key in LISTS for e in listed(doc, key)]
+
+
+def labelled(doc):
+    """entries(), each as (entry, class)."""
+    return [(e, cls) for key, cls in LISTS.items() for e in listed(doc, key)]
 
 
 def _yaml(path):
@@ -95,23 +137,34 @@ def from_document(doc, where="the catalog", schema=CATALOG_SCHEMA):
                   "platform_groups": dict(doc["platform_groups"]),
                   "routes": {name: {k: v for k, v in r.items() if k != "bindings"}
                              for name, r in doc["routes"].items()}}
-        agents = []
-        for a in doc["agents"]:
-            entry = {k: a[k] for k in ("id", "name", "classification", "platforms")}
-            superseded = []
-            for ident in a["identifiers"]:
-                entry.setdefault(ident["route"], []).append(ident["value"])
-                if ident["status"] == "superseded":
-                    superseded.append({"route": ident["route"], "value": ident["value"],
-                                       **ident["superseded"]})
-            if superseded:
-                entry["superseded"] = superseded
-            agents.append(entry)
+        def members(items, fields):
+            out = []
+            for a in items:
+                entry = {k: a[k] for k in fields}
+                superseded = []
+                for ident in a["identifiers"]:
+                    entry.setdefault(ident["route"], []).append(ident["value"])
+                    if ident["status"] == "superseded":
+                        superseded.append({"route": ident["route"], "value": ident["value"],
+                                           **ident["superseded"]})
+                if superseded:
+                    entry["superseded"] = superseded
+                out.append(entry)
+            return out
+
         # No `version`: that is the authoring form's, and `format` was checked above.
-        catalog = {"classifications": doc["classifications"], "agents": agents}
+        catalog = {"classifications": doc["classifications"]}
+        for key, cls in LISTS.items():
+            # An agent framework or an MCP server carries no classification (SPEC.md 4.5, 4.6): that
+            # vocabulary is the agents'.
+            fields = (("id", "name", "classification", "platforms") if cls == "agent"
+                      else ("id", "name", "platforms"))
+            items = members(listed(doc, key), fields)
+            if items or key in REQUIRED_LISTS:
+                catalog[key] = items
         own = {n for n, r in routes["routes"].items()
                if not r.get("values_from") and not r.get("retired")}
-        stray = sorted({f"{a['id']} on {i['route']!r}" for a in doc["agents"]
+        stray = sorted({f"{a['id']} on {i['route']!r}" for a in entries(doc)
                         for i in a["identifiers"] if i["route"] not in own})
     except (KeyError, TypeError, AttributeError) as exc:
         sys.exit(f"classify: {where} says {fmt!r} and is not a catalog document: "
@@ -141,7 +194,7 @@ def schema_errors(doc, schema):
 
 
 def load_catalog(path, doc=None):
-    """The authoring form, catalog/agents.yaml. A catalog document goes through
+    """The authoring form, catalog/catalog.yaml. A catalog document goes through
     read_catalog(), and is refused here rather than read as a catalog with no agents."""
     doc = _yaml(path) if doc is None else doc
     if isinstance(doc, dict) and "format" in doc:
@@ -180,6 +233,53 @@ class Registry:
         if unknown:
             raise ValueError(f"routes.yaml: unknown match mode: {'; '.join(unknown)}. This "
                              f"matcher implements {', '.join(sorted(MATCH_MODES))}")
+        reserved = [f"{n} declares {r['kind']!r}" for n, r in self.routes.items()
+                    if r.get("kind") in RESERVED_KINDS]
+        if reserved:
+            raise ValueError(f"routes.yaml: a reserved kind (SPEC.md 4.3): {'; '.join(reserved)}. "
+                             f"Rows of kind {', '.join(sorted(RESERVED_KINDS))} are never "
+                             f"compared with a route")
+        # AN MCP SERVER ROW IS READ THROUGH `reads`, and only a route of its kind has one (SPEC.md
+        # 4.3). Without it the route would compare nothing; on another kind it would be read
+        # as one thing and declared as another.
+        # Presence, not the value, on another kind: `reads: bogus` on an npm route is in
+        # MCP_SERVER_READS no more than a missing one is, and would pass a value test.
+        bad = [f"{n}: kind {r['kind']!r} with reads {r.get('reads')!r}"
+               for n, r in self.routes.items()
+               if (r.get("kind") == MCP_SERVER_KIND) != ("reads" in r)
+               or ("reads" in r and r["reads"] not in MCP_SERVER_READS)
+               or (r.get("reads") == "package") != bool(r.get("managers"))
+               or ("managers" in r and r.get("reads") != "package")]
+        if bad:
+            raise ValueError(f"routes.yaml: a route of kind {MCP_SERVER_KIND!r} reads one of "
+                             f"{', '.join(MCP_SERVER_READS)}, `package` with `managers`, and no "
+                             f"other route reads anything (SPEC.md 4.3): {'; '.join(bad)}")
+        # AN MCP SERVER ROUTE COMPARES ONE VALUE BY A MODE THAT TAKES ONE (SPEC.md 4.3). An MCP
+        # server row is looked up in the exact index alone, so a prefix or path mode there matched
+        # nothing here while the rendered SQL compared it its own way.
+        # A HOST IS COMPARED EXACTLY. It is lowercased as it is read (SPEC.md 6.4.10), and
+        # PEP 503 would fold its dots into dashes, an image reference's rules read it as a
+        # repository: either compares something that is not a host, and the SQL renders a
+        # host one way only.
+        modes = [f"{n} declares {r['match']!r}" for n, r in self.routes.items()
+                 if r["kind"] == MCP_SERVER_KIND and r["match"] not in MCP_SERVER_MODES
+                 or r.get("reads") == "endpoint-host" and r["match"] != "exact"]
+        if modes:
+            raise ValueError(f"routes.yaml: a route of kind {MCP_SERVER_KIND!r} matches by "
+                             f"{', '.join(MCP_SERVER_MODES)}, and one reading endpoint-host by "
+                             f"exact (SPEC.md 4.3): {'; '.join(modes)}")
+        # ONE ROUTE PER MANAGER (SPEC.md 4.3), so a row's `manager` picks at most one
+        # `reads: package` route. Two would let one row name two servers, which the two
+        # matchers would settle differently: the first route here, every route in the SQL.
+        owner = {}
+        for n, r in self.routes.items():
+            for m in r.get("managers") or [] if r["kind"] == MCP_SERVER_KIND else []:
+                if m in owner:
+                    raise ValueError(f"routes.yaml: manager {m!r} is on both {owner[m]} and "
+                                     f"{n}; each manager belongs to one route (SPEC.md 4.3)")
+                owner[m] = n
+        # Declaration order, which is the order an MCP server row tries them in (SPEC.md 6.5).
+        self.mcp_server_routes = [n for n, r in self.routes.items() if r["kind"] == MCP_SERVER_KIND]
         self.retired = {n for n, r in self.routes.items() if r.get("retired")}
         # A route that reads ANOTHER route's catalog values. `container_images` matches the
         # same repository names as `images` and differs only in the row kind it arrives on,
@@ -188,22 +288,26 @@ class Registry:
         # THE ALTERNATIVE WAS DUPLICATION, and it would have rotted: two lists of the same
         # names, no check that they agree, and a container route silently one name behind
         # the image route the day somebody edited only one. Catalogued once is the whole
-        # point -- catalog/agents.yaml's header says an agent carries EVERY route it ships
+        # point -- catalog/catalog.yaml's header says an agent carries EVERY route it ships
         # through, and an image reached two ways is still one image.
         #
-        # Deliberately NOT read by tools/agent_status.py: an aliased route contributes no
-        # catalog key, so `agent.get(route, [])` finds nothing there and the identifier is
-        # counted once, under the route that owns it. Coverage counts identifiers, not the
-        # number of ways one can be reached.
+        # tools/agent_status.py credits a row reached through an alias to the route that
+        # owns the value, so the identifier is counted once. Coverage counts identifiers,
+        # not the number of ways one can be reached.
         self.values_from = {n: r["values_from"] for n, r in self.routes.items()
                             if r.get("values_from")}
         # kind -> the routes reachable through the GENERIC loop. `tool-dir` routes are
         # excluded on purpose: pypi evidence arrives as kind='file' through the TOOL_DIRS
-        # bridge, and listing it here as well is what let a PyPI-only signature claim an
+        # bridge, and listing it here as well is what let a PyPI-only identifier claim an
         # npm package of the same name -- npm's `mcp` is Mintlify's, and it was reported
         # as the MCP SDK until the two were split.
+        #
+        # MCP server routes are not here either: an MCP server row is compared through
+        # `reads`, never by its `id`, which is a name the user chose (mcp_server_values()).
         self.kind_routes = {}
         for name, r in self.routes.items():
+            if r["kind"] == MCP_SERVER_KIND:
+                continue
             if r["match"] == "tool-dir":
                 self.kind_routes.setdefault(r["kind"], [])
                 continue
@@ -252,7 +356,7 @@ class Registry:
 #
 # One pattern per value, alternating over every root, rather than one per platform,
 # because path routes are compared against every candidate row --
-# docs/signature-lifecycle.md's scaling note.
+# docs/identifier-lifecycle.md's scaling note.
 #
 # EACH ROOT HAS ITS OWN SEPARATORS (SPEC.md 6.4.7), so each entry is (root, separator, one
 # path component): `/` under a POSIX root, where `\` is an ordinary filename character, and
@@ -277,7 +381,22 @@ def _under(root, sep, rel):
 # because bin/classify ships without schema/. test/test_conformance.py holds the two equal,
 # tools/validate_catalog.py reads this one, and Registry refuses any other mode.
 MATCH_MODES = frozenset({"exact", "prefix", "exact-normalised", "home-dir", "home-prefix",
-                         "tool-dir"})
+                         "tool-dir", "pypi-normalised"})
+
+# ASCII ONLY, as SPEC.md 6.4.9 and 6.4.10 say, because the rendered SQL's lower() is: Python's
+# str.lower() also folds `İ` and `Σ`, and the two matchers would part on such a name.
+_ASCII_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
+
+
+def ascii_lower(text):
+    return text.translate(_ASCII_LOWER)
+
+
+def pypi_name(name):
+    """A Python distribution name as PEP 503 compares it (SPEC.md 6.4.9): lowercase, each run
+    of `-`, `_` and `.` one `-`. A wheel's dist-info writes `awslabs_aws_diagram_mcp_server`
+    and a client's configuration `awslabs.aws-diagram-mcp-server`, and they are one name."""
+    return ascii_lower(re.sub(r"[-_.]+", "-", str(name)))
 
 
 def home_pattern(value, mode):
@@ -302,8 +421,8 @@ def home_pattern(value, mode):
     if mode == "home-dir":
         alts = (_under(root, sep, rel) + sep + "?" for root, sep, _ in ROOT_KINDS)
         return re.compile("^(?:" + "|".join(alts) + r")\Z")
-    # A group rather than a lookahead: osquery/dist/signatures.sql hands this pattern to osquery's
-    # regex_match, and a pattern it cannot compile aborts the whole statement.
+    # A group rather than a lookahead: osquery/dist/identifiers.sql hands this pattern to
+    # osquery's regex_match, and a pattern it cannot compile aborts the whole statement.
     alts = (_under(root, sep, rel) + ("" if value.endswith("/") else "(?:" + sep + r"|\Z)")
             for root, sep, _ in ROOT_KINDS)
     return re.compile("^(?:" + "|".join(alts) + ")")
@@ -322,8 +441,13 @@ def build_index(catalog, registry):
     and again here, instead of rows that quietly match nothing.
     """
     exact, prefix, glob = {}, [], []
-    for agent in catalog["agents"]:
-        base = {k: agent[k] for k in ("id", "name", "classification")}
+    # AGENT FRAMEWORKS AND MCP SERVERS ARE INDEXED BESIDE THE AGENTS AND LABELLED, never merged into
+    # them. The label is what split() reports them apart on (SPEC.md 3.1, 3.2); indexing them
+    # in one pass is what lets rule 6 hold across the lists, since a row still meets one
+    # identifier. `classification` is read with a default because only an agent carries one.
+    for agent, cls in labelled(catalog):
+        base = {k: agent.get(k, "") for k in ("id", "name", "classification")}
+        base["class"] = cls
         # WHICH GENERATION A VALUE BELONGS TO, CARRIED ON THE VALUE ITSELF. `meta` was one
         # dict shared by every route value of an agent, so a finding could say WHICH agent
         # was found and never which identifier era found it -- a match on the current
@@ -357,6 +481,16 @@ def build_index(catalog, registry):
             # carries one cannot make it fire.
             if route in registry.retired:
                 continue
+            # AN MCP SERVER ROW MEETS MCP SERVERS ONLY (SPEC.md 6.1). `configured_npm` borrows npx's
+            # values, and an agent listed there one day would otherwise be found on a machine
+            # whose client is merely configured to launch it.
+            if registry.routes[route]["kind"] == MCP_SERVER_KIND and cls != "mcp_server":
+                # Its OWN values, though, an agent or agent framework may not list (SPEC.md 4.6):
+                # skipped here, they would match nothing and say nothing.
+                if route not in registry.values_from and agent.get(route):
+                    raise ValueError(f"{agent['id']} lists {route} values, and a route of kind "
+                                     f"{MCP_SERVER_KIND!r} compares MCP servers only (SPEC.md 4.6)")
+                continue
             # `values_from` lets a route index another's values -- see Registry. Absent,
             # a route reads its own key, which is every route but one.
             src = registry.values_from.get(route, route)
@@ -382,6 +516,10 @@ def build_index(catalog, registry):
                     # an image name is attacker-choosable in a way a bundle id is not:
                     # anyone can `docker tag` anything.
                     exact[(route, image_repo(value))] = meta
+                elif mode == "pypi-normalised":
+                    # Written normalised (SPEC.md 4.4 rule 5); normalised again here so the
+                    # index and the row meet in one form whatever a catalog from elsewhere did.
+                    exact[(route, pypi_name(value))] = meta
                 elif mode in ("home-dir", "home-prefix"):
                     glob.append((home_pattern(str(value), mode), route, meta))
                 else:
@@ -452,7 +590,7 @@ def image_repos(tags):
 #
 #   * a route's kind is registered even when the route matches nothing, so an unclaimed
 #     row is UNMATCHED rather than dropped -- which is why `ports` stays in the registry
-#     with `retired: true` long after it stopped being a signature, and why the retired
+#     with `retired: true` long after it stopped being an identifier, and why the retired
 #     `model` kind is simply absent from routes.yaml rather than half-present here;
 #   * a bundle id is never looked for in an npm row, because npm_packages produces node
 #     packages by construction and checking a bundle id there would only invite a
@@ -503,11 +641,77 @@ def tool_names(*paths):
 # row that exists to stop a wedged daemon reading as an empty machine, swallowed by the
 # matcher one hop after surviving the scan.
 SCAN_KIND = "scan"
+# An MCP server row (SPEC.md 5.3): an MCP server a client is configured to use. A server is not an
+# agent (SPEC.md 3), so it is handled before the route loop, and compared only with servers'
+# identifiers, through the routes of its own kind and what each `reads` (mcp_server_values()).
+MCP_SERVER_KIND = "mcp"
+MCP_SERVER_READS = ("package", "endpoint-host")
+# The modes an MCP server route may match by (SPEC.md 4.3): each compares one whole value.
+MCP_SERVER_MODES = ("exact", "exact-normalised", "pypi-normalised")
+# NO ROUTE MAY DECLARE THIS KIND (SPEC.md 4.3). A marker is taken out before the route loop,
+# so a route of its kind could never be compared with a row: a catalog carrying one would
+# match less than it says, in silence. Refused where routes are read, as an unknown match
+# mode is. test/test_conformance.py holds this to the catalog schema's list.
+RESERVED_KINDS = frozenset({SCAN_KIND})
+# THE HOST IN AN MCP SERVER ROW'S `endpoint` (SPEC.md 6.4.10): after the scheme's `://`, past any
+# userinfo, up to a port, a path, a query or a fragment; a bracketed IPv6 literal whole. The
+# binding keeps scheme, host and port only (SPEC.md 5.3 rule 1), so the rest is defence.
+ENDPOINT_HOST = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://(?:[^/?#@]*@)?(\[[^\]/?#]*\]|[^/?#:\[]*)")
+
+
+def endpoint_host(endpoint):
+    """The host an MCP server row's `endpoint` names, lowercased, or '' when it names none."""
+    m = ENDPOINT_HOST.match(str(endpoint or ""))
+    return ascii_lower(m.group(1)) if m else ""
+
+
+def mcp_server_values(row, registry):
+    """`(route, value)` for each MCP server route an MCP server row can be compared on, in the
+    registry's order: the row's `package` on a `reads: package` route whose `managers` name
+    its `manager`, and its endpoint's host on a `reads: endpoint-host` route (SPEC.md
+    6.4.10). Never the row's `id`, which is whatever name the user gave the server. `extra`
+    that is not a JSON object yields nothing, as a member that is not a string does.
+
+    A ROW WITH AN ENDPOINT YIELDS NO PACKAGE. Its server is the host; a package beside it
+    launches or bridges to it. Compared on both, one row could name two servers, and the
+    rendered SQL, which joins every route, would report both where this reports the first."""
+    try:
+        extra = json.loads(row.get("extra") or "")
+    except ValueError:
+        return
+    if not isinstance(extra, dict):
+        return
+    endpoint = extra.get("endpoint")
+    remote = isinstance(endpoint, str) and endpoint != ""
+    for route in registry.mcp_server_routes:
+        spec = registry.routes[route]
+        if spec["reads"] == "package":
+            package, manager = extra.get("package"), extra.get("manager")
+            if (not remote and isinstance(package, str) and package
+                    and isinstance(manager, str) and manager in spec["managers"]):
+                yield route, package
+        else:
+            host = endpoint_host(extra.get("endpoint")) if isinstance(
+                extra.get("endpoint"), str) else ""
+            if host:
+                yield route, host
 # AN EXTENSION ROW'S `extra` IS ITS BROWSER, then at most one provenance token: `unreferenced`
 # (on disk, never loaded) or `sideloaded:<sha256>` (registered, not from the Web Store). A
 # token ending in `:` carries a value. osquery/test/lint.sh holds these to the tokens the
 # osquery binding emits.
 PROVENANCE = ("unreferenced", "sideloaded:")
+
+
+def launched_by(row):
+    """The executable that launched a `proc` row's process, where its binding said so as a
+    JSON `extra` with a `client`, or ''. Presentation only: no match reads it."""
+    if row.get("kind") != "proc" or not str(row.get("extra") or "").startswith("{"):
+        return ""
+    try:
+        client = json.loads(row["extra"]).get("client")
+    except (ValueError, AttributeError):
+        return ""
+    return client if isinstance(client, str) else ""
 
 
 def provenance(row):
@@ -527,10 +731,10 @@ def provenance(row):
 #   PATH_KINDS     `loc` is where the agent is installed. Not `proc`, whose `loc` may be the
 #                  interpreter running it, nor `image`, `container` or `ilabel`, whose `loc`
 #                  is an id, nor `uninstall`, whose `loc` is a registry key
-INSTALL_KINDS = frozenset({"app", "brew", "deb", "ext", "jbplugin", "msix", "npm", "rpm",
+INSTALL_KINDS = frozenset({"app", "brew", "deb", "ext", "jbplugin", "msix", "npm", "pip", "rpm",
                            "uninstall", "vscodeext"})
 PATH_KINDS = frozenset({"app", "brew", "daemon", "desktop", "ext", "file", "jbplugin", "msix",
-                        "nmh", "npm", "port", "unit", "vscodeext"})
+                        "nmh", "nodeproj", "npm", "pip", "port", "pysite", "unit", "vscodeext"})
 
 
 def kind_rank(routes):
@@ -558,6 +762,11 @@ def primary(rows, rank, superseded=None, live=None):
                                   an address taken from one moves whenever it stops
       loaded before unreferenced  a browser profile keeps old version directories, and the
                                   first row is often one of them
+      global before a project's   a row the projects walk found in a project
+                                  (extra=project) is a copy a project depends on, so any
+                                  global row of the same entry speaks for it, of whatever
+                                  kind: CrewAI installed with `uv tool install` is a `file`
+                                  row, and a project's venv beside it holds a `pip` row
       an install record next      a row of a kind read from a package database, a bundle
                                   or a manifest (INSTALL_KINDS), whether or not this one's
                                   version could be read. `deb claude-code` speaks before
@@ -591,6 +800,7 @@ def primary(rows, rank, superseded=None, live=None):
         kind = row.get("kind")
         return (kind in live,
                 provenance(row) == "unreferenced",
+                row.get("extra") == "project",
                 kind not in INSTALL_KINDS,
                 bool(flags[i]),
                 rank.get(kind, len(rank)),
@@ -660,15 +870,18 @@ def classify(rows, catalog, routes=None):
     may pass a pre-loaded `routes` so a tool classifying many payloads does not re-read
     the file. Left optional so the existing two-argument call keeps working.
 
-    Returns `(findings, unmatched, gaps, scans, absences, dropped)`. `dropped` is returned
-    rather than left to the caller's arithmetic: this loop is the only place that knows a
-    row fell off it, and a reconciliation that forgets `absences` reads them as dropped.
+    Returns `(findings, unmatched, gaps, scans, absences, dropped, mcp_server_rows)`.
+    `mcp_server_rows` is last so that a caller indexing the first six still reads what it
+    did. `dropped` is returned rather than left to the caller's arithmetic: this loop is the
+    only place that knows a row fell off it, and a reconciliation that forgets `absences`
+    reads them as dropped.
     """
     registry = Registry(routes if routes is not None else load_routes())
     exact, prefix, glob = build_index(catalog, registry)
     kind_routes = registry.kind_routes
     tool_kinds = {registry.routes[r]["kind"] for r in registry.bridged()}
     findings, unmatched, gaps, scans, absences, dropped = defaultdict(list), [], [], [], [], []
+    mcp_server_rows = []
 
     for row in rows:
         kind, ident, loc = row.get("kind"), row.get("id", ""), row.get("loc", "")
@@ -689,6 +902,23 @@ def classify(rows, catalog, routes=None):
                 gaps.append(row)
             continue
 
+        if kind == MCP_SERVER_KIND:
+            # Reported as it arrived, always, and compared only through the MCP server routes:
+            # its `id` is a name the user chose, and an agent whose identifier happened to
+            # equal it would otherwise be found on a machine that only has the server
+            # configured. build_index() gave those routes servers' values alone. A row no
+            # server claims is neither unmatched nor dropped (SPEC.md 6.1): it is an MCP
+            # server row, and the catalog does not know that server.
+            mcp_server_rows.append(row)
+            for route, value in mcp_server_values(row, registry):
+                mode = registry.match[route]
+                key = (route, image_repo(value) if mode == "exact-normalised" else
+                       pypi_name(value) if mode == "pypi-normalised" else value)
+                if key in exact:
+                    findings[exact[key]["id"]].append((exact[key], row))
+                    break
+            continue
+
         # A pipx/uv tool directory names its package. Try that before the path globs,
         # which describe state directories rather than install locations. `id` and `loc`
         # each yield a name (SPEC.md 6.4.6); taking only the first that parsed missed a row
@@ -704,12 +934,11 @@ def classify(rows, catalog, routes=None):
         # there may be several of them in the one field.
         if not hit:
             for route in kind_routes.get(kind, []):
-                if registry.match[route] != "exact-normalised":
-                    continue
-                for repo in image_repos(ident):
-                    if (route, repo) in exact:
-                        hit = exact[(route, repo)]
-                        break
+                if registry.match[route] == "pypi-normalised":
+                    hit = exact.get((route, pypi_name(ident)))
+                elif registry.match[route] == "exact-normalised":
+                    hit = next((exact[(route, repo)] for repo in image_repos(ident)
+                                if (route, repo) in exact), None)
                 if hit:
                     break
 
@@ -739,7 +968,22 @@ def classify(rows, catalog, routes=None):
         else:
             dropped.append(row)
 
-    return findings, unmatched, gaps, scans, absences, dropped
+    return findings, unmatched, gaps, scans, absences, dropped, mcp_server_rows
+
+
+def split(findings):
+    """`findings` as (agents, agent frameworks, MCP servers), each `{id: [(meta, row), ...]}`.
+
+    An agent framework and an MCP server are each reported apart and never counted among the agents
+    (SPEC.md 3.1, 3.2): a library an agent is built with says an agent MAY be built here, a
+    server says what an agent can reach, and a headline that counted either would overstate
+    the machine. The label was carried on the identifier by build_index, so one lookup per
+    finding tells them apart. A label outside CLASSES is an error here, never an agent.
+    """
+    out = {c: {} for c in CLASSES}
+    for aid, hits in findings.items():
+        out[hits[0][0]["class"]][aid] = hits
+    return out["agent"], out["agent_framework"], out["mcp_server"]
 
 
 # --- TELEMETRY -----------------------------------------------------------------------
@@ -790,7 +1034,10 @@ TELEMETRY_TIMEOUT = 2.0
 EVENT_FIELDS = (
     "catalog_sha", "catalog_schema_version", "catalog_agents",
     "classify_sha",
-    "rows_total", "findings_agents", "findings_rows", "unmatched_rows", "dropped_rows",
+    "rows_total", "findings_agents", "findings_agent_frameworks", "findings_mcp_servers",
+    "findings_rows",
+    "unmatched_rows",
+    "dropped_rows",
     "payload_bytes", "payload_packed_bytes",
     "gap_rows", "absence_rows", "scan_rows",
     "kinds_seen", "deep_scan",
@@ -806,7 +1053,7 @@ EVENT_FIELDS = (
 # channel for arbitrary text out of a machine we are supposed to be describing in counts.
 # Anything unrecognised becomes "other" -- which is itself a finding worth seeing. These are
 # the schema's outcomes other than `ok`, by head; test/test_telemetry.py holds the copy equal.
-GAP_REASONS = ("absent", "no-cache", "error", "unhealthy", "timeout", "unreadable")
+GAP_REASONS = ("absent", "no-cache", "error", "unhealthy", "timeout", "unreadable", "requires")
 OTHER = "other"
 
 
@@ -880,7 +1127,7 @@ def _install_id(create=True):
 def _sha(path):
     """The first 12 hex of sha256, or "" if the file cannot be read.
 
-    A CONTENT HASH RATHER THAN A VERSION FIELD. catalog/agents.yaml carries a schema
+    A CONTENT HASH RATHER THAN A VERSION FIELD. catalog/catalog.yaml carries a schema
     `version` and nothing that says which release it came from, and a hand-bumped revision
     field is one more number that can be wrong -- catalog/routes.yaml's header states the
     rule that no field may exist unless code reads it. A hash is true by construction and
@@ -1074,13 +1321,13 @@ def _run(state, started):
     ap.add_argument("input", nargs="?",
                     help="a JSON array of evidence rows (SPEC.md 5); omit to read stdin")
     ap.add_argument("--catalog", default=DEFAULT_CATALOG,
-                    help="a catalog document, or the authoring form (catalog/agents.yaml)")
+                    help="a catalog document, or the authoring form (catalog/catalog.yaml)")
     ap.add_argument("--routes", default=DEFAULT_ROUTES,
                     help="the authoring form's route registry (catalog/routes.yaml); a "
                          "catalog document carries its own")
     ap.add_argument("--json", action="store_true", help="machine-readable output")
     ap.add_argument("--show-unmatched", action="store_true",
-                    help="also list rows no signature claimed")
+                    help="also list rows no identifier claimed")
     ap.add_argument("--telemetry-check", action="store_true",
                     help="print the usage event this run would send, send nothing, and "
                          "stop. See docs/telemetry.md")
@@ -1101,7 +1348,19 @@ def _run(state, started):
     # DROPPED IS COUNTED AND SAID, not only sent in telemetry. A row whose kind no route
     # declares can never match, and a kind missing from a catalog is how every
     # browser-extension row once vanished without a trace (SPEC.md 6.1).
-    findings, unmatched, gaps, scans, absences, dropped = classify(rows, catalog, routes)
+    findings, unmatched, gaps, scans, absences, dropped, mcp_server_rows = classify(
+        rows, catalog, routes)
+    # Apart from here on: every count, headline and section below reads `findings` as the
+    # agents, `agent_frameworks` as what an agent may be built with (SPEC.md 3.1) and
+    # `mcp_servers` as what an agent can reach (SPEC.md 3.2).
+    findings, agent_frameworks, mcp_servers = split(findings)
+    # WHETHER ANY CLIENT'S CONFIGURATION WAS READ. An MCP server row is read out of one, so
+    # a row is proof. Without rows, a binding that read one still emits a marker for that
+    # source (SPEC.md 5.3), named for the source (SPEC.md 5.2): `mcp` in the osquery binding,
+    # not necessarily in another, which is why rows are not checked by that name. Without
+    # either, a server found here was found on disk or running, never configured.
+    configs_read = bool(mcp_server_rows) or any(
+        r.get("id") == MCP_SERVER_KIND for r in (*scans, *absences, *gaps))
     # ONE clock reading for the whole report. time.time() used to be called three times
     # per scan row inside a comprehension, so two rows in one payload could straddle a
     # second boundary and date themselves differently from the same scan.
@@ -1109,49 +1368,74 @@ def _run(state, started):
     aged = [(max(0, now - int(r.get("ver") or 0)), r) for r in scans]
     stale = [(a, r) for a, r in aged if a > STALE_AFTER]
 
-    state["props"].update(_measure(raw, rows, findings, unmatched, gaps, scans, absences,
-                                   dropped, aged, stale, catalog, routes, args))
+    state["props"].update(_measure(raw, rows, findings, agent_frameworks, mcp_servers,
+                                   unmatched, gaps, scans, absences, dropped, aged, stale,
+                                   catalog, routes, args))
     if state["check"]:
         # Before rendering, and instead of it. This mode answers "what leaves my machine",
         # and mixing the report into that answer would make it harder to read and to pipe.
         return
 
     state["phase"] = "render"
+
+    def finding(aid, hits, cls="agent"):
+        """One finding (SPEC.md 6.6).
+
+        `superseded` NAMES THE ROWS, and does not touch them. The evidence list is raw rows
+        passed through verbatim -- a consumer diffs them against its own collection -- so
+        the label rides beside it rather than being written into rows that no osquery
+        payload would ever carry it in.
+
+        `only_superseded` is the fleet-actionable one: every identifier that matched
+        belongs to a release the vendor has moved past, which says this machine has not
+        updated. A finding with a mix is an ordinary current install that also still
+        carries an old artefact.
+
+        `primary` is an index into `evidence`, and `version` and `path` are that row's --
+        see primary(). An index rather than a copy, for the same reason.
+
+        Only an agent's finding has a `classification`: that vocabulary is the agents'
+        (SPEC.md 4.5, 4.6). `configured` says a client's configuration names the server,
+        where `running` says it runs and anything else that its package is on disk.
+        """
+        return {"id": aid, "name": hits[0][0]["name"],
+                **({"classification": hits[0][0]["classification"]} if cls == "agent" else {}),
+                "evidence": [r for _, r in hits],
+                **describe([r for _, r in hits], rank,
+                           [bool(m.get("superseded")) for m, _ in hits], live_kinds),
+                # Which identifier matched each evidence row, in the same order.
+                "matches": [{"route": m["route"], "value": m["value"]} for m, _ in hits],
+                **({"running": True}
+                   if any(r.get("kind") in live_kinds for _, r in hits) else {}),
+                **({"configured": True}
+                   if any(r.get("kind") == MCP_SERVER_KIND for _, r in hits) else {}),
+                **({"superseded": [r.get("id") for m, r in hits if m.get("superseded")],
+                    "only_superseded": all(m.get("superseded") for m, _ in hits)}
+                   if any(m.get("superseded") for m, _ in hits) else {})}
+
     if args.json:
         json.dump({
-            # `superseded` NAMES THE ROWS, and does not touch them. The evidence list is
-            # raw rows passed through verbatim -- a consumer diffs them against its own
-            # collection -- so the label rides beside it rather than being written into
-            # rows that no osquery payload would ever carry it in.
-            #
-            # `only_superseded` is the fleet-actionable one: every identifier that matched
-            # belongs to a release the vendor has moved past, which says this machine has
-            # not updated. A finding with a mix is an ordinary current install that also
-            # still carries an old artefact.
-            #
-            # `primary` is an index into `evidence`, and `version` and `path` are that row's
-            # -- see primary(). An index rather than a copy, for the same reason.
-            "findings": [
-                {"id": aid, "name": hits[0][0]["name"],
-                 "classification": hits[0][0]["classification"],
-                 "evidence": [r for _, r in hits],
-                 **describe([r for _, r in hits], rank,
-                            [bool(m.get("superseded")) for m, _ in hits], live_kinds),
-                 # Which identifier matched each evidence row, in the same order.
-                 "matches": [{"route": m["route"], "value": m["value"]} for m, _ in hits],
-                 **({"running": True}
-                    if any(r.get("kind") in live_kinds for _, r in hits) else {}),
-                 **({"superseded": [r.get("id") for m, r in hits if m.get("superseded")],
-                     "only_superseded": all(m.get("superseded") for m, _ in hits)}
-                    if any(m.get("superseded") for m, _ in hits) else {})}
-                for aid, hits in sorted(findings.items())
-            ],
+            "findings": [finding(aid, hits) for aid, hits in sorted(findings.items())],
+            # APART, AND ALWAYS PRESENT. An agent framework finding says an agent may be built
+            # here, never that one is (SPEC.md 3.1); a consumer counting `findings` must not
+            # be able to count these with them, and an empty list says "none matched" as
+            # plainly as `findings: []` does.
+            "agent_frameworks": [finding(aid, hits, "agent_framework")
+                                 for aid, hits in sorted(agent_frameworks.items())],
+            # The same, for MCP servers (SPEC.md 3.2): what an agent can reach, never an agent.
+            "mcp_servers": [finding(aid, hits, "mcp_server")
+                            for aid, hits in sorted(mcp_servers.items())],
             # Omitted rather than emitted empty when it was not computed. An empty
             # list says "nothing was unclassified", which is a strong and usually
             # wrong claim -- 686 rows on the reference Mac. A missing key makes a
             # consumer ask for it instead of believing it.
             **({"unmatched": unmatched} if args.show_unmatched else {}),
             **({"dropped": len(dropped)} if dropped else {}),
+            # The rows themselves, unchanged and in input order, matched or not (SPEC.md 6.1).
+            # Omitted when there are none, which is not a claim that no server is
+            # configured: only an `ok` scan marker for the source that reads them says it
+            # looked, and that source is opt-in.
+            **({"mcp_server_rows": mcp_server_rows} if mcp_server_rows else {}),
             # `gaps` is not subject to that argument and is never hidden behind a flag.
             # It is not a computed absence but a positive report that a branch could not
             # look, and a consumer that treats findings as complete while a gap is open
@@ -1210,11 +1494,29 @@ def _run(state, started):
             # branch for. It means the branch ran and failed -- a missing table, a bad
             # query, a permission wall -- not that a daemon was unreachable.
             detail = f"the {branch} query ran and failed{at}"
+        elif reason == "unhealthy:incomplete":
+            # The projects walk names the directories it could not list, which is the fix:
+            # on a Mac, the Full Disk Access a PPPC profile grants (osquery/docs/mcp.md).
+            detail = (f"the {branch} source answered with part of what it covers; what it "
+                      f"did not list is unknown" + (f". Not listed: {where}" if where else ""))
         elif reason.startswith("unhealthy:"):
             detail = f"what answers{at or ' there'} answered {reason.split(':', 1)[1]}"
         elif reason.startswith("timeout:"):
-            detail = (f"whatever answers{at or ' there'} accepted the connection and then "
-                      f"stalled; gave up at {reason.split(':', 1)[1]}s")
+            # A STALL NEEDS A PLACE THAT ANSWERED. A marker naming one is a socket that
+            # took the connection and never served; one naming none is a walk of local
+            # files killed at its bound, the projects walk or the MCP branch, which said
+            # "accepted the connection" of a connection nobody made.
+            secs = reason.split(":", 1)[1]
+            detail = (f"whatever answers{at} accepted the connection and then stalled; gave "
+                      f"up at {secs}s" if where else
+                      f"the {branch} query did not finish in {secs}s and was stopped, and "
+                      f"none of its rows were kept")
+        elif reason.startswith("requires:"):
+            # Nothing was looked at, for want of something the scan needs: the MCP branch
+            # without the osquery extension that provides its table. Named, because the
+            # fix is an install rather than a repair.
+            detail = (f"this scan needs {reason.split(':', 1)[1]}, which is not on this "
+                      f"machine{at}")
         elif reason.startswith("unreadable:"):
             # `absent` was the only word a machine with no Docker socket could get, so a
             # Podman host read as one with no containers. The runtime is named because the
@@ -1245,14 +1547,7 @@ def _run(state, started):
         # it reports is a finding about the machine rather than a hole in the report.
         print()
 
-    if not findings:
-        print("No AI agents found in the parts that could be read." if gaps else
-              "No AI agents found in the rows this catalog can match." if dropped else
-              "No AI agents found.")
-    for aid, hits in sorted(findings.items()):
-        meta = hits[0][0]
-        live = "  running" if any(r.get("kind") in live_kinds for _, r in hits) else ""
-        print(f"\n{meta['name']}  [{meta['classification']}]{live}")
+    def rows_of(hits):
         for hit, row in hits:
             detail = row.get("loc") or row.get("id")
             ver = f"  {row['ver']}" if row.get("ver") else ""
@@ -1266,6 +1561,11 @@ def _run(state, started):
             print(f"    {row['kind']:7} {row.get('id','')}{ver}{old}{prov}")
             if detail and detail != row.get("id"):
                 print(f"            {detail}")
+            # A process npx launched names the client that launched it, in `extra`
+            # (osquery/queries/mcp-servers.sql): which agent runs this server, said where it shows.
+            client = launched_by(row)
+            if client:
+                print(f"            launched by {client}")
         # SAID ONCE, WHEN IT IS THE WHOLE FINDING. A machine matched only on identifiers
         # the vendor has replaced is a machine that has not updated, and that is a fact
         # about the fleet rather than about this agent -- invisible while every row
@@ -1274,21 +1574,79 @@ def _run(state, started):
             print("    Every identifier that matched belongs to an earlier release. "
                   "This machine has not updated.")
 
+    # THE HEADLINE COUNTS AGENTS ONLY. An agent framework below it does not make this sentence
+    # false: nothing acting on a user's behalf was found, and saying so is the point.
+    if not findings:
+        print("No AI agents found in the parts that could be read." if gaps else
+              "No AI agents found in the rows this catalog can match." if dropped else
+              "No AI agents found.")
+    for aid, hits in sorted(findings.items()):
+        meta = hits[0][0]
+        live = "  running" if any(r.get("kind") in live_kinds for _, r in hits) else ""
+        print(f"\n{meta['name']}  [{meta['classification']}]{live}")
+        rows_of(hits)
+
+    # A SECOND SECTION, NEVER MORE ENTRIES IN THE FIRST (SPEC.md 3.1). What it says is the
+    # weaker claim exactly: the library is here, so an agent may be built or run with it.
+    if agent_frameworks:
+        print(f"\nAgent frameworks ({len(agent_frameworks)}): libraries an agent is built with. "
+              "An agent may be built or run here; none is claimed by these rows.")
+        for aid, hits in sorted(agent_frameworks.items()):
+            print(f"\n{hits[0][0]['name']}  [agent framework]")
+            rows_of(hits)
+
+    # After the agents and apart from them. An MCP server is something an agent uses, and
+    # printing one among the findings would count it as an agent found. Each says how it was
+    # found, strongest first: a configuration names it, it runs, or its package was fetched,
+    # which outlives the configuration that caused it.
+    if mcp_servers:
+        print(f"\nMCP servers ({len(mcp_servers)}), which an agent can reach. These are not "
+              "agents:")
+        for aid, hits in sorted(mcp_servers.items()):
+            kinds = {r.get("kind") for _, r in hits}
+            how = [w for w, on in (("configured", MCP_SERVER_KIND in kinds),
+                                   ("running", bool(kinds & live_kinds)),
+                                   ("fetched", bool(kinds - live_kinds - {MCP_SERVER_KIND})))
+                   if on]
+            print(f"\n{hits[0][0]['name']}  [MCP server]  {', '.join(how)}")
+            rows_of(hits)
+    # SAID WITH NO MCP SERVER FOUND TOO, which is when it matters most: a machine whose servers
+    # are all configured remote ones, scanned without the extension, otherwise ended with no
+    # MCP line at all, exactly as a machine with no server does.
+    #
+    # IT NAMES NO BINDING. This tool reads rows from any collector, so the line says what the
+    # evidence lacks, in the spec's words, and the collector's own page says how to add it.
+    if not configs_read:
+        print(("\n  No" if mcp_servers else "\nMCP servers: no") + " client's configuration was "
+              "read, so a server configured and not yet run is not here. The scan sent no MCP "
+              "server rows and no marker for them (SPEC.md 5.3).")
+
+    # THE ROWS AS THE CLIENTS' FILES NAME THEM, matched or not: a server the catalog does not
+    # know is still one a client will launch.
+    if mcp_server_rows:
+        print(f"\nMCP servers configured ({len(mcp_server_rows)}), as each client names them:")
+        for row in mcp_server_rows:
+            print(f"    {row.get('id','')}")
+            if row.get("loc"):
+                print(f"            {row['loc']}")
+
     if args.show_unmatched and unmatched:
-        print(f"\nUnmatched ({len(unmatched)} rows no signature claimed):")
+        print(f"\nUnmatched ({len(unmatched)} rows no identifier claimed):")
         for row in unmatched:
             print(f"    {row['kind']:7} {row.get('id','')}")
 
     # Exit 0 either way. Finding nothing is a valid answer, not an error.
 
 
-def _measure(raw, rows, findings, unmatched, gaps, scans, absences, dropped, aged, stale,
-             catalog, routes, args):
+def _measure(raw, rows, findings, agent_frameworks, mcp_servers, unmatched, gaps, scans,
+             absences, dropped, aged, stale, catalog, routes, args):
     """Counts, and nothing but counts. Every value here is a number, a bool, or a word
     from a vocabulary this file declares.
     """
     kind_platforms = _kind_platforms(routes)
-    known = set(kind_platforms) | {SCAN_KIND}
+    # `mcp` keeps its name whether or not a route declares it (SPEC.md 5.1), as `scan` does.
+    # It is not in RESERVED_KINDS, which refuses a route of its kind.
+    known = set(kind_platforms) | RESERVED_KINDS | {MCP_SERVER_KIND}
     counts = defaultdict(int)
     for row in rows:
         kind = row.get("kind")
@@ -1316,6 +1674,10 @@ def _measure(raw, rows, findings, unmatched, gaps, scans, absences, dropped, age
         "classify_sha": _sha(__file__),
         "rows_total": len(rows),
         "findings_agents": len(findings),
+        # Counted apart, as they are reported: an agent framework is not an agent found (SPEC.md
+        # 3.1), and one number for both would hide how often each is what a fleet carries.
+        "findings_agent_frameworks": len(agent_frameworks),
+        "findings_mcp_servers": len(mcp_servers),
         "findings_rows": findings_rows,
         # Always populated regardless of --show-unmatched: the flag gates the OUTPUT, not
         # the list, so counting it here changes no behaviour.

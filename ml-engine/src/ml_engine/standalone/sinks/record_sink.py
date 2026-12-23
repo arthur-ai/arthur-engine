@@ -7,6 +7,7 @@ scan as a publication failure while the batches before it stay delivered. An eve
 destination refuses on its own is a failed record instead.
 """
 
+from collections import Counter
 from datetime import datetime, timezone
 from typing import Callable, Sequence
 
@@ -17,8 +18,9 @@ from job_executors.discovery_scan import (
     CorroboratingRecord,
     DiscoveryPublishResult,
     FailedDiscoveryRecord,
+    NonAgentRecord,
 )
-from standalone.sinks.common import Sink, discovered_agent_event
+from standalone.sinks.common import Sink, discovered_agent_event, non_agent_event
 
 
 class StandaloneRecordSink:
@@ -59,28 +61,48 @@ class StandaloneRecordSink:
         A `CorroboratingRecord` is not sent. It exists to put a further piece of
         evidence on its agent's task, and an event per record would report the agent
         once for each.
+
+        A `NonAgentRecord` -- an MCP server, an agent framework -- is sent as an event
+        of its class's type and counted by class apart from the agents, so `accepted`
+        stays a count of agents.
         """
-        agents = [r for r in records if not isinstance(r, CorroboratingRecord)]
-        if not agents:
+        sent = [r for r in records if not isinstance(r, CorroboratingRecord)]
+        if not sent:
             return DiscoveryPublishResult(accepted=0)
         observed_at = self._clock()
         refused = self._sink.send(
             [
-                discovered_agent_event(record, config, self._source_name, observed_at)
-                for record in agents
+                (
+                    non_agent_event(record, config, self._source_name, observed_at)
+                    if isinstance(record, NonAgentRecord)
+                    else discovered_agent_event(
+                        record,
+                        config,
+                        self._source_name,
+                        observed_at,
+                    )
+                )
+                for record in sent
             ],
         )
         # A refusal's position is into the events sent, which leave corroborating
-        # records out, so it names one of `agents`, not of `records`.
+        # records out, so it names one of `sent`, not of `records`.
         failed = tuple(
             FailedDiscoveryRecord(
-                external_id=agents[r.position].external_id,
+                external_id=sent[r.position].external_id,
                 reason=r.reason,
                 detail=r.detail,
             )
             for r in refused
         )
+        refused_at = {r.position for r in refused}
+        delivered = Counter(
+            record.RECORD_CLASS
+            for position, record in enumerate(sent)
+            if isinstance(record, NonAgentRecord) and position not in refused_at
+        )
         return DiscoveryPublishResult(
-            accepted=len(agents) - len(failed),
+            accepted=len(sent) - len(refused_at) - sum(delivered.values()),
             failed=failed,
+            delivered=dict(delivered),
         )

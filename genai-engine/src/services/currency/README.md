@@ -1,10 +1,10 @@
 # Currency conversion service
 
-This package provides the in-app currency conversion layer: it keeps an in-memory cache of USD exchange rates, refreshes them on a schedule, and exposes a single method to convert USD amounts to a target currency. It is intended for displaying costs (e.g. AI API usage) in the user’s preferred currency.
+This package keeps an in-memory cache of USD exchange rates and refreshes it on a schedule. Costs stay in USD in every API response; `GET /api/v2/display-settings` returns the rate to the display currency, and clients convert costs for display with it.
 
 ## Overview
 
-- **`CurrencyConversionService`** – Holds a thread-safe cache of rates (USD → other currencies). When using the Frankfurter provider, a background thread refreshes on a schedule; when using the static provider, rates are loaded once and no thread runs. Exposes `convert_usd_to(amount_usd, target_currency)`.
+- **`CurrencyConversionService`** – Holds a thread-safe cache of rates (USD → other currencies). When using the Frankfurter provider, a background thread refreshes on a schedule; when using the static provider, rates are loaded once and no thread runs. Exposes `get_usd_rate(currency)`.
 - **Lifecycle** – The service is a singleton (global `CURRENCY_CONVERSION_SERVICE`). The app starts or loads it in FastAPI lifespan via `initialize_currency_conversion_service()` and stops it via `shutdown_currency_conversion_service()` (which calls `stop(timeout=30)` and sets the singleton to `None`). The service subclasses `BaseQueueService` (same as the continuous-eval and agent-polling services); for the static provider no background thread or executor is started, so `stop()` is a no-op.
 
 ## Behavior
@@ -12,23 +12,25 @@ This package provides the in-app currency conversion layer: it keeps an in-memor
 ### Refresh schedule
 
 - **Frankfurter** – A background thread runs: one fetch immediately, then refreshes at **00:00, 06:00, 12:00, 18:00 UTC** every 6 hours.
-- **Static** – When `CURRENCY_PROVIDER=static`, rates are loaded once via `load_rates_from_provider()` and **no thread is started**. For air-gapped environments; redeploy to update the rate.
+- **Static** – When `CURRENCY_PROVIDER=static`, rates are loaded once via `load_rates_from_provider()` and **no thread is started**. For air-gapped environments; redeploy to update the rates.
 - **Provider** – Chosen by `currency_config.CURRENCY_PROVIDER` (`frankfurter` or `static`). See `src/clients/currency/README.md` for the provider contract.
 
-### Conversion
+### Rates
 
-- **`convert_usd_to(amount_usd: float, target_currency: str) -> tuple[float, str]`**
-  Returns `(converted_amount, currency_code)`.
-- **Fallback to USD** – If the target is `"USD"`, the rate is missing, or any exception occurs, the method returns `(amount_usd, "USD")` (unconverted). Callers can treat this as “show in USD.”
-- **Precision** – Converted amounts are rounded to 6 decimal places.
+- **`get_usd_rate(currency: str) -> UsdRate`**
+  Returns the units of `currency` one USD buys, when it was fetched, and its `RateStatus`:
+  - `not_needed` for USD;
+  - `configured` for a rate the deployment sets (`CURRENCY_USD_RATES`, `CURRENCY_EXCHANGE_RATE`), which wins over a fetched one;
+  - `current` for a fetched rate, or `stale` once a later fetch failed or it is over a day old;
+  - `unavailable` when there is no rate. Clients then show costs in USD.
 
 ### Readiness
 
-- **`has_rates() -> bool`** – Returns whether the cache has at least one rate (e.g. after the first successful refresh). Useful for scripts or tests that wait until the service is ready before calling `convert_usd_to`.
+- **`has_rates() -> bool`** – Returns whether the cache has at least one rate (e.g. after the first successful refresh). Useful for tests that wait until the service is ready.
 
 ### Thread safety
 
-- The cache is protected by an `RLock`. `convert_usd_to` and `has_rates` are safe to call from any thread while the background thread updates the cache.
+- The cache is protected by an `RLock`. `get_usd_rate` and `has_rates` are safe to call from any thread while the background thread updates the cache.
 
 ## Usage in the app
 
@@ -37,21 +39,14 @@ This package provides the in-app currency conversion layer: it keeps an in-memor
 
 ## Configuration
 
-See `config.currency_config`. Env prefix: `CURRENCY_`. Environment variable `CURRENCY_DEFAULT_CURRENCY` (e.g. in `.env` or `docker-compose.yml`) populates `DEFAULT_CURRENCY`; both default to `USD`.
+See `config.currency_config`. Invalid values fail startup instead of silently falling back to USD.
 
-- **`DEFAULT_CURRENCY`** – App-wide display currency (e.g. `EUR`). Used by API/display layer when no per-application override is set. The conversion service does not read it; callers pass the target when converting: `convert_usd_to(amount_usd, currency_config.DEFAULT_CURRENCY)`.
+- **`CURRENCY_DEFAULT_CURRENCY`** – Display currency (e.g. `EUR`) until an admin picks one in the UI or through `POST /api/v2/configuration`, which wins. Must be a `SupportedCurrency` code; unset means `USD`. An empty value fails startup (it used to fall back to `USD`).
 - **`CURRENCY_PROVIDER`** – `frankfurter` (default) or `static`. When `static`, no external calls and no background thread.
-- **`CURRENCY_EXCHANGE_RATE`** – Required when provider is `static`: rate from USD to `DEFAULT_CURRENCY` (e.g. `0.92` for EUR).
+- **`CURRENCY_USD_RATES`** – Rates from USD as a JSON object, e.g. `{"EUR": 0.92, "GBP": 0.79}`. A rate listed here takes precedence over a fetched one (the provider may still fetch that currency). Engines without internet access list every currency an admin may pick.
+- **`CURRENCY_EXCHANGE_RATE`** – Rate from USD to `CURRENCY_DEFAULT_CURRENCY` alone (e.g. `0.92` for EUR); `CURRENCY_USD_RATES` wins for the same currency.
 - **`CURRENCY_PROVIDER_API_KEY`** – Optional; Frankfurter does not use it; other providers can.
-- **`CURRENCY_PROVIDER_BASE_URL`**, **`SUPPORTED_CURRENCIES`** – For Frankfurter (see clients/currency README).
+- **`CURRENCY_SUPPORTED_CURRENCIES`** – Optional JSON list of `SupportedCurrency` codes, e.g. `["EUR", "GBP"]`. Limits both the rates fetched and the currencies admins can pick (`supported_currencies` in `GET /api/v2/configuration`); USD is always offered. Unset offers every supported currency.
+- **`CURRENCY_PROVIDER_BASE_URL`** – For Frankfurter (see clients/currency README).
 
-## Standalone test script
-
-To run the service once (start, wait for rates, convert, print, shutdown) from the command line:
-
-```bash
-cd genai-engine
-PYTHONPATH=src uv run python scripts/test_currency_conversion_standalone.py [amount] [currency]
-```
-
-Example: `... 25 EUR` converts 25 USD to EUR and prints the result. The script polls `has_rates()` until the first fetch completes or a timeout is reached.
+`CURRENCY_PROVIDER`, `CURRENCY_EXCHANGE_RATE`, `CURRENCY_PROVIDER_API_KEY` and `CURRENCY_PROVIDER_BASE_URL` were read from `CURRENCY_CURRENCY_…` names before; those still work.

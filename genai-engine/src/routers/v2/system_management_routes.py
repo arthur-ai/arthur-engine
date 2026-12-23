@@ -4,17 +4,15 @@ from uuid import UUID
 
 from arthur_common.models.enums import TokenUsageScope
 from arthur_common.models.response_schemas import TokenUsageResponse
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 from starlette import status
 from starlette.responses import Response
 
+from config.currency_config import currency_config
 from config.extra_features import extra_feature_config
 from dependencies import get_application_config, get_db_session, get_org_scope, logger
 from repositories.configuration_repository import ConfigurationRepository
-from repositories.metrics_repository import MetricRepository
-from repositories.rules_repository import RuleRepository
-from repositories.tasks_repository import TaskRepository
 from repositories.usage_repository import UsageRepository
 from routers.route_handler import GenaiEngineRoute
 from routers.v2 import multi_validator
@@ -26,7 +24,7 @@ from schemas.response_schemas import (
     DisplaySettingsResponse,
 )
 from utils.constants import GENAI_ENGINE_SCOPE_URL_ENV_VAR
-from utils.currency_display import get_display_currency
+from utils.currency_display import get_display_currency, get_display_rate
 from utils.users import permission_checker
 from utils.utils import get_env_var, public_endpoint
 
@@ -90,8 +88,13 @@ def get_display_settings(
         if raw_scope_url and raw_scope_url.startswith("https://")
         else None
     )
+    currency = get_display_currency(application_config)
+    usd_rate = get_display_rate(currency)
     return DisplaySettingsResponse(
-        default_currency=get_display_currency(application_config),
+        default_currency=currency,
+        usd_exchange_rate=usd_rate.rate,
+        exchange_rate_updated_at=usd_rate.updated_at,
+        rate_status=usd_rate.status,
         chatbot_enabled=extra_feature_config.CHATBOT_ENABLED,
         scope_url=scope_url,
     )
@@ -126,17 +129,18 @@ def update_configuration(
     body: ApplicationConfigurationUpdateRequest,
     db_session: Session = Depends(get_db_session),
     current_user: User | None = Depends(multi_validator.validate_api_multi_auth),
-    application_config: ApplicationConfiguration = Depends(get_application_config),
 ) -> ApplicationConfigurationResponse:
     try:
-        if body.chat_task_id:
-            tasks_repo = TaskRepository(
-                db_session,
-                RuleRepository(db_session),
-                MetricRepository(db_session),
-                application_config,
+        offered_currencies = currency_config.offered_currencies()
+        if (
+            body.default_currency is not None
+            and body.default_currency not in offered_currencies
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="default_currency must be one of "
+                + ", ".join(code.value for code in offered_currencies),
             )
-            tasks_repo.get_db_task_by_id(body.chat_task_id)
         config_repo = ConfigurationRepository(db_session)
 
         new_config = config_repo.update_configurations(body)

@@ -142,6 +142,7 @@ from job_executors.discovery_scan import (
     DENIED_UNREACHABLE,
     DeniedScope,
     DiscoveryConfigurationError,
+    RecordClass,
 )
 
 # The wire value. Identical to arthur-client's DiscoverySourceVendor member.
@@ -353,6 +354,12 @@ class WizConnector:
 
     # Must equal the set of fields the Platform catalog marks is_sensitive.
     SENSITIVE_FIELDS: ClassVar[frozenset[str]] = frozenset({CLIENT_SECRET_FIELD})
+    # THE ONE SOURCE THAT REPORTS FRAMEWORKS AS AGENTS. Its workload inventory sends each
+    # agent framework or MCP technology on a workload as an agent record, and on the
+    # Platform each is a task, which predates `AgentFrameworkRecord` and `McpServerRecord`.
+    # Moving it to them stops those tasks being refreshed, so it waits on a Platform
+    # decision; until then its records, and this declaration, say agent.
+    REPORTS: ClassVar[frozenset[RecordClass]] = frozenset({RecordClass.AGENT})
 
     def __init__(self, client_factory: ClientFactory = _default_client) -> None:
         self._client_factory = client_factory

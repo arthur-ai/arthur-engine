@@ -12,18 +12,28 @@ of the design: **the endpoint enumerates, and the collector classifies.**
 | Collector | `ml-engine/src/ml_engine/discovery/` | matching, the catalog it matches against (vendored at the same upstream ref), and the records it emits | a copy of the queries |
 | Policies | arthur-platform | what to do about a finding | anything about collection |
 
-**Matching happens in exactly one place: the collector.** The endpoint lists everything and
-sends it as evidence, so a newly added signature can re-match evidence Arthur already holds,
-without a new scan of any machine.
+**Matching happens in the collector.** The endpoint lists everything and sends it as
+evidence, so a newly added identifier can re-match evidence Arthur already holds, without a
+new scan of any machine.
 
-Upstream's bundler packs one catalog-derived file into every bundle: `dist/signatures.sql`, for
+One branch is the exception: the projects walk. `bin/discover --write` walks the Python
+environments and `node_modules` under each home, far more rows than any carrier holds, and
+matches them on the machine against `dist/projects.sql`, the catalog rendered into SQL. This
+tree admits that file to keep the payload inside the budget: only the matched packages and one
+row per environment are sent, and the collector re-matches those rows like any other. A new
+identifier reaches that branch only once the collector is redeployed and has scanned again.
+Which folders the walk reaches, and how deep, is upstream's
+([`COST.md`](https://github.com/arthur-ai/ai-detection-spec/blob/main/osquery/queries/COST.md#the-projects-walk)).
+
+Upstream's bundler packs one more catalog-derived file: `dist/identifiers.sql`, for
 `bin/discover --names`. It rides in the payload unread. `test/lint.sh` fails if the collector
 ever passes `--names`. `tools/build-collector.py` admits payload files by name, so no other
 catalog-derived file reaches an endpoint unvetted.
 
-The catalog covers agents only. Model runners, the MCP SDK, LLM gateways and container
-runtimes do not act on a user's behalf, so they are out of scope. The catalog's `removed`
-list records each exclusion and its reason.
+The catalog has three lists: agents, agent frameworks (the libraries an agent is built
+with) and MCP servers (what an agent can reach). The collector reports each apart, and never
+counts a framework or a server as an agent. What belongs on each list is upstream's
+[SPEC.md §3](https://github.com/arthur-ai/ai-detection-spec/blob/main/SPEC.md#3-scope-what-counts-as-an-agent).
 
 **One build per platform.** Upstream's queries use different tables on each platform, so this
 tree builds one collector for each:
@@ -275,7 +285,7 @@ Every failure reports a reason, and no path may report "nothing" without saying 
 | Webhook delivery | **undocumented** | Neither Jamf's admin docs nor its developer docs give a retry policy, delivery guarantee, timeout or dead-letter queue |
 | Collector ingress | none | Nothing listens. The collector calls the vendored `bin/classify` as a library, which sends no usage telemetry; only its command line does (upstream's `docs/telemetry.md`). The endpoint sends nothing |
 
-Measured payloads with osquery 5.23.1, run cold:
+Measured payloads, run cold, with osquery 5.23.1 except where a row says otherwise:
 
 | Machine | Vendored ref | Rows | Raw | Framed | Run |
 |---|---|---|---|---|---|
@@ -283,6 +293,7 @@ Measured payloads with osquery 5.23.1, run cold:
 | `e2-small` Debian 12 VM, root under systemd (2026-10-12) | `v0.12.2` | 623 | 66,737 B | 9,816 B (3.7%) | ~8s, 1.3s CPU |
 | `t3.small` Amazon Linux 2023, root under systemd (2026-10-16) | `v0.12.2` | 809 | 88,050 B | 11,376 B (4.3%) | 6s, 1.4s CPU |
 | GitHub `ubuntu-24.04` runner, root, Docker up (2026-10-12) | `v0.12.2` | 1,782 | 193,075 B | 27,400 B (10%) | — |
+| Apple Silicon Mac, macOS 26.6.2, Docker up, unprivileged, osquery 5.24.0 (2026-12-16) | `v0.20.0` | 1,194 | 177,774 B | 25,668 B (10%) | ~40s, most of it the projects walk |
 
 Through Jamf, a full sync at 10,000 Macs moves about 250 MB: the Mac above's 24,668 bytes
 each. That cost is accepted: it saves 10,000 network paths, and the same bytes leave each Mac
@@ -292,9 +303,10 @@ whichever way they travel.
 
 | Decision | Why |
 |---|---|
-| The endpoint enumerates; only the collector matches | A filtering endpoint never sends the evidence, so a new signature could not re-match what Arthur already holds. With one place to match, a catalog change needs no fleet re-scan |
+| The endpoint enumerates; only the collector matches | A filtering endpoint never sends the evidence, so a new identifier could not re-match what Arthur already holds. With one place to match, a catalog change needs no fleet re-scan, except on the projects walk (next row) |
+| The projects walk matches on the endpoint | `--write` runs it and cannot run without it, and its rows, every package in every project, are past any carrier's budget. It is the branch agent frameworks in a project are found through. Its rows are still re-matched by the collector; only an identifier new to that branch needs a redeploy and a rescan |
 | The catalog lives in the public repo and is vendored into the collector | A catalog of published product identifiers is osquery material, so it belongs with the queries and the reference matcher. A second, private catalog would drift |
-| `dist/signatures.sql` rides in the payload, unread | Upstream packs it into every bundle. Leaving it out would mean patching the vendored bundler. The real rule, no matching on the endpoint, stays guarded: the collector never passes `--names` |
+| `dist/identifiers.sql` rides in the payload, unread | Upstream packs it into every bundle. Leaving it out would mean patching the vendored bundler. The collector never passes `--names`, so no other branch matches on the endpoint |
 | No summary attribute | Counting agents on the endpoint needs a catalog there. Raw counts mean nothing: `app=4` becomes `app=398` once everything is enumerated. The status line carries collection health instead |
 | Identity comes from the carrier's record, not the payload | The collector already fetches the record. Duplicating serial, host and OS spends payload and creates a second source of truth |
 | One inventory attribute, not one per query | The size argument for splitting rests on a cap we invented. Per-branch outcomes are already in the payload. Splitting would add correlation across values collected at different times |

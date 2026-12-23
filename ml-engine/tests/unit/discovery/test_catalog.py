@@ -21,7 +21,7 @@ from job_executors.discovery_scan import (
     DiscoveryErrorCode,
     failure_code,
 )
-from tests.fakes.catalog import agent, document
+from tests.fakes.catalog import agent, document, entry
 
 COLLECTOR_OUTPUT = pathlib.Path("/var/lib/arthur")
 
@@ -42,6 +42,11 @@ CATALOG = document(
         bundle_ids=["com.anthropic.claudefordesktop"],
     ),
 )
+# CATALOG's `format` member as its text says it, which the refusal tests below rewrite. Read
+# off the document, so a format bump moves them with it rather than leaving each one
+# replacing nothing and testing a valid catalog.
+FORMAT = f'"format": {json.dumps(json.loads(CATALOG)["format"])}'
+assert CATALOG.count(FORMAT) == 1
 
 
 def row(kind: str, id: str, **over: str) -> dict[str, str]:
@@ -64,10 +69,10 @@ def matcher() -> Matcher:
 
 def test_floor_catalog_is_the_vendored_one() -> None:
     m = Matcher.from_source()
-    assert m.agent_count == 63
+    assert m.agent_count == 75
     # Upstream's own catalog_sha, computed over file bytes. If this changes, the vendor
     # tree moved and every record's recorded catalog version moved with it.
-    assert m.catalog_sha == "30863ddd6ac2"
+    assert m.catalog_sha == "c3fde1ee67b5"
 
 
 def test_a_catalog_built_from_a_mapping_marks_its_hash_as_not_upstreams() -> None:
@@ -544,10 +549,7 @@ def test_a_catalog_document_the_schema_refuses_is_refused() -> None:
 
 
 def test_a_duplicate_key_in_a_catalog_document_is_refused() -> None:
-    text = CATALOG.replace(
-        '"format": "ai-detection-spec/0.2"',
-        '"format": "ai-detection-spec/0.2", "format": "ai-detection-spec/0.2"',
-    )
+    text = CATALOG.replace(FORMAT, f"{FORMAT}, {FORMAT}")
     with pytest.raises(ValueError, match="duplicate key 'format'"):
         Matcher.from_source(catalog_json=text)
 
@@ -558,16 +560,13 @@ def test_a_duplicate_key_in_a_catalog_document_is_refused() -> None:
         "version: 3\nagents: []\n",
         json.dumps({"version": 3, "agents": []}),
         CATALOG.replace('"classifications"', '"classification"'),
-        CATALOG.replace(
-            '"format": "ai-detection-spec/0.2"',
-            '"format": "ai-detection-spec/0.2", "format": "ai-detection-spec/0.2"',
-        ),
-        # The catalog.json v0.15.0 attached. A source config pasted from it is refused on
-        # every scan once the engine moves to 0.2, and only the config can fix that.
-        CATALOG.replace('"ai-detection-spec/0.2"', '"ai-detection-spec/0.1"'),
+        CATALOG.replace(FORMAT, f"{FORMAT}, {FORMAT}"),
+        # The format v0.19.0's catalog.json carries. A source config pasted from it is
+        # refused on every scan once the engine reads 0.6, and only the config can fix that.
+        CATALOG.replace(FORMAT, '"format": "ai-detection-spec/0.2"'),
         # Upstream's reader hashed `format` before refusing it, so this raised TypeError
         # until v0.16.2.
-        CATALOG.replace('"ai-detection-spec/0.2"', "[]"),
+        CATALOG.replace(FORMAT, '"format": []'),
     ],
     ids=[
         "not-json",
@@ -596,6 +595,91 @@ def test_an_identifier_on_a_route_that_borrows_another_is_refused() -> None:
         Matcher.from_source(catalog_json=bad)
 
 
+@pytest.mark.parametrize(
+    "lists",
+    [
+        {"mcp_servers": [entry("x", "X server", npx=["@x/mcp"])]},
+        {"agent_frameworks": [entry("x", "X SDK", npm=["x-sdk"])]},
+    ],
+    ids=["mcp_servers", "agent_frameworks"],
+)
+def test_an_id_shared_across_lists_is_refused(lists: dict[str, Any]) -> None:
+    """The matcher keys findings by id, so the server's rows would join the agent's
+    finding and, on the Platform, its task."""
+    shared = document(agent("x", "X", "Coding agent", npm=["x-agent"]), **lists)
+
+    with pytest.raises(DiscoveryConfigurationError, match="'x' twice"):
+        Matcher.from_source(catalog_json=shared)
+
+
+@pytest.mark.parametrize(
+    "shared, match",
+    [
+        (
+            document(
+                agent("x", "X", "Coding agent", npm=["x"]),
+                agent_frameworks=[entry("y", "Y", npm=["x"])],
+            ),
+            "both 'x', through npm 'x', and 'y', through npm 'x'",
+        ),
+        # running_apps and running_npm compare one `proc` row, through other routes' values.
+        (
+            document(
+                agent("x", "X", "Coding agent", bundle_ids=["x"]),
+                agent("y", "Y", "Coding agent", npm=["x"]),
+            ),
+            "proc row would match both 'x', through running_apps 'x', and 'y'",
+        ),
+        # The index keys an image by its repository, so two tags are one row's.
+        (
+            document(
+                agent("x", "X", "Coding agent", images=["ghcr.io/acme/tool:1"]),
+                agent_frameworks=[entry("y", "Y", images=["ghcr.io/acme/tool:2"])],
+            ),
+            "image row would match both 'x', through images 'ghcr.io/acme/tool:1'",
+        ),
+        (
+            document(
+                mcp_servers=[
+                    entry("x", "X server", uv=["acme-mcp"]),
+                    entry("y", "Y server", uv=["acme.mcp"]),
+                ],
+            ),
+            "uv row would match both 'x', through uv 'acme-mcp', and 'y'",
+        ),
+    ],
+    ids=["one-route", "borrowed-values", "image-tags", "pypi-spelling"],
+)
+def test_a_row_two_entries_would_match_is_refused(
+    shared: dict[str, Any],
+    match: str,
+) -> None:
+    """The index keeps one owner per key, so the later entry would take the row in
+    silence, whichever route or spelling it reaches it by."""
+    with pytest.raises(DiscoveryConfigurationError, match=match):
+        Matcher.from_source(catalog_json=shared)
+
+
+@pytest.mark.parametrize(
+    "lists",
+    [
+        {"agents": [agent("x", "X", "Coding agent", images=["acme/x:1", "acme/x:2"])]},
+        # An MCP server row meets a package route only through its own manager.
+        {
+            "mcp_servers": [
+                entry("x", "X server", npx=["acme-mcp"]),
+                entry("y", "Y server", uv=["acme-mcp"]),
+            ],
+        },
+    ],
+    ids=["one-entry-two-tags", "different-launchers"],
+)
+def test_values_no_row_shares_are_accepted(lists: dict[str, Any]) -> None:
+    agents = lists.pop("agents", [])
+
+    Matcher.from_source(catalog_json=document(*agents, **lists))
+
+
 # --- against what actually ships ---------------------------------------------------
 
 
@@ -613,10 +697,15 @@ def test_real_payload_reconciles_and_collapses_routes() -> None:
 
     result = Matcher.from_source().match(rows)
 
-    evidence = sum(len(f.evidence) for f in result.findings)
+    # An `mcp` row is counted in mcp_server_rows, matched or not. A server found through a
+    # package or a process (npx, proc) is counted in its finding's evidence, as agents and
+    # frameworks are, so the evidence sum skips only `mcp` rows.
+    found = (*result.findings, *result.agent_frameworks, *result.mcp_servers)
+    evidence = sum(1 for f in found for row in f.evidence if row.get("kind") != "mcp")
     # Every bucket, so a Mac without Docker -- an `absent` marker -- reconciles too.
     assert (
         evidence
+        + len(result.mcp_server_rows)
         + result.unmatched
         + len(result.gaps)
         + len(result.scans)
@@ -627,7 +716,7 @@ def test_real_payload_reconciles_and_collapses_routes() -> None:
     assert result.dropped == 0, "a route is missing from the vendored catalog"
     assert result.findings, "this Mac is known to carry agents"
     # The grain actually collapsing something, on real evidence rather than a fixture.
-    assert evidence > len(result.findings)
+    assert sum(len(f.evidence) for f in result.findings) > len(result.findings)
     assert result.scanned_at is not None
 
 
@@ -636,7 +725,7 @@ class TestCatalogHashUsesFileBytes:
     number -- which is sha256 over the file's BYTES."""
 
     def test_the_floor_still_matches_upstreams_value(self) -> None:
-        assert Matcher.from_source().catalog_sha == "30863ddd6ac2"
+        assert Matcher.from_source().catalog_sha == "c3fde1ee67b5"
 
     def test_crlf_does_not_change_the_hash_the_way_read_text_would(
         self,

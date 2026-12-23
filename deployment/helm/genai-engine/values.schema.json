@@ -166,14 +166,6 @@
             "type": "string",
             "description": "Optional URL serving a private CA / self-signed cert (PEM) for the LLM endpoint. Downloaded at container startup and trusted as the CA."
         },
-        "genaiEngineAPIOnlyModeEnabled": {
-            "type": "string",
-            "enum": [
-                "enabled",
-                "disabled"
-            ],
-            "description": "Enable GenAI Engine API-only mode without the UI components"
-        },
         "transferEncodingMiddlewareEnabled": {
             "type": "string",
             "enum": [
@@ -508,6 +500,10 @@
             "minimum": 1,
             "description": "(Optional) Maximum number of active API keys GenAI Engine will issue. Leave unset to use the application default (100)."
         },
+        "genaiEngineContentSecurityPolicyExtraSources": {
+            "type": "string",
+            "description": "(Optional) Sources to add to the Content-Security-Policy that GenAI Engine sends, written as policy directives separated by semicolons. If not specified, the default policy is sent."
+        },
         "modelRepositoryURL": {
             "type": "string",
             "description": "(Optional) Custom URL for the model repository (e.g. a private Hugging Face mirror). If not specified, the default Hugging Face endpoint will be used."
@@ -546,6 +542,10 @@
                 }
             },
             "required": ["enabled"]
+        },
+        "genaiEngineLiteLLMOfflineMode": {
+            "type": "boolean",
+            "description": "(Optional) Air-gapped toggle for the LLM price list. false (default): download LiteLLM's model price list from GitHub at startup and every 8 hours. true: use the list bundled in the image and never attempt the download (sets LITELLM_OFFLINE_MODE + LITELLM_LOCAL_MODEL_COST_MAP; offline mode also skips LiteLLM's tokenizer downloads from Hugging Face)."
         },
         "probes": {
             "type": "object",

@@ -31,7 +31,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Mapping, Optional
 
-from arthur_common.models.agent_discovery_schemas import DiscoveredAgentRecord
+from arthur_common.models.agent_discovery_schemas import DiscoveryOutputRecord
 from arthur_common.models.agent_governance_schemas import CloudAgentCreationSource
 
 from discovery.catalog import Matcher
@@ -90,7 +90,7 @@ class VmInventoryReader:
         self,
         device: ManagedDevice,
         state: Optional[str],
-    ) -> list[DiscoveredAgentRecord]:
+    ) -> list[DiscoveryOutputRecord]:
         """The VM's records, or none, with the VM counted either way.
 
         `device` carries the VM's values as attributes. `state` is the provider's state

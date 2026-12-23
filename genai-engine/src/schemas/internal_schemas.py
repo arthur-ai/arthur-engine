@@ -49,8 +49,6 @@ from arthur_common.models.response_schemas import (
     AgentMetadataResponse,
     ApiKeyResponse,
     BaseDetailsResponse,
-    ChatDocumentContext,
-    ExternalDocument,
     ExternalInference,
     ExternalInferencePrompt,
     ExternalInferenceResponse,
@@ -73,7 +71,6 @@ from arthur_common.models.response_schemas import (
     TaskResponse,
     TokenCountCostSchema,
     ToxicityDetailsResponse,
-    UserResponse,
 )
 from arthur_common.models.task_eval_schemas import (
     ContinuousEvalTransformVariableMappingResponse,
@@ -99,9 +96,6 @@ from db_models import (
     DatabaseApiKey,
     DatabaseApplicationConfiguration,
     DatabaseDataset,
-    DatabaseDocument,
-    DatabaseEmbedding,
-    DatabaseEmbeddingReference,
     DatabaseHallucinationClaim,
     DatabaseInference,
     DatabaseInferenceFeedback,
@@ -158,7 +152,6 @@ from schemas.base_experiment_schemas import DatasetRef, EvalRef, ExperimentStatu
 from schemas.common_schemas import NewDatasetVersionRowColumnItemRequest
 from schemas.enums import (
     ApplicationConfigurations,
-    DocumentStorageEnvironment,
     RagAPIKeyAuthenticationProviderEnum,
     RagProviderAuthenticationMethodEnum,
     RagProviderEnum,
@@ -215,7 +208,6 @@ from schemas.response_schemas import (
     DatasetVersionResponse,
     DatasetVersionRowColumnItemResponse,
     DatasetVersionRowResponse,
-    DocumentStorageConfigurationResponse,
     ListDatasetVersionsResponse,
     RagProviderConfigurationResponse,
     RagSearchSettingConfigurationResponse,
@@ -957,6 +949,7 @@ class TraceMetadata(TokenCountCostSchema):
             prompt_token_cost=x.prompt_token_cost,
             completion_token_cost=x.completion_token_cost,
             total_token_cost=x.total_token_cost,
+            unpriced_span_count=x.unpriced_span_count,
             created_at=x.created_at,
             updated_at=x.updated_at,
             input_content=x.input_content,
@@ -981,6 +974,7 @@ class TraceMetadata(TokenCountCostSchema):
             prompt_token_cost=self.prompt_token_cost,
             completion_token_cost=self.completion_token_cost,
             total_token_cost=self.total_token_cost,
+            unpriced_span_count=self.unpriced_span_count,
             created_at=self.created_at,
             updated_at=self.updated_at,
             input_content=self.input_content,
@@ -1019,6 +1013,7 @@ class TraceMetadata(TokenCountCostSchema):
             prompt_token_cost=self.prompt_token_cost,
             completion_token_cost=self.completion_token_cost,
             total_token_cost=self.total_token_cost,
+            unpriced_span_count=self.unpriced_span_count,
             input_content=self.input_content,
             output_content=self.output_content,
             annotations=annotation_response,
@@ -1783,88 +1778,14 @@ class ValidationRequest(BaseModel):
         return self.response if self.response else self.prompt
 
 
-class Document(BaseModel):
-    id: str
-    owner_id: str
-    type: str
-    name: str
-    path: str
-    is_global: bool
-
-    @staticmethod
-    def _from_database_model(x: DatabaseDocument) -> "Document":
-        return Document(
-            id=x.id,
-            owner_id=x.owner_id,
-            type=x.type,
-            name=x.name,
-            path=x.path,
-            is_global=x.is_global,
-        )
-
-    def _to_response_model(self) -> ExternalDocument:
-        return ExternalDocument(
-            id=self.id,
-            name=self.name,
-            type=self.type,
-            owner_id=self.owner_id,
-        )
-
-
-class Embedding(BaseModel):
-    id: str
-    document_id: str
-    text: str
-    seq_num: int
-    embedding: List[float]
-    owner_id: Optional[str] = None
-
-    @classmethod
-    def _from_database_model(cls, e: DatabaseEmbedding) -> "Embedding":
-        return cls(
-            id=e.id,
-            document_id=e.document_id,
-            text=e.text,
-            seq_num=e.seq_num,
-            embedding=[float(e.embedding)],
-            owner_id=e.documents.owner_id,
-        )
-
-    def _to_reference_database_model(
-        self,
-        inference_id: str,
-    ) -> DatabaseEmbeddingReference:
-        return DatabaseEmbeddingReference(
-            id=str(uuid.uuid4()),
-            inference_id=inference_id,
-            embedding_id=self.id,
-        )
-
-    def _to_response_model(self) -> ChatDocumentContext:
-        return ChatDocumentContext(
-            id=self.document_id,
-            seq_num=self.seq_num,
-            context=self.text,
-        )
-
-
-class AugmentedRetrieval(BaseModel):
-    messages: List[str] = []
-    embeddings: List[Embedding] = []
-
-    def prompts_to_str(self) -> str:
-        """converts the prompt templates to a string"""
-        return "\n".join(self.messages)
-
-
 class User(BaseModel):
     id: str
     email: str
     first_name: Optional[str] = None
     last_name: Optional[str] = None
     roles: list[AuthUserRole]
-    # Set from api_key.org_id on the API-key auth path. None for JWT users
-    # and for admin API keys (org_id IS NULL). Drives request.state.org_scope.
+    # Set from api_key.org_id. None for admin API keys (org_id IS NULL).
+    # Drives request.state.org_scope.
     org_scope: Optional[uuid.UUID] = None
 
     @staticmethod
@@ -1877,48 +1798,12 @@ class User(BaseModel):
             roles=[],
         )
 
-    def _to_response_model(self) -> UserResponse:
-        return UserResponse(
-            id=self.id,
-            email=self.email,
-            first_name=self.first_name,
-            last_name=self.last_name,
-            # For now, sanitize non-genai-engine defined roles
-            roles=[
-                role
-                for role in self.roles
-                if role.name
-                in [
-                    constants.TASK_ADMIN,
-                    constants.CHAT_USER,
-                ]
-            ],
-        )
-
     def get_role_names_set(self) -> set[str]:
         return set([role.name.upper() for role in self.roles])
 
 
-class DocumentStorageConfiguration(BaseModel):
-    document_storage_environment: DocumentStorageEnvironment
-    connection_string: Optional[str] = None
-    container_name: Optional[str] = None
-    bucket_name: Optional[str] = None
-    assumable_role_arn: Optional[str] = None
-
-    def _to_response_model(self) -> DocumentStorageConfigurationResponse:
-        return DocumentStorageConfigurationResponse(
-            storage_environment=self.document_storage_environment,
-            bucket_name=self.bucket_name,
-            container_name=self.container_name,
-            assumable_role_arn=self.assumable_role_arn,
-        )
-
-
 class ApplicationConfiguration(BaseModel):
-    chat_task_id: Optional[str] = None
     default_currency: Optional[str] = None
-    document_storage_configuration: Optional[DocumentStorageConfiguration] = None
     max_llm_rules_per_task_count: int
     trace_retention_days: int
 
@@ -1926,48 +1811,8 @@ class ApplicationConfiguration(BaseModel):
     def _from_database_model(
         configs: list[DatabaseApplicationConfiguration],
     ) -> "ApplicationConfiguration":
-        doc_storage = None
         max_llm_rules_per_task_count = constants.DEFAULT_MAX_LLM_RULES_PER_TASK
         config_dict = {c.name: c.value for c in configs}
-
-        if ApplicationConfigurations.DOCUMENT_STORAGE_ENV in config_dict:
-            storage_env_config = config_if_exists(
-                ApplicationConfigurations.DOCUMENT_STORAGE_ENV,
-                configs,
-            )
-            doc_storage = DocumentStorageConfiguration(
-                document_storage_environment=DocumentStorageEnvironment(
-                    storage_env_config,
-                ),
-            )
-
-            container_name_config = config_if_exists(
-                ApplicationConfigurations.DOCUMENT_STORAGE_CONTAINER_NAME,
-                configs,
-            )
-            if container_name_config is not None:
-                doc_storage.container_name = container_name_config
-
-            connection_string_config = config_if_exists(
-                ApplicationConfigurations.DOCUMENT_STORAGE_CONNECTION_STRING,
-                configs,
-            )
-            if connection_string_config is not None:
-                doc_storage.connection_string = connection_string_config
-
-            bucket_name_config = config_if_exists(
-                ApplicationConfigurations.DOCUMENT_STORAGE_BUCKET_NAME,
-                configs,
-            )
-            if bucket_name_config is not None:
-                doc_storage.bucket_name = bucket_name_config
-
-            role_arn_config = config_if_exists(
-                ApplicationConfigurations.DOCUMENT_STORAGE_ROLE_ARN,
-                configs,
-            )
-            if role_arn_config is not None:
-                doc_storage.assumable_role_arn = role_arn_config
 
         if ApplicationConfigurations.MAX_LLM_RULES_PER_TASK_COUNT in config_dict:
             config_value = config_if_exists(
@@ -1990,32 +1835,22 @@ class ApplicationConfiguration(BaseModel):
             configs,
         )
         if not default_currency or not default_currency.strip():
-            default_currency = currency_config.DEFAULT_CURRENCY or "USD"
+            default_currency = currency_config.DEFAULT_CURRENCY.value
         default_currency = default_currency.strip().upper()
 
         return ApplicationConfiguration(
-            chat_task_id=config_if_exists(
-                ApplicationConfigurations.CHAT_TASK_ID,
-                configs,
-            ),
             default_currency=default_currency,
-            document_storage_configuration=doc_storage,
             max_llm_rules_per_task_count=max_llm_rules_per_task_count,
             trace_retention_days=trace_retention_days,
         )
 
     def _to_response_model(self) -> ApplicationConfigurationResponse:
         return ApplicationConfigurationResponse(
-            chat_task_id=self.chat_task_id,
             default_currency=self.default_currency,
-            document_storage_configuration=(
-                self.document_storage_configuration._to_response_model()
-                if self.document_storage_configuration is not None
-                else None
-            ),
             max_llm_rules_per_task_count=self.max_llm_rules_per_task_count,
             trace_retention_days=self.trace_retention_days,
             allowed_trace_retention_days=constants.ALLOWED_TRACE_RETENTION_DAYS,
+            supported_currencies=currency_config.offered_currencies(),
         )
 
 
@@ -2069,6 +1904,24 @@ class ApiKey(BaseModel):
             ],
             org_scope=self.org_id,
         )
+
+
+def _attribute(data: Any, path: str) -> Any:
+    """The value at a dotted attribute path, whether the attributes are nested
+    (`{"tool": {"name": ...}}`) or keep the dots in their keys (`{"tool.name": ...}`),
+    or mix the two; None when it is absent."""
+    if not isinstance(data, dict):
+        return None
+    parts = path.split(".")
+    for i in range(len(parts), 0, -1):
+        key = ".".join(parts[:i])
+        if key in data:
+            if i == len(parts):
+                return data[key]
+            found = _attribute(data[key], ".".join(parts[i:]))
+            if found is not None:
+                return found
+    return None
 
 
 class Span(TokenCountCostSchema):
@@ -2132,6 +1985,34 @@ class Span(TokenCountCostSchema):
         except Exception:
             return None
 
+    @property
+    def tool_name(self) -> Optional[str]:
+        """The name of the tool the span ran, from `tool.name` (OpenInference), else
+        `gen_ai.tool.name` (OpenTelemetry GenAI); None when neither names one. Many
+        frameworks give every tool call one span name, so the span name is not read.
+        """
+        attributes = self.raw_data.get("attributes", {})
+        for path in ("tool.name", "gen_ai.tool.name"):
+            value = _attribute(attributes, path)
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+        return None
+
+    @property
+    def status_message(self) -> Optional[str]:
+        """Why the span failed, as it recorded it: its status message, else the message
+        of its first exception event; None when it recorded neither."""
+        message = _attribute(self.raw_data.get("status"), "message")
+        if isinstance(message, str) and message.strip():
+            return message.strip()
+        for event in self.raw_data.get("events") or []:
+            if not isinstance(event, dict) or event.get("name") != "exception":
+                continue
+            message = _attribute(event.get("attributes"), "exception.message")
+            if isinstance(message, str) and message.strip():
+                return message.strip()
+        return None
+
     @staticmethod
     def _from_database_model(db_span: DatabaseSpan) -> "Span":
         return Span(
@@ -2155,6 +2036,7 @@ class Span(TokenCountCostSchema):
             prompt_token_cost=db_span.prompt_token_cost,
             completion_token_cost=db_span.completion_token_cost,
             total_token_cost=db_span.total_token_cost,
+            unpriced_span_count=db_span.unpriced_span_count,
             created_at=db_span.created_at,
             updated_at=db_span.updated_at,
             metric_results=[
@@ -2185,6 +2067,7 @@ class Span(TokenCountCostSchema):
             prompt_token_cost=self.prompt_token_cost,
             completion_token_cost=self.completion_token_cost,
             total_token_cost=self.total_token_cost,
+            unpriced_span_count=self.unpriced_span_count,
             created_at=self.created_at,
             updated_at=self.updated_at,
         )
@@ -2214,6 +2097,7 @@ class Span(TokenCountCostSchema):
             prompt_token_cost=self.prompt_token_cost,
             completion_token_cost=self.completion_token_cost,
             total_token_cost=self.total_token_cost,
+            unpriced_span_count=self.unpriced_span_count,
             metric_results=[
                 result._to_response_model() for result in (self.metric_results or [])
             ],
@@ -2247,6 +2131,7 @@ class Span(TokenCountCostSchema):
             prompt_token_cost=self.prompt_token_cost,
             completion_token_cost=self.completion_token_cost,
             total_token_cost=self.total_token_cost,
+            unpriced_span_count=self.unpriced_span_count,
             metric_results=[
                 result._to_response_model() for result in (self.metric_results or [])
             ],
@@ -2274,12 +2159,15 @@ class Span(TokenCountCostSchema):
             updated_at=self.updated_at,
             input_content=self.input_content,
             output_content=self.output_content,
+            tool_name=self.tool_name,
+            status_message=self.status_message,
             prompt_token_count=self.prompt_token_count,
             completion_token_count=self.completion_token_count,
             total_token_count=self.total_token_count,
             prompt_token_cost=self.prompt_token_cost,
             completion_token_cost=self.completion_token_cost,
             total_token_cost=self.total_token_cost,
+            unpriced_span_count=self.unpriced_span_count,
         )
 
     @staticmethod
@@ -2305,6 +2193,7 @@ class Span(TokenCountCostSchema):
             prompt_token_cost=span_data.get("prompt_token_cost"),
             completion_token_cost=span_data.get("completion_token_cost"),
             total_token_cost=span_data.get("total_token_cost"),
+            unpriced_span_count=span_data.get("unpriced_span_count"),
             created_at=datetime.now(),
             updated_at=datetime.now(),
             metric_results=[
@@ -2352,6 +2241,7 @@ class SessionMetadata(TokenCountCostSchema):
             prompt_token_cost=self.prompt_token_cost,
             completion_token_cost=self.completion_token_cost,
             total_token_cost=self.total_token_cost,
+            unpriced_span_count=self.unpriced_span_count,
         )
 
 
@@ -2384,6 +2274,7 @@ class TraceUserMetadata(TokenCountCostSchema):
             prompt_token_cost=self.prompt_token_cost,
             completion_token_cost=self.completion_token_cost,
             total_token_cost=self.total_token_cost,
+            unpriced_span_count=self.unpriced_span_count,
         )
 
 

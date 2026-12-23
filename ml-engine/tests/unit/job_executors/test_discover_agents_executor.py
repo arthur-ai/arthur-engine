@@ -29,11 +29,16 @@ from job_executors.discover_agents_executor import (
     DiscoverAgentsExecutor,
 )
 from job_executors.discovery_scan import (
+    AgentFrameworkRecord,
     DeniedScope,
     DiscoveryConfigurationError,
     DiscoveryPublishResult,
     DiscoveryScanOutcome,
     FailedDiscoveryRecord,
+    McpServerDetection,
+    McpServerRecord,
+    NonAgentRecord,
+    RecordClass,
     UnsupportedDiscoveryVendorError,
 )
 from job_executors.fetch_discovered_agents_executor import publish_enriched_tasks
@@ -325,6 +330,134 @@ def test_successful_scan_reports_a_clean_outcome() -> None:
     assert outcome["discovery_source_id"] == SOURCE_ID
     assert outcome["scan_id"] == SCAN_ID
     assert outcome["vendor"] == "splunk_enterprise"
+
+
+def _server(external_id: str) -> McpServerRecord:
+    return McpServerRecord(
+        external_id=external_id,
+        name=f"server-{external_id}",
+        last_seen=datetime(2026, 9, 17, 12, 0, tzinfo=timezone.utc),
+        detection=McpServerDetection.CONFIGURED,
+    )
+
+
+def _framework(external_id: str) -> AgentFrameworkRecord:
+    return AgentFrameworkRecord(
+        external_id=external_id,
+        name=f"framework-{external_id}",
+        last_seen=datetime(2026, 9, 17, 12, 0, tzinfo=timezone.utc),
+    )
+
+
+class ClassCountingSink(RecordingSink):
+    """Delivers every record, counting all but the agents by class, as a standalone
+    sink does."""
+
+    def publish(
+        self,
+        workspace_id: str,
+        data_plane_id: str,
+        config: DiscoverySourceConfigSpec,
+        records: Sequence[DiscoveryOutputRecord],
+    ) -> DiscoveryPublishResult:
+        super().publish(workspace_id, data_plane_id, config, records)
+        delivered: dict[RecordClass, int] = {}
+        for r in records:
+            if isinstance(r, NonAgentRecord):
+                delivered[r.RECORD_CLASS] = delivered.get(r.RECORD_CLASS, 0) + 1
+        return DiscoveryPublishResult(
+            accepted=len(records) - sum(delivered.values()),
+            delivered=delivered,
+        )
+
+
+class InventoryConnector(FakeConnector):
+    REPORTS = frozenset(
+        {RecordClass.AGENT, RecordClass.AGENT_FRAMEWORK, RecordClass.MCP_SERVER},
+    )
+
+
+class AgentsOnlyConnector(FakeConnector):
+    REPORTS = frozenset({RecordClass.AGENT})
+
+
+def test_the_outcome_counts_each_class_apart_and_says_which_the_source_reports() -> (
+    None
+):
+    logger = logging.getLogger("test-discovery-outcome-classes")
+    records = _capture(logger)
+    connector = InventoryConnector(
+        [[_record("a"), _framework("f1"), _server("s1")], [_server("s2")]],
+    )
+
+    _executor(connector, ClassCountingSink(), logger=logger).execute(
+        _job(),
+        _spec(_config()),
+    )
+
+    outcome = _find_outcome(records)
+    assert (
+        outcome["records_published"],
+        outcome["agent_frameworks_published"],
+        outcome["mcp_servers_published"],
+    ) == (1, 1, 2)
+    assert outcome["reports"] == ["agent", "agent_framework", "mcp_server"]
+
+
+def test_a_class_count_is_logged_as_0_rather_than_left_out() -> None:
+    """Deckard dates a source's first MCP-capable scan by the field being there."""
+    logger = logging.getLogger("test-discovery-outcome-zero")
+    records = _capture(logger)
+
+    _executor(AgentsOnlyConnector([[_record("a")]]), logger=logger).execute(
+        _job(),
+        _spec(_config()),
+    )
+
+    outcome = _find_outcome(records)
+    assert (
+        outcome["agent_frameworks_published"],
+        outcome["mcp_servers_published"],
+    ) == (
+        0,
+        0,
+    )
+    assert outcome["reports"] == ["agent"]
+
+
+def test_a_connector_that_never_declared_reports_none() -> None:
+    logger = logging.getLogger("test-discovery-outcome-undeclared")
+    records = _capture(logger)
+
+    _executor(FakeConnector([[_record("a")]]), logger=logger).execute(
+        _job(),
+        _spec(_config()),
+    )
+
+    assert _find_outcome(records)["reports"] is None
+
+
+def test_a_class_the_connector_left_out_is_published_and_named_once() -> None:
+    """The declaration is what is wrong, not the records: they go out, and the job log
+    says the declaration needs fixing, once rather than per batch."""
+    logger = logging.getLogger("test-discovery-outcome-left-out")
+    records = _capture(logger)
+    sink = ClassCountingSink()
+    connector = AgentsOnlyConnector(
+        [[_record("a"), _server("s1")], [_server("s2"), _framework("f1")]],
+    )
+
+    _executor(connector, sink, logger=logger).execute(_job(), _spec(_config()))
+
+    assert sink.batches == [["a", "s1"], ["s2", "f1"]]
+    warnings = [
+        r.getMessage()
+        for r in records
+        if r.levelno == logging.WARNING and "REPORTS leaves out" in r.getMessage()
+    ]
+    assert len(warnings) == 2
+    assert any("produced mcp_server records" in w for w in warnings)
+    assert any("produced agent_framework records" in w for w in warnings)
 
 
 def test_a_sources_failure_does_not_touch_a_sibling_config() -> None:

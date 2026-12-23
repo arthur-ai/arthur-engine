@@ -2,6 +2,236 @@ The intention of this changelog is to document API changes as they happen to eff
 
 ---
 
+# 12/18/2026
+- **CHANGE** for **URL**: /api/v1/chatbot/config  added the new 'scaledown' enum value to the 'model_provider/anyOf[subschema #1: ModelProvider]/' response property for the response status '200'
+- **CHANGE** in API PUT /api/v1/chatbot/config
+- **CHANGE**warning [response-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**  Adding new enum values to response could be unexpected for clients, use x-extensible-enum instead.
+- **CHANGE** for **URL**: /api/v1/model_providers  added the new 'scaledown' enum value to the 'providers/items/provider' response property for the response status '200'
+- **CHANGE** in API GET /api/v1/model_providers/{provider}/available_models
+- **CHANGE**warning [response-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**  Adding new enum values to response could be unexpected for clients, use x-extensible-enum instead.
+- **CHANGE** for **URL**: /api/v1/model_providers/{provider}/model_whitelist  added the new 'scaledown' enum value to the 'provider' response property for the response status '200'
+- **CHANGE** in API GET /api/v1/model_providers/{provider}/reasoning_options
+- **CHANGE**warning [response-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**  Adding new enum values to response could be unexpected for clients, use x-extensible-enum instead.
+- **CHANGE** for **URL**: /api/v1/notebooks/{notebook_id}  added the new 'scaledown' enum value to the 'state/prompt_configs/anyOf[subschema #1]/items/oneOf[subschema #2: UnsavedPromptConfig]/model_provider' response property for the response status '200'
+- **CHANGE** in API PUT /api/v1/notebooks/{notebook_id}
+- **CHANGE**warning [response-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**  Adding new enum values to response could be unexpected for clients, use x-extensible-enum instead.
+- **CHANGE** for **URL**: /api/v1/notebooks/{notebook_id}/history  added the new 'scaledown' enum value to the 'data/items/prompt_configs/items/oneOf[subschema #2: UnsavedPromptConfig]/model_provider' response property for the response status '200'
+- **CHANGE** in API GET /api/v1/notebooks/{notebook_id}/state
+- **CHANGE**warning [response-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**  Adding new enum values to response could be unexpected for clients, use x-extensible-enum instead.
+- **CHANGE** for **URL**: /api/v1/notebooks/{notebook_id}/state  added the new 'scaledown' enum value to the 'state/prompt_configs/anyOf[subschema #1]/items/oneOf[subschema #2: UnsavedPromptConfig]/model_provider' response property for the response status '200'
+- **CHANGE** in API GET /api/v1/prompt_experiments/{experiment_id}
+- **CHANGE**warning [response-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**  Adding new enum values to response could be unexpected for clients, use x-extensible-enum instead.
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/llm_evals/{eval_name}  added the new 'scaledown' enum value to the 'model_provider/anyOf[subschema #1: ModelProvider]/' response property for the response status '200'
+- **CHANGE** in API GET /api/v1/tasks/{task_id}/llm_evals/{eval_name}/versions
+- **CHANGE**warning [response-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**  Adding new enum values to response could be unexpected for clients, use x-extensible-enum instead.
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/llm_evals/{eval_name}/versions/{eval_version}  added the new 'scaledown' enum value to the 'model_provider/anyOf[subschema #1: ModelProvider]/' response property for the response status '200'
+- **CHANGE** in API PUT /api/v1/tasks/{task_id}/llm_evals/{eval_name}/versions/{eval_version}/tags
+- **CHANGE**warning [response-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**  Adding new enum values to response could be unexpected for clients, use x-extensible-enum instead.
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/notebooks  added the new 'scaledown' enum value to the 'state/prompt_configs/anyOf[subschema #1]/items/oneOf[subschema #2: UnsavedPromptConfig]/model_provider' response property for the response status '201'
+- **CHANGE** in API GET /api/v1/tasks/{task_id}/prompt_experiments
+- **CHANGE**warning [response-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**  Adding new enum values to response could be unexpected for clients, use x-extensible-enum instead.
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/prompts/{prompt_name}  added the new 'scaledown' enum value to the 'model_provider/anyOf[subschema #1: ModelProvider]/' response property for the response status '200'
+- **CHANGE** in API GET /api/v1/tasks/{task_id}/prompts/{prompt_name}/versions
+- **CHANGE**warning [response-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**  Adding new enum values to response could be unexpected for clients, use x-extensible-enum instead.
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/prompts/{prompt_name}/versions/{prompt_version}  added the new 'scaledown' enum value to the 'model_provider/anyOf[subschema #1: ModelProvider]/' response property for the response status '200'
+- **CHANGE** in API POST /api/v1/tasks/{task_id}/prompts/{prompt_name}/versions/{prompt_version}/renders
+- **CHANGE**warning [response-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**  Adding new enum values to response could be unexpected for clients, use x-extensible-enum instead.
+- **CHANGE** for **URL**: /api/v2/datasets/synthetic-data/prompt-status  added the new 'scaledown' enum value to the 'model_provider/anyOf[subschema #1: ModelProvider]/' response property for the response status '200'
+- **CHANGE** in API POST /api/v2/tasks/{task_id}/ml_evals/{eval_name}
+- **CHANGE**info [request-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**info [request-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**info [request-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**info [request-parameter-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**info [request-parameter-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**info [request-parameter-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**info [request-parameter-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**info [request-parameter-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**info [request-parameter-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**info [request-parameter-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**info [request-parameter-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**info [request-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**info [request-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**info [request-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**info [request-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**info [request-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**info [request-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+- **CHANGE**info [request-property-enum-value-added] at /home/runner/work/arthur-engine/arthur-engine/genai-engine/new.openapi.json 
+
+# 12/16/2026
+# 12/17/2026
+- **CHANGE** for **URL**: /api/v2/agent-tasks  added the optional property '/items/creation_source/anyOf[subschema #1: AgentCreationSource]/oneOf[subschema #4: CloudAgentCreationSource]/trace_source' to the response with the '200' status
+- **CHANGE** for **URL**: /api/v2/agent-tasks  added the optional property '/items/provenance/anyOf[subschema #1: Provenance]/sources/items/trace_source' to the response with the '200' status
+- **CHANGE** for **URL**: /api/v2/agent-tasks/resolve  added the new optional request property 'records/items/creation_source/oneOf[subschema #1: CloudAgentCreationSource]/trace_source'
+
+# 12/14/2026
+- **CHANGE** for **URL**: /api/v1/onboarding/analyses/external  endpoint added
+- **CHANGE** for **URL**: /api/v1/onboarding/analyses/external/{analysis_id}  endpoint added
+
+# 12/09/2026
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analyses  endpoint added
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/onboarding/analyses/{analysis_id}  endpoint added
+
+# 12/07/2026
+- **CHANGE** for **URL**: /api/v1/completions  added the optional property `cache_read_tokens` to the response with the `200` status
+- **CHANGE** for **URL**: /api/v1/completions  added the optional property `cache_write_tokens` to the response with the `200` status
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/prompts/{prompt_name}/versions/{prompt_version}/completions  added the optional property `cache_read_tokens` to the response with the `200` status
+- **CHANGE** for **URL**: /api/v1/tasks/{task_id}/prompts/{prompt_name}/versions/{prompt_version}/completions  added the optional property `cache_write_tokens` to the response with the `200` status
+# 12/15/2026
+- **CHANGE** for **URL**: /api/v1/traces/users  added the new optional `query` request parameter `include_experiment_traces`
+# 12/14/2026
+- **BREAKING CHANGE** for all URLs: requests are authenticated with an API key in the `Authorization: Bearer` header only; Keycloak access tokens and the `ACCESS_TOKEN` cookie are no longer accepted
+- **BREAKING CHANGE** for **URL**: /auth/login  api path removed without deprecation
+- **BREAKING CHANGE** for **URL**: /auth/config  api path removed without deprecation
+- **BREAKING CHANGE** for **URL**: /auth/callback  api path removed without deprecation
+- **BREAKING CHANGE** for **URL**: /auth/logout  api path removed without deprecation
+- **BREAKING CHANGE** for **URL**: /auth/logout/callback  api path removed without deprecation
+- **BREAKING CHANGE** for **URL**: /api/chat/  api path removed without deprecation
+- **BREAKING CHANGE** for **URL**: /api/chat/context/{inference_id}  api path removed without deprecation
+- **BREAKING CHANGE** for **URL**: /api/chat/conversations  api path removed without deprecation
+- **BREAKING CHANGE** for **URL**: /api/chat/default_task  api path removed without deprecation
+- **BREAKING CHANGE** for **URL**: /api/chat/default_task  api path removed without deprecation
+- **BREAKING CHANGE** for **URL**: /api/chat/feedback/{inference_id}  api path removed without deprecation
+- **BREAKING CHANGE** for **URL**: /api/chat/files  api path removed without deprecation
+- **BREAKING CHANGE** for **URL**: /api/chat/files  api path removed without deprecation
+- **BREAKING CHANGE** for **URL**: /api/chat/files/{file_id}  api path removed without deprecation
+- **BREAKING CHANGE** for **URL**: /users  api path removed without deprecation
+- **BREAKING CHANGE** for **URL**: /users  api path removed without deprecation
+- **BREAKING CHANGE** for **URL**: /users/permissions/check  api path removed without deprecation
+- **BREAKING CHANGE** for **URL**: /users/{user_id}  api path removed without deprecation
+- **BREAKING CHANGE** for **URL**: /users/{user_id}/reset_password  api path removed without deprecation
+- **CHANGE** for **URL**: /api/v2/configuration  removed the optional property 'chat_task_id' from the response with the '200' status
+- **CHANGE** for **URL**: /api/v2/configuration  removed the optional property 'document_storage_configuration' from the response with the '200' status
+- **CHANGE** for **URL**: /api/v2/configuration  removed the request property 'chat_task_id'
+- **CHANGE** for **URL**: /api/v2/configuration  removed the request property 'document_storage_configuration'
+- **CHANGE** for **URL**: /api/v2/configuration  removed the optional property 'chat_task_id' from the response with the '200' status
+- **CHANGE** for **URL**: /api/v2/configuration  removed the optional property 'document_storage_configuration' from the response with the '200' status
+- **CHANGE** for Component/Schema:  removed the schema 'AuthUserRole'
+- **CHANGE** for Component/Schema:  removed the schema 'Body_upload_embeddings_file_api_chat_files_post'
+- **CHANGE** for Component/Schema:  removed the schema 'ChatDefaultTaskRequest'
+- **CHANGE** for Component/Schema:  removed the schema 'ChatDefaultTaskResponse'
+- **CHANGE** for Component/Schema:  removed the schema 'ChatDocumentContext'
+- **CHANGE** for Component/Schema:  removed the schema 'ChatRequest'
+- **CHANGE** for Component/Schema:  removed the schema 'ChatResponse'
+- **CHANGE** for Component/Schema:  removed the schema 'ConversationBaseResponse'
+- **CHANGE** for Component/Schema:  removed the schema 'CreateUserRequest'
+- **CHANGE** for Component/Schema:  removed the schema 'DocumentStorageConfigurationResponse'
+- **CHANGE** for Component/Schema:  removed the schema 'DocumentStorageConfigurationUpdateRequest'
+- **CHANGE** for Component/Schema:  removed the schema 'DocumentStorageEnvironment'
+- **CHANGE** for Component/Schema:  removed the schema 'ExternalDocument'
+- **CHANGE** for Component/Schema:  removed the schema 'FileUploadResult'
+- **CHANGE** for Component/Schema:  removed the schema 'Page_ConversationBaseResponse_'
+- **CHANGE** for Component/Schema:  removed the schema 'PasswordResetRequest'
+- **CHANGE** for Component/Schema:  removed the schema 'UserPermissionAction'
+- **CHANGE** for Component/Schema:  removed the schema 'UserPermissionResource'
+- **CHANGE** for Component/Schema:  removed the schema 'UserResponse'
+
+# 12/06/2026
+- **BREAKING CHANGE** for **URL**: /api/chat/files  the 'file' request property type/format changed from 'string'/'' to 'string'/'binary'
+- **BREAKING CHANGE** for **URL**: /api/v2/demo/certificate  the 'file' request property type/format changed from 'string'/'' to 'string'/'binary'
+
+# 12/03/2026
+- **CHANGE** for **URL**: /api/v1/traces/spans  added the optional property `spans/items/status_message` to the response with the `200` status
+- **CHANGE** for **URL**: /api/v1/traces/spans  added the optional property `spans/items/tool_name` to the response with the `200` status
+
+# 12/01/2026
+- **BREAKING CHANGE** for **URL**: /api/v1/tasks/{task_id}/prompts/{prompt_name}/versions  added `subschema #2` to the `versions/items/model_provider` response property `anyOf` list for the response status `200`
+- **CHANGE**  a breaking change was detected but the version is still `2.1.1154`
+
+# 11/30/2026
+- **CHANGE** for **URL**: /api/v2/configuration  added the property `supported_currencies` to the response with the `200` status: the codes `default_currency` accepts on this engine, limited by `CURRENCY_SUPPORTED_CURRENCIES` when it is set
+- **BREAKING CHANGE** for **URL**: /api/v2/configuration  `default_currency` accepts only the codes in `supported_currencies`; any other code is rejected
+- **CHANGE** for **URL**: /api/v2/display-settings  added the optional property `rate_status` to the response with the `200` status: whether `usd_exchange_rate` is not needed (USD), set by the deployment, current, stale or unavailable
+
+# 11/26/2026
+- **BREAKING CHANGE** for **URL**: /api/v1/traces  token costs are always in USD, also on engines whose `CURRENCY_DEFAULT_CURRENCY` is not USD; convert them for display with `usd_exchange_rate` from `/api/v2/display-settings`
+- **BREAKING CHANGE** for **URL**: /api/v1/traces/spans  token costs are always in USD, also on engines whose `CURRENCY_DEFAULT_CURRENCY` is not USD; convert them for display with `usd_exchange_rate` from `/api/v2/display-settings`
+- **BREAKING CHANGE** for **URL**: /api/v1/traces/sessions  token costs are always in USD, also on engines whose `CURRENCY_DEFAULT_CURRENCY` is not USD; convert them for display with `usd_exchange_rate` from `/api/v2/display-settings`
+- **BREAKING CHANGE** for **URL**: /api/v1/traces/sessions/{session_id}  token costs are always in USD, also on engines whose `CURRENCY_DEFAULT_CURRENCY` is not USD; convert them for display with `usd_exchange_rate` from `/api/v2/display-settings`
+- **BREAKING CHANGE** for **URL**: /api/v1/traces/users  token costs are always in USD, also on engines whose `CURRENCY_DEFAULT_CURRENCY` is not USD; convert them for display with `usd_exchange_rate` from `/api/v2/display-settings`
+- **BREAKING CHANGE** for **URL**: /api/v1/traces/users/{user_id}  token costs are always in USD, also on engines whose `CURRENCY_DEFAULT_CURRENCY` is not USD; convert them for display with `usd_exchange_rate` from `/api/v2/display-settings`
+- **CHANGE** for **URL**: /api/v1/traces  the `display_currency` response's property default value `USD` was added for the status `200`
+- **CHANGE** for **URL**: /api/v1/traces  response property `display_currency` deprecated
+- **CHANGE** for **URL**: /api/v1/traces/sessions  the `display_currency` response's property default value `USD` was added for the status `200`
+- **CHANGE** for **URL**: /api/v1/traces/sessions  response property `display_currency` deprecated
+- **CHANGE** for **URL**: /api/v1/traces/sessions/{session_id}  the `display_currency` response's property default value `USD` was added for the status `200`
+- **CHANGE** for **URL**: /api/v1/traces/sessions/{session_id}  response property `display_currency` deprecated
+- **CHANGE** for **URL**: /api/v1/traces/sessions/{session_id}/metrics  the `display_currency` response's property default value `USD` was added for the status `200`
+- **CHANGE** for **URL**: /api/v1/traces/sessions/{session_id}/metrics  response property `display_currency` deprecated
+- **CHANGE** for **URL**: /api/v1/traces/spans  the `display_currency` response's property default value `USD` was added for the status `200`
+- **CHANGE** for **URL**: /api/v1/traces/spans  response property `display_currency` deprecated
+- **CHANGE** for **URL**: /api/v1/traces/users  the `display_currency` response's property default value `USD` was added for the status `200`
+- **CHANGE** for **URL**: /api/v1/traces/users  response property `display_currency` deprecated
+- **CHANGE** for **URL**: /api/v2/display-settings  added the optional property `exchange_rate_updated_at` to the response with the `200` status
+- **CHANGE** for **URL**: /api/v2/display-settings  added the optional property `usd_exchange_rate` to the response with the `200` status
+- **CHANGE** for **URL**: /api/v1/traces  added the optional property 'traces/items/spans/anyOf[subschema #1]/items/unpriced_span_count' to the response with the '200' status
+- **CHANGE** for **URL**: /api/v1/traces  added the optional property 'traces/items/unpriced_span_count' to the response with the '200' status
+- **CHANGE** for **URL**: /api/v1/traces/sessions  added the optional property 'sessions/items/unpriced_span_count' to the response with the '200' status
+- **CHANGE** for **URL**: /api/v1/traces/sessions/{session_id}  added the optional property 'traces/items/root_spans/items/unpriced_span_count' to the response with the '200' status
+- **CHANGE** for **URL**: /api/v1/traces/sessions/{session_id}  added the optional property 'traces/items/unpriced_span_count' to the response with the '200' status
+- **CHANGE** for **URL**: /api/v1/traces/sessions/{session_id}/metrics  added the optional property 'traces/items/root_spans/items/unpriced_span_count' to the response with the '200' status
+- **CHANGE** for **URL**: /api/v1/traces/sessions/{session_id}/metrics  added the optional property 'traces/items/unpriced_span_count' to the response with the '200' status
+- **CHANGE** for **URL**: /api/v1/traces/spans  added the optional property 'spans/items/unpriced_span_count' to the response with the '200' status
+- **CHANGE** for **URL**: /api/v1/traces/spans/{span_id}  added the optional property 'unpriced_span_count' to the response with the '200' status
+- **CHANGE** for **URL**: /api/v1/traces/spans/{span_id}/metrics  added the optional property 'unpriced_span_count' to the response with the '200' status
+- **CHANGE** for **URL**: /api/v1/traces/users  added the optional property 'users/items/unpriced_span_count' to the response with the '200' status
+- **CHANGE** for **URL**: /api/v1/traces/users/{user_id}  added the optional property 'unpriced_span_count' to the response with the '200' status
+- **CHANGE** for **URL**: /api/v1/traces/{trace_id}  added the optional property 'root_spans/items/unpriced_span_count' to the response with the '200' status
+- **CHANGE** for **URL**: /api/v1/traces/{trace_id}  added the optional property 'unpriced_span_count' to the response with the '200' status
+- **CHANGE** for **URL**: /api/v1/traces/{trace_id}/metrics  added the optional property 'root_spans/items/unpriced_span_count' to the response with the '200' status
+- **CHANGE** for **URL**: /api/v1/traces/{trace_id}/metrics  added the optional property 'unpriced_span_count' to the response with the '200' status
+- **CHANGE** for **URL**: /v1/span/{span_id}/metrics  added the optional property 'unpriced_span_count' to the response with the '200' status
+- **CHANGE** for **URL**: /v1/spans/query  added the optional property 'spans/items/unpriced_span_count' to the response with the '200' status
+- **CHANGE** for **URL**: /v1/traces/metrics/  added the optional property 'traces/items/root_spans/items/unpriced_span_count' to the response with the '200' status
+- **CHANGE** for **URL**: /v1/traces/metrics/  added the optional property 'traces/items/unpriced_span_count' to the response with the '200' status
+- **CHANGE** for **URL**: /v1/traces/query  added the optional property 'traces/items/root_spans/items/unpriced_span_count' to the response with the '200' status
+- **CHANGE** for **URL**: /v1/traces/query  added the optional property 'traces/items/unpriced_span_count' to the response with the '200' status
+
+# 11/19/2026
+- **BREAKING CHANGE** for **URL**: /api/v1/chatbot/config  the chatbot always uses the default model provider (`/api/v1/default_model_provider`); a request that sets `model_provider` or `model_name` now returns `400`, and the response shows the default's model, or null when none is set
+- **BREAKING CHANGE** for **URL**: /api/v1/chatbot/config  the response property `model_name` became optional for the status `200`
+- **BREAKING CHANGE** for **URL**: /api/v1/chatbot/config  the response property `model_provider` became optional for the status `200`
+- **BREAKING CHANGE** for **URL**: /api/v1/chatbot/config  response property `model_name` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- **BREAKING CHANGE** for **URL**: /api/v1/chatbot/config  response property `model_provider` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- **BREAKING CHANGE** for **URL**: /api/v1/chatbot/config  the response property `model_name` became optional for the status `200`
+- **BREAKING CHANGE** for **URL**: /api/v1/chatbot/config  the response property `model_provider` became optional for the status `200`
+- **BREAKING CHANGE** for **URL**: /api/v1/chatbot/config  response property `model_name` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- **BREAKING CHANGE** for **URL**: /api/v1/chatbot/config  response property `model_provider` list-of-types was widened by adding types `null` to media type `application/json` of response `200`
+- **CHANGE**  a breaking change was detected but the version is still `2.1.1122`
+- **CHANGE** for **URL**: /api/v1/chatbot/config  removed the `anthropic` enum value from the `model_provider` response property for the response status `200`
+- **CHANGE** for **URL**: /api/v1/chatbot/config  removed the `azure` enum value from the `model_provider` response property for the response status `200`
+- **CHANGE** for **URL**: /api/v1/chatbot/config  removed the `bedrock` enum value from the `model_provider` response property for the response status `200`
+- **CHANGE** for **URL**: /api/v1/chatbot/config  removed the `gemini` enum value from the `model_provider` response property for the response status `200`
+- **CHANGE** for **URL**: /api/v1/chatbot/config  removed the `hosted_vllm` enum value from the `model_provider` response property for the response status `200`
+- **CHANGE** for **URL**: /api/v1/chatbot/config  removed the `openai` enum value from the `model_provider` response property for the response status `200`
+- **CHANGE** for **URL**: /api/v1/chatbot/config  removed the `vertex_ai` enum value from the `model_provider` response property for the response status `200`
+- **CHANGE** for **URL**: /api/v1/chatbot/config  removed the `anthropic` enum value from the `model_provider` response property for the response status `200`
+- **CHANGE** for **URL**: /api/v1/chatbot/config  removed the `azure` enum value from the `model_provider` response property for the response status `200`
+- **CHANGE** for **URL**: /api/v1/chatbot/config  removed the `bedrock` enum value from the `model_provider` response property for the response status `200`
+- **CHANGE** for **URL**: /api/v1/chatbot/config  removed the `gemini` enum value from the `model_provider` response property for the response status `200`
+- **CHANGE** for **URL**: /api/v1/chatbot/config  removed the `hosted_vllm` enum value from the `model_provider` response property for the response status `200`
+- **CHANGE** for **URL**: /api/v1/chatbot/config  removed the `openai` enum value from the `model_provider` response property for the response status `200`
+- **CHANGE** for **URL**: /api/v1/chatbot/config  removed the `vertex_ai` enum value from the `model_provider` response property for the response status `200`
+- **CHANGE** for **URL**: /api/v1/default_model_provider  endpoint added
+- **CHANGE** for **URL**: /api/v1/default_model_provider  endpoint added
+- **CHANGE** for **URL**: /api/v1/default_model_provider  endpoint added
+- **CHANGE** for **URL**: /api/v2/datasets/synthetic-data/prompt-status  added the optional property `uses_default_model` to the response with the `200` status
+# 11/18/2026
+- **CHANGE** for **URL**: /api/v2/agent-tasks  added the new optional `query` request parameter `include_span_details`
+- **CHANGE** for **URL**: /api/v2/agent-tasks  added the optional property `items/inference_count` to the response with the `200` status
+- **CHANGE** for **URL**: /api/v2/agent-tasks  added the optional property `items/last_activity_at` to the response with the `200` status
+- **CHANGE** for **URL**: /api/v2/agent-tasks  added the optional property `items/trace_count` to the response with the `200` status
+
 # 11/03/2026
 - **BREAKING CHANGE** for **URL**: /api/v2/default_rules  api path removed without deprecation
 - **BREAKING CHANGE** for **URL**: /api/v2/default_rules  api path removed without deprecation

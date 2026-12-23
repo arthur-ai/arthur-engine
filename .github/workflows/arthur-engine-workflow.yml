@@ -1,7 +1,10 @@
 name: Arthur Engine CI
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # A push that is not a version bump skips every job, so it gets a group of its own.
+  # In the shared group it would cancel the version bump build in progress, and a
+  # Renovate "Update dependency" merge gets no version bump to build it again.
+  group: ${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'push' && !contains(github.event.head_commit.message, 'Increment arthur-engine version') && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 on:
@@ -211,7 +214,7 @@ jobs:
       - name: Install uv
         run: |
           curl -LsSf --retry 5 --retry-delay 2 --retry-all-errors \
-            https://astral.sh/uv/0.11.7/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh
+            https://astral.sh/uv/0.13.13/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh
           uv --version
       - name: Verify every uv.lock agrees with its pyproject.toml
         shell: bash
@@ -443,6 +446,7 @@ jobs:
       github.ref != 'refs/heads/dev' &&
       needs.check-genai-engine-changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     container:
       image: python:3.12.9-bullseye
       credentials:

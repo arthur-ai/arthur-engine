@@ -39,7 +39,7 @@ from discovery.network.hosts import (
     destination_problem,
 )
 from discovery.network.records import TrafficSources
-from job_executors.discovery_scan import DiscoveryConfigurationError
+from job_executors.discovery_scan import DiscoveryConfigurationError, RecordClass
 
 VENDOR = "aws_network"
 
@@ -85,6 +85,7 @@ class CloudWatchLogsConnector:
     """
 
     SENSITIVE_FIELDS: ClassVar[frozenset[str]] = frozenset({SECRET_ACCESS_KEY_FIELD})
+    REPORTS: ClassVar[frozenset[RecordClass]] = frozenset({RecordClass.AGENT})
 
     def __init__(
         self,

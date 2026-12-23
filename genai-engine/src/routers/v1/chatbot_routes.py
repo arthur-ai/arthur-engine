@@ -3,7 +3,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from auth.authorization_header_elements import (
-    get_bearer_access_token_from_cookie_or_header,
+    get_bearer_token_from_header,
 )
 from dependencies import get_db_session, get_validated_task
 from repositories.chatbot_repository import ChatbotRepository
@@ -39,7 +39,7 @@ async def stream_chatbot(
     body: ChatbotRequest,
     db_session: Session = Depends(get_db_session),
     current_user: User | None = Depends(multi_validator.validate_api_multi_auth),
-    token: str = Depends(get_bearer_access_token_from_cookie_or_header),
+    token: str = Depends(get_bearer_token_from_header),
     task: Task = Depends(get_validated_task),
 ) -> StreamingResponse:
     try:
@@ -73,7 +73,7 @@ async def stream_chatbot(
 @chatbot_routes.get(
     "/chatbot/config",
     summary="Get chatbot model configuration",
-    description="Returns the model provider, model name, blacklisted endpoints, and available endpoints.",
+    description="Returns the model the chatbot uses (the default model provider), blacklisted endpoints, and available endpoints.",
     response_model=ChatbotConfigResponse,
     tags=["Chatbot"],
 )
@@ -93,7 +93,7 @@ def get_chatbot_config(
 @chatbot_routes.put(
     "/chatbot/config",
     summary="Update chatbot model configuration",
-    description="Saves a new version of the chatbot prompt with the specified model provider and model name, and tags it as production.",
+    description="Updates the endpoints the chatbot may not call. The chatbot always uses the default model provider, set on the Model Providers page; sending model_provider or model_name returns 400.",
     response_model=ChatbotConfigResponse,
     tags=["Chatbot"],
 )

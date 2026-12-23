@@ -17,6 +17,7 @@ from arthur_client.api_bindings import (
     PutRetrievedData,
 )
 from arthur_common.models.connectors import ConnectorPaginationOptions
+from arthur_common.models.enums import TraceViewLevel
 from arthur_common.models.schema_definitions import DatasetSchema
 from arthur_common.tools.functions import uuid_to_base26
 
@@ -93,17 +94,20 @@ class FetchDataExecutor:
 
     def execute(self, job_spec: FetchDataJobSpec) -> None:
         dataset_id = self._dataset_id_from_job_spec(job_spec)
+        # a client older than trace view levels has no level on its fetch spec
+        level = TraceViewLevel(getattr(job_spec, "level", None) or TraceViewLevel.TRACE)
         self.logger.info(f"Fetching data for dataset {dataset_id}")
         try:
             pagination_options = ConnectorPaginationOptions.model_validate(
                 job_spec.pagination_options.model_dump(),
             )
-            data = self._load_data(
+            data, total_count = self._load_data(
                 dataset_id,
                 job_spec.start_timestamp,
                 job_spec.end_timestamp,
                 job_spec.data_filters,
                 pagination_options,
+                level,
             )
         except Exception as e:
             self.logger.error(
@@ -116,7 +120,7 @@ class FetchDataExecutor:
                 self.datasets_client,
                 dataset_id,
             )
-            if dataset.dataset_schema:
+            if dataset.dataset_schema and level == TraceViewLevel.TRACE:
                 schema = client_to_common_dataset_schema(dataset.dataset_schema)
                 image_resolver = ImageResolver(
                     self.connector_constructor,
@@ -130,6 +134,7 @@ class FetchDataExecutor:
                 job_spec.available_dataset_id,
                 job_spec.operation_id,
                 data,
+                total_count,
             )
 
         self.logger.info(f"Fetch data job completed for dataset {dataset_id}")
@@ -180,7 +185,8 @@ class FetchDataExecutor:
         end_time: datetime,
         filters: list[DataResultFilter] | None = None,
         pagination_options: ConnectorPaginationOptions | None = None,
-    ) -> list[Dict[str, Any]]:
+        level: TraceViewLevel = TraceViewLevel.TRACE,
+    ) -> tuple[list[Dict[str, Any]], int | None]:
         dataset_loader = DatasetLoader(
             self.connector_constructor,
             self.datasets_client,
@@ -192,6 +198,7 @@ class FetchDataExecutor:
             end_time,
             filters,
             pagination_options,
+            level,
         )
         if failed_datasets:
             raise ValueError(f"Could not load data for dataset with id {dataset_id}.")
@@ -200,7 +207,10 @@ class FetchDataExecutor:
         result = duckdb_conn.sql(f"select * from {table_name}")
         columns = result.columns
         rows = result.fetchall()
-        return [dict(zip(columns, row)) for row in rows]
+        return (
+            [dict(zip(columns, row)) for row in rows],
+            dataset_loader.total_counts.get(dataset_id),
+        )
 
     @staticmethod
     def _serialize_data(data: list[Dict[str, Any]]) -> str:
@@ -213,6 +223,7 @@ class FetchDataExecutor:
         available_dataset_id: Optional[str],
         operation_id: str,
         data: list[Dict[str, Any]],
+        total_count: int | None,
     ) -> None:
         try:
             data_content = self._serialize_data(data)
@@ -223,6 +234,7 @@ class FetchDataExecutor:
                     operation_id=operation_id,
                     put_retrieved_data=PutRetrievedData(
                         content=data_content,
+                        total_count=total_count,
                     ),
                 )
                 self.logger.info(f"Stored retrieved data for dataset {dataset_id}")
@@ -232,6 +244,7 @@ class FetchDataExecutor:
                     operation_id=operation_id,
                     put_retrieved_data=PutRetrievedData(
                         content=data_content,
+                        total_count=total_count,
                     ),
                 )
                 self.logger.info(
