@@ -1,0 +1,13 @@
+# Settings files, keys and credentials stay out of the image, whatever they are named.
+**/.env
+**/.env.*
+**/*.env
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/*.tfvars
+**/*.tfvars.json
+**/*credentials*.json
+**/*service-account*.json
+**/*service_account*.json
