@@ -291,7 +291,7 @@ requires-dist = [
     { name = "langchain-community", specifier = "==0.4.2" },
     { name = "langchain-openai", specifier = "==1.8.5" },
     { name = "langsmith", specifier = "==0.16.4" },
-    { name = "litellm", extras = ["mcp"], specifier = "==1.113.5" },
+    { name = "litellm", extras = ["mcp"] },
     { name = "more-itertools", specifier = "==11.2.1" },
     { name = "nltk", specifier = "==3.10.4" },
     { name = "openai", specifier = "==2.54.0" },
