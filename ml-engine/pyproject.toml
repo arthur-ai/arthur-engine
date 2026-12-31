@@ -56,7 +56,7 @@ dev = [
   "responses==0.26.3",
   "pytest-httpserver==1.2.1",
   "pytest-asyncio==1.5.0",
-  "pytest-httpx==0.36.2",
+  "pytest-httpx==1.0.0",
   "pre-commit==4.7.0",
   "types-pytz>=2025.2.0.20250516",
   "types-croniter==6.2.4.20261122",
