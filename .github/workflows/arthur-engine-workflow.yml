@@ -37,9 +37,6 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: python:3.12.9-bullseye
-      credentials:
-        username: ${{ secrets.DOCKERHUB_ENTERPRISE_USERNAME }}
-        password: ${{ secrets.DOCKERHUB_ENTERPRISE_TOKEN }}
     env:
       SKIP: pytest-check,changelog-check
       GIT_DEPTH: 100
@@ -86,9 +83,6 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: python:3.13-bullseye
-      credentials:
-        username: ${{ secrets.DOCKERHUB_ENTERPRISE_USERNAME }}
-        password: ${{ secrets.DOCKERHUB_ENTERPRISE_TOKEN }}
     env:
       SKIP: pytest-check,changelog-check
       GIT_DEPTH: 100
@@ -141,9 +135,6 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: python:3.12.9-bullseye
-      credentials:
-        username: ${{ secrets.DOCKERHUB_ENTERPRISE_USERNAME }}
-        password: ${{ secrets.DOCKERHUB_ENTERPRISE_TOKEN }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -389,7 +380,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      GITLAB_UNIFY_FRONTEND_TOKEN: ${{ secrets.GITLAB_UNIFY_FRONTEND_TOKEN }}
+      GITLAB_UNIFY_FRONTEND_TOKEN: ${{ secrets.GITLAB_UI_PACKAGES_READ_TOKEN }}
     defaults:
       run:
         working-directory: genai-engine/ui
@@ -449,9 +440,6 @@ jobs:
     timeout-minutes: 30
     container:
       image: python:3.12.9-bullseye
-      credentials:
-        username: ${{ secrets.DOCKERHUB_ENTERPRISE_USERNAME }}
-        password: ${{ secrets.DOCKERHUB_ENTERPRISE_TOKEN }}
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/workflows/composite-actions/setup-git
@@ -503,15 +491,9 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: python:3.12.9-bullseye
-      credentials:
-        username: ${{ secrets.DOCKERHUB_ENTERPRISE_USERNAME }}
-        password: ${{ secrets.DOCKERHUB_ENTERPRISE_TOKEN }}
     services:
       postgres:
         image: postgres:15
-        credentials:
-          username: ${{ secrets.DOCKERHUB_ENTERPRISE_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_ENTERPRISE_TOKEN }}
         ports:
           - "5432:5432"
         env:
@@ -549,9 +531,6 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: python:3.13-bullseye
-      credentials:
-        username: ${{ secrets.DOCKERHUB_ENTERPRISE_USERNAME }}
-        password: ${{ secrets.DOCKERHUB_ENTERPRISE_TOKEN }}
     env:
       SKIP: pytest-check,changelog-check
       GIT_DEPTH: 100
