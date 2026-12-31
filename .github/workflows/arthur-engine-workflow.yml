@@ -389,7 +389,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      GITLAB_UNIFY_FRONTEND_TOKEN: ${{ secrets.GITLAB_UNIFY_FRONTEND_TOKEN }}
+      GITLAB_UNIFY_FRONTEND_TOKEN: ${{ secrets.GITLAB_UI_PACKAGES_READ_TOKEN }}
     defaults:
       run:
         working-directory: genai-engine/ui
