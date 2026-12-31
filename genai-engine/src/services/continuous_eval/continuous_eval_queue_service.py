@@ -24,6 +24,8 @@ from repositories.tasks_metrics_repository import TasksMetricsRepository
 from repositories.trace_transform_repository import TraceTransformRepository
 from schemas.enums import EvalKind, TestRunStatus
 from schemas.internal_schemas import ContinuousEval
+from schemas.response_schemas import EvalRunResponse
+from scorer.base_ml_scorer import SkippedEvalRunResponse
 from services.base_queue_service import BaseQueueJob, BaseQueueService
 from utils.transform_executor import execute_transform
 
@@ -67,6 +69,19 @@ def runs_often_enough_to_cache(
         .count()
     )
     return recent_runs >= CACHE_BREAKPOINT_MIN_RECENT_RUNS
+
+
+def annotation_result(eval_run_result: EvalRunResponse) -> tuple[str, Optional[int]]:
+    """Run status and score to record for an eval result.
+
+    An ML eval that could not evaluate the text (its model is not loaded) is a
+    skipped run with no score, so it neither passes the text nor counts as a failure.
+    """
+    if isinstance(eval_run_result, SkippedEvalRunResponse):
+        return ContinuousEvalRunStatus.SKIPPED.value, None
+    if eval_run_result.score:
+        return ContinuousEvalRunStatus.PASSED.value, int(eval_run_result.score)
+    return ContinuousEvalRunStatus.FAILED.value, int(eval_run_result.score)
 
 
 class ContinuousEvalJob(BaseQueueJob):
@@ -377,11 +392,7 @@ class ContinuousEvalQueueService(BaseQueueService[ContinuousEvalJob]):
                     and runs_often_enough_to_cache(db_session, job.continuous_eval_id)
                 ),
             )
-            run_status = (
-                ContinuousEvalRunStatus.PASSED.value
-                if eval_run_result.score
-                else ContinuousEvalRunStatus.FAILED.value
-            )
+            run_status, annotation_score = annotation_result(eval_run_result)
             input_variables = [
                 VariableTemplateValue(name=k, value=v)
                 for k, v in resolved_variables.items()
@@ -391,7 +402,7 @@ class ContinuousEvalQueueService(BaseQueueService[ContinuousEvalJob]):
                 job.annotation_id,
                 run_status,
                 input_variables=input_variables,
-                annotation_score=int(eval_run_result.score),
+                annotation_score=annotation_score,
                 annotation_description=eval_run_result.reason,
                 cost=float(eval_run_result.cost) if eval_run_result.cost else None,
             )
