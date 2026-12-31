@@ -432,7 +432,32 @@ Resources:
           - IsAuditLogEnabled
           - Name: 'audit-log-forwarder'
             Image: 'public.ecr.aws/docker/library/busybox:1.37.0@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e'
-            Command: [ "sh", "-c", "tail -F /audit_logs/audit.log" ]
+            # With more than one worker, some keep writing to the renamed file after the daily rotation, so
+            # follow every audit.log* file by inode. Every 2 seconds, print what is new, whole lines only.
+            # After SIGTERM, go on for about 20 seconds, for the last requests.
+            Command:
+              - 'sh'
+              - '-c'
+              - |-
+                cd /audit_logs || exit 1
+                e=0
+                trap 'e=1' TERM INT
+                while :; do
+                  for l in $(stat -c %i:%s:%n audit.log* 2>/dev/null); do
+                    s=${l#*:}; f=${s#*:}; s=${s%%:*}
+                    eval "o=\${o${l%%:*}:-0}"
+                    [ "$s" = "$o" ] || {
+                      l=$(stat -Lc %i:%s /proc/self/fd/3); i=${l%%:*}; s=${l#*:}
+                      eval "o=\${o$i:-0}"
+                      [ "$s" -ge "$o" ] || o=0
+                      [ "$s" -gt "$o" ] && [ -z "$(dd bs=1 count=1 skip=$((s-1)) </proc/self/fd/3)" ] &&
+                      dd bs=64k iflag=skip_bytes,count_bytes skip=$o count=$((s-o)) </proc/self/fd/3 &&
+                      eval "o$i=$s"
+                    } 2>/dev/null 3<"$f"
+                  done
+                  [ $e = 0 ] || { e=$((e+1)); [ $e -le 10 ] || exit 0; }
+                  sleep 2
+                done
             Essential: false
             DependsOn:
               - ContainerName: 'init-audit-logs'
