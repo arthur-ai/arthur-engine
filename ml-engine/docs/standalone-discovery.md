@@ -596,7 +596,8 @@ Mac that has not submitted inside it is neither read nor counted, and a window o
 every Mac.
 
 `query` is the catalog of agents, agent frameworks and MCP servers; leave it `""` to use
-the one the engine ships with. A catalog of your own is an
+the one the engine ships with, or [a newer one it pulled](#a-newer-catalog-without-an-upgrade).
+A catalog of your own is an
 [ai-detection-spec](https://github.com/arthur-ai/ai-detection-spec) catalog document
 (`format: ai-detection-spec/0.6`), such as the `catalog.json` a release attaches. It is
 validated against the spec's schema, and the scan refuses one that fails.
@@ -1283,6 +1284,36 @@ UID (`chown 65532:65532 output`). The
 [Docker Compose example](../../deployment/docker-compose/ml-engine-standalone-discovery/README.md)
 mounts `./output` at `/var/lib/arthur/discovery` for this.
 
+## A newer catalog without an upgrade
+
+The engine ships with a catalog, and an upgrade brings a newer one. Set
+`ML_ENGINE_DISCOVERY_CATALOG_URL` and the engine also pulls the newest catalog
+[ai-detection-spec publishes](https://github.com/arthur-ai/ai-detection-spec/blob/main/docs/catalog-channel.md)
+between its releases, so an agent added there is found without waiting for an engine
+release:
+
+```
+ML_ENGINE_DISCOVERY_CATALOG_URL=https://ai-detection-spec.arthur.ai
+```
+
+- **Unset, the engine makes no request** and matches with the catalog it ships with.
+- **A pull sends nothing about the engine, its sources or what a scan found.** It is
+  three GETs of public files, about once an hour, through `HTTPS_PROXY` when that is set.
+- **The engine trusts a pulled catalog by its publisher's signature**, checked against a
+  key the engine ships with, and uses it only when it is newer than the shipped one.
+- **A source with a catalog of its own in `query` keeps that catalog.** The pulled one is
+  for sources whose `query` is `""`.
+- **A pull that fails never fails a scan.** The scan matches with the last catalog pulled,
+  or the shipped one, and [its outcome](#the-catalog-a-scan-matched-with) says which and
+  why.
+- **A pulled catalog is held in memory.** After a restart the engine matches with the
+  shipped catalog until its first pull works, and until then a scan does not find an
+  agent only the newer catalog names.
+
+A pulled catalog adds an agent, a framework or an MCP server, or a new identifier for a
+known one, and matches it against the evidence the collector already sends. A new kind of
+evidence still needs a newer collector and a newer engine.
+
 ## What the destination receives
 
 Every event says what it is and where it came from. `schema_version` changes only when a
@@ -1453,6 +1484,47 @@ a project under a Compute Engine source's organization or folder, an AWS account
 succeeded with denied scopes is a scan that did not see all of its scope, which a
 destination should alert on. The list is empty for a source whose scope is one thing,
 which fails the scan instead.
+
+<a id="the-catalog-a-scan-matched-with"></a>
+A source that matches with the catalog (`jamf_pro`, `local`, `gcp_compute_engine`,
+`aws_ec2`, `aws_containers`, `gcp_containers`) adds `catalog` to the outcome: the catalog
+the scan matched with, and how the engine's latest attempt to
+[pull a newer one](#a-newer-catalog-without-an-upgrade) ended. It is what tells a scan
+that found nothing new from an engine that could not fetch the catalog naming it:
+
+```json
+"catalog": {
+  "sha": "ec8b287afa5a",
+  "origin": "channel",
+  "format": "ai-detection-spec/0.6",
+  "commit": "fe850a4fec4d2d44e3236946f22f98894d2d8a13",
+  "sequence": "971",
+  "channel": "ok",
+  "channel_checked_at": "2026-12-21T22:06:32.864466+00:00",
+  "channel_current": "0.6"
+}
+```
+
+`origin` is `config` (the source's `query`), `channel` (pulled) or `shipped`. `sha` is
+the first 12 hex digits of the catalog's SHA-256. `commit` is the ai-detection-spec commit
+the catalog was exported from, and `sequence` that commit's place in its history: the
+higher sequence is the newer catalog, and a catalog released before the channel existed
+has none. `channel` is null when `origin` is `config`, and otherwise one of:
+
+| `channel` | What happened | What to do |
+|---|---|---|
+| `off` | No URL is set, so nothing was asked | |
+| `ok` | A catalog was pulled and checked, and the scan matched with it | |
+| `not-newer` | A catalog was pulled and checked, and the shipped one is as new, so the shipped one ran. Usual after an upgrade | |
+| `frozen` | A catalog was pulled and checked, and it is the last one this engine's format gets: ai-detection-spec now writes the format in `channel_current`. The scan matched with the pulled catalog or, where that one is as new, the shipped one | Upgrade to an engine that reads that format, once one is released |
+| `no-key` | The engine was built from an ai-detection-spec release older than the channel, and has no key to check a pull with | Upgrade the engine |
+| `timeout`, `unreachable`, `http:<status>` | The site did not answer, or answered with that status | Check the URL and the engine's route out |
+| `sha256` | The catalog served is not the one the signed index names. Seen for a few minutes after ai-detection-spec deploys | Alert if it lasts |
+| `signature`, `index`, `older-index`, `no-format`, `too-large`, `refused`, `older` | The site answered with files the engine does not trust or cannot use | Check that the URL is the channel's, and that nothing between the engine and the site rewrites them |
+| `error` | The engine failed while pulling, in a way it has no other word for | Report it, with the engine's log line that names the failure |
+
+Every value from `no-key` down leaves the scan on the last catalog pulled, or on the
+shipped one, and `origin` says which. `channel_checked_at` is when that attempt ended.
 
 A source that reads machines (`jamf_pro`, `gcp_compute_engine`, `aws_ec2`, `local`) adds
 `device_coverage` to the outcome: how many machines it read, decoded and could not read,

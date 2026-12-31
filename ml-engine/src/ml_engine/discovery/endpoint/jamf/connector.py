@@ -19,7 +19,7 @@ from arthur_client.api_bindings import DiscoverySourceConfigSpec
 from arthur_common.models.agent_discovery_schemas import DiscoveryOutputRecord
 
 from discovery.address import address_problem
-from discovery.catalog import Matcher
+from discovery.catalog import MatchesWithCatalog
 from discovery.endpoint.device import ManagedDevice
 from discovery.endpoint.jamf.client import JamfClient, JamfSettings
 from discovery.endpoint.records import INVENTORY_REPORTS, records_for
@@ -41,9 +41,9 @@ CLIENT_ID_FIELD = "client_id"
 CLIENT_SECRET_FIELD = "client_secret"
 
 
-class JamfConnector:
+class JamfConnector(MatchesWithCatalog):
     """Implements `job_executors.discovery_scan.DiscoverySourceConnector`,
-    `ReportsDeviceCoverage` and `AcceptsStopCheck`.
+    `ReportsDeviceCoverage`, `ReportsCatalog` and `AcceptsStopCheck`.
 
     Holds one scan's coverage and stop check, which is safe only because a connector is
     built fresh for every scan -- see `DiscoveryConnectorFactory`.
@@ -101,10 +101,7 @@ class JamfConnector:
         stdout and nowhere else, which makes "reported, not suppressed" untrue.
         """
         settings = _settings_from(credentials, source_fields)
-        matcher = Matcher.from_source(
-            catalog_json=config.query or None,
-            logger=logger,
-        )
+        matcher = self.load_matcher(config.query, logger)
         client = JamfClient(settings, logger=logger)
 
         # Resolved before a single device is read, so a scope that cannot be applied

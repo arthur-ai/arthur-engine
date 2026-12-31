@@ -16,6 +16,8 @@ What comes across, and from where:
                           the release is published, so `source.commit` must name the tag
     catalog.schema.json   the release's asset; must equal schema/ at the tag
     evidence.schema.json  likewise
+    channel-public-key.pem  the release's asset; must equal catalog/ at the tag. What
+                          discovery/catalog_channel.py checks a pulled index against
     vectors.json          conformance/vectors.json at the tag; no release attaches it
 
 Each asset must match the sha256 GitHub records for it. Nothing is written until every
@@ -55,6 +57,10 @@ FROM_RELEASE = {
     "catalog.json": ("catalog.json", None),
     "catalog.schema.json": ("catalog.schema.json", "schema/catalog.schema.json"),
     "evidence.schema.json": ("evidence.schema.json", "schema/evidence.schema.json"),
+    "channel-public-key.pem": (
+        "channel-public-key.pem",
+        "catalog/channel-public-key.pem",
+    ),
 }
 FROM_TREE = {"vectors.json": "conformance/vectors.json"}
 MANIFEST_ORDER = [*FROM_RELEASE, *FROM_TREE, "VERSION"]

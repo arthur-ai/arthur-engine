@@ -19,6 +19,8 @@ from job_executors.discovery_output_contract import (
     result_payload,
 )
 from job_executors.discovery_scan import (
+    CATALOG_SHIPPED,
+    CatalogInUse,
     DeviceCoverage,
     DiscoveryPublishResult,
     DiscoveryScanOutcome,
@@ -411,6 +413,68 @@ def test_a_source_that_reads_no_devices_reports_no_coverage() -> None:
     outcome = _scan_with(YieldingConnector([[_record("a")]]))
     assert outcome.device_coverage is None
     assert outcome.to_log_payload()["device_coverage"] is None
+
+
+class CatalogConnector(YieldingConnector):
+    """A connector that matches with the agent catalog, and says which one it used."""
+
+    def __init__(self, batches: list[Sequence[object]], fail: bool = False) -> None:
+        super().__init__(batches)
+        self.fail = fail
+
+    def scan(
+        self,
+        config: DiscoverySourceConfigSpec,
+        lookback_hours: int,
+        credentials: Mapping[str, Optional[str]],
+        source_fields: Mapping[str, str],
+        logger: logging.Logger,
+    ) -> Iterator[Sequence[object]]:
+        yield from self.batches
+        if self.fail:
+            raise RuntimeError("page 2 timed out")
+
+    def catalog_in_use(self) -> Optional[CatalogInUse]:
+        return CatalogInUse(
+            sha="c3fde1ee67b5",
+            origin=CATALOG_SHIPPED,
+            format="ai-detection-spec/0.6",
+            commit="c" * 40,
+            channel="timeout",
+            channel_checked_at="2026-12-21T10:00:00+00:00",
+        )
+
+
+def test_the_catalog_a_scan_matched_with_lands_on_the_outcome() -> None:
+    """Which catalog, and why not a newer one, travel with the run: a scan that found no
+    new agent because the engine could not fetch the catalog naming it must not read
+    like one for which no newer catalog exists."""
+    outcome = _scan_with(CatalogConnector([[_record("a")]]))
+    assert outcome.catalog is not None
+    payload = json.loads(json.dumps(outcome.to_log_payload(), sort_keys=True))
+    assert payload["catalog"] == {
+        "sha": "c3fde1ee67b5",
+        "origin": "shipped",
+        "format": "ai-detection-spec/0.6",
+        "commit": "c" * 40,
+        "sequence": None,
+        "channel": "timeout",
+        "channel_checked_at": "2026-12-21T10:00:00+00:00",
+        "channel_current": None,
+    }
+
+
+def test_a_scan_that_fails_part_way_still_reports_its_catalog() -> None:
+    outcome = _scan_with(CatalogConnector([[_record("a")]], fail=True))
+    assert outcome.error == "RuntimeError: page 2 timed out"
+    assert outcome.catalog is not None
+    assert outcome.catalog.channel == "timeout"
+
+
+def test_a_source_that_does_not_match_with_the_catalog_reports_none() -> None:
+    outcome = _scan_with(YieldingConnector([[_record("a")]]))
+    assert outcome.catalog is None
+    assert outcome.to_log_payload()["catalog"] is None
 
 
 def test_the_outcome_payload_carries_the_check_and_is_json_serializable() -> None:

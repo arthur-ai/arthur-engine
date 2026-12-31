@@ -64,7 +64,7 @@ from discovery.aws_credentials import (
     aws_session,
     describe_credentials,
 )
-from discovery.catalog import Matcher
+from discovery.catalog import MatchesWithCatalog
 from discovery.cloud.ec2.client import (
     ClientFactory,
     Ec2Client,
@@ -231,9 +231,10 @@ def member_session(
     )
 
 
-class Ec2Connector:
+class Ec2Connector(MatchesWithCatalog):
     """Implements `job_executors.discovery_scan.DiscoverySourceConnector`,
-    `ReportsDeviceCoverage`, `ReportsDeniedScopes` and `AcceptsStopCheck`.
+    `ReportsDeviceCoverage`, `ReportsDeniedScopes`, `ReportsCatalog` and
+    `AcceptsStopCheck`.
 
     Holds one scan's coverage and stop check, which is safe only because a connector is
     built fresh for every scan -- see `DiscoveryConnectorFactory`.
@@ -289,7 +290,7 @@ class Ec2Connector:
         """`logger` is the JOB's, so what this reports reaches the Platform job log."""
         settings = settings_from(source_fields)
         session = self._session_for(credentials, source_fields)
-        matcher = Matcher.from_source(catalog_json=config.query or None, logger=logger)
+        matcher = self.load_matcher(config.query, logger)
         own = Ec2Client(self._clients_for(session), logger)
 
         # Tag pairs are their own ids: nothing renames a tag out from under a scan.
