@@ -66,6 +66,8 @@ SECRET_DESTINATION_FIELDS: dict[str, frozenset[str]] = {
     "gcp_compute_engine": frozenset(),
     "gcp_containers": frozenset(),
     "gcp_network": frozenset(),
+    # The host is Google's, built from `location`, which only names a region.
+    "gcp_security_operations": frozenset(),
     "gcp_vertex": frozenset(),
     "google_cloud_trace": frozenset(),
     "jamf_pro": frozenset({"base_url"}),
