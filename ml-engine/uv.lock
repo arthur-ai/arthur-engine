@@ -1702,7 +1702,7 @@ dev = [
     { name = "pytest", specifier = "==9.2.0" },
     { name = "pytest-asyncio", specifier = "==1.5.0" },
     { name = "pytest-httpserver", specifier = "==1.2.1" },
-    { name = "pytest-httpx", specifier = "==0.36.2" },
+    { name = "pytest-httpx", specifier = "==1.0.0" },
     { name = "responses", specifier = "==0.26.3" },
     { name = "types-croniter", specifier = "==6.2.4.20261122" },
     { name = "types-psutil", specifier = "==7.2.2.20261217" },
@@ -2335,15 +2335,14 @@ wheels = [
 
 [[package]]
 name = "pytest-httpx"
-version = "0.36.2"
+version = "1.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "httpx" },
     { name = "pytest" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/4e/42/f53c58570e80d503ade9dd42ce57f2915d14bcbe25f6308138143950d1d6/pytest_httpx-0.36.2.tar.gz", hash = "sha256:05a56527484f7f4e8c856419ea379b8dc359c36801c4992fdb330f294c690356", size = 57683, upload-time = "2026-04-09T13:57:19.837Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/59/e7/9c4b01fee2c6b079f3cb4bdc9c2a79cf59111edbb20e6c64746500adee71/pytest_httpx-1.0.0.tar.gz", hash = "sha256:38230a03c9853d61a5e1ee1e70dcf859f947c0201e747cb38d467bbc234d4e5f", size = 71367, upload-time = "2026-12-25T23:13:05.045Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/1e/55/1fa65f8e4fceb19dd6daa867c162ad845d547f6058cd92b4b02384a44777/pytest_httpx-0.36.2-py3-none-any.whl", hash = "sha256:d42ebd5679442dc7bfb0c48e0767b6562e9bc4534d805127b0084171886a5e22", size = 20315, upload-time = "2026-04-09T13:57:18.587Z" },
+    { url = "https://files.pythonhosted.org/packages/f0/9e/401b57b5159fae676c565eef19b52b7798c890ce1275f4669581e3f5a5b6/pytest_httpx-1.0.0-py3-none-any.whl", hash = "sha256:479ece4538a4ec1b94a874dee074d03fc3d2125fd275c64197a33616bc921693", size = 23147, upload-time = "2026-12-25T23:13:03.88Z" },
 ]
 
 [[package]]
