@@ -7,5 +7,7 @@
 **/*.p12
 **/*.pfx
 **/*.tfvars
+**/*.tfvars.json
 **/*credentials*.json
 **/*service-account*.json
+**/*service_account*.json
