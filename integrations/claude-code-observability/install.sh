@@ -105,8 +105,8 @@ settings_path.parent.mkdir(parents=True, exist_ok=True)
 if settings_path.exists():
     try:
         settings = json.loads(settings_path.read_text())
-    except (json.JSONDecodeError, OSError):
-        settings = {}
+    except (json.JSONDecodeError, OSError) as exc:
+        sys.exit(f"Could not read {settings_path}: {exc}. Fix it and rerun; it was not changed.")
 else:
     settings = {}
 
