@@ -6,6 +6,7 @@ Run with:  python3 -m pytest integrations/claude-code-observability/test_install
 
 import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -13,8 +14,13 @@ INTEGRATION_DIR = Path(__file__).parent
 
 
 def _install(home: Path) -> subprocess.CompletedProcess:
+    # Run a copy, so that a developer's .env next to the installer is not read.
+    source = home / "installer"
+    source.mkdir()
+    for name in ("install.sh", "claude_code_tracer.py", "requirements.txt"):
+        shutil.copy(INTEGRATION_DIR / name, source)
     return subprocess.run(
-        ["bash", str(INTEGRATION_DIR / "install.sh")],
+        ["bash", str(source / "install.sh")],
         # PIP_NO_INDEX keeps the dependency step offline; its failure is only a warning.
         env={**os.environ, "HOME": str(home), "PIP_NO_INDEX": "1"},
         text=True,
